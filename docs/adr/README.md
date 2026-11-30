@@ -29,8 +29,10 @@ docz create adr "Your ADR Title"
 <!-- BEGIN DOCZ AUTO-GENERATED -->
 ## All ADRs
 
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
 | ID | Title | Status | Date | Author | Link |
-|----|-------|--------|------|--------|------|
+| --- | --- | --- | --- | --- | --- |
 | ADR-0001 | Use Temporal as the control plane | Accepted | 2026-10-01 | Donald Gifford | [0001-use-temporal-as-the-control-plane.md](0001-use-temporal-as-the-control-plane.md) |
 | ADR-0002 | One entity workflow per repository | Accepted | 2026-10-01 | Donald Gifford | [0002-one-entity-workflow-per-repository.md](0002-one-entity-workflow-per-repository.md) |
 | ADR-0003 | Worker pool execs the Renovate CLI | Superseded | 2026-10-01 | Donald Gifford | [0003-worker-pool-execs-the-renovate-cli.md](0003-worker-pool-execs-the-renovate-cli.md) |
@@ -40,4 +42,6 @@ docz create adr "Your ADR Title"
 | ADR-0007 | Share code through donaldgifford/x after the spike | Proposed | 2026-10-01 | Donald Gifford | [0007-share-code-through-x-after-the-spike.md](0007-share-code-through-x-after-the-spike.md) |
 | ADR-0008 | Scale runs within the installation budget; choose the scaling mechanism after the spike | Accepted | 2026-10-01 | Donald Gifford | [0008-scale-runs-within-the-installation-budget.md](0008-scale-runs-within-the-installation-budget.md) |
 | ADR-0009 | Run each Renovate run as a Kubernetes Job | Accepted | 2026-10-07 | Donald Gifford | [0009-run-each-renovate-run-as-a-kubernetes-job.md](0009-run-each-renovate-run-as-a-kubernetes-job.md) |
+| ADR-0010 | Run scanners inside boopd as a separate role | Accepted | 2026-11-30 | Donald Gifford | [0010-run-scanners-inside-boopd-as-a-separate-role.md](0010-run-scanners-inside-boopd-as-a-separate-role.md) |
+<!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->

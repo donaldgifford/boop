@@ -57,6 +57,10 @@ Do not re-open these without a new document that says why:
     `CapacityWorkflow` lease (DESIGN-0001 OQ12 as amended by IMPL-0002);
   - admitted runs are Jobs; nothing else scales. The `boopd` worker runs a
     fixed, small replica count (ADR-0008 as amended by ADR-0009).
+- Scanners (SBOMs and findings) run inside `boopd` as a separate role,
+  `boopd scan-worker`, with their own read-only GitHub App, task queue
+  (`boopd-scan`) and database role (ADR-0010). Designed in DESIGN-0006
+  to DESIGN-0013; not built yet.
 - Shared code goes to `donaldgifford/x` (one Go module, versioned
   together) in Phase 0, after the spike. The spike copies.
 
