@@ -105,3 +105,15 @@ The report keeps `pip_requirements` and `renovate-config` and drops
 problems: the default patterns in the forced object (`[]` for
 pip-compile) are what keeps Renovate from failing the repository.
 `TestScanner_Renovate44ForcedFloor` pins it.
+
+## Image digests (INV-0006 Part 1)
+
+`renovate-44-image-digests.log` is the pinned Renovate 44.149.2 in
+`dryRun: full` over `donaldgifford/boop-fixture-image-digests`, which
+has one file per kind of image reference: a plain tag, a tag with a
+digest, a rebuilt tag, a digest alone, `pinDigests`, Compose and a
+Kubernetes manifest. Recorded on 2026-12-02 with the Renovate 44
+command above, the image from `charts/boopd/values.yaml` and
+`RENOVATE_DRY_RUN=full` only. Its nine `docker` upgrades are tabulated
+in INV-0006 § Observation 2. No test reads it yet; IMPL-0007 Phase 14
+adds the golden test with the parser change.

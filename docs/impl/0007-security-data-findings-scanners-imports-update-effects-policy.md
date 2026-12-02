@@ -153,7 +153,9 @@ requests and the homelab.
   installations. Sharing one repository between them changes who
   authors a branch and a pull request, which Renovate uses to
   decide whether a branch was edited by someone else. It needs its
-  own design.
+  own design, and is to be picked up after this document together
+  with a UI view of each App's API limits (the `core` and `graphql`
+  budgets `InstallationWorkflow` already tracks).
 - A Wiz adapter (DESIGN-0008: no tenant to test against).
 - Suppression records, SAST runners and pull-request-head scans.
 - Scanning images that repositories build.
@@ -184,9 +186,10 @@ What has to be known and in place before any schema is written.
   (2026-11-30).
 - [ ] 1.3 Answer this document's open questions and mark the designs
   per OQ9.
-- [ ] 1.4 INV-0006 Part 1 (digests in Renovate's report). Gates
+- [x] 1.4 INV-0006 Part 1 (digests in Renovate's report). Gates
   Phase 14.
-- [ ] 1.5 INV-0006 Part 2 (image fixes and tiers). Gates task 14.10.
+- [x] 1.5 INV-0006 Part 2 (image fixes and tiers). It removed
+  `drive_tiers_from_images` from Phase 14.
 - [ ] 1.6 Spike for DESIGN-0009 OQ3, on the Renovate image pinned in
   `examples/boopd.hcl`, recorded as a new investigation:
   - which matchers pin a package rule to one update
@@ -203,12 +206,13 @@ What has to be known and in place before any schema is written.
   `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
   dependency, and the decoders of OQ7: `cyclonedx-go`, `tools-golang`,
   `go-sarif`. Check whether the OSV schema's Go bindings cover the
-  fields read; if not, OSV keeps a boopd struct.
+  fields read; if not, OSV keeps a boopd struct. `testcontainers-go`
+  as a test dependency (OQ4).
 - [ ] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
 - [ ] 1.10 `internal/artifacts/artifactstest`: two throwaway object
-  stores for integration tests, started through the docker CLI as
-  `storetest` starts Postgres (OQ4). `Floci(t)` runs `floci/floci` and
+  stores for integration tests, started with `testcontainers-go`
+  (OQ4). `Floci(t)` runs `floci/floci` and
   returns settings at the SDK's defaults. `Garage(t)` runs
   `dxflrs/garage`, assigns its layout, creates a bucket and a key, and
   returns the settings Garage needs. Both images are pinned by tag and
@@ -793,24 +797,37 @@ What each proposed update fixes, shown in boopd only.
 <!--docz:phase:start-->
 ### Phase 14: Image update effects
 
-Gated on INV-0006. The tasks below follow DESIGN-0012 as written and
-are revised when the investigation concludes (OQ8).
+INV-0006 concluded on 2026-12-02 and DESIGN-0012 was amended from it.
+The tasks below follow the amended design.
 
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 14.1 `internal/renovate/report.go` reads `currentDigest` and
-  `newDigest`; `branch_updates` stores them; `internal/purl` emits a
-  `pkg:oci` purl when a digest is known. Needed whatever INV-0006
-  finds (its Observation 1).
-- [ ] 14.2 Migration `0013_images.sql`: `image_refs`, `images`,
-  `image_matches`; `subject`, `count`, `remains` and `unknown_reason`
+- [ ] 14.1 `internal/renovate/report.go` reads `currentValue`,
+  `newValue`, `currentDigest` and `newDigest` into `UpdateTuple`;
+  `branch_updates` stores them as `value_from`, `value_to`,
+  `digest_from` and `digest_to`. The purls are unchanged. A golden
+  test over `testdata/renovate-44-image-digests.log` pins all nine
+  upgrades, `debian:12-slim` keeping its `-slim`. First, because the
+  rest of the phase resolves from these fields.
+- [ ] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
+  `image_refs` keyed by repository, reference and platform; `images`;
+  `image_matches` with counts by severity and package type; `subject`, `count`, `remains` and `unknown_reason`
   on `update_effects`.
 - [ ] 14.3 `internal/config`: `security.images` (platforms,
   `max_image_size`, `max_concurrent`, `tag_ttl`, `retention`, `allow`,
-  `registry` blocks) with its validation.
-- [ ] 14.4 `ResolveImages`: tag to digest by `HEAD`, the platform
-  manifest, the allowlist, and every `unknown` reason.
+  `registry` blocks with a credential, a `mirror` or both, for private
+  and public hosts) with its validation, and a warning when
+  `docker.io` is allowed with neither.
+- [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
+  `HEAD` on `<repository>:<value>`; then the platform manifest, always;
+  the allowlist; equal digests as "no change"; and every `unknown`
+  reason, with `not-an-image` by the dependency's `dep_type`
+  (`HelmChart`) where Renovate gives one and by the manifest's config
+  media type otherwise,
+  `no-reference`, and `rate-limited` with a retry time on a `429`.
+  Rows without a pull request are included; `dashboard_items` is not
+  read.
 - [ ] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
   layout under a size limit; Syft reads `oci-dir:` with no network;
   upload. Golden YAML.
@@ -822,20 +839,25 @@ are revised when the investigation concludes (OQ8).
   `update_effects` row per severity for an image.
 - [ ] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
   fields; `/images/{digest}` and its SBOM.
-- [ ] 14.10 `drive_tiers_from_images`, only if INV-0006 Part 2
-  supports it.
-- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets mounted
-  in the fetch container only, the ephemeral-storage limit.
-- [ ] 14.12 Tests: the in-process registry for resolution; the
-  allowlist cases; a layer that expands past the limit; the e2e with
+- [ ] 14.10 The effect summary by package type: "N fixes, M in the
+  base image" in the API and the pull-request note. Image effects set
+  no tier; a test proves `PlanRun` ignores them.
+- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets
+  (private registries and Docker Hub) mounted in the fetch container
+  only, the ephemeral-storage limit.
+- [ ] 14.12 Tests: the in-process registry for resolution, including
+  an index digest, a chart artifact and a `429` with `Retry-After`;
+  the allowlist cases; a layer that expands past the limit; the e2e with
   two fixture images in an in-cluster registry.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
 #### Success Criteria
 
-- INV-0006 is concluded and DESIGN-0012 is amended before task 14.2
-  starts.
+- The image-digests fixture resolves the right tag on each side:
+  `debian:12-slim`, not `debian:12`.
+- An OCI Helm chart update ends as `not-an-image` with no layer
+  pulled.
 - A Dockerfile update between the two fixture images shows one fix,
   with one pull per digest across two repositories.
 - A purl for a host outside the allowlist ends as `registry-denied`
@@ -1288,7 +1310,7 @@ Answered 2026-12-02.
 | 1 | One implementation document or several? | **a**: this one document for all eight designs, with a milestone table |
 | 2 | How is the work split into pull requests? | **a**: one pull request per milestone, with the UI phase that belongs to it, each `minor` (task 22.1) |
 | 3 | Which object store client? | **b**, amended: `aws-sdk-go-v2`, with the client settings a store may need (`path_style`, `request_checksum`, `response_checksum`) exposed in `store.artifacts` and left at the SDK's defaults unless set. `minio-go` was the recommendation; MinIO's community edition is no longer distributed or maintained |
-| 4 | Which object store do the tests run against? | **other**: two, Floci (`floci/floci`, an MIT-licensed AWS emulator) with the SDK's defaults and Garage with the settings Garage needs. The same suite runs against each. Both start through the docker CLI, as `internal/store/storetest` starts Postgres; `testcontainers-go` was the alternative and adds a dependency the repository does not have |
+| 4 | Which object store do the tests run against? | **other**: two, Floci (`floci/floci`, an MIT-licensed AWS emulator) with the SDK's defaults and Garage with the settings Garage needs. The same suite runs against each. Both start with `testcontainers-go`, which becomes a test dependency of the repository: Keycloak and the other services later tests need have modules for it. `internal/store/storetest` keeps the docker CLI until someone moves it |
 | 5 | Do the e2e tests run the real scanners? | **a**: no, for now. A stub scanner image in the gating e2e and a job that does not gate merges for the real images. Real images in the gate may come later; it is not a requirement |
 | 6 | Where do the fetch and upload steps live? | **a**, amended by OQ11: subcommands of the `boopd-scan` binary, run from its image |
 | 7 | Who decodes CycloneDX, SPDX, SARIF and OSV? | **other**: the upstream libraries decode (`cyclonedx-go`, `tools-golang`, `go-sarif`, and the OSV schema's Go bindings if they cover what is read), each behind a boopd type that embeds the library's document and returns boopd's own `imports.Document`. Library types stop at `internal/imports/decode` and never reach the store |

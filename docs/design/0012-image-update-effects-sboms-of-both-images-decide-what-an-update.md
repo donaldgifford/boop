@@ -24,7 +24,7 @@ created: 2026-11-30
   - [How an image effect differs from a package effect](#how-an-image-effect-differs-from-a-package-effect)
 - [Detailed Design](#detailed-design)
   - [Components](#components)
-  - [From purl to digest](#from-purl-to-digest)
+  - [From an update to two digests](#from-an-update-to-two-digests)
   - [The image Job](#the-image-job)
   - [Which hosts boopd will fetch from](#which-hosts-boopd-will-fetch-from)
   - [Matching](#matching)
@@ -120,12 +120,23 @@ repositories use it.
 - `github.com/google/go-containerregistry` is already in the module
   graph.
 
-boopd does not keep the digest Renovate resolved for a tag. Renovate's
-report carries `newDigest` on a digest update, and boopd's parser
-drops it, so a rebuilt tag has the same `purl_from` and `purl_to`
-today ([INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md), Observation 1).
-The rest of that investigation says when `currentDigest` is present
-and what the digests name; it runs before this design's IMPL (OQ8).
+What [INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md) found on 2026-12-02, which the rest of this design is
+written to:
+
+- **The report has a digest only where the repository pins one.**
+  `currentDigest` is present when the line pins a digest, `newDigest`
+  when the result will be pinned. An update of a plain tag has neither.
+- **A reported digest always names an image index**, never one
+  platform's manifest.
+- **boopd stores Renovate's version, which is not always the tag.**
+  `debian:12-slim` is stored as version `12`, and `rancher/k3s`
+  `v1.36.5-k3s1` as `v1.36.5`. The purl cannot be pulled from.
+- **Not everything under the `docker` datasource is an image.** 22 of
+  the homelab's 183 distinct updates were OCI Helm charts or
+  devcontainer features.
+- **Waiting updates are in the report.** A branch held for approval is
+  listed with result `needs-approval` and the same fields, so it has a
+  `branch_updates` row. `dashboard_items` holds names only.
 
 ### Why an image needs an SBOM
 
@@ -189,20 +200,45 @@ flowchart LR
 Everything runs under `scan-worker` on the `boopd-scan` queue
 (DESIGN-0007). Nothing here spends GitHub budget.
 
-### From purl to digest
+### From an update to two digests
 
-A tag is mutable, so the unit of work is a digest.
+A tag is mutable, so the unit of work is a digest. The purl is not
+used here: it carries Renovate's version, not the tag.
 
-1. `ResolveImages` takes the image purls `EffectWorkflow` collected.
-2. A `pkg:oci` purl already names a digest.
-3. A `pkg:docker` purl is resolved with a `HEAD` on the tag's manifest.
-   Docker Hub does not count a `HEAD` against its pull limit.
-4. A multi-platform index is narrowed to the configured platforms
-   (default `linux/amd64`). The platform manifest's digest is the key
-   of everything that follows.
-5. The mapping from purl to digest is stored in `image_refs` and
-   resolved again after `tag_ttl` (default 24 hours), or at once when
-   Renovate reports a digest for that purl.
+`branch_updates` keeps four more fields from the report: `value_from`
+and `value_to` (the tag as written, `currentValue` and `newValue`) and
+`digest_from` and `digest_to` (`currentDigest` and `newDigest`).
+
+1. `ResolveImages` takes the `docker` rows of `branch_updates` that
+   `EffectWorkflow` collected, with or without a pull request.
+2. Each side is resolved alone. A side with a reported digest uses
+   it. A side with only a value is resolved with a `HEAD` on
+   `<repository>:<value>`; Docker Hub does not count a `HEAD` against
+   its pull limit. A side with neither is `unknown`, reason
+   `no-reference`.
+3. Both sides the same digest is a real answer: no change, no scan.
+   That is every `pinDigest` update.
+4. The index is narrowed to the configured platforms (default
+   `linux/amd64`) with one manifest request. This request is always
+   made, because a reported digest is an index. The platform
+   manifest's digest is the key of everything that follows.
+5. A manifest that is not a container image is `unknown`, reason
+   `not-an-image`, and no layer is pulled. It is told by the config
+   media type: `application/vnd.cncf.helm.config.v1+json` for a chart,
+   and anything other than an OCI or Docker image config otherwise.
+   The manager cannot decide it: in the homelab every chart came
+   through `kustomize`, which also lists real images. Renovate does
+   mark those entries, though: its kustomize extractor gives a
+   `helmCharts` entry `depType: "HelmChart"` (checked in 44.149.2),
+   and boopd stores `dep_type` on `dependencies`. A row whose
+   dependency has that type is `not-an-image` with no request at all.
+   Other managers name their chart entries differently, so the media
+   type stays as the rule and the `dep_type` list is a shortcut.
+   This is not something a Renovate setting changes: an OCI chart is
+   looked up through the `docker` datasource by design.
+6. The mapping is stored in `image_refs` and resolved again after
+   `tag_ttl` (default 24 hours), or at once when a later report gives
+   a digest for that reference.
 
 A registry outside the allowlist, a missing tag and a refused
 credential each end here, with the reason stored on the reference.
@@ -244,6 +280,10 @@ cluster's network.
   registries: `docker.io`, `ghcr.io`, `quay.io`, `gcr.io`,
   `registry.k8s.io`, `mcr.microsoft.com` and `public.ecr.aws`.
 - A `registry` block adds a private registry and its pull credential.
+  It can also name an allowlisted public host, to give it a credential
+  or a `mirror` (a pull-through cache boopd fetches from in its
+  place). `docker.io` needs one of the two: one pass over the
+  homelab's 174 images ran out of anonymous pulls (INV-0006).
 - The fetch step's NetworkPolicy denies private and cluster address
   ranges, so an allowlisted name that resolves to an internal address
   is refused as well.
@@ -296,6 +336,9 @@ remains    = { m in V(T) : key(m) in keys(V(F)) }
 | `registry-denied` | the host is not in the allowlist |
 | `unauthorized` | the registry refused the credential, or there is none |
 | `not-found` | the tag or digest does not exist |
+| `not-an-image` | a Helm chart, devcontainer feature or other artifact under the `docker` datasource |
+| `no-reference` | the side has neither a tag nor a digest in the report |
+| `rate-limited` | the registry answered `429`; `retry_at` says when it is tried again |
 | `too-large` | the image is over `max_image_size` |
 | `no-platform` | the image has no manifest for a configured platform |
 | `empty` | Syft found no packages (a `scratch` image with one static binary, for example) |
@@ -327,23 +370,47 @@ effects:
 ### Image effects and policy tiers
 
 DESIGN-0010 gives an update the tier of the worst finding it fixes.
-Almost every base-image bump fixes something critical or high in an OS
-package the application never calls. Counted like a package fix, image
-updates would take every slot.
+Image effects do not set a tier, and there is no setting to make them.
 
-Image effects therefore do not set a tier by default. [INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md)
-measures this on the homelab's updates before the IMPL.
-`drive_tiers_from_images` turns that on per policy once the homelab's numbers show how often an
-image update would have been released and whether a person agrees
-(OQ6).
+[INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md) measured it on 99 of the homelab's image updates:
+
+| Tier | Counting every fix | Counting known-exploited only |
+| --- | --- | --- |
+| `kev` | 41 | 41 |
+| `critical` | 34 | 0 |
+| `high` | 12 | 0 |
+| `medium` | 5 | 0 |
+| `routine` | 7 | 58 |
+
+- Counted like package fixes, 88% of image updates are in the top
+  three tiers and would take every slot.
+- Known-exploited alone still takes four in ten, and 30 of those 41
+  are one
+  advisory in a compression library that most base images ship.
+- 81% of the fixed matches are in OS packages, and over a quarter had no
+  fix upstream on the old side.
+
+Neither rule tells a person which image update to take first. A rule
+that does needs something this design does not have, such as whether
+the image's application uses the vulnerable package. That is a later
+design. `drive_tiers_from_images`, which the first version of this
+document proposed, is not built.
+
+What is shown instead is the count by severity and by where the
+package comes from: "412 fixes, 380 in the base image". `image_matches`
+keeps `counts` by severity and by package type (OS package or
+application package) for it.
 
 ### Budget and failure handling
 
 - **Concurrency.** `max_concurrent` (default 2) image Jobs, counted
   against `scans.max_concurrent` in `CapacityWorkflow`.
 - **Registry limits.** A `429` from a registry backs that registry off
-  for the time it states, and the references waiting on it stay
-  `pending`.
+  for the time it states. The references waiting on it are `unknown`,
+  reason `rate-limited`, with the retry time, and are resolved again
+  then. It is not a failure and uses none of the three retries.
+  Fetches go through the registry's credential or mirror, and one
+  digest is pulled once however many repositories refer to it.
 - **A failed Job** is retried with backoff three times, then recorded
   as `failed` and tried again after `tag_ttl`.
 - **Nothing here resolves a finding** or changes Renovate's behaviour.
@@ -392,14 +459,21 @@ security {
         key  = "registry.example.internal"
       }
     }
+
+    # A public host: a credential, a mirror, or both.
+    registry "docker.io" {
+      mirror = "registry.example.internal/dockerhub"
+      credentials_secret_ref {
+        name = "boopd-image-pull"
+        key  = "docker.io"
+      }
+    }
   }
 }
-
-security_policy "gated" {
-  # existing settings ...
-  drive_tiers_from_images = false
-}
 ```
+
+`boopd config validate` warns when `docker.io` is allowed and has
+neither a credential nor a mirror.
 
 `boopd config validate` rejects a `registry` host that is an IP address
 or a cluster-local name, and a platform that is not `os/arch`.
@@ -426,12 +500,16 @@ the image branch. All on the `boopd-scan` queue.
 erDiagram
   image_refs }o--|| images : "resolves to"
   images ||--o{ image_matches : "matched per db_version"
-  branch_updates }o--o{ image_refs : "purl_from, purl_to"
+  branch_updates }o--o{ image_refs : "repository and reference, each side"
   update_effects }o--|| branch_updates : describes
 ```
 
-- **`image_refs`**: `purl` (as `branch_updates` stores it) and
-  `platform` are the key. `digest`, `resolved_at`, `unknown_reason`.
+- **`branch_updates`** gains `value_from`, `value_to`, `digest_from`
+  and `digest_to`. `purl_from` and `purl_to` are unchanged; they join
+  package findings by version and are not used to name an image.
+- **`image_refs`**: `repository`, `reference` (a tag or a digest) and
+  `platform` are the key. `index_digest`, `digest`, `resolved_at`,
+  `unknown_reason`, `retry_at`.
 - **`images`**: `digest` is the key. `repository` (the first registry
   path it was seen under), `platform`, `size_bytes`, `state`,
   `sbom_key`, `sha256`, `component_count`, `distro`, `scanned_at`,
@@ -490,8 +568,6 @@ to a caller who can see a repository that refers to it.
 4. Two weeks of review: for each image update, does the difference
    agree with a hand run of Grype on both images?
 5. The on-PR note.
-6. `drive_tiers_from_images`, for one policy, only if step 4's review
-   supports it.
 
 `security.images.enabled = false` returns every image effect to
 `unknown`. Nothing else depends on these tables.
@@ -505,7 +581,8 @@ None open. The answered questions are listed under
 
 ## Resolved Questions
 
-Answered 2026-11-30. The body above is written to these decisions.
+Answered 2026-11-30. OQ3, OQ6 and OQ8 were amended on 2026-12-02 from
+INV-0006. The body above is written to these decisions.
 
 <!-- markdownlint-capture -->
 <!-- markdownlint-disable MD013 -->
@@ -513,12 +590,12 @@ Answered 2026-11-30. The body above is written to these decisions.
 | - | - | - |
 | 1 | Where does an image SBOM come from? | **a**: generate both with Syft, so the two sides are catalogued the same way |
 | 2 | How does Syft get the image? | **a**: a fetch container pulls it to an OCI layout and Syft reads that with no network and no credential |
-| 3 | Which images are scanned? | **a**: only the `from` and `to` of a proposed update or a waiting dashboard item |
+| 3 | Which images are scanned? | **a**: only the `from` and `to` of a proposed update, waiting ones included. Amended: both come from `branch_updates`, which has a row for a branch held for approval; `dashboard_items` has no versions and is not read |
 | 4 | Which platforms? | **a**: `linux/amd64` only, configurable |
 | 5 | Do image vulnerabilities become rows of `findings`? | **a**: no. They are kept per digest and joined on read, and DESIGN-0006's rule that a finding is about a repository stands |
-| 6 | Do image effects set a DESIGN-0010 tier? | **a**: not by default; a per-policy setting, turned on after the review in the rollout |
+| 6 | Do image effects set a DESIGN-0010 tier? | **a**, amended: no, and no setting. INV-0006 found 88% of image updates in the top three tiers and 41% in `kev` alone, so `drive_tiers_from_images` is not built |
 | 7 | Which registries may boopd fetch from? | **a**: an allowlist of hosts with the common public registries as the default, plus configured private ones, and private address ranges denied in the NetworkPolicy |
-| 8 | How does boopd learn a tag's digest? | **a**: resolve it with a `HEAD` request, again after `tag_ttl`, and take Renovate's digest from the report when it has one. To be confirmed by a spike on the pinned Renovate |
+| 8 | How does boopd learn a tag's digest? | **a**: resolve it with a `HEAD` request, again after `tag_ttl`, and take Renovate's digest from the report when it has one. Confirmed by INV-0006, with two changes: the tag comes from `currentValue` and `newValue`, not from the purl, and the platform manifest is always fetched because a reported digest is an index |
 | 9 | What is written to the pull request for an image effect? | **a**: a body note with counts and the generic `security` label, with no severity label |
 | 10 | How are private registries authenticated? | **a**: boopd's own read-only pull Secret per registry, named in `boopd.hcl` and mounted by the fetch container only |
 <!-- markdownlint-restore -->
@@ -533,7 +610,7 @@ Answered 2026-11-30. The body above is written to these decisions.
 - [DESIGN-0007](0007-scanner-workflows-syft-grype-and-trivy-as-runners.md) (scan and match Jobs, runner isolation)
 - [DESIGN-0006](0006-findings-and-sbom-model-purl-identity-storage-and-events.md) (SBOM storage, advisories)
 - [DESIGN-0010](0010-security-prioritized-pull-request-creation-tiers-slots-and-policy.md) (tiers)
-- [INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md) (the spike for OQ6 and OQ8; before the IMPL)
+- [INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md) (the spike for OQ6 and OQ8, concluded 2026-12-02)
 - [DESIGN-0004](0004-boopd-api-and-management-ui-event-store-pr-inventory-and-estate.md) § Package identity and the security join (the `docker` and `oci` purl mapping)
 - [`internal/purl/purl.go`](../../internal/purl/purl.go) (`docker`, `splitRegistry`)
 <!-- markdownlint-restore -->
