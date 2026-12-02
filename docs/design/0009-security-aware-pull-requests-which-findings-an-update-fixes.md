@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0009
 title: "Security-aware pull requests: which findings an update fixes"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-29
 ---
@@ -174,9 +174,9 @@ dropped by retention.
 ### Waiting updates
 
 A Dependency Dashboard item has no pull request yet. Renovate's report
-is expected to list a pending branch's upgrades with their target
-versions all the same; the spike for OQ3 confirms that on the pinned
-Renovate. Where the report has it, the effect is computed the same way
+lists a held branch's upgrades with their target versions all the
+same, with result `needs-approval` (INV-0006, Observation 2). Where
+the report has it, the effect is computed the same way
 and attached to the dashboard item by branch name. Where it does not (an item boopd only knows from the
 dashboard's text), the effect is `unknown` and the item says so.
 
@@ -243,10 +243,19 @@ is known after the run that first reports the update, so the label
 lands on the next run. A new critical finding asks for that run sooner
 (the `event` signal with raised priority, as a dashboard tick does).
 
-The exact matchers that pin a rule to one update without touching
-others (`matchCurrentVersion`, `matchNewValue`, or a match on the
-branch name) are checked against the pinned Renovate version in a spike
-before the IMPL; that is OQ3.
+[INV-0007](../investigation/0007-generated-package-rules-matchers-force-and-annotations-on-the.md) checked this on the pinned Renovate:
+
+- **Name, current version and new value pin one version update.** A
+  digest or pin update has the same value on both sides, so its rule
+  uses `matchCurrentValue` and `matchUpdateTypes`. `matchFileNames` is
+  added only to split one package held at two versions. There is no
+  branch-name matcher.
+- **The rules go in the run's global config, not in `force`.** Inside
+  `force`, `packageRules` replaces the repository's own rules.
+- **An existing pull request is updated** on the next run, and only
+  the one the rule matches.
+- **Dropping the rule removes the labels and the note.** boopd writes
+  no clean-up for a finding that is resolved.
 
 The number of generated rules per run is capped (default 100, most
 severe first). The run's log and a repository event record a cap that
@@ -386,7 +395,7 @@ Answered 2026-11-30. The body above is written to these decisions.
 | - | - | - |
 | 1 | How is the effect computed? | **a**: match both purls and take the difference |
 | 2 | How does the annotation reach the PR? | **a**: generated Renovate package rules (labels and body notes) |
-| 3 | Which matcher pins a rule to one update? | **a**: package name, current version and new value. To be settled by a spike on the pinned Renovate |
+| 3 | Which matcher pins a rule to one update? | **a**: package name, current version and new value. Confirmed by INV-0007 on 2026-12-02, with `matchUpdateTypes` added for digest and pin updates, and the rules sent in the global config, not `force` |
 | 4 | Default disclosure on public repositories? | **a**: one generic label |
 | 5 | When are PR-head scans added? | **a**: later, only for PRs whose effect is `unknown` or whose lockfile changed beyond the direct bump |
 | 6 | Is `fixes-unreported` shown? | **a**: yes, separately |

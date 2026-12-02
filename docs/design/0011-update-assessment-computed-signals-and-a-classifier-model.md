@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0011
 title: "Update assessment: computed signals and a classifier model"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-29
 ---

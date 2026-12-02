@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0012
 title: "Image update effects: SBOMs of both images decide what an update fixes"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-30
 ---

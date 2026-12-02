@@ -25,7 +25,7 @@ for mode in full null; do
     -e RENOVATE_REPOSITORIES="$REPO" \
     -e RENOVATE_ONBOARDING=false -e RENOVATE_REQUIRE_CONFIG=required \
     -e RENOVATE_DRY_RUN=$mode -e RENOVATE_REPORT_TYPE=logging \
-    -e RENOVATE_FORCE='{"schedule":["at any time"],"dependencyDashboard":false,"branchPrefix":"renovate-fixture/"}' \
+    -e RENOVATE_FORCE='{"schedule":["at any time"],"dependencyDashboard":false,"branchPrefix":"renovate-fixture/","branchPrefixOld":"renovate-fixture/"}' \
     -e LOG_FORMAT=json -e LOG_LEVEL=info \
     ghcr.io/renovatebot/renovate:44 > dev/renovate-44-$mode.log
 done
@@ -33,7 +33,10 @@ done
 
 `RENOVATE_FORCE` keeps the runs from colliding with boop-bot on a
 repository it manages: no schedule gate, no second Dependency
-Dashboard, and branches under `renovate-fixture/`. Close the live run's
+Dashboard, and branches under `renovate-fixture/`. `branchPrefixOld`
+is needed too (added 2026-12-02, INV-0007): it defaults to `renovate/`,
+and without it Renovate takes boop-bot's branches for its own and
+reports every branch as `pr-edited`. Close the live run's
 PRs afterwards. `LOG_LEVEL=info` is what boopd's Jobs use.
 
 Sanitized with:

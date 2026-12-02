@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0008
 title: "External finding sources: importing SBOMs and findings"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-29
 ---
