@@ -17,6 +17,7 @@ created: 2026-11-30
 - [Context](#context)
 - [Decision](#decision)
   - [Supporting Data](#supporting-data)
+  - [Amendment 2026-12-02](#amendment-2026-12-02)
 - [Consequences](#consequences)
   - [Positive](#positive)
   - [Negative](#negative)
@@ -30,10 +31,11 @@ created: 2026-11-30
 ## Summary
 
 Repository scanners (Syft, Grype, Trivy and whatever follows them) run
-inside `boopd`, not in a sibling service. They get their own role
-(`boopd scan-worker`), their own GitHub App, task queue, database role
-and tables, so the boundary a separate service would have given is kept
-wherever it is cheap. This answers DESIGN-0007 OQ1.
+inside the `boopd` product, not in a sibling service. They get their
+own binary and image (`boopd-scan`), their own GitHub Apps, task queue,
+database role and tables, so the boundary a separate service would have
+given is kept wherever it is cheap. They are off unless the chart turns
+them on. This answers DESIGN-0007 OQ1.
 <!--docz:summary:end-->
 
 <!--docz:context:start-->
@@ -65,12 +67,24 @@ Three earlier decisions bear on it:
 <!--docz:decision:start-->
 ## Decision
 
-- **Scanners are a role of `boopd`.** `boopd scan-worker` registers the
-  scan workflows and activities. It is the same binary, image and
-  chart, and the same Temporal namespace.
-- **A second GitHub App** (`boop-scan` in the examples) with read-only
-  permissions. Its installations have their own `InstallationWorkflow`
-  budget, so the two Apps' spend never mixes.
+- **Scanners are part of `boopd` the product.** One repository, Go
+  module, chart, release version, Temporal namespace and database.
+- **A second binary and image, `boopd-scan`** (amended 2026-12-02; see
+  [Amendment](#amendment-2026-12-02)). `boopd-scan worker` registers
+  the scan workflows and activities. The same image runs the fetch and
+  upload steps of a scan Job and the import commands. The `boopd`
+  binary links none of that code.
+- **Off by default.** The chart value `security.enabled` is false
+  unless set. With it off the deployment is the Renovate service as it
+  was: no scan worker, no second image, no security routes. Migrations
+  create the tables either way, and they stay empty.
+- **The read side stays in `boopd`.** The API serves findings and the
+  worker's `PlanRun` reads policy, both only when `security.enabled`
+  is on.
+- **Scan Apps are separate GitHub Apps** (`boop-scan` in the examples)
+  with read-only permissions, and there may be several. Their
+  installations have their own `InstallationWorkflow` budgets, so scan
+  spend and Renovate spend never mix.
 - **A second task queue**, `boopd-scan`. Scans never wait behind
   Renovate runs or the reverse. The scan App's discovery runs on this
   queue too, because only `scan-worker` holds that App's key.
@@ -106,6 +120,23 @@ DESIGN-0007 § Why inside boopd weighed the two on 2026-11-29:
 | Release coupling | a scanner bug ships with Renovate changes | independent |
 | Operations | one chart, one Temporal namespace | two of each |
 | Schema | scan tables beside Renovate tables | its own store |
+
+### Amendment 2026-12-02
+
+The first version of this record had one binary and one image, with
+`boopd scan-worker` as a subcommand. Two things changed that:
+
+- A deployment that wants only Renovate should get only Renovate. A
+  chart switch does that for what runs. A second binary does it for
+  what ships: the default image carries no scanner, import or
+  classifier code and none of their dependencies.
+- The fetch and upload containers of a scan Job run boopd's own code
+  beside an untrusted tree. A small image with no Renovate code in it
+  is the better thing to put there.
+
+What did not change: one repository, module, chart, version, Temporal
+namespace and database. The comparison with a sibling service above
+still holds, because none of its rows turned on the binary.
 <!--docz:decision:end-->
 
 <!--docz:consequences:start-->
@@ -120,9 +151,9 @@ DESIGN-0007 § Why inside boopd weighed the two on 2026-11-29:
 - Findings and Renovate's updates are in one database, so "which pull
   request fixes this finding" is a query and the policy in DESIGN-0010
   reads it inside `PlanRun`.
-- One chart, one image and one Temporal namespace to operate.
-- With no App of role `scan` configured, the role starts nothing, so a
-  deployment that wants only Renovate is unchanged.
+- One chart and one Temporal namespace to operate.
+- With `security.enabled` off, a deployment that wants only Renovate
+  is unchanged, and its image contains none of the scanner code.
 <!--docz:positive:end-->
 
 <!--docz:negative:start-->
@@ -130,6 +161,7 @@ DESIGN-0007 § Why inside boopd weighed the two on 2026-11-29:
 
 - A scanner bug ships in the same release as Renovate changes. The
   lockstep release train has one version for both.
+- A second image to build, sign, attest and publish in every release.
 - boopd as a deployment holds two App keys, in two different pods. A
   mistake in the chart could mount one where the other belongs; the
   chart tests have to prove it does not.
@@ -144,7 +176,7 @@ DESIGN-0007 § Why inside boopd weighed the two on 2026-11-29:
 ### Neutral
 
 - The separation is kept so that lifting the scanners out later is a
-  move and not a rewrite: its own subcommand, queue, App, database role
+  move and not a rewrite: its own binary, queue, Apps, database role
   and tables. Nothing in the Renovate path imports scan code.
 - The fixed, small replica count of ADR-0008 applies to `scan-worker`
   as it does to the worker. Scans scale as Jobs.

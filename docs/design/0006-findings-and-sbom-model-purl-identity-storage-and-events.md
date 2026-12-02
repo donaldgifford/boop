@@ -347,6 +347,12 @@ store {
     credentials_secret_ref {
       name = "boopd-artifacts"
     }
+
+    # S3 client settings. Unset means the AWS SDK's default, which is
+    # right for AWS S3. Garage needs all three (IMPL-0007 OQ3).
+    path_style        = true
+    request_checksum  = "when_required"
+    response_checksum = "when_required"
   }
 
   retention {

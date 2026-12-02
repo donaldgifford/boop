@@ -88,9 +88,6 @@ created: 2026-12-02
 - [Testing Plan](#testing-plan)
 - [Dependencies](#dependencies)
 - [Open Questions](#open-questions)
-  - [OQ4: Which object store do the tests run against?](#oq4-which-object-store-do-the-tests-run-against)
-  - [OQ7: Who decodes CycloneDX, SPDX, SARIF and OSV?](#oq7-who-decodes-cyclonedx-spdx-sarif-and-osv)
-  - [OQ10: Can more than one scan App be configured?](#oq10-can-more-than-one-scan-app-be-configured)
 - [Resolved Questions](#resolved-questions)
 - [References](#references)
 <!-- markdownlint-restore -->
@@ -134,9 +131,12 @@ requests and the homelab.
   advisories, findings, imports, sources, effects, images, policy plans
   and assessments.
 - An object store client and the `store.artifacts` settings.
-- `boopd scan-worker`, the scan App, the `boopd-scan` queue, the
-  `boopd_scan` database role and the three runners.
-- The importer, `boopd import`, pull sources and `boopd import-api`.
+- The `boopd-scan` binary and image, off by default behind the chart
+  value `security.enabled` (OQ11); its `worker` role, the scan Apps,
+  the `boopd-scan` queue, the `boopd_scan` database role and the
+  three runners.
+- The importer, `boopd-scan import`, pull sources and
+  `boopd-scan import-api`.
 - `EffectWorkflow`, buckets, generated Renovate package rules.
 - Image effects, after INV-0006.
 - Security policies, the release set in `PlanRun` and its fallback.
@@ -148,6 +148,12 @@ requests and the homelab.
 <!--docz:out-of-scope:start-->
 ### Out of Scope
 
+- Pooling several Renovate Apps over the same repositories. Several
+  Renovate Apps are already allowed, each over its own
+  installations. Sharing one repository between them changes who
+  authors a branch and a pull request, which Renovate uses to
+  decide whether a branch was edited by someone else. It needs its
+  own design.
 - A Wiz adapter (DESIGN-0008: no tenant to test against).
 - Suppression records, SAST runners and pull-request-head scans.
 - Scanning images that repositories build.
@@ -195,12 +201,18 @@ What has to be known and in place before any schema is written.
   Gates Phase 17.
 - [ ] 1.8 New Go modules: `packageurl-go`, `aws-sdk-go-v2` (`config`,
   `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
-  dependency.
+  dependency, and the decoders of OQ7: `cyclonedx-go`, `tools-golang`,
+  `go-sarif`. Check whether the OSV schema's Go bindings cover the
+  fields read; if not, OSV keeps a boopd struct.
 - [ ] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
-- [ ] 1.10 `internal/artifacts/artifactstest`: a throwaway Garage
-  container for integration tests, with a bucket and a key created at
-  start (OQ4).
+- [ ] 1.10 `internal/artifacts/artifactstest`: two throwaway object
+  stores for integration tests, started through the docker CLI as
+  `storetest` starts Postgres (OQ4). `Floci(t)` runs `floci/floci` and
+  returns settings at the SDK's defaults. `Garage(t)` runs
+  `dxflrs/garage`, assigns its layout, creates a bucket and a key, and
+  returns the settings Garage needs. Both images are pinned by tag and
+  digest with a Renovate annotation.
 - [ ] 1.11 `test/stub-scanner`: an image that replays recorded Syft,
   Grype and Trivy output for a fixture repository, as
   `test/stub-renovate` does for Renovate (OQ5). Bake target
@@ -291,14 +303,21 @@ their data.
 - [ ] 3.1 `internal/artifacts`: `Put`, `Get`, `Stat`, `Delete` and
   `List` over an S3-compatible bucket with `aws-sdk-go-v2`; keys built
   by typed helpers for `sbom/…`, `scan/…` and `import/…`; SHA-256
-  computed on write and checked on read. The client sets path-style
-  addressing, and `RequestChecksumCalculation` and
-  `ResponseChecksumValidation` to `WhenRequired`: the SDK's default
-  CRC32 trailers (since its 2025-01-15 release) make uploads to Garage
-  fail or hang.
+  computed on write and checked on read. The client takes its
+  addressing style and its two checksum modes from the config and sets
+  nothing the config does not (OQ3). Its tests run against both stores
+  of task 1.10, and one test proves the SDK's defaults fail against
+  Garage, so the documented Garage settings stay true.
 - [ ] 3.2 `internal/config`: `store.artifacts` (endpoint, bucket,
-  region, `credentials_secret_ref`) and the four `store.retention`
-  settings; validation; `docs/config.md` and `examples/boopd.hcl`.
+  region, `credentials_secret_ref`, `path_style`, `request_checksum`
+  and `response_checksum`, each `when_supported` or `when_required`)
+  and the four `store.retention` settings; validation;
+  `docs/config.md`, with a table of the settings Garage, AWS S3 and B2
+  need, and `examples/boopd.hcl`. Unset means the SDK's default:
+  virtual-hosted addressing and `when_supported`. Garage needs
+  `path_style = true` and both checksums `when_required`, because the
+  SDK's default CRC32 trailers (since its 2025-01-15 release) make
+  uploads to Garage fail or hang.
 - [ ] 3.3 `findings.synced` over the inline cap carries an object key,
   and its apply reads the object (DESIGN-0006 OQ7). The cap is the one
   `RunResult.Dependencies` uses.
@@ -374,22 +393,26 @@ nothing else yet.
 #### Tasks
 
 - [ ] 5.1 `internal/config`: `role` on `app` (`renovate` by default,
-  `scan`); the `scans` block; `runner` blocks. Validation: at most one
-  App per role in this version, and no write permission asked by a
-  scan App.
-- [ ] 5.2 `cmd/boopd/scan_worker.go`: `boopd scan-worker --config`. It
-  reads the scan App's key and the `boopd_scan` DSN and never the
-  Renovate App's key.
+  `scan`); the `scans` block; `runner` blocks; `security.enabled`.
+  Any number of Apps of either role (OQ10). Validation: no write
+  permission asked by a scan App.
+- [ ] 5.2 `cmd/boopd-scan`: a second main package (OQ11) with
+  `boopd-scan worker --config`. It reads the scan Apps' keys and the
+  `boopd_scan` DSN and never a Renovate App's key. `Dockerfile` and
+  `docker-bake.hcl` gain a `boopd-scan` target, `.goreleaser.yml` a
+  second build, and `just e2e` imports the image. A test fails if
+  `cmd/boopd` comes to import `internal/scan`, `internal/imports` or
+  the classifier packages.
 - [ ] 5.3 `internal/worker`: a second registration set on the
   `boopd-scan` queue, with its own readiness and graceful stop.
 - [ ] 5.4 `DiscoveryWorkflow` for an App of role `scan`: no config
   probe, no pull-request reconcile, a `discovered` signal to
   `ScanWorkflow`. Behind a version gate, with replay tests from the
   recorded histories proving Renovate discovery is unchanged.
-- [ ] 5.5 The `discovery/<app>` Schedule for the scan App targets the
+- [ ] 5.5 The `discovery/<app>` Schedule of each scan App targets the
   `boopd-scan` queue.
-- [ ] 5.6 `InstallationWorkflow` runs for the scan App's installations
-  with `ReadRateLimit` through that App's key.
+- [ ] 5.6 `InstallationWorkflow` runs for each scan App's
+  installations with `ReadRateLimit` through that App's key.
 - [ ] 5.7 `CapacityWorkflow` gains the second cap,
   `scans.max_concurrent`, with its own lease kind. Replay tests.
 - [ ] 5.8 Onboarding rules: skip archived repositories, forks unless
@@ -401,13 +424,19 @@ nothing else yet.
   `push` deliveries.
 - [ ] 5.11 Names in `internal/workflows/names.go` for every workflow
   and activity of phases 5 to 8.
+- [ ] 5.12 Several scan Apps over one repository: `ScanWorkflow`
+  keeps the installations that reach it, and `PlanScan` takes its
+  lease from the one with the most budget left. A test with two scan
+  Apps, one of them exhausted.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
 #### Success Criteria
 
-- With no App of role `scan`, `boopd scan-worker` starts, registers
+- With no App of role `scan`, `boopd-scan worker` starts, registers
   nothing and stays ready.
+- With two scan Apps over one repository and one out of budget, the
+  scan runs on the other.
 - With one, a discovery pass lists its repositories and the Renovate
   worker's histories replay unchanged.
 - The scan worker's pod spec in the chart mounts only the scan App's
@@ -427,9 +456,9 @@ The first producer: an SBOM for every scanned repository.
 
 - [ ] 6.1 `internal/scan`: the `Runner` interface, `Phase`, `Target`
   and a registry of runners by name.
-- [ ] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON,
-  with golden tests over the recordings of task 1.12.
-- [ ] 6.3 `boopd scan fetch` and `boopd scan upload` (OQ6): the init
+- [ ] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
+  through the decoder of task 10.2, with golden tests over the recordings of task 1.12.
+- [ ] 6.3 `boopd-scan fetch` and `boopd-scan upload` (OQ6): the init
   and final containers. Fetch downloads the commit tarball and refuses
   one over `max_tarball`. Upload validates, enforces the size cap and
   writes objects under this scan's key prefix only.
@@ -527,7 +556,7 @@ Vulnerability findings that follow the database, not the last push.
 - [ ] 8.2 `internal/scan/trivy`: `Args` for
   `--scanners misconfig,secret,license`, offline; `Parse` into the
   three kinds; golden tests.
-- [ ] 8.3 `boopd scan upload` strips secret match text before any
+- [ ] 8.3 `boopd-scan upload` strips secret match text before any
   object is written, and the parser never reads it.
 - [ ] 8.4 The secret fingerprint: SHA-256 of rule, file path and the
   scanner's redacted match.
@@ -567,18 +596,27 @@ Vulnerability findings that follow the database, not the last push.
 - [ ] 9.5 The second ingest secret and route.
 - [ ] 9.6 `values.yaml`, `values.schema.json` and `_config.tpl` render
   the new `boopd.hcl` blocks.
-- [ ] 9.7 helm-unittest suites: nothing renders with scanning off; the
+- [ ] 9.7 helm-unittest suites: with `security.enabled` off the
+  rendered manifests equal the chart's output before this work; the
   Renovate worker never mounts the scan App's key and the reverse; the
   collision check covers the new names.
 - [ ] 9.8 `just helm-docs`.
+- [ ] 9.9 `security.enabled`, false by default, gates every template
+  and every `boopd.hcl` block of phases 9, 11, 13 to 15 and 17, and
+  is rendered into `boopd.hcl` so `/capabilities` (task 4.4) and
+  `PlanRun` read it. `security.image` names the `boopd-scan` image,
+  which follows the chart's version. Migrations run either way; the
+  tables stay empty.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
 #### Success Criteria
 
 - `just helm-test` passes, and `boopd config validate` accepts the
-  rendered file with scanning on and off.
-- The chart e2e (`TestChart_*`) installs with scanning on, and a scan
+  rendered file with `security.enabled` on and off.
+- An install with default values is the Renovate service and nothing
+  else: no scan worker, no second image pulled.
+- The chart e2e (`TestChart_*`) installs with it on, and a scan
   completes against the stubs.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -594,9 +632,13 @@ Vulnerability findings that follow the database, not the last push.
 - [ ] 10.1 `internal/imports`: `Adapter`, `Document`, the importer and
   subject resolution in the four steps of DESIGN-0008 § Resolving the
   subject.
-- [ ] 10.2 Decoders `cyclonedx`, `spdx`, `sarif`, `osv` and `boopd`
-  (OQ7), each with golden documents, including the files Syft and
-  Trivy produce.
+- [ ] 10.2 `internal/imports/decode`: decoders `cyclonedx`, `spdx`,
+  `sarif`, `osv` and `boopd` (OQ7). Each is a boopd type that embeds
+  the upstream library's document (`cyclonedx-go`, `tools-golang`,
+  `go-sarif`) and has one method that returns `imports.Document`. No
+  other package imports those libraries; a test checks it. Golden
+  documents for each, including the files Syft and Trivy produce, and
+  a document the library accepts and boopd must refuse.
 - [ ] 10.3 Hostile-document handling: size, depth and count caps; text
   stored plain and length-capped; a non-purl dropped from the package
   columns; URLs kept only with an `https` scheme.
@@ -606,7 +648,7 @@ Vulnerability findings that follow the database, not the last push.
   `import.rejected` and `source.stale`, with applies and rebuild.
 - [ ] 10.6 `internal/config`: `source` blocks (adapter, mode, `every`,
   `stale_after`, limits).
-- [ ] 10.7 `boopd import --source <name> --file <path>`.
+- [ ] 10.7 `boopd-scan import --source <name> --file <path>`.
 - [ ] 10.8 `ImportWorkflow` per source on a Schedule, on the
   `boopd-scan` queue; a cursor in `sources`.
 - [ ] 10.9 The `osv` pull source: queries by the purls boopd already
@@ -622,7 +664,7 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:criteria:start-->
 #### Success Criteria
 
-- `boopd import` of a CycloneDX file with a `vulnerabilities` section
+- `boopd-scan import` of a CycloneDX file with a `vulnerabilities` section
   produces components and findings under the named source.
 - A hostile fixture set is rejected or stored inert, never partially
   applied.
@@ -639,7 +681,7 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 11.1 `cmd/boopd/import_api.go` and `internal/imports/api`:
+- [ ] 11.1 `cmd/boopd-scan/import_api.go` and `internal/imports/api`:
   `POST /imports`. The handler stores the document, appends
   `import.received` and signals the workflow; it parses nothing.
 - [ ] 11.2 OIDC validation as `boopd api` does it, and the `writer`
@@ -769,7 +811,7 @@ are revised when the investigation concludes (OQ8).
   `registry` blocks) with its validation.
 - [ ] 14.4 `ResolveImages`: tag to digest by `HEAD`, the platform
   manifest, the allowlist, and every `unknown` reason.
-- [ ] 14.5 The image Job: `boopd scan fetch-image` pulls to an OCI
+- [ ] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
   layout under a size limit; Syft reads `oci-dir:` with no network;
   upload. Golden YAML.
 - [ ] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
@@ -1081,7 +1123,9 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 - [ ] 21.5 `.github/workflows/ci.yml`: the stub scanner image in the
   e2e jobs; a job that runs the real scanner images against the
   fixture trees and does not gate merges (OQ5).
-- [ ] 21.6 `release.yml` and `docker-bake.hcl`: the `boop-trivy` image.
+- [ ] 21.6 `release.yml` and `docker-bake.hcl`: the `boopd-scan` and
+  `boop-trivy` images, signed and attested as `boopd` is, at the same
+  version.
 - [ ] 21.7 `docs/config.md` for every new block; its completeness test
   passes.
 - [ ] 21.8 New `docs/scanning.md` (the scan App, the bucket, the
@@ -1159,7 +1203,7 @@ The tasks marked (human) are done by a person on the homelab.
 <!-- markdownlint-disable MD013 -->
 | File | Action | Description |
 | - | - | - |
-| `go.mod`, `mise.toml`, `justfile`, `docker-bake.hcl` | Modify | Phases 1, 8, 21: modules, recipes, the stub and Trivy images |
+| `go.mod`, `mise.toml`, `justfile`, `Dockerfile`, `docker-bake.hcl`, `.goreleaser.yml` | Modify | Phases 1, 5, 8, 21: modules, recipes, the `boopd-scan`, stub and Trivy images |
 | `internal/purl/*` | Modify | Phases 2, 14: canonical form, `Base`, `pkg:oci` from a digest |
 | `internal/findings/*` | Create | Phase 2: record types, severity, fingerprint |
 | `internal/store/migrations/0008` to `0015` | Modify | Phases 2, 6, 10, 12, 14, 15, 16: schema and grants |
@@ -1172,7 +1216,8 @@ The tasks marked (human) are done by a person on the homelab.
 | `internal/kube/*` | Modify | Phase 6: multi-container Jobs |
 | `internal/workflows/{scan,match,import,effect,image,assess,discovery,capacity,names}.go` | Modify | Phases 5 to 7, 10, 12, 14, 16: workflows and gates |
 | `internal/activities/{scan,match,imports,effects,images,assess,plan}.go` | Modify | Phases 6, 7, 10, 12 to 17: activities |
-| `internal/worker/*`, `cmd/boopd/{scan_worker,scan,import,import_api}.go` | Modify | Phases 5, 6, 10, 11: roles and commands |
+| `cmd/boopd-scan/*` | Create | Phases 5, 6, 10, 11, 14: the second binary: `worker`, `fetch`, `upload`, `fetch-image`, `import`, `import-api` |
+| `internal/worker/*` | Modify | Phases 5, 6, 10, 11: roles and commands |
 | `internal/imports/**` | Create | Phases 10, 11: importer, decoders, push API |
 | `internal/effects/*`, `internal/policy/*`, `internal/assess/*`, `internal/classify/*` | Create | Phases 12, 14 to 17: pure logic and clients |
 | `internal/renovate/report.go` | Modify | Phases 12, 14: pending upgrades, digests |
@@ -1230,51 +1275,7 @@ The tasks marked (human) are done by a person on the homelab.
 <!--docz:open-questions:start-->
 ## Open Questions
 
-Three are open. The rest are under
-[Resolved Questions](#resolved-questions).
-
-### OQ4: Which object store do the tests run against?
-
-Reopened 2026-12-02. MinIO is out: its community images are gone from
-Docker Hub and its repository is archived. LocalStack is out as a
-default: since 2026.03 its image will not start without an account
-token.
-
-- **a** (recommended): a Garage container, the store the homelab runs,
-  started through the docker CLI the way `internal/store/storetest`
-  starts Postgres. No new test dependency.
-- **b**: a Garage container through `testcontainers-go`.
-- **c**: LocalStack with a CI auth token.
-- **d**: an in-process fake (`gofakes3`).
-- **other:**
-
-### OQ7: Who decodes CycloneDX, SPDX, SARIF and OSV?
-
-Reopened 2026-12-02 for discussion. The recommendation changed from
-"own structs for all four".
-
-- **a** (recommended): `cyclonedx-go` for CycloneDX, which is also what
-  Syft's output is read with; boopd's own structs for the small subsets
-  of SPDX 2.x, SARIF 2.1.0 and OSV it reads.
-- **b**: boopd's own structs for all four.
-- **c**: upstream libraries for all four (`cyclonedx-go`,
-  `tools-golang`, `go-sarif`).
-- **other:**
-
-### OQ10: Can more than one scan App be configured?
-
-`boopd.hcl` takes several `app` blocks today, one per GitHub App whose
-installations boopd runs Renovate for. The scan App is a second App
-with read-only permissions. The question is whether a deployment may
-configure two or more of those, for example one per GitHub
-organisation that will not share an App.
-
-- **a** (recommended): one scan App per deployment for now, and
-  `config validate` rejects a second. Several is a later change if an
-  estate needs it.
-- **b**: any number from the start, each with its own discovery
-  Schedule and budget, as Renovate Apps have.
-- **other:**
+None open. All eleven are answered below.
 
 ## Resolved Questions
 
@@ -1286,11 +1287,15 @@ Answered 2026-12-02.
 | - | - | - |
 | 1 | One implementation document or several? | **a**: this one document for all eight designs, with a milestone table |
 | 2 | How is the work split into pull requests? | **a**: one pull request per milestone, with the UI phase that belongs to it, each `minor` (task 22.1) |
-| 3 | Which object store client? | **b**: `aws-sdk-go-v2`. `minio-go` was the recommendation; MinIO's community edition is no longer distributed or maintained, and the AWS SDK works against Garage, S3 and B2 with the checksum settings in task 3.1 |
+| 3 | Which object store client? | **b**, amended: `aws-sdk-go-v2`, with the client settings a store may need (`path_style`, `request_checksum`, `response_checksum`) exposed in `store.artifacts` and left at the SDK's defaults unless set. `minio-go` was the recommendation; MinIO's community edition is no longer distributed or maintained |
+| 4 | Which object store do the tests run against? | **other**: two, Floci (`floci/floci`, an MIT-licensed AWS emulator) with the SDK's defaults and Garage with the settings Garage needs. The same suite runs against each. Both start through the docker CLI, as `internal/store/storetest` starts Postgres; `testcontainers-go` was the alternative and adds a dependency the repository does not have |
 | 5 | Do the e2e tests run the real scanners? | **a**: no, for now. A stub scanner image in the gating e2e and a job that does not gate merges for the real images. Real images in the gate may come later; it is not a requirement |
-| 6 | Where do the fetch and upload steps live? | **a**: subcommands of the `boopd` binary, run from boopd's own image |
+| 6 | Where do the fetch and upload steps live? | **a**, amended by OQ11: subcommands of the `boopd-scan` binary, run from its image |
+| 7 | Who decodes CycloneDX, SPDX, SARIF and OSV? | **other**: the upstream libraries decode (`cyclonedx-go`, `tools-golang`, `go-sarif`, and the OSV schema's Go bindings if they cover what is read), each behind a boopd type that embeds the library's document and returns boopd's own `imports.Document`. Library types stop at `internal/imports/decode` and never reach the store |
 | 8 | Does image effects stay in this document? | **a**: yes, as Phase 14, gated on INV-0006 and revised when it concludes |
 | 9 | When do the designs leave Draft? | **a**: DESIGN-0006 to DESIGN-0011 and DESIGN-0013 become Approved when this document is accepted; DESIGN-0012 when INV-0006 concludes |
+| 10 | Can more than one scan App be configured? | **b**: any number of Apps of either role, each with its own discovery Schedule, installations and budgets. A repository reached through several scan Apps is scanned with the one that has the most budget left (task 5.12). Pooling several Renovate Apps over the same repositories is not in this document; see Out of Scope |
+| 11 | Is the security work its own binary and image, and is it on by default? (raised 2026-12-02) | A second binary and image, `boopd-scan`, from this repository, chart and release. Off by default behind the chart value `security.enabled`. ADR-0010 is amended to say so |
 <!-- markdownlint-restore -->
 <!--docz:open-questions:end-->
 

@@ -179,9 +179,10 @@ flowchart LR
   MW --> REC
 ```
 
-- **`boopd scan-worker`**: a new role. It polls the `boopd-scan` task
+- **`boopd-scan worker`**: a new role, in its own binary and image
+  (ADR-0010 as amended 2026-12-02). It polls the `boopd-scan` task
   queue and registers the scan workflows and activities. It holds the
-  scan App's key and the `boopd_scan` database role. It does not hold
+  scan Apps' keys and the `boopd_scan` database role. It does not hold
   the Renovate App's key.
 - **`ScanWorkflow`**: one entity workflow per repository, ID
   `scan/github/<repository id>` (ADR-0002's pattern). It waits for a
@@ -193,7 +194,11 @@ flowchart LR
 
 ### The scan App
 
-A second GitHub App, `boop-scan` in the examples, with:
+A second GitHub App, `boop-scan` in the examples. Any number of Apps
+of role `scan` may be configured, as with Renovate Apps (IMPL-0007
+OQ10). Each has its own discovery Schedule, installations and budgets,
+and a repository reached through several is scanned with whichever has
+the most budget left. Each has:
 
 - Repository permissions: `contents: read`, `metadata: read`.
 - One optional permission, `Dependabot alerts: read`, only when
@@ -406,13 +411,15 @@ runner "grype" {
 
 ### Commands
 
-- `boopd scan-worker --config <file>`: the new role.
+- `boopd-scan worker --config <file>`: the new role.
 - `boopd config validate` checks runner blocks, that an app with
   `role = "scan"` asks for no write permission, and that a
   `github-dependabot` source names an App of that role.
 
 ### Chart
 
+- `security.enabled`, false by default. Everything below renders only
+  when it is on, from the `boopd-scan` image.
 - A `scanWorker` Deployment, its ServiceAccount and RBAC for Jobs in
   the scan namespace.
 - The deny-all-egress NetworkPolicy for scanner containers and the

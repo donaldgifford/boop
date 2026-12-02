@@ -153,7 +153,8 @@ flowchart LR
 - **Drop.** The same workflow, with an activity that lists a bucket
   prefix for objects newer than its cursor. This is the shape of a
   scheduled SBOM export to S3.
-- **Push.** `POST /api/v1/imports` on a new `boopd import-api` role.
+- **Push.** `POST /api/v1/imports` on a new `boopd-scan import-api`
+  role.
   The body is one document. The handler stores it as an object,
   appends an `import.received` event and signals the workflow; it does
   no parsing in the request.
@@ -319,9 +320,9 @@ source "ci" {
 
 ### Commands and chart
 
-- `boopd import-api --config <file>`: the push endpoint, with its own
+- `boopd-scan import-api --config <file>`: the push endpoint, with its own
   Service and Ingress or HTTPRoute, separate from the read API.
-- `boopd import --source <name> --file <path>`: the same importer from
+- `boopd-scan import --source <name> --file <path>`: the same importer from
   a shell, for backfills.
 <!--docz:api-changes:end-->
 
@@ -365,8 +366,8 @@ finding directly.
 <!--docz:rollout:start-->
 ## Migration / Rollout Plan
 
-1. The importer and the `boopd import` command, with CycloneDX and
-   SPDX. Useful at once for backfills.
+1. The importer and the `boopd-scan import` command, with CycloneDX
+   and SPDX. Useful at once for backfills.
 2. The `osv` pull source in the homelab, as a second opinion beside
    Grype. Differences between the two are reviewed before anything
    else is added.
