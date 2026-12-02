@@ -11,6 +11,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(impl)* IMPL-0007 plan for DESIGN-0006 to 0013
 - *(impl)* IMPL-0007 answers; aws-sdk-go-v2 for the object store
 - *(impl)* Boopd-scan binary, off by default; IMPL-0007 questions closed
+- *(inv)* INV-0006 Part 1, image digests in Renovate's report
 
 ## [0.14.4] - 2026-11-25
 
