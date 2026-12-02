@@ -13,6 +13,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(impl)* Boopd-scan binary, off by default; IMPL-0007 questions closed
 - *(inv)* INV-0006 Part 1, image digests in Renovate's report
 - *(inv)* INV-0006 Part 2, image updates and policy tiers
+- *(design)* Apply INV-0006 to DESIGN-0012 and IMPL-0007 Phase 14
 
 ## [0.14.4] - 2026-11-25
 
