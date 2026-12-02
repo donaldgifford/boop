@@ -227,7 +227,15 @@ and `value_to` (the tag as written, `currentValue` and `newValue`) and
    media type: `application/vnd.cncf.helm.config.v1+json` for a chart,
    and anything other than an OCI or Docker image config otherwise.
    The manager cannot decide it: in the homelab every chart came
-   through `kustomize`, which also lists real images.
+   through `kustomize`, which also lists real images. Renovate does
+   mark those entries, though: its kustomize extractor gives a
+   `helmCharts` entry `depType: "HelmChart"` (checked in 44.149.2),
+   and boopd stores `dep_type` on `dependencies`. A row whose
+   dependency has that type is `not-an-image` with no request at all.
+   Other managers name their chart entries differently, so the media
+   type stays as the rule and the `dep_type` list is a shortcut.
+   This is not something a Renovate setting changes: an OCI chart is
+   looked up through the `docker` datasource by design.
 6. The mapping is stored in `image_refs` and resolved again after
    `tag_ttl` (default 24 hours), or at once when a later report gives
    a digest for that reference.

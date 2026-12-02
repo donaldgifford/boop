@@ -822,7 +822,9 @@ The tasks below follow the amended design.
 - [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
   `HEAD` on `<repository>:<value>`; then the platform manifest, always;
   the allowlist; equal digests as "no change"; and every `unknown`
-  reason, with `not-an-image` by the manifest's config media type,
+  reason, with `not-an-image` by the dependency's `dep_type`
+  (`HelmChart`) where Renovate gives one and by the manifest's config
+  media type otherwise,
   `no-reference`, and `rate-limited` with a retry time on a `429`.
   Rows without a pull request are included; `dashboard_items` is not
   read.
