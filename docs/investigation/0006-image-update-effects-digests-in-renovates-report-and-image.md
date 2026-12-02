@@ -23,7 +23,7 @@ created: 2026-11-30
 - [Findings](#findings)
   - [Observation 1: the report has newDigest, and boopd drops it](#observation-1-the-report-has-newdigest-and-boopd-drops-it)
   - [Observation 2: digests are in the report only where the repository pins them](#observation-2-digests-are-in-the-report-only-where-the-repository-pins-them)
-  - [Observation 3](#observation-3)
+  - [Observation 3: nearly every image update lands in a top tier](#observation-3-nearly-every-image-update-lands-in-a-top-tier)
 - [Conclusion](#conclusion)
 - [Recommendation](#recommendation)
 - [References](#references)
@@ -33,7 +33,8 @@ created: 2026-11-30
 <!--docz:question:start-->
 ## Question
 
-**Part 1 was run on 2026-12-02; Part 2 has not been run.** Opened on
+**Both parts were run on 2026-12-02.** Part 2 covers 81 of 101 image
+updates; 19 were stopped by Docker Hub's pull limit. Opened on
 2026-11-30 from DESIGN-0012. IMPL-0007 Phase 14 waits on Part 1 and
 its task 14.10 on Part 2.
 
@@ -144,10 +145,10 @@ The answers change DESIGN-0012's data model (`image_refs` and what
 | Renovate | Part 1: 44.149.2, the image pinned in `charts/boopd/values.yaml` (`renovate:44-full@sha256:fc07a287…`); Observation 1 is from 44.179.2 |
 | Scratch repository | `donaldgifford/boop-fixture-image-digests` (private), commit of 2026-12-02 |
 | Registry client | `crane` 0.20.6 |
-| Syft, Grype | the versions DESIGN-0007's runners would pin; recorded when run |
-| Grype database | one build for the whole of Part 2; its timestamp recorded |
+| Syft, Grype | 1.54.1 and 0.117.0, run on a workstation with `registry:<image>@<digest>` |
+| Grype database | schema v6.1.10, built 2026-12-02T06:27:14Z, one build for the whole of Part 2 |
 | Platform | `linux/amd64` |
-| Data | the homelab's boopd store, read through `boopd_ro` |
+| Data | the homelab's boopd store, read through `boopd_ro` on 2026-12-02: `branch_updates` where `datasource = 'docker'` |
 <!--docz:environment:end-->
 
 <!--docz:findings:start-->
@@ -242,16 +243,93 @@ What boopd's parser stores for these today:
 Not run: the private-registry case. The homelab registry's address and
 a pull credential were not at hand.
 
-### Observation 3
+### Observation 3: nearly every image update lands in a top tier
 
-Pending Part 2.
+Part 2, run on 2026-12-02.
+
+**What the store holds.** 378 rows of the `docker` datasource in 28
+repositories, 183 distinct updates:
+
+| Updates | What they are | Scanned |
+| --- | --- | --- |
+| 101 | a tag changed, on a public registry | yes |
+| 53 | `pinDigest`: the same image on both sides | no, nothing changes |
+| 22 | Helm charts and devcontainer features in an OCI registry | no, not images |
+| 4 | `digest`: the old digest is in the repository file only | no |
+| 3 | a private registry or package | no |
+
+- **`dashboard_items` could not be used.** Its `deps` column holds
+  names only, with no versions. Every waiting update that was scanned
+  came from `branch_updates`.
+- **Charts come through the `docker` datasource.** 22 of 183 updates
+  are OCI Helm charts (`…/charts/…`, `…-helm/…`) or devcontainer
+  features. DESIGN-0012 has no rule for them.
+
+**What could be scanned.** 174 images for the 101 updates:
+
+| Outcome | Images |
+| --- | --- |
+| SBOM and match | 147 |
+| Docker Hub `TOOMANYREQUESTS` (anonymous pull limit) | 25 |
+| tag unknown (`rancher/k3s:v1.36.5`; the real tag is `v1.36.5-k3s1`) | 1 |
+| Syft failed (`node:24.23.0`) | 1 |
+
+- **Sizes are small.** Compressed `linux/amd64` size: median 75 MiB,
+  90th percentile 322 MiB, largest 544 MiB, 18.9 GiB for all 147. None
+  is near 4 GiB.
+- **Two images gave an empty SBOM** (`jdxcode/mise`, both sides).
+- **The anonymous pull limit was reached partway through one pass** of
+  about 100 Docker Hub images from one address.
+- **The stored version is not the tag, again.** `golang:1.26.10` was
+  scanned where a repository uses `1.26.10-bookworm` or an Alpine
+  variant, and `rancher/k3s` could not be resolved at all. The tiers
+  below are for the default variant of each image.
+
+**Tiers.** 81 updates had both sides matched; one more was `empty` and
+19 were `unknown`.
+
+| Tier | Counting every fix (DESIGN-0010's table) | Counting known-exploited only |
+| --- | --- | --- |
+| `kev` | 40 | 40 |
+| `critical` | 23 | 0 |
+| `high` | 9 | 0 |
+| `medium` | 4 | 0 |
+| `low` | 0 | 0 |
+| `routine` | 5 | 41 |
+
+- **72 of 81 (89%) are `kev`, `critical` or `high`.** Counting image
+  fixes like package fixes ranks almost nothing.
+- **Known-exploited alone still takes half.** 40 of 81. The hypothesis
+  said few.
+- **One advisory is most of the `kev` tier.** CVE-2026-111497 in
+  brotli is fixed by 29 of the 40, as a Debian, Alpine or RPM package,
+  a Go module or inside the `node` binary. CVE-2023-4911 in glibc is
+  fixed by 11, the Harbor images among them. In 33 of the 40 a
+  known-exploited fix is in an OS package, and in 30 only there, not
+  in the application the image is for.
+- **The fixes are mostly the base image.** 20,554 fixed matches across
+  the 81 updates, 15,637 of them (76%) in `deb`, `apk` or `rpm`
+  packages. One `localstack` update alone fixes 4,009.
+- **A quarter of the fixes had no fix upstream on the old side.** 5,249
+  of 20,554 have a `fix_state` other than `fixed` in the `from` image.
+  They vanish because the package was removed or the distribution
+  changed, not because a patch was applied.
+- **`introduces_demote` rarely fires.** 2 of 81 updates introduce a
+  finding at or above the tier they fix.
+- **By update type the tiers do not separate either.** Of 10 patch
+  updates, 2 are `kev`, 1 `critical` and 4 `high`.
+
+Not done: step 6, the hand review of whether each update should have
+gone ahead of a routine one. With 72 of 81 in the top three tiers there
+is no order to compare a person's against.
 <!--docz:findings:end-->
 
 <!--docz:conclusion:start-->
 ## Conclusion
 
-**Answer:** Inconclusive until Part 2 is run. Part 1 is answered:
-partly yes.
+**Answer:** No, on both: the report is not enough to name the images
+without the registry, and image fixes should not set a tier the way
+package fixes do.
 
 1. **Digests.** The hypothesis held. The report is enough to name both
    images only when the repository pins digests. For a plain tag
@@ -259,7 +337,14 @@ partly yes.
    digest is given it is always an image index. One thing the
    hypothesis missed: boopd must resolve from the tag as written
    (`currentValue`, `newValue`), which it does not store today.
-2. **Tiers.** Open.
+2. **Tiers.** The first half of the hypothesis held and the second
+   did not. 89% of image updates would be `kev`, `critical` or `high`.
+   Counting known-exploited advisories only still puts 49% in `kev`,
+   29 of those 40 from one advisory in a compression library. Neither
+   rule tells a person which image update to take first. 19 of 101
+   updates are missing from the numbers; they are well-known images
+   (`postgres`, `redis`, `python`, `node`) and are unlikely to move the
+   result.
 <!--docz:conclusion:end-->
 
 <!--docz:recommendation:start-->
@@ -282,12 +367,33 @@ From Part 1, for DESIGN-0012 and IMPL-0007 Phase 14:
   from the report, the platform manifest still has to be fetched.
 - **Use the committed log as the parser's golden fixture.**
 
-Still to settle, from Part 2:
+From Part 2:
 
-- Whether DESIGN-0012's first IMPL includes `drive_tiers_from_images`,
-  and with which rule: every fix, known-exploited only, or none.
+- **Leave `drive_tiers_from_images` out of IMPL-0007.** Drop task
+  14.10. Image effects are shown and counted and do not set a tier,
+  which is what DESIGN-0012 OQ6 chose as the default. A rule that
+  ranks image updates needs something neither tested rule has, such as
+  whether the vulnerable package is one the image's application uses.
+  That is a later design.
+- **Give `unknown` a reason for things that are not images:** an OCI
+  Helm chart or devcontainer feature under the `docker` datasource is
+  `not-an-image` and is never pulled.
+- **Registry credentials and a pull budget are required from the
+  start.** One pass over this small estate ran out of anonymous Docker
+  Hub pulls. `ResolveImages` and the fetch step need an authenticated
+  pull Secret per registry or a pull-through cache, and a `429` has to
+  end as `unknown: rate-limited` with a retry time, not as a failure.
+- **Store the tag as written** (Part 1's `value_from` and `value_to`)
+  before any of this is built. Without it the wrong variant is
+  scanned.
+- **Carry versions on waiting dashboard items**, or accept that image
+  effects cover only updates that have a branch.
+- **Summarise by package type in the UI.** "412 fixes, 380 in the base
+  image" says more than a tier.
 
-DESIGN-0012 is amended with the answers before its IMPL is created.
+DESIGN-0012 and IMPL-0007 Phase 14 are amended with these before
+Phase 14 starts. The 19 updates stopped by the pull limit can be run
+again with a Docker Hub login to complete the table.
 <!--docz:recommendation:end-->
 
 <!--docz:references:start-->
