@@ -372,21 +372,22 @@ effects:
 DESIGN-0010 gives an update the tier of the worst finding it fixes.
 Image effects do not set a tier, and there is no setting to make them.
 
-[INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md) measured it on 81 of the homelab's image updates:
+[INV-0006](../investigation/0006-image-update-effects-digests-in-renovates-report-and-image.md) measured it on 99 of the homelab's image updates:
 
 | Tier | Counting every fix | Counting known-exploited only |
 | --- | --- | --- |
-| `kev` | 40 | 40 |
-| `critical` | 23 | 0 |
-| `high` | 9 | 0 |
-| `medium` | 4 | 0 |
-| `routine` | 5 | 41 |
+| `kev` | 41 | 41 |
+| `critical` | 34 | 0 |
+| `high` | 12 | 0 |
+| `medium` | 5 | 0 |
+| `routine` | 7 | 58 |
 
-- Counted like package fixes, 89% of image updates are in the top
+- Counted like package fixes, 88% of image updates are in the top
   three tiers and would take every slot.
-- Known-exploited alone still takes half, and 29 of those 40 are one
+- Known-exploited alone still takes four in ten, and 30 of those 41
+  are one
   advisory in a compression library that most base images ship.
-- 76% of the fixed matches are in OS packages, and a quarter had no
+- 81% of the fixed matches are in OS packages, and over a quarter had no
   fix upstream on the old side.
 
 Neither rule tells a person which image update to take first. A rule
@@ -592,7 +593,7 @@ INV-0006. The body above is written to these decisions.
 | 3 | Which images are scanned? | **a**: only the `from` and `to` of a proposed update, waiting ones included. Amended: both come from `branch_updates`, which has a row for a branch held for approval; `dashboard_items` has no versions and is not read |
 | 4 | Which platforms? | **a**: `linux/amd64` only, configurable |
 | 5 | Do image vulnerabilities become rows of `findings`? | **a**: no. They are kept per digest and joined on read, and DESIGN-0006's rule that a finding is about a repository stands |
-| 6 | Do image effects set a DESIGN-0010 tier? | **a**, amended: no, and no setting. INV-0006 found 89% of image updates in the top three tiers and half in `kev` alone, so `drive_tiers_from_images` is not built |
+| 6 | Do image effects set a DESIGN-0010 tier? | **a**, amended: no, and no setting. INV-0006 found 88% of image updates in the top three tiers and 41% in `kev` alone, so `drive_tiers_from_images` is not built |
 | 7 | Which registries may boopd fetch from? | **a**: an allowlist of hosts with the common public registries as the default, plus configured private ones, and private address ranges denied in the NetworkPolicy |
 | 8 | How does boopd learn a tag's digest? | **a**: resolve it with a `HEAD` request, again after `tag_ttl`, and take Renovate's digest from the report when it has one. Confirmed by INV-0006, with two changes: the tag comes from `currentValue` and `newValue`, not from the purl, and the platform manifest is always fetched because a reported digest is an index |
 | 9 | What is written to the pull request for an image effect? | **a**: a body note with counts and the generic `security` label, with no severity label |

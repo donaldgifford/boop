@@ -33,8 +33,8 @@ created: 2026-11-30
 <!--docz:question:start-->
 ## Question
 
-**Both parts were run on 2026-12-02.** Part 2 covers 81 of 101 image
-updates; 19 were stopped by Docker Hub's pull limit. Opened on
+**Both parts were run on 2026-12-02.** Part 2 covers 99 of 101 image
+updates, after a second pass with a Docker Hub login. Opened on
 2026-11-30 from DESIGN-0012. IMPL-0007 Phase 14 waits on Part 1 and
 its task 14.10 on Part 2.
 
@@ -269,13 +269,15 @@ repositories, 183 distinct updates:
 
 | Outcome | Images |
 | --- | --- |
-| SBOM and match | 147 |
-| Docker Hub `TOOMANYREQUESTS` (anonymous pull limit) | 25 |
-| tag unknown (`rancher/k3s:v1.36.5`; the real tag is `v1.36.5-k3s1`) | 1 |
-| Syft failed (`node:24.23.0`) | 1 |
+| SBOM and match | 172 |
+| tag unknown (`rancher/k3s:v1.36.5` and `v1.37.2`; the real tags end `-k3s1`) | 2 |
 
-- **Sizes are small.** Compressed `linux/amd64` size: median 75 MiB,
-  90th percentile 322 MiB, largest 544 MiB, 18.9 GiB for all 147. None
+The first pass, anonymous, stopped at 147: 25 images got Docker Hub's
+`TOOMANYREQUESTS` and one Syft run failed beside them. A second pass
+the same day with a Docker Hub login completed all of those.
+
+- **Sizes are small.** Compressed `linux/amd64` size: median 84 MiB,
+  90th percentile 322 MiB, largest 544 MiB, 22.5 GiB for all 172. None
   is near 4 GiB.
 - **Two images gave an empty SBOM** (`jdxcode/mise`, both sides).
 - **The anonymous pull limit was reached partway through one pass** of
@@ -285,42 +287,42 @@ repositories, 183 distinct updates:
   variant, and `rancher/k3s` could not be resolved at all. The tiers
   below are for the default variant of each image.
 
-**Tiers.** 81 updates had both sides matched; one more was `empty` and
-19 were `unknown`.
+**Tiers.** 99 updates had both sides matched; one more was `empty` and
+one was `unknown`.
 
 | Tier | Counting every fix (DESIGN-0010's table) | Counting known-exploited only |
 | --- | --- | --- |
-| `kev` | 40 | 40 |
-| `critical` | 23 | 0 |
-| `high` | 9 | 0 |
-| `medium` | 4 | 0 |
+| `kev` | 41 | 41 |
+| `critical` | 34 | 0 |
+| `high` | 12 | 0 |
+| `medium` | 5 | 0 |
 | `low` | 0 | 0 |
-| `routine` | 5 | 41 |
+| `routine` | 7 | 58 |
 
-- **72 of 81 (89%) are `kev`, `critical` or `high`.** Counting image
+- **87 of 99 (88%) are `kev`, `critical` or `high`.** Counting image
   fixes like package fixes ranks almost nothing.
-- **Known-exploited alone still takes half.** 40 of 81. The hypothesis
-  said few.
+- **Known-exploited alone still takes four in ten.** 41 of 99. The
+  hypothesis said few.
 - **One advisory is most of the `kev` tier.** CVE-2026-111497 in
-  brotli is fixed by 29 of the 40, as a Debian, Alpine or RPM package,
+  brotli is fixed by 30 of the 41, as a Debian, Alpine or RPM package,
   a Go module or inside the `node` binary. CVE-2023-4911 in glibc is
-  fixed by 11, the Harbor images among them. In 33 of the 40 a
+  fixed by 11, the Harbor images among them. In 34 of the 41 a
   known-exploited fix is in an OS package, and in 30 only there, not
   in the application the image is for.
-- **The fixes are mostly the base image.** 20,554 fixed matches across
-  the 81 updates, 15,637 of them (76%) in `deb`, `apk` or `rpm`
+- **The fixes are mostly the base image.** 28,625 fixed matches across
+  the 99 updates, 23,293 of them (81%) in `deb`, `apk` or `rpm`
   packages. One `localstack` update alone fixes 4,009.
-- **A quarter of the fixes had no fix upstream on the old side.** 5,249
-  of 20,554 have a `fix_state` other than `fixed` in the `from` image.
+- **Over a quarter of the fixes had no fix upstream on the old side.**
+  7,950 of 28,625 have a `fix_state` other than `fixed` in the `from` image.
   They vanish because the package was removed or the distribution
   changed, not because a patch was applied.
-- **`introduces_demote` rarely fires.** 2 of 81 updates introduce a
+- **`introduces_demote` rarely fires.** 3 of 99 updates introduce a
   finding at or above the tier they fix.
-- **By update type the tiers do not separate either.** Of 10 patch
-  updates, 2 are `kev`, 1 `critical` and 4 `high`.
+- **By update type the tiers do not separate either.** Of 11 patch
+  updates, 2 are `kev`, 1 `critical` and 5 `high`.
 
 Not done: step 6, the hand review of whether each update should have
-gone ahead of a routine one. With 72 of 81 in the top three tiers there
+gone ahead of a routine one. With 87 of 99 in the top three tiers there
 is no order to compare a person's against.
 <!--docz:findings:end-->
 
@@ -338,13 +340,11 @@ package fixes do.
    hypothesis missed: boopd must resolve from the tag as written
    (`currentValue`, `newValue`), which it does not store today.
 2. **Tiers.** The first half of the hypothesis held and the second
-   did not. 89% of image updates would be `kev`, `critical` or `high`.
-   Counting known-exploited advisories only still puts 49% in `kev`,
-   29 of those 40 from one advisory in a compression library. Neither
-   rule tells a person which image update to take first. 19 of 101
-   updates are missing from the numbers; they are well-known images
-   (`postgres`, `redis`, `python`, `node`) and are unlikely to move the
-   result.
+   did not. 88% of image updates would be `kev`, `critical` or `high`.
+   Counting known-exploited advisories only still puts 41% in `kev`,
+   30 of those 41 from one advisory in a compression library. Neither
+   rule tells a person which image update to take first. Two of
+   101 updates are missing from the numbers.
 <!--docz:conclusion:end-->
 
 <!--docz:recommendation:start-->
@@ -394,8 +394,7 @@ From Part 2:
 DESIGN-0012 and IMPL-0007 Phase 14 were amended with these on
 2026-12-02. Waiting updates turned out to need nothing new: a branch
 held for approval has a `branch_updates` row (Observation 2), so
-`dashboard_items` is not read. The 19 updates stopped by the pull limit can be run
-again with a Docker Hub login to complete the table.
+`dashboard_items` is not read.
 <!--docz:recommendation:end-->
 
 <!--docz:references:start-->
