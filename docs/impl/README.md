@@ -38,7 +38,8 @@ docz create impl "Your Implementation Title"
 | IMPL-0002 | Release signing, chart tag, GitOps Redis secret and the run cap (issues 8-11) | Completed | 2026-10-12 | Donald Gifford | [0002-release-signing-chart-tag-gitops-redis-secret-and-the-run-cap.md](0002-release-signing-chart-tag-gitops-redis-secret-and-the-run-cap.md) |
 | IMPL-0003 | GraphQL probe lookup budget, timeout split and REST fallback (issue 14) | Completed | 2026-10-15 | Donald Gifford | [0003-graphql-probe-lookup-budget-timeout-split-and-rest-fallback.md](0003-graphql-probe-lookup-budget-timeout-split-and-rest-fallback.md) |
 | IMPL-0004 | Webhook ingest: ingest role, RepoWorkflow event and changed signals, delivery audit | In Progress | 2026-10-18 | Donald Gifford | [0004-webhook-ingest-ingest-role-repoworkflow-event-and-changed.md](0004-webhook-ingest-ingest-role-repoworkflow-event-and-changed.md) |
-| IMPL-0005 | Event store, API and management UI | Draft | 2026-10-18 | Donald Gifford | [0005-event-store-api-and-management-ui.md](0005-event-store-api-and-management-ui.md) |
+| IMPL-0005 | Event store, API and management UI | Completed | 2026-10-18 | Donald Gifford | [0005-event-store-api-and-management-ui.md](0005-event-store-api-and-management-ui.md) |
 | IMPL-0006 | Sandboxed execution of repository code in Renovate runs | In Progress | 2026-10-25 | Donald Gifford | [0006-sandboxed-execution-of-repository-code-in-renovate-runs.md](0006-sandboxed-execution-of-repository-code-in-renovate-runs.md) |
+| IMPL-0007 | Security data: findings, scanners, imports, update effects, policy, assessment and UI | Draft | 2026-12-02 | Donald Gifford | [0007-security-data-findings-scanners-imports-update-effects-policy.md](0007-security-data-findings-scanners-imports-update-effects-policy.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->

@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
+## [unreleased]
+
+### Documentation
+
+- *(design)* Security designs DESIGN-0006 to 0013, ADR-0010 and INV-0006
+- *(impl)* IMPL-0007 plan for DESIGN-0006 to 0013
+- *(impl)* IMPL-0007 answers; aws-sdk-go-v2 for the object store
+- *(impl)* Boopd-scan binary, off by default; IMPL-0007 questions closed
+
 ## [0.14.4] - 2026-11-25
 
 ### Bug Fixes
