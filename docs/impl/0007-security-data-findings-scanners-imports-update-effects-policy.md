@@ -186,9 +186,10 @@ What has to be known and in place before any schema is written.
   (2026-11-30).
 - [ ] 1.3 Answer this document's open questions and mark the designs
   per OQ9.
-- [ ] 1.4 INV-0006 Part 1 (digests in Renovate's report). Gates
+- [x] 1.4 INV-0006 Part 1 (digests in Renovate's report). Gates
   Phase 14.
-- [ ] 1.5 INV-0006 Part 2 (image fixes and tiers). Gates task 14.10.
+- [x] 1.5 INV-0006 Part 2 (image fixes and tiers). It removed
+  `drive_tiers_from_images` from Phase 14.
 - [ ] 1.6 Spike for DESIGN-0009 OQ3, on the Renovate image pinned in
   `examples/boopd.hcl`, recorded as a new investigation:
   - which matchers pin a package rule to one update
@@ -796,24 +797,35 @@ What each proposed update fixes, shown in boopd only.
 <!--docz:phase:start-->
 ### Phase 14: Image update effects
 
-Gated on INV-0006. The tasks below follow DESIGN-0012 as written and
-are revised when the investigation concludes (OQ8).
+INV-0006 concluded on 2026-12-02 and DESIGN-0012 was amended from it.
+The tasks below follow the amended design.
 
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 14.1 `internal/renovate/report.go` reads `currentDigest` and
-  `newDigest`; `branch_updates` stores them; `internal/purl` emits a
-  `pkg:oci` purl when a digest is known. Needed whatever INV-0006
-  finds (its Observation 1).
-- [ ] 14.2 Migration `0013_images.sql`: `image_refs`, `images`,
-  `image_matches`; `subject`, `count`, `remains` and `unknown_reason`
+- [ ] 14.1 `internal/renovate/report.go` reads `currentValue`,
+  `newValue`, `currentDigest` and `newDigest` into `UpdateTuple`;
+  `branch_updates` stores them as `value_from`, `value_to`,
+  `digest_from` and `digest_to`. The purls are unchanged. A golden
+  test over `testdata/renovate-44-image-digests.log` pins all nine
+  upgrades, `debian:12-slim` keeping its `-slim`. First, because the
+  rest of the phase resolves from these fields.
+- [ ] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
+  `image_refs` keyed by repository, reference and platform; `images`;
+  `image_matches` with counts by severity and package type; `subject`, `count`, `remains` and `unknown_reason`
   on `update_effects`.
 - [ ] 14.3 `internal/config`: `security.images` (platforms,
   `max_image_size`, `max_concurrent`, `tag_ttl`, `retention`, `allow`,
-  `registry` blocks) with its validation.
-- [ ] 14.4 `ResolveImages`: tag to digest by `HEAD`, the platform
-  manifest, the allowlist, and every `unknown` reason.
+  `registry` blocks with a credential, a `mirror` or both, for private
+  and public hosts) with its validation, and a warning when
+  `docker.io` is allowed with neither.
+- [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
+  `HEAD` on `<repository>:<value>`; then the platform manifest, always;
+  the allowlist; equal digests as "no change"; and every `unknown`
+  reason, with `not-an-image` by the manifest's config media type,
+  `no-reference`, and `rate-limited` with a retry time on a `429`.
+  Rows without a pull request are included; `dashboard_items` is not
+  read.
 - [ ] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
   layout under a size limit; Syft reads `oci-dir:` with no network;
   upload. Golden YAML.
@@ -825,20 +837,25 @@ are revised when the investigation concludes (OQ8).
   `update_effects` row per severity for an image.
 - [ ] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
   fields; `/images/{digest}` and its SBOM.
-- [ ] 14.10 `drive_tiers_from_images`, only if INV-0006 Part 2
-  supports it.
-- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets mounted
-  in the fetch container only, the ephemeral-storage limit.
-- [ ] 14.12 Tests: the in-process registry for resolution; the
-  allowlist cases; a layer that expands past the limit; the e2e with
+- [ ] 14.10 The effect summary by package type: "N fixes, M in the
+  base image" in the API and the pull-request note. Image effects set
+  no tier; a test proves `PlanRun` ignores them.
+- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets
+  (private registries and Docker Hub) mounted in the fetch container
+  only, the ephemeral-storage limit.
+- [ ] 14.12 Tests: the in-process registry for resolution, including
+  an index digest, a chart artifact and a `429` with `Retry-After`;
+  the allowlist cases; a layer that expands past the limit; the e2e with
   two fixture images in an in-cluster registry.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
 #### Success Criteria
 
-- INV-0006 is concluded and DESIGN-0012 is amended before task 14.2
-  starts.
+- The image-digests fixture resolves the right tag on each side:
+  `debian:12-slim`, not `debian:12`.
+- An OCI Helm chart update ends as `not-an-image` with no layer
+  pulled.
 - A Dockerfile update between the two fixture images shows one fix,
   with one pull per digest across two repositories.
 - A purl for a host outside the allowlist ends as `registry-denied`

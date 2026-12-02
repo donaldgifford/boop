@@ -1,7 +1,7 @@
 ---
 id: INV-0006
 title: "Image update effects: digests in Renovate's report, and image fixes in policy tiers"
-status: Open
+status: Concluded
 author: Donald Gifford
 created: 2026-11-30
 ---
@@ -391,8 +391,10 @@ From Part 2:
 - **Summarise by package type in the UI.** "412 fixes, 380 in the base
   image" says more than a tier.
 
-DESIGN-0012 and IMPL-0007 Phase 14 are amended with these before
-Phase 14 starts. The 19 updates stopped by the pull limit can be run
+DESIGN-0012 and IMPL-0007 Phase 14 were amended with these on
+2026-12-02. Waiting updates turned out to need nothing new: a branch
+held for approval has a `branch_updates` row (Observation 2), so
+`dashboard_items` is not read. The 19 updates stopped by the pull limit can be run
 again with a Docker Hub login to complete the table.
 <!--docz:recommendation:end-->
 
