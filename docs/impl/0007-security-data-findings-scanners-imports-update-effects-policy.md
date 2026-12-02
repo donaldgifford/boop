@@ -88,16 +88,10 @@ created: 2026-12-02
 - [Testing Plan](#testing-plan)
 - [Dependencies](#dependencies)
 - [Open Questions](#open-questions)
-  - [OQ1: One implementation document or several?](#oq1-one-implementation-document-or-several)
-  - [OQ2: How is the work split into pull requests?](#oq2-how-is-the-work-split-into-pull-requests)
-  - [OQ3: Which object store client?](#oq3-which-object-store-client)
   - [OQ4: Which object store do the tests run against?](#oq4-which-object-store-do-the-tests-run-against)
-  - [OQ5: Do the e2e tests run the real scanners?](#oq5-do-the-e2e-tests-run-the-real-scanners)
-  - [OQ6: Where do the fetch and upload steps live?](#oq6-where-do-the-fetch-and-upload-steps-live)
   - [OQ7: Who decodes CycloneDX, SPDX, SARIF and OSV?](#oq7-who-decodes-cyclonedx-spdx-sarif-and-osv)
-  - [OQ8: Does image effects stay in this document?](#oq8-does-image-effects-stay-in-this-document)
-  - [OQ9: When do the designs leave Draft?](#oq9-when-do-the-designs-leave-draft)
-  - [OQ10: How many Apps of role scan?](#oq10-how-many-apps-of-role-scan)
+  - [OQ10: Can more than one scan App be configured?](#oq10-can-more-than-one-scan-app-be-configured)
+- [Resolved Questions](#resolved-questions)
 - [References](#references)
 <!-- markdownlint-restore -->
 <!--toc:end-->
@@ -199,12 +193,14 @@ What has to be known and in place before any schema is written.
 - [ ] 1.7 Confirm Jev's endpoints: URL, model name and whether input
   leaves the deployment, for each provider that will be configured.
   Gates Phase 17.
-- [ ] 1.8 New Go modules: `packageurl-go`, the object store client
-  (OQ3), `go-containerregistry` as a direct dependency.
+- [ ] 1.8 New Go modules: `packageurl-go`, `aws-sdk-go-v2` (`config`,
+  `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
+  dependency.
 - [ ] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
-- [ ] 1.10 `internal/artifacts/artifactstest`: a throwaway object store
-  container for integration tests (OQ4).
+- [ ] 1.10 `internal/artifacts/artifactstest`: a throwaway Garage
+  container for integration tests, with a bucket and a key created at
+  start (OQ4).
 - [ ] 1.11 `test/stub-scanner`: an image that replays recorded Syft,
   Grype and Trivy output for a fixture repository, as
   `test/stub-renovate` does for Renovate (OQ5). Bake target
@@ -293,9 +289,13 @@ their data.
 #### Tasks
 
 - [ ] 3.1 `internal/artifacts`: `Put`, `Get`, `Stat`, `Delete` and
-  `List` over an S3-compatible bucket; keys built by typed helpers for
-  `sbom/…`, `scan/…` and `import/…`; SHA-256 computed on write and
-  checked on read.
+  `List` over an S3-compatible bucket with `aws-sdk-go-v2`; keys built
+  by typed helpers for `sbom/…`, `scan/…` and `import/…`; SHA-256
+  computed on write and checked on read. The client sets path-style
+  addressing, and `RequestChecksumCalculation` and
+  `ResponseChecksumValidation` to `WhenRequired`: the SDK's default
+  CRC32 trailers (since its 2025-01-15 release) make uploads to Garage
+  fail or hang.
 - [ ] 3.2 `internal/config`: `store.artifacts` (endpoint, bucket,
   region, `credentials_secret_ref`) and the four `store.retention`
   settings; validation; `docs/config.md` and `examples/boopd.hcl`.
@@ -1216,7 +1216,7 @@ The tasks marked (human) are done by a person on the homelab.
 - **PR #60 merged** (the designs, ADR-0010 and INV-0006).
 - **INV-0006** before Phase 14; the spike of task 1.6 before phases 12
   and 13; Jev's endpoints (task 1.7) before Phase 17.
-- **New Go modules:** `packageurl-go`, an S3 client,
+- **New Go modules:** `packageurl-go`, `aws-sdk-go-v2`,
   `go-containerregistry` (direct).
 - **Scanner images**, pinned by digest: Syft, Grype, Trivy.
 - **`@donaldgifford/design-system`**: a release with `SeverityCounts`,
@@ -1230,88 +1230,68 @@ The tasks marked (human) are done by a person on the homelab.
 <!--docz:open-questions:start-->
 ## Open Questions
 
-Each question lists options; **a** is the recommendation and the body
-above is written to it.
-
-### OQ1: One implementation document or several?
-
-- **a** (recommended): this one document for all eight designs, with a
-  milestone table, so the order and the gates between designs are in
-  one place.
-- **b**: one IMPL per design.
-- **c**: one IMPL per milestone (seven).
-- **other:**
-
-### OQ2: How is the work split into pull requests?
-
-- **a** (recommended): one pull request per milestone, with the UI
-  phase that belongs to it, each `minor` (task 22.1).
-- **b**: one pull request per phase.
-- **c**: backend first, all UI in one pull request at the end.
-- **other:**
-
-### OQ3: Which object store client?
-
-- **a** (recommended): `minio-go`. One small module, and it works
-  against Garage, MinIO and S3.
-- **b**: `aws-sdk-go-v2`.
-- **other:**
+Three are open. The rest are under
+[Resolved Questions](#resolved-questions).
 
 ### OQ4: Which object store do the tests run against?
 
-- **a** (recommended): a MinIO container in integration tests and in
-  k3d; Garage is verified in the homelab.
-- **b**: Garage everywhere, as the homelab runs it.
-- **c**: an in-memory fake.
-- **other:**
+Reopened 2026-12-02. MinIO is out: its community images are gone from
+Docker Hub and its repository is archived. LocalStack is out as a
+default: since 2026.03 its image will not start without an account
+token.
 
-### OQ5: Do the e2e tests run the real scanners?
-
-- **a** (recommended): no. A stub scanner image replays recorded
-  output in the gating e2e, and a separate job that does not gate
-  merges runs the real images and reports drift.
-- **b**: yes, the real images and a real database download in the
-  gating e2e.
-- **other:**
-
-### OQ6: Where do the fetch and upload steps live?
-
-- **a** (recommended): subcommands of the `boopd` binary
-  (`boopd scan fetch`, `boopd scan upload`), run from boopd's own
-  image.
-- **b**: a separate small image.
+- **a** (recommended): a Garage container, the store the homelab runs,
+  started through the docker CLI the way `internal/store/storetest`
+  starts Postgres. No new test dependency.
+- **b**: a Garage container through `testcontainers-go`.
+- **c**: LocalStack with a CI auth token.
+- **d**: an in-process fake (`gofakes3`).
 - **other:**
 
 ### OQ7: Who decodes CycloneDX, SPDX, SARIF and OSV?
 
-- **a** (recommended): boopd's own structs for the fields it reads,
-  with `encoding/json` under size and depth caps.
-- **b**: the upstream libraries (`cyclonedx-go`, `tools-golang`,
-  `go-sarif`).
+Reopened 2026-12-02 for discussion. The recommendation changed from
+"own structs for all four".
+
+- **a** (recommended): `cyclonedx-go` for CycloneDX, which is also what
+  Syft's output is read with; boopd's own structs for the small subsets
+  of SPDX 2.x, SARIF 2.1.0 and OSV it reads.
+- **b**: boopd's own structs for all four.
+- **c**: upstream libraries for all four (`cyclonedx-go`,
+  `tools-golang`, `go-sarif`).
 - **other:**
 
-### OQ8: Does image effects stay in this document?
+### OQ10: Can more than one scan App be configured?
 
-- **a** (recommended): yes, as Phase 14, gated on INV-0006 and revised
-  when it concludes.
-- **b**: no; its own IMPL after INV-0006.
+`boopd.hcl` takes several `app` blocks today, one per GitHub App whose
+installations boopd runs Renovate for. The scan App is a second App
+with read-only permissions. The question is whether a deployment may
+configure two or more of those, for example one per GitHub
+organisation that will not share an App.
+
+- **a** (recommended): one scan App per deployment for now, and
+  `config validate` rejects a second. Several is a later change if an
+  estate needs it.
+- **b**: any number from the start, each with its own discovery
+  Schedule and budget, as Renovate Apps have.
 - **other:**
 
-### OQ9: When do the designs leave Draft?
+## Resolved Questions
 
-- **a** (recommended): DESIGN-0006 to DESIGN-0011 and DESIGN-0013
-  become Approved when this document is accepted; DESIGN-0012 when
-  INV-0006 concludes.
-- **b**: each design becomes Approved when its milestone starts.
-- **c**: all eight now.
-- **other:**
+Answered 2026-12-02.
 
-### OQ10: How many Apps of role `scan`?
-
-- **a** (recommended): at most one in this version, checked by
-  `config validate`.
-- **b**: several, like Renovate Apps.
-- **other:**
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
+| OQ | Question | Decision |
+| - | - | - |
+| 1 | One implementation document or several? | **a**: this one document for all eight designs, with a milestone table |
+| 2 | How is the work split into pull requests? | **a**: one pull request per milestone, with the UI phase that belongs to it, each `minor` (task 22.1) |
+| 3 | Which object store client? | **b**: `aws-sdk-go-v2`. `minio-go` was the recommendation; MinIO's community edition is no longer distributed or maintained, and the AWS SDK works against Garage, S3 and B2 with the checksum settings in task 3.1 |
+| 5 | Do the e2e tests run the real scanners? | **a**: no, for now. A stub scanner image in the gating e2e and a job that does not gate merges for the real images. Real images in the gate may come later; it is not a requirement |
+| 6 | Where do the fetch and upload steps live? | **a**: subcommands of the `boopd` binary, run from boopd's own image |
+| 8 | Does image effects stay in this document? | **a**: yes, as Phase 14, gated on INV-0006 and revised when it concludes |
+| 9 | When do the designs leave Draft? | **a**: DESIGN-0006 to DESIGN-0011 and DESIGN-0013 become Approved when this document is accepted; DESIGN-0012 when INV-0006 concludes |
+<!-- markdownlint-restore -->
 <!--docz:open-questions:end-->
 
 <!--docz:references:start-->
