@@ -14,6 +14,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(inv)* INV-0006 Part 1, image digests in Renovate's report
 - *(inv)* INV-0006 Part 2, image updates and policy tiers
 - *(design)* Apply INV-0006 to DESIGN-0012 and IMPL-0007 Phase 14
+- *(design)* Mark OCI charts not-an-image from Renovate's depType
 
 ## [0.14.4] - 2026-11-25
 
