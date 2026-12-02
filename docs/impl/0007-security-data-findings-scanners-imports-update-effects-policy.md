@@ -153,7 +153,9 @@ requests and the homelab.
   installations. Sharing one repository between them changes who
   authors a branch and a pull request, which Renovate uses to
   decide whether a branch was edited by someone else. It needs its
-  own design.
+  own design, and is to be picked up after this document together
+  with a UI view of each App's API limits (the `core` and `graphql`
+  budgets `InstallationWorkflow` already tracks).
 - A Wiz adapter (DESIGN-0008: no tenant to test against).
 - Suppression records, SAST runners and pull-request-head scans.
 - Scanning images that repositories build.
@@ -203,12 +205,13 @@ What has to be known and in place before any schema is written.
   `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
   dependency, and the decoders of OQ7: `cyclonedx-go`, `tools-golang`,
   `go-sarif`. Check whether the OSV schema's Go bindings cover the
-  fields read; if not, OSV keeps a boopd struct.
+  fields read; if not, OSV keeps a boopd struct. `testcontainers-go`
+  as a test dependency (OQ4).
 - [ ] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
 - [ ] 1.10 `internal/artifacts/artifactstest`: two throwaway object
-  stores for integration tests, started through the docker CLI as
-  `storetest` starts Postgres (OQ4). `Floci(t)` runs `floci/floci` and
+  stores for integration tests, started with `testcontainers-go`
+  (OQ4). `Floci(t)` runs `floci/floci` and
   returns settings at the SDK's defaults. `Garage(t)` runs
   `dxflrs/garage`, assigns its layout, creates a bucket and a key, and
   returns the settings Garage needs. Both images are pinned by tag and
@@ -1288,7 +1291,7 @@ Answered 2026-12-02.
 | 1 | One implementation document or several? | **a**: this one document for all eight designs, with a milestone table |
 | 2 | How is the work split into pull requests? | **a**: one pull request per milestone, with the UI phase that belongs to it, each `minor` (task 22.1) |
 | 3 | Which object store client? | **b**, amended: `aws-sdk-go-v2`, with the client settings a store may need (`path_style`, `request_checksum`, `response_checksum`) exposed in `store.artifacts` and left at the SDK's defaults unless set. `minio-go` was the recommendation; MinIO's community edition is no longer distributed or maintained |
-| 4 | Which object store do the tests run against? | **other**: two, Floci (`floci/floci`, an MIT-licensed AWS emulator) with the SDK's defaults and Garage with the settings Garage needs. The same suite runs against each. Both start through the docker CLI, as `internal/store/storetest` starts Postgres; `testcontainers-go` was the alternative and adds a dependency the repository does not have |
+| 4 | Which object store do the tests run against? | **other**: two, Floci (`floci/floci`, an MIT-licensed AWS emulator) with the SDK's defaults and Garage with the settings Garage needs. The same suite runs against each. Both start with `testcontainers-go`, which becomes a test dependency of the repository: Keycloak and the other services later tests need have modules for it. `internal/store/storetest` keeps the docker CLI until someone moves it |
 | 5 | Do the e2e tests run the real scanners? | **a**: no, for now. A stub scanner image in the gating e2e and a job that does not gate merges for the real images. Real images in the gate may come later; it is not a requirement |
 | 6 | Where do the fetch and upload steps live? | **a**, amended by OQ11: subcommands of the `boopd-scan` binary, run from its image |
 | 7 | Who decodes CycloneDX, SPDX, SARIF and OSV? | **other**: the upstream libraries decode (`cyclonedx-go`, `tools-golang`, `go-sarif`, and the OSV schema's Go bindings if they cover what is read), each behind a boopd type that embeds the library's document and returns boopd's own `imports.Document`. Library types stop at `internal/imports/decode` and never reach the store |

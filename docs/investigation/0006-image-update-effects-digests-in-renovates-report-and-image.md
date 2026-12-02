@@ -22,7 +22,7 @@ created: 2026-11-30
 - [Environment](#environment)
 - [Findings](#findings)
   - [Observation 1: the report has newDigest, and boopd drops it](#observation-1-the-report-has-newdigest-and-boopd-drops-it)
-  - [Observation 2](#observation-2)
+  - [Observation 2: digests are in the report only where the repository pins them](#observation-2-digests-are-in-the-report-only-where-the-repository-pins-them)
   - [Observation 3](#observation-3)
 - [Conclusion](#conclusion)
 - [Recommendation](#recommendation)
@@ -33,9 +33,9 @@ created: 2026-11-30
 <!--docz:question:start-->
 ## Question
 
-**Not run yet.** Opened on 2026-11-30 from DESIGN-0012. Its IMPL waits
-on the two answers below. Observation 1 is already recorded, from
-fixtures in this repository.
+**Part 1 was run on 2026-12-02; Part 2 has not been run.** Opened on
+2026-11-30 from DESIGN-0012. IMPL-0007 Phase 14 waits on Part 1 and
+its task 14.10 on Part 2.
 
 1. **Digests.** For an update of the `docker` datasource, what does the
    pinned Renovate's report say about the digest on each side, and is
@@ -141,7 +141,9 @@ The answers change DESIGN-0012's data model (`image_refs` and what
 
 | Component | Version / Value |
 | --------- | --------------- |
-| Renovate | the image pinned in `examples/boopd.hcl` (`renovate:44-full`); Observation 1 is from 44.179.2 |
+| Renovate | Part 1: 44.149.2, the image pinned in `charts/boopd/values.yaml` (`renovate:44-full@sha256:fc07a287…`); Observation 1 is from 44.179.2 |
+| Scratch repository | `donaldgifford/boop-fixture-image-digests` (private), commit of 2026-12-02 |
+| Registry client | `crane` 0.20.6 |
 | Syft, Grype | the versions DESIGN-0007's runners would pin; recorded when run |
 | Grype database | one build for the whole of Part 2; its timestamp recorded |
 | Platform | `linux/amd64` |
@@ -174,9 +176,71 @@ Not shown by this fixture: an upgrade to a newer tag, a repository that
 already pins a digest (`currentDigest`), a waiting dashboard item, and
 what kind of manifest the digest names. Part 1 covers those.
 
-### Observation 2
+### Observation 2: digests are in the report only where the repository pins them
 
-Pending Part 1.
+Part 1, run on 2026-12-02 with Renovate 44.149.2 in `dryRun: full`. The
+log is kept as `internal/renovate/testdata/renovate-44-image-digests.log`.
+
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
+| Case | `updateType` | `currentValue` → `newValue` | `currentVersion` → `newVersion` | `currentDigest` | `newDigest` |
+| --- | --- | --- | --- | --- | --- |
+| tag, not pinned (`golang:1.27.2`) | `patch` | `1.27.2` → `1.27.4` | `1.27.2` → `1.27.4` | absent | absent |
+| tag and digest, newer tag (`golang:1.27.2@…`) | `patch` | `1.27.2` → `1.27.4` | `1.27.2` → `1.27.4` | `820153096fda…` | `6c84d962396d…` |
+| tag and digest, same tag rebuilt (`debian:12-slim@…`) | `digest` | `12-slim` → `12-slim` | `12` → absent | `56ff6d36d4eb…` | `e67eeead736f…` |
+| the same line, next major | `major` | `12-slim` → `13-slim` | `12` → `13` | `56ff6d36d4eb…` | `8aa5a7bf5a19…` |
+| digest only (`static-debian12@…`) | `digest` | absent → absent | absent → absent | `afa5c872c891…` | `d75cdd72874d…` |
+| tag with `pinDigests` on (`alpine:3.22`) | `pinDigest` | `3.22` → `3.22` | `3.22` → absent | absent | `49340b346798…` |
+| the same line, newer tag | `minor` | `3.22` → `3.24` | `3.22` → `3.24` | absent | `f59abe656b69…` |
+| Compose (`nginx:1.30.0`) | `minor` | `1.30.0` → `1.31.10` | `1.30.0` → `1.31.10` | absent | absent |
+| Kubernetes manifest (`redis:8.10.0`) | `minor` | `8.10.0` → `8.12.0` | `8.10.0` → `8.12.0` | absent | absent |
+<!-- markdownlint-restore -->
+
+- **`currentDigest` is what the file says.** It is present exactly when
+  the line pins a digest.
+- **`newDigest` is present when the result will be pinned:** the line
+  already pins a digest, or `pinDigests` applies. An update of a plain
+  tag has no digest on either side: three of the nine upgrades here,
+  and the manager made no difference.
+- **Every digest names an image index.** All nine distinct digests are
+  `application/vnd.oci.image.index.v1+json` with 5 to 16 entries. None
+  is a platform manifest, so one more request per side is always needed
+  to reach `linux/amd64`.
+- **The digests match the registry.** Each `newDigest` equals what
+  `crane digest <image>:<newValue>` returned the same day, and each
+  `currentDigest` is the one in the file.
+- **A waiting update has the same fields.** The run repeated with
+  `dependencyDashboardApproval` on gave the same nine upgrades with the
+  same digests, each branch with result `needs-approval`.
+- **The digest-only line is followed as `latest`.** Renovate proposed
+  the digest of `static-debian12:latest`, though the pinned digest was
+  the `nonroot` tag's. With no tag in the file, neither side has a
+  value or a version.
+
+What boopd's parser stores for these today:
+
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
+| Case | `purl_from` | `purl_to` |
+| --- | --- | --- |
+| `debian:12-slim`, rebuilt | `pkg:docker/library/debian@12` | `pkg:docker/library/debian@12-slim` |
+| `debian:12-slim` → `13-slim` | `pkg:docker/library/debian@12` | `pkg:docker/library/debian@13` |
+| `alpine:3.22`, `pinDigest` | `pkg:docker/library/alpine@3.22` | `pkg:docker/library/alpine@3.22` |
+| digest only | `pkg:docker/distroless/static-debian12?repository_url=gcr.io` | the same |
+| the rest | `…@<currentVersion>` | `…@<newVersion>` |
+<!-- markdownlint-restore -->
+
+- **The stored version is not always a tag that can be pulled.**
+  `tuples()` prefers `currentVersion` to `currentValue`, and Renovate's
+  version drops the variant: `12-slim` becomes `12`. `debian:12` is a
+  different and much larger image than `debian:12-slim`. Resolving the
+  stored purl by tag would compare the wrong images. This was not in
+  the hypothesis.
+- **Two of the nine have equal purls on both sides**, as Observation 1
+  found for `pinDigest`; a digest-only update is the second kind.
+
+Not run: the private-registry case. The homelab registry's address and
+a pull credential were not at hand.
 
 ### Observation 3
 
@@ -186,21 +250,40 @@ Pending Part 2.
 <!--docz:conclusion:start-->
 ## Conclusion
 
-**Answer:** Inconclusive. The spike has not been run. Observation 1
-already shows that boopd must read `newDigest` and `currentDigest` from
-the report for digest updates, whatever the rest finds.
+**Answer:** Inconclusive until Part 2 is run. Part 1 is answered:
+partly yes.
+
+1. **Digests.** The hypothesis held. The report is enough to name both
+   images only when the repository pins digests. For a plain tag
+   update it has no digest, so boopd resolves both tags itself. When a
+   digest is given it is always an image index. One thing the
+   hypothesis missed: boopd must resolve from the tag as written
+   (`currentValue`, `newValue`), which it does not store today.
+2. **Tiers.** Open.
 <!--docz:conclusion:end-->
 
 <!--docz:recommendation:start-->
 ## Recommendation
 
-To be written from the findings. What it has to settle:
+From Part 1, for DESIGN-0012 and IMPL-0007 Phase 14:
 
-- Whether `branch_updates` gains `digest_from` and `digest_to`, and
-  whether `internal/purl` should emit a `pkg:oci` purl when a digest is
-  known.
-- Whether `ResolveImages` can skip the registry when the report gives
-  both digests.
+- **Read four more fields from the report:** `currentValue`,
+  `newValue`, `currentDigest` and `newDigest`, kept beside the versions
+  on `branch_updates` and `dashboard_items` (`value_from`, `value_to`,
+  `digest_from`, `digest_to`).
+- **Leave `purl_from` and `purl_to` as they are.** They join to
+  package findings by version. The image is named by repository plus
+  digest in `image_refs`, not by a new purl form on the update row.
+- **`ResolveImages` works per side:** take the report's digest when it
+  has one, else resolve `<image>:<value>` with a `HEAD` request; a
+  side with neither a digest nor a value is `unknown`. Then one
+  manifest request per side to pick the platform, always.
+- **Skipping the registry is not possible.** Even with both digests
+  from the report, the platform manifest still has to be fetched.
+- **Use the committed log as the parser's golden fixture.**
+
+Still to settle, from Part 2:
+
 - Whether DESIGN-0012's first IMPL includes `drive_tiers_from_images`,
   and with which rule: every fix, known-exploited only, or none.
 
