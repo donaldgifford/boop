@@ -70,6 +70,15 @@ helm-template-stable:
             -f {{ chart_dir }}/tests/values/existing-secret.yaml > "{{ build_dir }}/stable-$i.yaml"
     done
     diff -u "{{ build_dir }}/stable-1.yaml" "{{ build_dir }}/stable-2.yaml"
+    # The store setup Job under Argo CD is named with a hash of its spec
+    # (IMPL-0008): the same values must give the same name on every
+    # render, or each sync would create and run a new Job.
+    for i in 1 2; do
+        helm template {{ chart_name }} {{ chart_dir }} \
+            -f {{ chart_dir }}/tests/values/existing-secret.yaml \
+            -f {{ chart_dir }}/tests/values/store-setup.yaml > "{{ build_dir }}/stable-setup-$i.yaml"
+    done
+    diff -u "{{ build_dir }}/stable-setup-1.yaml" "{{ build_dir }}/stable-setup-2.yaml"
     echo "helm template is stable"
     yq 'select(.kind == "ConfigMap" and .metadata.name == "{{ chart_name }}-config") | .data["boopd.hcl"]' \
         "{{ build_dir }}/stable-1.yaml" > "{{ build_dir }}/existing-secret.hcl"

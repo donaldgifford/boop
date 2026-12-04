@@ -495,7 +495,7 @@ given its migrate behaviour in Phase 3.
         `replicaCount` or an unrelated value changes;
   - each guard fails with its message;
   - the policy and the quota's pod count.
-- [ ] 2.8 Add `tests/values/store-setup.yaml` and render it twice in
+- [x] 2.8 Add `tests/values/store-setup.yaml` and render it twice in
       `helm-template-stable`.
 - [ ] 2.9 Confirm existing snapshots and suites are unchanged, and diff
       `helm template` at `v0.14.4` against the branch for the default
