@@ -292,8 +292,10 @@ flowchart TD
 `setup.sh` waits with `pg_isready` up to `waitTimeoutSeconds`, then runs
 `psql --no-psqlrc -v ON_ERROR_STOP=1` against `adminDatabase` with
 `PGSSLMODE` from the values and `PGUSER`/`PGPASSWORD` from the admin
-Secret. Each role password is an env var from its Secret, handed to psql
-as `-v <role>_password="$VAR"` and used only as `:'<role>_password'`.
+Secret. Each role password is an env var from its Secret, read by the
+SQL itself with `\getenv` and used only as `:'<role>_password'`. That
+keeps passwords out of psql's argument list as well as out of SQL and
+shell strings, which `-v <role>_password="$VAR"` would not.
 The script never uses `set -x` and never echoes a variable.
 
 Before any SQL, the script compares each role Secret's `username` with
@@ -340,9 +342,10 @@ chart, before any template depends on them.
 
 - [x] 1.1 Answer the open questions; move them to Resolved Questions and
       amend the phases where an answer is not option a (OQ7).
-- [ ] 1.2 Add `charts/boopd/files/store-setup.sql` with the seven steps
+- [x] 1.2 Add `charts/boopd/files/store-setup.sql` with the seven steps
       under "What the Job runs". No value is interpolated by Helm; all
-      inputs are psql variables.
+      inputs are psql variables, read from the environment with
+      `\getenv`.
 - [ ] 1.3 Add `charts/boopd/files/store-setup.sh`: `set -eu`, the
       username check (OQ7), the `pg_isready` wait, then one `psql` call.
       Passwords go in as `-v name="$VAR"` only.
