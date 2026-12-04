@@ -442,7 +442,7 @@ given its migrate behaviour in Phase 3.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 2.1 Add `store.setup.*` to `values.yaml` with helm-docs comments,
+- [x] 2.1 Add `store.setup.*` to `values.yaml` with helm-docs comments,
       and to `values.schema.json` (`additionalProperties: false`,
       `sslmode` enum, wave integers, a duration pattern for
       `statementTimeout`).

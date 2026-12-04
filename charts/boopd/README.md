@@ -229,10 +229,46 @@ renders with an existing Secret are identical.
 | store.keys | object | owner-dsn, worker-dsn, ingest-dsn, ro-dsn | The Secret's key per Postgres role. |
 | store.migrate.activeDeadlineSeconds | int | `600` | Deadline of one migrate run, in seconds. |
 | store.migrate.backoffLimit | int | `2` | Retries of the migrate Job. |
-| store.migrate.hook | string | `"helm"` | `helm` (pre-install/pre-upgrade hooks) or `argocd` (PreSync). Either way the migration finishes before the roles roll. |
+| store.migrate.hook | string | `"helm"` | `helm` (pre-install/pre-upgrade hooks), `argocd` (a PreSync hook) or `argocd-sync` (a Sync hook at `syncWave`, which lets the setup Job run first). Either way the migration finishes before the roles roll. |
 | store.migrate.resources | object | `{}` | Migrate container resources. |
+| store.migrate.syncWave | int | `-1` | With `argocd-sync`, the migrate Job's sync wave; its ConfigMap is one lower. Must be negative: the workloads sync at wave 0. |
 | store.networkPolicy.ro | list | TCP 5432 to anywhere | Egress rules to the API's database service: CNPG's `-ro` with replicas, `-r` or `-rw` on a single instance (`-ro` has no endpoints there). |
 | store.networkPolicy.rw | list | TCP 5432 to anywhere | Egress rules (NetworkPolicyEgressRule list) to the read-write service (CNPG's `-rw`): ingest and migrate. The worker has no policy of its own. |
+| store.setup.activeDeadlineSeconds | int | `300` | Deadline of one setup run, in seconds. |
+| store.setup.admin.existingSecret | string | `""` | Secret with the admin's credentials (on RDS the master user). Required. |
+| store.setup.admin.passwordKey | string | `"password"` | Key of the admin's password. |
+| store.setup.admin.usernameKey | string | `"username"` | Key of the admin's username. |
+| store.setup.adminDatabase | string | `"postgres"` | The database the admin connects to first. |
+| store.setup.backoffLimit | int | `3` | Retries of the setup Job. |
+| store.setup.database | string | `"boopd"` | The store's database, created when missing and given to boopd_owner. |
+| store.setup.enabled | bool | `false` | Render the setup Job. Needs `store.enabled`, and `store.migrate.hook` `helm` or `argocd-sync`. |
+| store.setup.host | string | `""` | The instance's host. Required. On RDS this is the instance endpoint, never RDS Proxy. |
+| store.setup.image.digest | string | `""` | Setup image digest (`sha256:...`), appended to the tag when set. |
+| store.setup.image.pullPolicy | string | `"IfNotPresent"` | Setup image pull policy. |
+| store.setup.image.repository | string | `"postgres"` | Setup image repository: any image with `psql` and `pg_isready` 15 or later. |
+| store.setup.image.tag | string | `"18.4"` | Setup image tag. |
+| store.setup.networkPolicy.egress | list | TCP 5432 to anywhere | With `networkPolicies.enabled`, the egress rules (NetworkPolicyEgressRule list) of the setup pod, beside DNS. |
+| store.setup.port | int | `5432` | The instance's port. |
+| store.setup.resources | object | `{}` | Setup container resources. |
+| store.setup.roles.ingest.existingSecret | string | `""` | Secret with boopd_ingest's credentials. Required. |
+| store.setup.roles.ingest.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.ingest.usernameKey | string | `"username"` | Key of the username, which must be `boopd_ingest`. |
+| store.setup.roles.owner.existingSecret | string | `""` | Secret with boopd_owner's credentials. Required. |
+| store.setup.roles.owner.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.owner.usernameKey | string | `"username"` | Key of the username, which must be `boopd_owner`. |
+| store.setup.roles.ro.existingSecret | string | `""` | Secret with boopd_ro's credentials. Required. |
+| store.setup.roles.ro.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.ro.usernameKey | string | `"username"` | Key of the username, which must be `boopd_ro`. |
+| store.setup.roles.worker.existingSecret | string | `""` | Secret with boopd_worker's credentials. Required. |
+| store.setup.roles.worker.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.worker.usernameKey | string | `"username"` | Key of the username, which must be `boopd_worker`. |
+| store.setup.rotation | string | `""` | Any string; changing it renders a new Job under `argocd-sync`. Bump it after a password rotation so the roles get the new passwords. |
+| store.setup.sslmode | string | `"require"` | libpq `sslmode` of the admin's connection. RDS with `rds.force_ssl=1` needs at least `require`. |
+| store.setup.statementTimeout.ingest | string | `""` | boopd_ingest's statement timeout; empty for none. |
+| store.setup.statementTimeout.ro | string | `"5s"` | boopd_ro's statement timeout, the one migration 0003 asks for. |
+| store.setup.statementTimeout.worker | string | `""` | boopd_worker's statement timeout; empty for none. |
+| store.setup.syncWave | int | `-3` | With `argocd-sync`, the sync wave of the Job, its ConfigMap and its NetworkPolicy. Must be below the migrate ConfigMap's wave (`store.migrate.syncWave` minus one). |
+| store.setup.waitTimeoutSeconds | int | `120` | How long to wait for the instance to accept connections, in seconds. |
 | temporal.address | string | `""` | Frontend `host:port`. Required. |
 | temporal.auth.oidc | object | `{"audience":"","clientId":"","existingSecret":"","scopes":[],"tokenUrl":""}` | Authenticate with a bearer token from an OAuth2 client-credentials grant (Keycloak and the like) instead of mTLS. The token is cached and renewed a minute before it expires. |
 | temporal.auth.oidc.audience | string | `""` | `audience` parameter, for IdPs that take one. Keycloak sets the audience with a client-scope mapper instead. |
