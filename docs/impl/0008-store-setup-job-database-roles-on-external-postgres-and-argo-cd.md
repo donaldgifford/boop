@@ -356,7 +356,7 @@ chart, before any template depends on them.
 - [x] 1.5 Add a helper that runs the two chart files with the `psql` of
       the pinned setup image (`docker run` on the test container's
       network), taking the env the Job would have.
-- [ ] 1.6 Integration test (`-tags integration`), all as the admin role
+- [x] 1.6 Integration test (`-tags integration`), all as the admin role
       and never as the container's superuser:
   - the database does not exist: the run creates it, owned by
         `boopd_owner`;
