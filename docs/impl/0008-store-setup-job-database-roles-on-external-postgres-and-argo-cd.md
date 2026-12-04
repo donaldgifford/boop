@@ -744,7 +744,7 @@ can make.
 
 - [x] 6.1 Conventional commits (`feat(chart): …`, `test: …`,
       `docs: …`); changelogs come from git-cliff after merge.
-- [ ] 6.2 Open one PR from `feat/helm-chart-updates` with the `minor`
+- [x] 6.2 Open one PR ([#63](https://github.com/donaldgifford/boop/pull/63)) from `feat/helm-chart-updates` with the `minor`
       label. The description lists, for the deploying repository:
   - every value an operator sets for external mode: the admin
         Secret and keys, the four role Secrets, `host`, `port`,
