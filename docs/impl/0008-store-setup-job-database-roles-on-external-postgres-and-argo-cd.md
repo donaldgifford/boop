@@ -1,7 +1,7 @@
 ---
 id: IMPL-0008
 title: "Store setup Job: database roles on external Postgres and Argo CD sync ordering"
-status: Draft
+status: In Progress
 author: Donald Gifford
 created: 2026-12-03
 ---
@@ -23,6 +23,8 @@ created: 2026-12-03
   - [Postgres and psql behaviour the SQL must respect](#postgres-and-psql-behaviour-the-sql-must-respect)
   - [Argo CD behaviour the Job relies on](#argo-cd-behaviour-the-job-relies-on)
 - [Findings (Phase 1)](#findings-phase-1)
+- [Findings (Phases 2 and 3)](#findings-phases-2-and-3)
+- [Findings (Phases 4 and 5)](#findings-phases-4-and-5)
 - [Design summary](#design-summary)
   - [Values](#values)
   - [How it renders](#how-it-renders)
@@ -277,6 +279,43 @@ an admin created `NOSUPERUSER CREATEROLE CREATEDB`.
   suite then fails until the new value is written into
   `tests/store_setup_test.yaml`. That is deliberate: it makes "this
   change re-runs the Job on every install" visible in review.
+
+## Findings (Phases 4 and 5)
+
+- **The e2e (Phase 4):** `TestChart_StoreSetup` passes in k3d in `helm`
+  mode with `networkPolicies.enabled`. The first install runs the setup
+  hook before the chart's NetworkPolicies exist (they are not hooks);
+  the rotation's `helm upgrade` runs it again under its own policy,
+  which k3s enforces. The test's Postgres starts with
+  `--auth-host=scram-sha-256`, because a port-forward arrives on
+  loopback, which the image trusts by default. The full `just e2e`
+  suite passes with it (22 tests).
+- **Chart review (the `helm:chart-reviewer` agent):** it confirmed by
+  rendering that the feature is off by default, that no password is in a
+  manifest, an argument or the Job's log, and that the name is stable
+  across chart versions. Acted on:
+  - the SQL now refuses PostgreSQL before 16 with a message, before
+    anything changes (`GRANT … WITH SET` is 16 syntax). No test runs
+    against an older server;
+  - Secret names and keys are quoted in the Job's env;
+  - the setup pod's default egress rule follows `store.setup.port`;
+    `store.setup.networkPolicy.egress` is empty by default and replaces
+    the rule when set;
+  - the schema allows `sslmode` up to `require` only. `verify-ca` and
+    `verify-full` need a CA bundle in the pod, which the Job cannot
+    mount; that is a follow-up if the deploying repository wants it;
+  - a failed Job is not re-run by Argo CD when the fix is outside its
+    spec (a Secret's content, the network), because its name does not
+    change. `docs/config.md` § "When the Job fails" gives the recovery:
+    change `store.setup.rotation` or delete the Job.
+- **Review points left as they are:**
+  - the pod's hardening comes from the chart-wide `podSecurityContext`
+    and `securityContext`, as the migrate Job's does. Loosening those
+    values loosens this pod too;
+  - with `namespace.create`, the Namespace syncs at wave 0, after the
+    Job. The Application needs `CreateNamespace=true`, as it already
+    did for the `PreSync` migrate hook;
+  - the password in the server log (OQ6), as decided.
 
 ## Design summary
 
@@ -671,11 +710,11 @@ The values, the RDS guidance and the amendments to earlier documents.
       table; regenerate with `just helm-docs`.
 - [x] 5.3 Keep the test that checks `docs/config.md` for completeness
       passing.
-- [ ] 5.4 DESIGN-0004: a dated amendment in § Chart and § Database
+- [x] 5.4 DESIGN-0004: a dated amendment in § Chart and § Database
       roles pointing here. IMPL-0005 OQ8: the same note.
-- [ ] 5.5 `CLAUDE.md`: the chart paragraph and the configuration
+- [x] 5.5 `CLAUDE.md`: the chart paragraph and the configuration
       contract mention the setup Job and the `argocd-sync` mode.
-- [ ] 5.6 Set this document's status with `docz status set` as the work
+- [x] 5.6 Set this document's status with `docz status set` as the work
       proceeds, and run `docz update`.
 
 <!--docz:tasks:end-->
