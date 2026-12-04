@@ -478,7 +478,7 @@ given its migrate behaviour in Phase 3.
 - [x] 2.5 `templates/networkpolicy.yaml`: a policy for the setup pod
       with no ingress, DNS and `store.setup.networkPolicy.egress`, when
       `networkPolicies.enabled`. It carries the Job's wave.
-- [ ] 2.6 `templates/resourcequota.yaml`: one more pod when setup is
+- [x] 2.6 `templates/resourcequota.yaml`: one more pod when setup is
       enabled and the runs share the namespace.
 - [ ] 2.7 `tests/store_setup_test.yaml` (helm-unittest):
   - off by default: no setup documents, with and without
