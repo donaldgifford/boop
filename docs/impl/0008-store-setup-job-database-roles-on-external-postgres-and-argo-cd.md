@@ -752,7 +752,7 @@ can make.
         waves and `rotation`;
   - the Secrets that must exist before wave -3;
   - the `v0.14.4` render diff result from 2.9.
-- [ ] 6.3 CI green: lint, unit, integration, e2e, UI e2e, chart gate.
+- [x] 6.3 CI green: lint, unit, integration, e2e, UI e2e, chart gate.
 - [ ] 6.4 Deferred to a human, after the release: sync the chart with
       Argo CD against RDS for PostgreSQL 18 and confirm that:
   - a first sync runs setup, then migrate, then the workloads;
