@@ -412,7 +412,7 @@ chart, before any template depends on them.
   - the script's output contains none of the passwords.
 - [x] 1.7 Record what the test shows about OQ6 (`log_statement`) and
       OQ12 (the admin's membership) in a Findings section.
-- [ ] 1.8 Pull the setup image in the Integration Tests job of `ci.yml`
+- [x] 1.8 Pull the setup image in the Integration Tests job of `ci.yml`
       next to `postgres:17.12-alpine`.
 
 <!--docz:tasks:end-->

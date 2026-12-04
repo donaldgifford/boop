@@ -247,10 +247,13 @@ jobs:
 
       # internal/store/storetest runs Postgres in Docker at this pin, with
       # the four roles; pulling first keeps the pull out of test timeouts.
+      # The store setup tests run the chart's setup image, both as the
+      # server and for its psql (storetest.SetupImage, IMPL-0008).
       - name: Check Docker and pull the store's Postgres
         run: |
           docker version
           docker pull --quiet postgres:17.12-alpine
+          docker pull --quiet postgres:18.4
 
       - name: Run integration tests
         run: go test -v -race -count=1 -tags integration ./...
