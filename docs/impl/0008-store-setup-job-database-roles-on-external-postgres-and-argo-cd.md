@@ -742,7 +742,7 @@ can make.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 6.1 Conventional commits (`feat(chart): …`, `test: …`,
+- [x] 6.1 Conventional commits (`feat(chart): …`, `test: …`,
       `docs: …`); changelogs come from git-cliff after merge.
 - [ ] 6.2 Open one PR from `feat/helm-chart-updates` with the `minor`
       label. The description lists, for the deploying repository:
