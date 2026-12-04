@@ -570,7 +570,7 @@ before the workloads. It is usable without the setup Job.
       of 0 or above, since the workloads sync at 0.
 - [x] 3.3 Give the migrate NetworkPolicy the ConfigMap's wave in
       `argocd-sync`, so it exists before the hook's pod.
-- [ ] 3.4 Extend `tests/store_test.yaml`:
+- [x] 3.4 Extend `tests/store_test.yaml`:
   - `argocd-sync`: `Sync` hook, both waves, delete policy;
   - `helm` and `argocd`: the existing assertions still hold;
   - with setup enabled, the setup wave is below the migrate
