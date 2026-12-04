@@ -20,6 +20,9 @@ stub_github_image := "ghcr.io/donaldgifford/boopd-stub-github:dev"
 stub_oidc_image   := "ghcr.io/donaldgifford/boopd-stub-oidc:dev"
 # The store e2e's Postgres, pinned like internal/store/storetest's.
 e2e_postgres_image := "postgres:17.12-alpine"
+# The store setup e2e's Postgres and the chart's store.setup.image
+# (storetest.SetupImage).
+e2e_setup_image    := "postgres:18.4"
 project_owner     := "donaldgifford"
 go_package        := "github.com/" + project_owner + "/" + project_name
 build_dir         := "build"
@@ -126,9 +129,10 @@ test-renovate:
 e2e: k3d-up
     @docker buildx bake --load boopd stub-renovate stub-github stub-oidc
     @docker pull --quiet {{ e2e_postgres_image }}
+    @docker pull --quiet {{ e2e_setup_image }}
     @# One image per import: a batch import has left stale images in the node.
     @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} \
-        {{ e2e_postgres_image }} ghcr.io/donaldgifford/boopd:dev; do \
+        {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev; do \
         k3d image import "$image" --cluster {{ project_name }}; done
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" \
         go test -v -count=1 -timeout 15m -tags e2e ./test/e2e/...

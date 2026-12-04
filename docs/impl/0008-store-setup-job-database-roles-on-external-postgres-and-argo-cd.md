@@ -621,7 +621,7 @@ Postgres 18 with an RDS-like admin and no roles created beforehand.
 - [x] 4.4 In the same test, rotate one role's password in its Secret and
       the DSN Secret, `helm upgrade` with a new `rotation`, and assert
       the role connects with the new password.
-- [ ] 4.5 Import the setup image into k3d in `just e2e` and in the E2E
+- [x] 4.5 Import the setup image into k3d in `just e2e` and in the E2E
       Tests job of `ci.yml`.
 
 <!--docz:tasks:end-->
