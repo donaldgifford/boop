@@ -475,7 +475,7 @@ given its migrate behaviour in Phase 3.
   - env: `PGHOST`, `PGPORT`, `PGSSLMODE`, the database names and
         timeouts as plain values; `PGUSER`, `PGPASSWORD` and each
         role's username and password as `secretKeyRef`.
-- [ ] 2.5 `templates/networkpolicy.yaml`: a policy for the setup pod
+- [x] 2.5 `templates/networkpolicy.yaml`: a policy for the setup pod
       with no ingress, DNS and `store.setup.networkPolicy.egress`, when
       `networkPolicies.enabled`. It carries the Job's wave.
 - [ ] 2.6 `templates/resourcequota.yaml`: one more pod when setup is
