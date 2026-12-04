@@ -289,7 +289,7 @@ tests:
     asserts:
       - equal:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
 
   - it: keeps the name across a chart release
     values: [values/store-setup.yaml]
@@ -300,7 +300,7 @@ tests:
     asserts:
       - equal:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
 
   - it: keeps the name when an unrelated value changes
     values: [values/store-setup.yaml]
@@ -312,7 +312,7 @@ tests:
     asserts:
       - equal:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
 
   - it: renames the Job when rotation changes
     values: [values/store-setup.yaml]
@@ -322,7 +322,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
       - matchRegex:
           path: metadata.name
           pattern: ^RELEASE-NAME-boopd-store-setup-[0-9a-f]{8}$
@@ -339,7 +339,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
 
   - it: renames the Job when a role's Secret changes
     values: [values/store-setup.yaml]
@@ -349,7 +349,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
 
   - it: renames the Job when a statement timeout or the resources change
     values: [values/store-setup.yaml]
@@ -361,7 +361,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+          value: RELEASE-NAME-boopd-store-setup-3f41a361
       - equal:
           path: spec.template.spec.containers[0].resources
           value:
@@ -475,6 +475,74 @@ tests:
                 - {port: 53, protocol: TCP}
             - ports:
                 - {port: 5432, protocol: TCP}
+
+  - it: follows store.setup.port in the default egress rule
+    values: [values/store-setup.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      store.setup.port: 5433
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-store-setup
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            ports:
+              - {port: 5433, protocol: TCP}
+      - notContains:
+          path: spec.egress
+          content:
+            ports:
+              - {port: 5432, protocol: TCP}
+
+  - it: replaces the default egress rule with the listed ones
+    values: [values/store-setup.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      store.setup.networkPolicy.egress:
+        - to:
+            - ipBlock: {cidr: 10.20.0.0/16}
+          ports:
+            - {port: 5432, protocol: TCP}
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-store-setup
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 2
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock: {cidr: 10.20.0.0/16}
+            ports:
+              - {port: 5432, protocol: TCP}
+
+  - it: quotes Secret names and keys that YAML would read as something else
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    set:
+      store.setup.admin.existingSecret: "123"
+      store.setup.admin.usernameKey: "on"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGUSER
+            valueFrom: {secretKeyRef: {name: "123", key: "on"}}
+
+  - it: rejects the verify sslmodes, which need a CA the Job cannot mount
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.sslmode: verify-full
+    asserts:
+      - failedTemplate: {}
 
   - it: gives the setup policy no wave as a helm hook's
     values: [values/store-setup.yaml]

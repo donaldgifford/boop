@@ -87,6 +87,58 @@ redis reads the ACL file only when it starts, and the worker reads the
 password only when it starts. `just helm-template-stable` checks that two
 renders with an existing Secret are identical.
 
+### External Postgres
+
+The chart runs no database, and migrations grant to roles that must
+already exist. On an external Postgres such as Amazon RDS, the setup Job
+creates them: it connects as the instance's admin and creates or updates
+the database and the roles `boopd_owner`, `boopd_worker`, `boopd_ingest`
+and `boopd_ro`. It is off by default and safe to run again.
+
+```yaml
+store:
+  enabled: true
+  existingSecret: boopd-store        # owner-dsn, worker-dsn, ingest-dsn, ro-dsn
+  migrate:
+    hook: argocd-sync                # migrate as a Sync hook, after the setup Job
+  setup:
+    enabled: true
+    host: boopd.abc123.us-east-1.rds.amazonaws.com
+    admin:
+      existingSecret: boopd-db-admin # username, password
+    roles:                           # each: username, password
+      owner: {existingSecret: boopd-db-owner}
+      worker: {existingSecret: boopd-db-worker}
+      ingest: {existingSecret: boopd-db-ingest}
+      ro: {existingSecret: boopd-db-ro}
+```
+
+Every password comes from a Secret you manage (External Secrets, Sealed
+Secrets, SOPS); the chart generates none, so renders stay identical.
+
+Under Argo CD one sync runs in this order:
+
+| Wave | Object | Kind of resource |
+| --- | --- | --- |
+| `-3` (`store.setup.syncWave`) | the setup ConfigMap, NetworkPolicy and Job | plain |
+| `-2` | the migrate ConfigMap and NetworkPolicy | `Sync` hook; plain |
+| `-1` (`store.migrate.syncWave`) | the migrate Job | `Sync` hook |
+| `0` | everything else | plain |
+
+The setup Job is a plain resource, not a hook, so Argo CD does not run
+it on every sync. Its name ends in a hash of its spec and
+`store.setup.rotation`: a sync that changes neither leaves the finished
+Job alone, and a change renders a new one. After rotating a password,
+change `store.setup.rotation`. The Secrets must exist before wave `-3`.
+
+`store.migrate.hook: argocd` (a `PreSync` hook) cannot be combined with
+the setup Job and fails the render: `PreSync` finishes before any plain
+resource is applied. With `hook: helm` the setup Job is a pre-install
+and pre-upgrade hook ahead of migrate.
+
+[docs/config.md](https://github.com/donaldgifford/boop/blob/main/docs/config.md#external-postgres-on-rds)
+covers the DSNs, RDS Proxy, rotation and what the Job does not do.
+
 ## Requirements
 
 | Repository | Name | Version |
@@ -247,7 +299,7 @@ renders with an existing Secret are identical.
 | store.setup.image.pullPolicy | string | `"IfNotPresent"` | Setup image pull policy. |
 | store.setup.image.repository | string | `"postgres"` | Setup image repository: any image with `psql` and `pg_isready` 15 or later. |
 | store.setup.image.tag | string | `"18.4"` | Setup image tag. |
-| store.setup.networkPolicy.egress | list | TCP 5432 to anywhere | With `networkPolicies.enabled`, the egress rules (NetworkPolicyEgressRule list) of the setup pod, beside DNS. |
+| store.setup.networkPolicy.egress | list | `[]` | With `networkPolicies.enabled`, the egress rules (NetworkPolicyEgressRule list) of the setup pod, beside DNS. Empty allows TCP `store.setup.port` to anywhere. |
 | store.setup.port | int | `5432` | The instance's port. |
 | store.setup.resources | object | `{}` | Setup container resources. |
 | store.setup.roles.ingest.existingSecret | string | `""` | Secret with boopd_ingest's credentials. Required. |
@@ -262,8 +314,8 @@ renders with an existing Secret are identical.
 | store.setup.roles.worker.existingSecret | string | `""` | Secret with boopd_worker's credentials. Required. |
 | store.setup.roles.worker.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.worker.usernameKey | string | `"username"` | Key of the username, which must be `boopd_worker`. |
-| store.setup.rotation | string | `""` | Any string; changing it renders a new Job under `argocd-sync`. Bump it after a password rotation so the roles get the new passwords. |
-| store.setup.sslmode | string | `"require"` | libpq `sslmode` of the admin's connection. RDS with `rds.force_ssl=1` needs at least `require`. |
+| store.setup.rotation | string | `""` | Any string; changing it renders a new Job under `argocd-sync`. Change it after a password rotation so the roles get the new passwords, and to run the Job again after one failed for a reason outside its spec (a Secret's content, the network): a failed Job keeps its name and Argo CD does not re-create it. |
+| store.setup.sslmode | string | `"require"` | libpq `sslmode` of the admin's connection: `disable`, `allow`, `prefer` or `require`. RDS with `rds.force_ssl=1` needs `require`. The `verify-*` modes need a CA bundle the Job cannot mount yet. |
 | store.setup.statementTimeout.ingest | string | `""` | boopd_ingest's statement timeout; empty for none. |
 | store.setup.statementTimeout.ro | string | `"5s"` | boopd_ro's statement timeout, the one migration 0003 asks for. |
 | store.setup.statementTimeout.worker | string | `""` | boopd_worker's statement timeout; empty for none. |

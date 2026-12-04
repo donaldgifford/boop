@@ -783,13 +783,13 @@ template:
           - name: PGUSER
             valueFrom:
               secretKeyRef:
-                name: {{ $s.admin.existingSecret }}
-                key: {{ $s.admin.usernameKey }}
+                name: {{ $s.admin.existingSecret | quote }}
+                key: {{ $s.admin.usernameKey | quote }}
           - name: PGPASSWORD
             valueFrom:
               secretKeyRef:
-                name: {{ $s.admin.existingSecret }}
-                key: {{ $s.admin.passwordKey }}
+                name: {{ $s.admin.existingSecret | quote }}
+                key: {{ $s.admin.passwordKey | quote }}
           - name: SETUP_DATABASE
             value: {{ $s.database | quote }}
           - name: SETUP_WAIT_TIMEOUT_SECONDS
@@ -799,13 +799,13 @@ template:
           - name: SETUP_{{ upper $role }}_USERNAME
             valueFrom:
               secretKeyRef:
-                name: {{ $r.existingSecret }}
-                key: {{ $r.usernameKey }}
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.usernameKey | quote }}
           - name: SETUP_{{ upper $role }}_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: {{ $r.existingSecret }}
-                key: {{ $r.passwordKey }}
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.passwordKey | quote }}
           {{- end }}
           {{- range $role := list "worker" "ingest" "ro" }}
           - name: SETUP_{{ upper $role }}_STATEMENT_TIMEOUT

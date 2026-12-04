@@ -239,6 +239,9 @@ spec:
         - {port: 53, protocol: TCP}
     {{- with .Values.store.setup.networkPolicy.egress }}
     {{- toYaml . | nindent 4 }}
+    {{- else }}
+    - ports:
+        - {port: {{ .Values.store.setup.port }}, protocol: TCP}
     {{- end }}
 {{- end }}
 {{- end }}

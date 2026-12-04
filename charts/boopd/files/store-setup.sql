@@ -21,6 +21,18 @@
 \getenv ingest_timeout SETUP_INGEST_STATEMENT_TIMEOUT
 \getenv ro_timeout SETUP_RO_STATEMENT_TIMEOUT
 
+-- GRANT ... WITH SET is PostgreSQL 16 syntax, and the ownership step
+-- below relies on that release's CREATEROLE rules. Say so before
+-- anything changes, rather than fail halfway on an older server.
+DO $$
+BEGIN
+    IF current_setting('server_version_num')::int < 160000 THEN
+        RAISE EXCEPTION 'the store setup needs PostgreSQL 16 or later; this server is %',
+            current_setting('server_version');
+    END IF;
+END;
+$$;
+
 -- ALTER ROLE ... PASSWORD carries the password in the statement, so an
 -- instance with log_statement at ddl or all would log it. Turn statement
 -- logging off for this session where the admin may; elsewhere carry on

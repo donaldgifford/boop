@@ -666,7 +666,7 @@ The values, the RDS guidance and the amendments to earlier documents.
   - rotation: update the secret, let ESO sync, bump
         `store.setup.rotation`, restart the role's pods;
   - what the Job does not do (Out of Scope above).
-- [ ] 5.2 `charts/boopd/README.md.gotmpl`: an "External Postgres" part
+- [x] 5.2 `charts/boopd/README.md.gotmpl`: an "External Postgres" part
       under "GitOps installs" with the Argo CD values and the wave
       table; regenerate with `just helm-docs`.
 - [ ] 5.3 Keep the test that checks `docs/config.md` for completeness
