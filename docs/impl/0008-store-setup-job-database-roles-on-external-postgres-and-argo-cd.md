@@ -349,11 +349,11 @@ chart, before any template depends on them.
 - [x] 1.3 Add `charts/boopd/files/store-setup.sh`: `set -eu`, the
       username check (OQ7), the `pg_isready` wait, then one `psql` call.
       The SQL reads the passwords with `\getenv`; none is an argument.
-- [ ] 1.4 Extend `internal/store/storetest`: an option for the image
+- [x] 1.4 Extend `internal/store/storetest`: an option for the image
       (default unchanged, OQ9) and for skipping `createRoles`, plus a
       helper that creates an admin role `NOSUPERUSER CREATEROLE CREATEDB
       LOGIN` and returns its DSN.
-- [ ] 1.5 Add a helper that runs the two chart files with the `psql` of
+- [x] 1.5 Add a helper that runs the two chart files with the `psql` of
       the pinned setup image (`docker run` on the test container's
       network), taking the env the Job would have.
 - [ ] 1.6 Integration test (`-tags integration`), all as the admin role
