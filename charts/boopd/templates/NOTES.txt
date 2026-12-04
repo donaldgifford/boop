@@ -41,6 +41,24 @@ boopd_floor_raised_total{mode="report"} counts them. Set floorMode:
 enforce once those runs look right in the sandbox.
 {{- end }}
 {{- end }}
+{{- if .Values.store.enabled }}
+
+The store's schema: `boopd migrate` runs as boopd_owner before the roles
+roll, as
+{{- if eq .Values.store.migrate.hook "argocd-sync" }} an Argo CD Sync hook at wave {{ .Values.store.migrate.syncWave }}.
+{{- else if eq .Values.store.migrate.hook "argocd" }} an Argo CD PreSync hook.
+{{- else }} a Helm pre-install and pre-upgrade hook.
+{{- end }}
+{{- if .Values.store.setup.enabled }}
+The store setup Job ({{ include "boopd.storeSetup.name" . }}) runs
+first, as the admin in {{ .Values.store.setup.admin.existingSecret }}: it creates or updates
+the database {{ .Values.store.setup.database }} and the roles boopd_owner, boopd_worker,
+boopd_ingest and boopd_ro on {{ .Values.store.setup.host }}.
+{{- if eq .Values.store.migrate.hook "argocd-sync" }} After a password
+rotation, change store.setup.rotation so a new Job sets the passwords.
+{{- end }}
+{{- end }}
+{{- end }}
 
 Health check:     GET /healthz
 Readiness check:  GET /readyz

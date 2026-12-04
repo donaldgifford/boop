@@ -247,10 +247,13 @@ jobs:
 
       # internal/store/storetest runs Postgres in Docker at this pin, with
       # the four roles; pulling first keeps the pull out of test timeouts.
+      # The store setup tests run the chart's setup image, both as the
+      # server and for its psql (storetest.SetupImage, IMPL-0008).
       - name: Check Docker and pull the store's Postgres
         run: |
           docker version
           docker pull --quiet postgres:17.12-alpine
+          docker pull --quiet postgres:18.4
 
       - name: Run integration tests
         run: go test -v -race -count=1 -tags integration ./...
@@ -286,13 +289,16 @@ jobs:
       # The chart e2e (TestChart_*) is the chart gate: it helm-installs
       # charts/boopd with the boopd image and the stubs (IMPL-0001 7.8);
       # the store e2e adds Postgres and the mock issuer (IMPL-0005 14.1).
+      # The store setup e2e (IMPL-0008) runs postgres:18.4, the chart's
+      # store.setup.image, as the server and in the setup Job.
       # One image per import: a batch import has left stale images.
       - name: Build and import the boopd and stub images
         run: |
           docker buildx bake --load boopd stub-renovate stub-github stub-oidc
           docker pull --quiet postgres:17.12-alpine
+          docker pull --quiet postgres:18.4
           for image in ghcr.io/donaldgifford/boopd-stub-renovate:dev ghcr.io/donaldgifford/boopd-stub-github:dev \
-            ghcr.io/donaldgifford/boopd-stub-oidc:dev postgres:17.12-alpine ghcr.io/donaldgifford/boopd:dev; do
+            ghcr.io/donaldgifford/boopd-stub-oidc:dev postgres:17.12-alpine postgres:18.4 ghcr.io/donaldgifford/boopd:dev; do
             k3d image import "$image" --cluster boop
           done
 

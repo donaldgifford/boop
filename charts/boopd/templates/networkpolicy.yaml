@@ -191,6 +191,12 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "boopd.role.labels" (list . "migrate") | nindent 4 }}
+  {{- if eq .Values.store.migrate.hook "argocd-sync" }}
+  # A Sync hook runs before wave 0, where this policy would otherwise
+  # sync: it goes with the hook's ConfigMap.
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ sub (int .Values.store.migrate.syncWave) 1 | quote }}
+  {{- end }}
 spec:
   podSelector:
     matchLabels:
@@ -203,6 +209,39 @@ spec:
         - {port: 53, protocol: TCP}
     {{- with .Values.store.networkPolicy.rw }}
     {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- if .Values.store.setup.enabled }}
+---
+# The store setup Job's pod (IMPL-0008): no ingress; egress to DNS and
+# the instance only. Under Argo CD it syncs in the Job's wave, where
+# NetworkPolicies are applied before Jobs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "boopd.role.fullname" (list . "store-setup") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . "store-setup") | nindent 4 }}
+  {{- if eq .Values.store.migrate.hook "argocd-sync" }}
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ .Values.store.setup.syncWave | quote }}
+  {{- end }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "boopd.role.selectorLabels" (list . "store-setup") | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- with .Values.store.setup.networkPolicy.egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- else }}
+    - ports:
+        - {port: {{ .Values.store.setup.port }}, protocol: TCP}
     {{- end }}
 {{- end }}
 {{- end }}

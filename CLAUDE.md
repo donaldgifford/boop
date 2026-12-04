@@ -153,7 +153,7 @@ internal/renovate/        # log scanner + report parser: progress, Repository fi
 internal/renovate/dashboard/ # Dependency Dashboard parser keyed on markers; Diff finds human ticks
 internal/purl/            # package URLs from Renovate datasources (DESIGN-0004 § Package identity)
 internal/store/           # Postgres event store (DESIGN-0004): goose migrations, Append + per-kind applies, Rebuild, the API's scoped reads (api.go); sqlc queries in queries/, generated db/
-internal/store/storetest/ # throwaway Postgres container with the four roles, for integration tests
+internal/store/storetest/ # throwaway Postgres container with the four roles, for integration tests; RunSetup runs the chart's store setup files as an RDS-like admin
 test/stub-renovate/       # stub Renovate image for e2e (bake target stub-renovate; never pushed)
 test/stub-github/         # test/fakegithub over TLS as an image for the chart e2e (bake target stub-github; never pushed)
 test/stub-oidc/           # the UI's mock OIDC issuer as an image for the store, API and UI e2e (bake target stub-oidc; never pushed)
@@ -166,7 +166,7 @@ docs/api.md               # the API: IdP clients and mappers, authz file, endpoi
 docs/ui.md                # the UI: enabling, sessions and key rotation, pages, status page, security
 docs/investigation/       # INV-0001 is the founding document
 ui/                       # boopd-ui (DESIGN-0004): server/ the Bun + Hono BFF (OIDC, sealed session, /api proxy), web/ the React SPA on @donaldgifford/design-system, scripts/ the gates; ui.just recipes
-charts/boopd/             # Helm chart + unittest suites + values.schema.json; charts/redis is the cache subchart
+charts/boopd/             # Helm chart + unittest suites + values.schema.json; charts/redis is the cache subchart; files/ is the store setup script and SQL
 Dockerfile                # multi-stage distroless build (VERSION/COMMIT/DATE args)
 docker-bake.hcl           # bake targets: default (local), ci, release
 justfile                  # task runner; imports docker.just + helm.just
@@ -221,6 +221,15 @@ The chart manages the container environment — the service must honor:
   (`store.enabled`). Each mounts only its own DSN key of
   `store.existingSecret`. `boopd-ui` is configured by env from `ui.*`
   and `ui.existingSecret` (`ui/README.md`).
+- The store setup Job (`store.setup.enabled`, off by default; IMPL-0008)
+  is the one pod that does not run boopd: `psql` from the pinned
+  `postgres` image runs `files/store-setup.sh` and `store-setup.sql` as
+  the instance's admin, with every credential as env from the Secrets
+  the values name. Its mode follows `store.migrate.hook`: a Helm hook
+  ahead of migrate, or with `argocd-sync` a plain Job named with a hash
+  of its spec while migrate is a `Sync` hook. The chart's unit tests pin
+  that hash, so a change to either file means updating
+  `tests/store_setup_test.yaml`.
 
 ## Releases
 

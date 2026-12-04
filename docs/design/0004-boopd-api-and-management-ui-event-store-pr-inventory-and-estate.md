@@ -808,6 +808,12 @@ All new values are off by default:
   an Argo CD `PreSync` hook with `hookAnnotations`). The chart does not
   run Postgres (OQ15); the homelab provides a CNPG `Cluster` with `-rw`
   and `-ro` Services.
+
+  Amended 2026-12-04 (IMPL-0008): the chart still runs no Postgres, but
+  for an external one such as Amazon RDS an opt-in setup Job
+  (`store.setup`) creates the database and the four roles as the
+  instance's admin, and `store.migrate.hook: argocd-sync` runs migrate
+  as an Argo CD `Sync` hook after it.
 - **`api`**: a Deployment (2 replicas, PDB), a ClusterIP Service, the
   authz ConfigMap with a checksum annotation, and a Temporal client. It
   has no Ingress; the UI proxies to it, and machine clients reach it
@@ -971,6 +977,13 @@ choices that matter:
 | `boopd_ro` | SELECT on everything; `default_transaction_read_only = on` |
 
 No role can UPDATE or DELETE `events`.
+
+Amended 2026-12-04 (IMPL-0008): the operator still creates these roles
+by default (OQ8). On an external Postgres the chart's setup Job can
+create them instead. It also sets `boopd_ro`'s
+`default_transaction_read_only` and `statement_timeout` at the role,
+which the grants migration can only warn about, and an optional
+`statement_timeout` on `boopd_worker` and `boopd_ingest`.
 
 ## Testing Strategy
 

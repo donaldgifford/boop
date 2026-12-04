@@ -1452,7 +1452,7 @@ Answered 2026-10-18: option a for every question. OQ6 was amended on
 | 5 | Dependency list size? | **a**: at most 2,000 in `RunResult.Dependencies`; past that, `RunRenovate` writes them straight to the store, or truncates with a flag |
 | 6 | Copied-code marking? | **a**: a provenance header per copied file. Amended 2026-11-21: this covers the Go code only (Phase 9.4); nothing in `ui/` is copied, so there is no `ui/COPIED.md` |
 | 7 | Idempotency key shape? | **a**: readable text keys built by the writer |
-| 8 | Who creates database roles? | **a**: the operator (CNPG managed roles; the e2e init script) |
+| 8 | Who creates database roles? | **a**: the operator (CNPG managed roles; the e2e init script). Amended 2026-12-04 by IMPL-0008: still the default; on an external Postgres the chart's opt-in setup Job (`store.setup`) can create them |
 | 9 | How does `recheck` carry the actor? | **a**: an optional `Recheck{Actor, RequestID}` payload on the same signal |
 | 10 | Postgres in k3d e2e? | **a**: a pinned `postgres:17` Deployment with an init script |
 | 11 | Where does Playwright run? | **a**: a separate CI job against the k3d stack |

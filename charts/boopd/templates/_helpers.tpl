@@ -640,13 +640,27 @@ app.kubernetes.io/managed-by: {{ $.Release.Service }}
 
 {{/*
 The migrate hook's annotations: (list <root> <weight>). helm runs it
-pre-install and pre-upgrade; argocd as a PreSync hook. Either way the
-roles roll only after it succeeds, and the last run is kept until the
-next for its logs.
+pre-install and pre-upgrade; argocd as a PreSync hook; argocd-sync as a
+Sync hook at store.migrate.syncWave, its ConfigMap (the negative
+weight) one wave earlier, so the store setup Job, a plain resource in a
+lower wave, runs first (IMPL-0008). Either way the roles roll only
+after it succeeds, and the last run is kept until the next for its
+logs.
 */}}
 {{- define "boopd.migrate.hook" -}}
 {{- $ := index . 0 -}}
-{{- if eq $.Values.store.migrate.hook "argocd" -}}
+{{- if eq $.Values.store.migrate.hook "argocd-sync" -}}
+{{- $wave := int $.Values.store.migrate.syncWave -}}
+{{- if ge $wave 0 -}}
+{{- fail (printf "store.migrate.syncWave (%d) must be negative: the workloads sync at wave 0, and the migration must finish first" $wave) -}}
+{{- end -}}
+{{- if lt (int (index . 1)) 0 -}}
+{{- $wave = sub $wave 1 -}}
+{{- end -}}
+argocd.argoproj.io/hook: Sync
+argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+argocd.argoproj.io/sync-wave: {{ $wave | quote }}
+{{- else if eq $.Values.store.migrate.hook "argocd" -}}
 argocd.argoproj.io/hook: PreSync
 argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 argocd.argoproj.io/sync-wave: {{ index . 1 | quote }}
@@ -702,6 +716,195 @@ UI without sign-in, fails here instead.
 {{- end -}}
 {{- if not (and $auth.issuer $auth.audience) -}}
 {{- fail "api.enabled needs boopd.api.auth.issuer and boopd.api.auth.audience: the API never serves unauthenticated" -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The store setup Job (IMPL-0008). Its mode follows store.migrate.hook:
+`helm` makes it a pre-install/pre-upgrade hook ahead of migrate, and
+`argocd-sync` a plain resource at store.setup.syncWave.
+*/}}
+{{- define "boopd.storeSetup.image" -}}
+{{- $i := .Values.store.setup.image -}}
+{{- printf "%s:%s" $i.repository $i.tag -}}
+{{- with $i.digest }}@{{ . }}{{ end -}}
+{{- end }}
+
+{{/*
+The setup Job's `spec`: (list <root> <name of its ConfigMap>). Rendered
+with an empty name it is the input of the name's hash, so everything
+that can change in the Job is in it: the two files (a checksum), the
+image, the env and Secret names, resources, security contexts,
+placement and store.setup.rotation. A Job's pod template is immutable,
+so each of those must give a new name. The pod's labels leave out the
+chart and app versions, which change every release and would re-run it.
+*/}}
+{{- define "boopd.storeSetup.spec" -}}
+{{- $ := index . 0 -}}
+{{- $s := $.Values.store.setup -}}
+backoffLimit: {{ $s.backoffLimit }}
+activeDeadlineSeconds: {{ $s.activeDeadlineSeconds }}
+template:
+  metadata:
+    annotations:
+      checksum/setup: {{ printf "%s%s" ($.Files.Get "files/store-setup.sh") ($.Files.Get "files/store-setup.sql") | sha256sum }}
+      boopd.dev/rotation: {{ $s.rotation | quote }}
+    labels:
+      {{- include "boopd.role.selectorLabels" (list $ "store-setup") | nindent 6 }}
+      app.kubernetes.io/component: store-setup
+  spec:
+    restartPolicy: Never
+    automountServiceAccountToken: false
+    {{- with $.Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $.Values.podSecurityContext }}
+    securityContext:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    containers:
+      - name: setup
+        image: {{ include "boopd.storeSetup.image" $ | quote }}
+        imagePullPolicy: {{ $s.image.pullPolicy }}
+        command: [sh, /setup/store-setup.sh]
+        env:
+          - name: HOME
+            value: /tmp
+          - name: PGHOST
+            value: {{ $s.host | quote }}
+          - name: PGPORT
+            value: {{ $s.port | quote }}
+          - name: PGDATABASE
+            value: {{ $s.adminDatabase | quote }}
+          - name: PGSSLMODE
+            value: {{ $s.sslmode | quote }}
+          - name: PGUSER
+            valueFrom:
+              secretKeyRef:
+                name: {{ $s.admin.existingSecret | quote }}
+                key: {{ $s.admin.usernameKey | quote }}
+          - name: PGPASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ $s.admin.existingSecret | quote }}
+                key: {{ $s.admin.passwordKey | quote }}
+          - name: SETUP_DATABASE
+            value: {{ $s.database | quote }}
+          - name: SETUP_WAIT_TIMEOUT_SECONDS
+            value: {{ $s.waitTimeoutSeconds | quote }}
+          {{- range $role := list "owner" "worker" "ingest" "ro" }}
+          {{- $r := index $s.roles $role }}
+          - name: SETUP_{{ upper $role }}_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.usernameKey | quote }}
+          - name: SETUP_{{ upper $role }}_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.passwordKey | quote }}
+          {{- end }}
+          {{- range $role := list "worker" "ingest" "ro" }}
+          - name: SETUP_{{ upper $role }}_STATEMENT_TIMEOUT
+            value: {{ index $s.statementTimeout $role | quote }}
+          {{- end }}
+        volumeMounts:
+          - name: setup
+            mountPath: /setup
+            readOnly: true
+          - name: tmp
+            mountPath: /tmp
+        {{- with $.Values.securityContext }}
+        securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with $s.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+    volumes:
+      - name: setup
+        configMap:
+          name: {{ index . 1 }}
+          defaultMode: 0444
+      - name: tmp
+        emptyDir: {}
+    {{- with $.Values.nodeSelector }}
+    nodeSelector:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $.Values.tolerations }}
+    tolerations:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+{{- end }}
+
+{{/*
+The first 8 hex characters of the setup Job spec's sha256.
+*/}}
+{{- define "boopd.storeSetup.hash" -}}
+{{- include "boopd.storeSetup.spec" (list . "") | sha256sum | trunc 8 -}}
+{{- end }}
+
+{{/*
+The setup Job's and its ConfigMap's name. A Helm hook is deleted before
+each run, so it keeps one name; a plain resource under Argo CD carries
+the hash, so a change renders a new Job and an unchanged sync does not.
+The base is cut so the hashed name fits in 63 characters.
+*/}}
+{{- define "boopd.storeSetup.name" -}}
+{{- $base := printf "%s-store-setup" (include "boopd.fullname" . | trunc 42 | trimSuffix "-") -}}
+{{- if eq .Values.store.migrate.hook "argocd-sync" -}}
+{{- printf "%s-%s" $base (include "boopd.storeSetup.hash" .) -}}
+{{- else -}}
+{{- $base -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The setup objects' annotations: (list <root> <helm hook weight>).
+*/}}
+{{- define "boopd.storeSetup.annotations" -}}
+{{- $ := index . 0 -}}
+{{- if eq $.Values.store.migrate.hook "argocd-sync" -}}
+argocd.argoproj.io/sync-wave: {{ $.Values.store.setup.syncWave | quote }}
+{{- else -}}
+helm.sh/hook: pre-install,pre-upgrade
+helm.sh/hook-weight: {{ index . 1 | quote }}
+helm.sh/hook-delete-policy: before-hook-creation
+{{- end -}}
+{{- end }}
+
+{{/*
+Render guards for the setup Job: every input it cannot run without, and
+the orderings that would run migrate before the roles exist.
+*/}}
+{{- define "boopd.storeSetup.validate" -}}
+{{- $s := .Values.store.setup -}}
+{{- if $s.enabled -}}
+{{- if not .Values.store.enabled -}}
+{{- fail "store.setup.enabled needs store.enabled: the setup Job prepares the store's database" -}}
+{{- end -}}
+{{- if eq .Values.store.migrate.hook "argocd" -}}
+{{- fail "store.setup.enabled needs store.migrate.hook argocd-sync (or helm): a PreSync migrate runs before the setup Job, so before the roles exist" -}}
+{{- end -}}
+{{- if not $s.host -}}
+{{- fail "store.setup.enabled needs store.setup.host: the instance endpoint" -}}
+{{- end -}}
+{{- if not $s.admin.existingSecret -}}
+{{- fail "store.setup.enabled needs store.setup.admin.existingSecret: the Secret with the admin's username and password" -}}
+{{- end -}}
+{{- range $role := list "owner" "worker" "ingest" "ro" -}}
+{{- if not (index $s.roles $role).existingSecret -}}
+{{- fail (printf "store.setup.enabled needs store.setup.roles.%s.existingSecret: the Secret with boopd_%s's username and password" $role $role) -}}
+{{- end -}}
+{{- end -}}
+{{- $migrateConfigWave := sub (int .Values.store.migrate.syncWave) 1 -}}
+{{- if and (eq .Values.store.migrate.hook "argocd-sync") (ge (int $s.syncWave) (int $migrateConfigWave)) -}}
+{{- fail (printf "store.setup.syncWave (%d) must be below the migrate ConfigMap's wave (%d): store.migrate.syncWave minus one" (int $s.syncWave) $migrateConfigWave) -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
