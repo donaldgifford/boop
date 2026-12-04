@@ -605,20 +605,20 @@ Postgres 18 with an RDS-like admin and no roles created beforehand.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 4.1 In `test/e2e`, add a Postgres deployment variant: the setup
+- [x] 4.1 In `test/e2e`, add a Postgres deployment variant: the setup
       image, an init script that creates only the admin role
       (`NOSUPERUSER CREATEROLE CREATEDB`), and no database for the
       store.
-- [ ] 4.2 Create the admin Secret (`username`, `password`), four role
+- [x] 4.2 Create the admin Secret (`username`, `password`), four role
       Secrets with generated passwords containing special characters,
       and the DSN Secret built from the same passwords.
-- [ ] 4.3 `TestChart_StoreSetup`: helm-install with `store.enabled`,
+- [x] 4.3 `TestChart_StoreSetup`: helm-install with `store.enabled`,
       `store.setup.enabled` and `networkPolicies.enabled`; assert that:
   - the setup Job completes before the migrate Job starts;
   - migrate completes and the worker becomes ready;
   - the setup pod's log contains no password;
   - the pod ran as non-root with a read-only root filesystem.
-- [ ] 4.4 In the same test, rotate one role's password in its Secret and
+- [x] 4.4 In the same test, rotate one role's password in its Secret and
       the DSN Secret, `helm upgrade` with a new `rotation`, and assert
       the role connects with the new password.
 - [ ] 4.5 Import the setup image into k3d in `just e2e` and in the E2E
