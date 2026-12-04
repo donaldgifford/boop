@@ -41,6 +41,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(impl)* IMPL-0008 in progress, with the e2e and review findings
 - *(impl)* Check off IMPL-0008 6.1
 - *(impl)* Link the pull request in IMPL-0008 6.2
+- *(impl)* Check off IMPL-0008 6.3
 
 ### Testing
 
