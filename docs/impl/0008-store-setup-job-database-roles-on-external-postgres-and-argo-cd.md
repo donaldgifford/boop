@@ -647,7 +647,7 @@ The values, the RDS guidance and the amendments to earlier documents.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 5.1 `docs/config.md`: the `store.setup.*` and
+- [x] 5.1 `docs/config.md`: the `store.setup.*` and
       `store.migrate.hook` chart keys in the chart section, and a new
       "External Postgres on RDS" section covering:
   - the four DSNs and which pod mounts which;
@@ -669,7 +669,7 @@ The values, the RDS guidance and the amendments to earlier documents.
 - [x] 5.2 `charts/boopd/README.md.gotmpl`: an "External Postgres" part
       under "GitOps installs" with the Argo CD values and the wave
       table; regenerate with `just helm-docs`.
-- [ ] 5.3 Keep the test that checks `docs/config.md` for completeness
+- [x] 5.3 Keep the test that checks `docs/config.md` for completeness
       passing.
 - [ ] 5.4 DESIGN-0004: a dated amendment in § Chart and § Database
       roles pointing here. IMPL-0005 OQ8: the same note.
