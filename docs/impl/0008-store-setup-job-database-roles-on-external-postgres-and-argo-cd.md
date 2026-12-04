@@ -22,6 +22,7 @@ created: 2026-12-03
   - [The roles today](#the-roles-today)
   - [Postgres and psql behaviour the SQL must respect](#postgres-and-psql-behaviour-the-sql-must-respect)
   - [Argo CD behaviour the Job relies on](#argo-cd-behaviour-the-job-relies-on)
+- [Findings (Phase 1)](#findings-phase-1)
 - [Design summary](#design-summary)
   - [Values](#values)
   - [How it renders](#how-it-renders)
@@ -210,6 +211,40 @@ Read from the worktree at `40626cf` before writing the phases.
 These three are asserted by unit tests on the rendered manifests only;
 the behaviour itself is checked by a human in Phase 6.
 
+## Findings (Phase 1)
+
+From `internal/store/setup_integration_test.go` on `postgres:18.4`, as
+an admin created `NOSUPERUSER CREATEROLE CREATEDB`.
+
+- **OQ6, `log_statement`:** a non-superuser admin may not set it.
+  `log_statement` is a superuser-only parameter, so the SQL's attempt
+  ends in `NOTICE: log_statement not changed: permission denied to set
+  parameter "log_statement"` and the run continues. On stock PostgreSQL
+  the plain password therefore reaches the log whenever the instance
+  logs DDL. Whether the RDS master user (through `rds_superuser`) may
+  set it is recorded in 6.4. Until then, treat an instance with
+  `log_statement` at `ddl` or `all` as logging these statements.
+- **OQ12, the admin's membership:** after a run the admin holds two
+  grants on `boopd_owner`: the one creation gives it (ADMIN OPTION, no
+  SET, no INHERIT, granted by the bootstrap superuser) and the Job's own
+  (SET, no INHERIT, granted by the admin). On the other three roles it
+  holds only the first. A second run adds nothing.
+- **Role attributes:** the SQL asserts `LOGIN NOCREATEROLE NOCREATEDB`
+  and refuses a role that is already a superuser. It cannot write
+  `NOSUPERUSER`, `NOREPLICATION` or `NOBYPASSRLS`: only a superuser may
+  name those attributes in `ALTER ROLE`, even to turn them off.
+- **Passwords:** the SQL reads them with psql's `\getenv` (psql 15 and
+  later) rather than taking `-v` arguments, so they are in no argument
+  list. Quotes, backslashes, `$`, `%`, backticks, spaces and SQL comment
+  marks all survive.
+- **The pod's constraints:** the script and psql run as uid 65532 on a
+  read-only root filesystem with all capabilities dropped and a tmpfs
+  at `/tmp` as `HOME`, so the chart's existing security contexts fit
+  the `postgres` image unchanged.
+- **Loopback is trusted in the image:** the `postgres` image's
+  `pg_hba.conf` trusts 127.0.0.1, so the test reaches the server on its
+  container address, where passwords are checked.
+
 ## Design summary
 
 The open questions were answered on 2026-12-04; the decisions are under
@@ -375,7 +410,7 @@ chart, before any template depends on them.
   - a role Secret whose `username` is another role's fails before any
     SQL runs, and no role or password has changed;
   - the script's output contains none of the passwords.
-- [ ] 1.7 Record what the test shows about OQ6 (`log_statement`) and
+- [x] 1.7 Record what the test shows about OQ6 (`log_statement`) and
       OQ12 (the admin's membership) in a Findings section.
 - [ ] 1.8 Pull the setup image in the Integration Tests job of `ci.yml`
       next to `postgres:17.12-alpine`.
