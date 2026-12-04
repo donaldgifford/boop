@@ -446,7 +446,7 @@ given its migrate behaviour in Phase 3.
       and to `values.schema.json` (`additionalProperties: false`,
       `sslmode` enum, wave integers, a duration pattern for
       `statementTimeout`).
-- [ ] 2.2 Helpers in `_helpers.tpl`:
+- [x] 2.2 Helpers in `_helpers.tpl`:
   - `boopd.storeSetup.image` (tag, optional digest);
   - `boopd.storeSetup.hash`: the first 8 hex characters of the
         sha256 over the two files, the Job's pod spec inputs and
@@ -455,14 +455,14 @@ given its migrate behaviour in Phase 3.
         `argocd-sync`;
   - `boopd.storeSetup.annotations`: Helm hook annotations, or the
         sync wave alone.
-- [ ] 2.3 Render guards in `boopd.roles.validate`, each with a message
+- [x] 2.3 Render guards in `boopd.storeSetup.validate`, each with a message
       naming the value to set:
   - `store.setup.enabled` without `store.enabled`;
   - no `host`, no `admin.existingSecret`, or a role without
         `existingSecret`;
   - `store.setup.enabled` with `store.migrate.hook: argocd` (OQ11);
   - `store.setup.syncWave` not below the migrate ConfigMap's wave.
-- [ ] 2.4 `templates/store-setup-job.yaml`:
+- [x] 2.4 `templates/store-setup-job.yaml`:
   - a ConfigMap with both files, named like the Job;
   - the Job: `backoffLimit`, `activeDeadlineSeconds`,
         `restartPolicy: Never`, no `ttlSecondsAfterFinished`;
