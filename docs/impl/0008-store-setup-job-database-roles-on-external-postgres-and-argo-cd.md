@@ -568,7 +568,7 @@ before the workloads. It is usable without the setup Job.
 - [x] 3.2 Add `store.migrate.syncWave` (default `-1`) and the new enum
       value to `values.yaml` and the schema; fail the render for a wave
       of 0 or above, since the workloads sync at 0.
-- [ ] 3.3 Give the migrate NetworkPolicy the ConfigMap's wave in
+- [x] 3.3 Give the migrate NetworkPolicy the ConfigMap's wave in
       `argocd-sync`, so it exists before the hook's pod.
 - [ ] 3.4 Extend `tests/store_test.yaml`:
   - `argocd-sync`: `Sync` hook, both waves, delete policy;

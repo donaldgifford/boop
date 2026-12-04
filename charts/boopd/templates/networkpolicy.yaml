@@ -191,6 +191,12 @@ metadata:
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "boopd.role.labels" (list . "migrate") | nindent 4 }}
+  {{- if eq .Values.store.migrate.hook "argocd-sync" }}
+  # A Sync hook runs before wave 0, where this policy would otherwise
+  # sync: it goes with the hook's ConfigMap.
+  annotations:
+    argocd.argoproj.io/sync-wave: {{ sub (int .Values.store.migrate.syncWave) 1 | quote }}
+  {{- end }}
 spec:
   podSelector:
     matchLabels:
