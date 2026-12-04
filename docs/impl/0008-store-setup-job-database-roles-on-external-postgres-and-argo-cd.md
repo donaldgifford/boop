@@ -577,7 +577,7 @@ before the workloads. It is usable without the setup Job.
         ConfigMap's wave;
   - no Deployment, Service or ConfigMap of the release gains a wave
         annotation.
-- [ ] 3.5 Update the comment on `store.migrate.hook` and `NOTES.txt` to
+- [x] 3.5 Update the comment on `store.migrate.hook` and `NOTES.txt` to
       describe the three modes.
 
 <!--docz:tasks:end-->
