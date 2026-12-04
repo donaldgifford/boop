@@ -346,9 +346,9 @@ chart, before any template depends on them.
       under "What the Job runs". No value is interpolated by Helm; all
       inputs are psql variables, read from the environment with
       `\getenv`.
-- [ ] 1.3 Add `charts/boopd/files/store-setup.sh`: `set -eu`, the
+- [x] 1.3 Add `charts/boopd/files/store-setup.sh`: `set -eu`, the
       username check (OQ7), the `pg_isready` wait, then one `psql` call.
-      Passwords go in as `-v name="$VAR"` only.
+      The SQL reads the passwords with `\getenv`; none is an argument.
 - [ ] 1.4 Extend `internal/store/storetest`: an option for the image
       (default unchanged, OQ9) and for skipping `createRoles`, plus a
       helper that creates an admin role `NOSUPERUSER CREATEROLE CREATEDB
