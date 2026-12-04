@@ -480,7 +480,7 @@ given its migrate behaviour in Phase 3.
       `networkPolicies.enabled`. It carries the Job's wave.
 - [x] 2.6 `templates/resourcequota.yaml`: one more pod when setup is
       enabled and the runs share the namespace.
-- [ ] 2.7 `tests/store_setup_test.yaml` (helm-unittest):
+- [x] 2.7 `tests/store_setup_test.yaml` (helm-unittest):
   - off by default: no setup documents, with and without
         `store.enabled`;
   - `helm` mode: hook annotations and weights below migrate's;

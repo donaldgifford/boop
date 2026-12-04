@@ -1,0 +1,499 @@
+---
+suite: store setup
+templates:
+  - templates/store-setup-job.yaml
+  - templates/migrate-job.yaml
+  - templates/networkpolicy.yaml
+  - templates/resourcequota.yaml
+tests:
+  - it: renders nothing by default
+    template: templates/store-setup-job.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders nothing with the store alone
+    values: [values/store-api-ui.yaml]
+    template: templates/store-setup-job.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no setup policy with the store alone
+    values: [values/store-api-ui.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+    asserts:
+      # egress classes baseline and python, ingest, api, ui, migrate
+      - hasDocuments:
+          count: 6
+
+  - it: is a helm pre-install and pre-upgrade hook ahead of migrate, under a fixed name
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.migrate.hook: helm
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: ConfigMap
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-30"
+            helm.sh/hook-delete-policy: before-hook-creation
+        documentIndex: 0
+      - isKind:
+          of: Job
+        documentIndex: 1
+      - equal:
+          path: metadata.annotations
+          value:
+            helm.sh/hook: pre-install,pre-upgrade
+            helm.sh/hook-weight: "-20"
+            helm.sh/hook-delete-policy: before-hook-creation
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.volumes[0].configMap.name
+          value: RELEASE-NAME-boopd-store-setup
+        documentIndex: 1
+
+  - it: is a plain Job at its sync wave under argocd-sync, with a hashed name and no TTL
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - matchRegex:
+          path: metadata.name
+          pattern: ^RELEASE-NAME-boopd-store-setup-[0-9a-f]{8}$
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/sync-wave: "-3"
+      - isKind:
+          of: Job
+        documentIndex: 1
+      - notExists:
+          path: spec.ttlSecondsAfterFinished
+        documentIndex: 1
+      - equal:
+          path: spec.backoffLimit
+          value: 3
+        documentIndex: 1
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 300
+        documentIndex: 1
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+        documentIndex: 1
+      - matchRegex:
+          path: spec.template.spec.volumes[0].configMap.name
+          pattern: ^RELEASE-NAME-boopd-store-setup-[0-9a-f]{8}$
+        documentIndex: 1
+
+  - it: ships the script and the SQL in the ConfigMap
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: data["store-setup.sh"]
+          pattern: pg_isready
+      - matchRegex:
+          path: data["store-setup.sql"]
+          pattern: ALTER DATABASE %I OWNER TO boopd_owner
+      - notMatchRegex:
+          path: data["store-setup.sh"]
+          pattern: (?m)^\s*set -[a-z]*x
+
+  - it: runs the pinned image against the instance with sslmode require
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: postgres:18.4
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [sh, /setup/store-setup.sh]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGHOST, value: boopd.abc123.us-east-1.rds.amazonaws.com}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGPORT, value: "5432"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGDATABASE, value: postgres}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: PGSSLMODE, value: require}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_DATABASE, value: boopd}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_WAIT_TIMEOUT_SECONDS, value: "120"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_RO_STATEMENT_TIMEOUT, value: 5s}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_WORKER_STATEMENT_TIMEOUT, value: ""}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_INGEST_STATEMENT_TIMEOUT, value: ""}
+
+  - it: appends the image digest when set
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    set:
+      store.setup.image.digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: postgres:18.4@sha256:0000000000000000000000000000000000000000000000000000000000000000
+
+  - it: takes every credential from the named Secrets and none from values
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    set:
+      store.setup.admin.usernameKey: user
+      store.setup.roles.ro.passwordKey: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGUSER
+            valueFrom: {secretKeyRef: {name: boopd-db-admin, key: user}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGPASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-admin, key: password}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_OWNER_USERNAME
+            valueFrom: {secretKeyRef: {name: boopd-db-owner, key: username}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_OWNER_PASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-owner, key: password}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_WORKER_USERNAME
+            valueFrom: {secretKeyRef: {name: boopd-db-worker, key: username}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_WORKER_PASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-worker, key: password}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_INGEST_USERNAME
+            valueFrom: {secretKeyRef: {name: boopd-db-ingest, key: username}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_INGEST_PASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-ingest, key: password}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_RO_USERNAME
+            valueFrom: {secretKeyRef: {name: boopd-db-ro, key: username}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_RO_PASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-ro, key: pw}}
+      # No DSN and no ServiceAccount token: the pod holds only what the
+      # values name.
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 2
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: runs hardened, with only /tmp writable
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+      - equal:
+          path: spec.template.spec.volumes[1]
+          value: {name: tmp, emptyDir: {}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: setup, mountPath: /setup, readOnly: true}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: HOME, value: /tmp}
+
+  - it: keeps the chart and app versions out of the pod template
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.template.metadata.labels
+          value:
+            app.kubernetes.io/name: boopd-store-setup
+            app.kubernetes.io/instance: RELEASE-NAME
+            app.kubernetes.io/component: store-setup
+      - exists:
+          path: metadata.labels["helm.sh/chart"]
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/setup"]
+          pattern: ^[0-9a-f]{64}$
+
+  # The baseline name. It changes whenever files/store-setup.sh or
+  # files/store-setup.sql change, which is the point: update it here and
+  # in the five tests below.
+  - it: names the Job from a hash of its spec
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+
+  - it: keeps the name across a chart release
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    chart:
+      version: 9.9.9
+      appVersion: 9.9.9
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+
+  - it: keeps the name when an unrelated value changes
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      replicaCount: 5
+      config.logLevel: debug
+      store.migrate.backoffLimit: 9
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+
+  - it: renames the Job when rotation changes
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.rotation: "2026-12-04"
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+      - matchRegex:
+          path: metadata.name
+          pattern: ^RELEASE-NAME-boopd-store-setup-[0-9a-f]{8}$
+      - equal:
+          path: spec.template.metadata.annotations["boopd.dev/rotation"]
+          value: "2026-12-04"
+        documentIndex: 1
+
+  - it: renames the Job when the image changes
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.image.tag: "18.5"
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+
+  - it: renames the Job when a role's Secret changes
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.roles.worker.existingSecret: boopd-db-worker-v2
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+
+  - it: renames the Job when a statement timeout or the resources change
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.statementTimeout.worker: 30s
+      store.setup.resources:
+        limits: {memory: 128Mi}
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-store-setup-eaf4c7d1
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            limits: {memory: 128Mi}
+        documentIndex: 1
+
+  - it: keeps a long release's hashed name within 63 characters
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    release:
+      name: a-release-name-as-long-as-helm-allows-it-to-be-53-chr
+    asserts:
+      - matchRegex:
+          path: metadata.name
+          pattern: ^.{1,63}$
+      - matchRegex:
+          path: metadata.name
+          pattern: -store-setup-[0-9a-f]{8}$
+
+  - it: fails without the store
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.enabled needs store.enabled"
+
+  - it: fails with the PreSync migrate hook
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.migrate.hook: argocd
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.enabled needs store.migrate.hook argocd-sync"
+
+  - it: fails without the host
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.enabled needs store.setup.host"
+
+  - it: fails without the admin Secret
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.admin.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.enabled needs store.setup.admin.existingSecret"
+
+  - it: fails without a role's Secret
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.roles.ingest.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.enabled needs store.setup.roles.ingest.existingSecret"
+
+  - it: fails when the setup wave is not below the migrate ConfigMap's
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.syncWave: -2
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.syncWave \\(-2\\) must be below the migrate ConfigMap's wave \\(-2\\)"
+
+  - it: rejects an unknown sslmode and a malformed timeout in the schema
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      store.setup.sslmode: on
+      store.setup.statementTimeout.worker: "5 seconds; DROP"
+    asserts:
+      - failedTemplate: {}
+
+  - it: lets the setup pod reach only DNS and the instance under the policies
+    values: [values/store-setup.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-store-setup
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/sync-wave: "-3"
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: boopd-store-setup
+            app.kubernetes.io/instance: RELEASE-NAME
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+      - equal:
+          path: spec.ingress
+          value: []
+      - equal:
+          path: spec.egress
+          value:
+            - ports:
+                - {port: 53, protocol: UDP}
+                - {port: 53, protocol: TCP}
+            - ports:
+                - {port: 5432, protocol: TCP}
+
+  - it: gives the setup policy no wave as a helm hook's
+    values: [values/store-setup.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      store.migrate.hook: helm
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-store-setup
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: counts the setup pod in the runs quota
+    values: [values/store-setup.yaml]
+    template: templates/resourcequota.yaml
+    asserts:
+      # runs 20, worker 2+1, redis 1+1, migrate 1, setup 1
+      - equal:
+          path: spec.hard.pods
+          value: "27"
