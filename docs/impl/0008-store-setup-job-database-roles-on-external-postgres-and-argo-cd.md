@@ -245,6 +245,39 @@ an admin created `NOSUPERUSER CREATEROLE CREATEDB`.
   `pg_hba.conf` trusts 127.0.0.1, so the test reaches the server on its
   container address, where passwords are checked.
 
+## Findings (Phases 2 and 3)
+
+- **Renders against `v0.14.4` (2.9):** with `store.setup.enabled:
+  false`, `helm template` of the branch is byte-identical to the chart
+  at tag `v0.14.4` for the default values, `ci/ci-values.yaml` and
+  every file under `tests/values/` that existed at the tag (`example`,
+  `existing-secret`, `ingest`, `sandbox-enforce`, `sandbox-report`,
+  `store-api-ui`), each with `store.migrate.hook` at `helm` and at
+  `argocd`: 16 renders, no difference. The redis password was pinned
+  with `tests/values/existing-secret.yaml`, since the chart generates it
+  per render otherwise.
+- **The hash covers the Job's whole `spec`:** `boopd.storeSetup.spec`
+  renders the Job's `spec` once with an empty ConfigMap name for the
+  hash and once with the real name. The two files enter as a
+  `checksum/setup` pod annotation and `rotation` as
+  `boopd.dev/rotation`, so nothing has to be listed by hand. The unit
+  tests pin the baseline name and show it unchanged by a chart release,
+  `replicaCount`, `config.logLevel` and `store.migrate.backoffLimit`,
+  and changed by `rotation`, the image tag, a role's Secret, a
+  statement timeout and the resources.
+- **The release name is in the hash,** through the pod's selector
+  labels. Two releases of the chart get different Job names.
+- **Name length:** the base is `<fullname cut to 42>-store-setup`, so
+  the hashed name is at most 63 characters.
+- **The guards live in `boopd.storeSetup.validate`,** included by the
+  setup template, not in `boopd.roles.validate`: they only matter when
+  the Job renders.
+- **The unit tests pin the baseline hash.** A change to
+  `files/store-setup.sh` or `files/store-setup.sql` changes it, and the
+  suite then fails until the new value is written into
+  `tests/store_setup_test.yaml`. That is deliberate: it makes "this
+  change re-runs the Job on every install" visible in review.
+
 ## Design summary
 
 The open questions were answered on 2026-12-04; the decisions are under
@@ -497,7 +530,7 @@ given its migrate behaviour in Phase 3.
   - the policy and the quota's pod count.
 - [x] 2.8 Add `tests/values/store-setup.yaml` and render it twice in
       `helm-template-stable`.
-- [ ] 2.9 Confirm existing snapshots and suites are unchanged, and diff
+- [x] 2.9 Confirm existing snapshots and suites are unchanged, and diff
       `helm template` at `v0.14.4` against the branch for the default
       values and every file under `tests/values/`; record the empty
       diff for the PR.
