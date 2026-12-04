@@ -561,11 +561,11 @@ before the workloads. It is usable without the setup Job.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 3.1 Extend `boopd.migrate.hook`: `argocd-sync` gives
+- [x] 3.1 Extend `boopd.migrate.hook`: `argocd-sync` gives
       `argocd.argoproj.io/hook: Sync`, `BeforeHookCreation` and a wave
       from `store.migrate.syncWave` (Job) or one below it (ConfigMap).
       `helm` and `argocd` output is unchanged.
-- [ ] 3.2 Add `store.migrate.syncWave` (default `-1`) and the new enum
+- [x] 3.2 Add `store.migrate.syncWave` (default `-1`) and the new enum
       value to `values.yaml` and the schema; fail the render for a wave
       of 0 or above, since the workloads sync at 0.
 - [ ] 3.3 Give the migrate NetworkPolicy the ConfigMap's wave in

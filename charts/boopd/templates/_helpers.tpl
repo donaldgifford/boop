@@ -640,13 +640,27 @@ app.kubernetes.io/managed-by: {{ $.Release.Service }}
 
 {{/*
 The migrate hook's annotations: (list <root> <weight>). helm runs it
-pre-install and pre-upgrade; argocd as a PreSync hook. Either way the
-roles roll only after it succeeds, and the last run is kept until the
-next for its logs.
+pre-install and pre-upgrade; argocd as a PreSync hook; argocd-sync as a
+Sync hook at store.migrate.syncWave, its ConfigMap (the negative
+weight) one wave earlier, so the store setup Job, a plain resource in a
+lower wave, runs first (IMPL-0008). Either way the roles roll only
+after it succeeds, and the last run is kept until the next for its
+logs.
 */}}
 {{- define "boopd.migrate.hook" -}}
 {{- $ := index . 0 -}}
-{{- if eq $.Values.store.migrate.hook "argocd" -}}
+{{- if eq $.Values.store.migrate.hook "argocd-sync" -}}
+{{- $wave := int $.Values.store.migrate.syncWave -}}
+{{- if ge $wave 0 -}}
+{{- fail (printf "store.migrate.syncWave (%d) must be negative: the workloads sync at wave 0, and the migration must finish first" $wave) -}}
+{{- end -}}
+{{- if lt (int (index . 1)) 0 -}}
+{{- $wave = sub $wave 1 -}}
+{{- end -}}
+argocd.argoproj.io/hook: Sync
+argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+argocd.argoproj.io/sync-wave: {{ $wave | quote }}
+{{- else if eq $.Values.store.migrate.hook "argocd" -}}
 argocd.argoproj.io/hook: PreSync
 argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 argocd.argoproj.io/sync-wave: {{ index . 1 | quote }}
