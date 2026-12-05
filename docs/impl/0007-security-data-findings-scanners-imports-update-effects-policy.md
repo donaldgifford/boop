@@ -542,7 +542,7 @@ The first producer: an SBOM for every scanned repository.
   records each exit in `/out/<runner>.exit` so one failure loses only
   its own output; `upload` reports the exits in its termination
   message.
-- [ ] 6.5 `internal/kube`: the Runner drives a multi-container Job and
+- [x] 6.5 `internal/kube`: the Runner drives a multi-container Job and
   reports each container's exit.
 - [ ] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
   mints a `contents: read` token for one repository and revokes it at
