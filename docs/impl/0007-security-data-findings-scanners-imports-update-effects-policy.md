@@ -312,9 +312,13 @@ DESIGN-0006's data model, with no producer.
 - [x] 2.4 `internal/store/migrations/0008_findings.sql`: `scans`,
   `sboms`, `components`, `advisories`, `findings` and the indexes of
   DESIGN-0006 § Data Model.
-- [ ] 2.5 `0009_findings_grants.sql`: `boopd_scan` (INSERT on `events`;
+- [x] 2.5 `0009_findings_grants.sql`: `boopd_scan` (INSERT on `events`;
   INSERT, UPDATE and DELETE on the five tables); SELECT for
   `boopd_worker` and `boopd_ro`.
+  Done: `boopd_scan` exists only where security is enabled and the
+  owner cannot create roles, so its grants are in `grant_scan_roles()`,
+  which skips a missing role and which `boopd migrate` calls on every
+  run.
 - [ ] 2.6 Event kinds in `internal/store/event.go`: `scan.started`,
   `scan.finished`, `sbom.stored`, `findings.synced`,
   `advisory.updated`, with the idempotency keys of DESIGN-0006
