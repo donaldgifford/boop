@@ -29,6 +29,14 @@ limitations under the License.
 // timestamp with the row's guard column and ignores older data, so events
 // arriving out of order converge on the same rows.
 //
+// The findings kinds (DESIGN-0006) keep scans, the current SBOM and
+// components per repository and source, advisories under their
+// canonical identifier, and findings. They are written by boopd-scan's
+// role, boopd_scan, whose grants Migrate applies on every run through
+// grant_scan_roles, so the role may be created after its migration.
+// A full findings.synced set resolves what it omits; a partial one only
+// adds. The record types are internal/findings'.
+//
 // Rebuild truncates the projections and replays the log through the same
 // applies; it equals the incremental result. Two reads serve the worker:
 // ReceivedDeliveries for the delivery audit's missed classification, and
