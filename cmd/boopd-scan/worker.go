@@ -32,6 +32,7 @@ import (
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/observability"
+	_ "github.com/donaldgifford/boop/internal/scan/grype"
 	"github.com/donaldgifford/boop/internal/scan/scanrun"
 	_ "github.com/donaldgifford/boop/internal/scan/syft"
 	"github.com/donaldgifford/boop/internal/store"

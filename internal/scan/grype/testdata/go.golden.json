@@ -1,0 +1,255 @@
+{
+  "findings": [
+    {
+      "fingerprint": "f861783752595ca41e7b36eca798f796b0f5bba41fb5e45a376952166826b722",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2022-32149",
+      "purl": "pkg:golang/golang.org/x/text@v0.3.5",
+      "purl_base": "pkg:golang/golang.org/x/text",
+      "version": "v0.3.5",
+      "fixed_versions": [
+        "0.3.8"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "golang.org/x/text/language Denial of service via crafted Accept-Language header"
+    },
+    {
+      "fingerprint": "76c45ca739384ee234537e085b38d7f51d6806a13b98a9acc7ab9db35e1a76ac",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2021-38561",
+      "purl": "pkg:golang/golang.org/x/text@v0.3.5",
+      "purl_base": "pkg:golang/golang.org/x/text",
+      "version": "v0.3.5",
+      "fixed_versions": [
+        "0.3.7"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "golang.org/x/text/language Out-of-bounds Read vulnerability"
+    },
+    {
+      "fingerprint": "447417258f68b613d7e4f3fc25ba1cc6522dad770a70b9019eadbdafbf654bba",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2020-28483",
+      "purl": "pkg:golang/github.com/gin-gonic/gin@v1.6.0",
+      "purl_base": "pkg:golang/github.com/gin-gonic/gin",
+      "version": "v1.6.0",
+      "fixed_versions": [
+        "1.7.7"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "Inconsistent Interpretation of HTTP Requests in github.com/gin-gonic/gin"
+    },
+    {
+      "fingerprint": "0f5a2887bdac00c213732784a65cdb2fe8dfaf9b2132de17ebd4a19501d018e1",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2023-26125",
+      "purl": "pkg:golang/github.com/gin-gonic/gin@v1.6.0",
+      "purl_base": "pkg:golang/github.com/gin-gonic/gin",
+      "version": "v1.6.0",
+      "fixed_versions": [
+        "1.9.0"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "Improper input validation in github.com/gin-gonic/gin"
+    },
+    {
+      "fingerprint": "265eb477063fb649b732e67a86a16b1dce0cd2705d73a5ee97f15135e3b0f18a",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2026-56852",
+      "purl": "pkg:golang/golang.org/x/text@v0.3.5",
+      "purl_base": "pkg:golang/golang.org/x/text",
+      "version": "v0.3.5",
+      "fixed_versions": [
+        "0.39.0"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "A norm.Iter can enter an infinite loop when handling input containing invalid UTF-8 bytes."
+    },
+    {
+      "fingerprint": "a6d3a7d8754ac58fa95b05da545053ac0cba5660048b2da4f5b87e03924607c8",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2026-56851",
+      "purl": "pkg:golang/golang.org/x/text@v0.3.5",
+      "purl_base": "pkg:golang/golang.org/x/text",
+      "version": "v0.3.5",
+      "fixed_versions": [
+        "0.41.0"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "The Nickname profile can panic with an out-of-bounds slice error when transforming crafted input into a short destination buffer."
+    },
+    {
+      "fingerprint": "1b79956347689defd963978fd590da5c303282c78d9c3b63965e758aec6dc59b",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2023-29401",
+      "purl": "pkg:golang/github.com/gin-gonic/gin@v1.6.0",
+      "purl_base": "pkg:golang/github.com/gin-gonic/gin",
+      "version": "v1.6.0",
+      "fixed_versions": [
+        "1.9.1"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {
+        "file": "go.mod"
+      },
+      "title": "Gin Web Framework does not properly sanitize filename parameter of Context.FileAttachment function"
+    }
+  ],
+  "advisories": [
+    {
+      "id": "CVE-2022-32149",
+      "aliases": [
+        "GHSA-69ch-w2m2-3vjp"
+      ],
+      "summary": "golang.org/x/text/language Denial of service via crafted Accept-Language header",
+      "severity": "high",
+      "cvss": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "epss": 0.01841,
+      "urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-32149",
+        "https://go.dev/cl/442235",
+        "https://go.dev/issue/56152",
+        "https://groups.google.com/g/golang-announce/c/-hjNw559_tE/m/KlGTfid5CAAJ",
+        "https://pkg.go.dev/vuln/GO-2022-1059"
+      ],
+      "range_text": "\u003c0.3.8 (go)"
+    },
+    {
+      "id": "CVE-2021-38561",
+      "aliases": [
+        "GHSA-ppp9-7jff-5vj2"
+      ],
+      "summary": "golang.org/x/text/language Out-of-bounds Read vulnerability",
+      "severity": "high",
+      "cvss": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "epss": 0.01491,
+      "urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-38561",
+        "https://deps.dev/advisory/OSV/GO-2021-0113",
+        "https://go.googlesource.com/text/+/383b2e75a7a4198c42f8f87833eefb772868a56f",
+        "https://groups.google.com/g/golang-announce",
+        "https://pkg.go.dev/golang.org/x/text/language"
+      ],
+      "range_text": "\u003c0.3.7 (go)"
+    },
+    {
+      "id": "CVE-2020-28483",
+      "aliases": [
+        "GHSA-h395-qcrw-5vmq"
+      ],
+      "summary": "Inconsistent Interpretation of HTTP Requests in github.com/gin-gonic/gin",
+      "severity": "high",
+      "cvss": 7.1,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N",
+      "epss": 0.01332,
+      "urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2020-28483",
+        "https://github.com/gin-gonic/gin/pull/2632",
+        "https://github.com/gin-gonic/gin/commit/bfc8ca285eb46dad60e037d57c545cd260636711",
+        "https://github.com/gin-gonic/gin/releases/tag/v1.7.0",
+        "https://snyk.io/vuln/SNYK-GOLANG-GITHUBCOMGINGONICGIN-1041736"
+      ],
+      "range_text": "\u003c1.7.7 (go)"
+    },
+    {
+      "id": "CVE-2023-26125",
+      "aliases": [
+        "GHSA-3vp4-m3rf-835h"
+      ],
+      "summary": "Improper input validation in github.com/gin-gonic/gin",
+      "severity": "high",
+      "cvss": 7.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L",
+      "epss": 0.00905,
+      "urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26125",
+        "https://github.com/gin-gonic/gin/pull/3500",
+        "https://github.com/gin-gonic/gin/pull/3503",
+        "https://github.com/t0rchwo0d/gin/commit/fd9f98e70fb4107ee68c783482d231d35e60507b",
+        "https://github.com/gin-gonic/gin/releases/tag/v1.9.0"
+      ],
+      "range_text": "\u003c1.9.0 (go)"
+    },
+    {
+      "id": "CVE-2026-56852",
+      "aliases": [
+        "GO-2026-5970"
+      ],
+      "summary": "A norm.Iter can enter an infinite loop when handling input containing invalid UTF-8 bytes.",
+      "severity": "high",
+      "cvss": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "epss": 0.00475,
+      "urls": [
+        "https://go.dev/cl/794100",
+        "https://go.dev/issue/80142",
+        "https://pkg.go.dev/vuln/GO-2026-5970"
+      ],
+      "range_text": "\u003c0.39.0 (go)"
+    },
+    {
+      "id": "CVE-2026-56851",
+      "aliases": [
+        "GO-2026-6629"
+      ],
+      "summary": "The Nickname profile can panic with an out-of-bounds slice error when transforming crafted input into a short destination buffer.",
+      "severity": "high",
+      "cvss": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+      "epss": 0.00466,
+      "urls": [
+        "https://go.dev/issue/80112",
+        "https://go.dev/cl/793360",
+        "https://pkg.go.dev/vuln/GO-2026-6629"
+      ],
+      "range_text": "\u003c0.41.0 (go)"
+    },
+    {
+      "id": "CVE-2023-29401",
+      "aliases": [
+        "GHSA-2c4m-59x9-fr2g"
+      ],
+      "summary": "Gin Web Framework does not properly sanitize filename parameter of Context.FileAttachment function",
+      "severity": "medium",
+      "cvss": 4.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N",
+      "epss": 0.00482,
+      "urls": [
+        "https://github.com/gin-gonic/gin/issues/3555",
+        "https://github.com/gin-gonic/gin/pull/3556",
+        "https://pkg.go.dev/vuln/GO-2023-1737",
+        "https://github.com/gin-gonic/gin/releases/tag/v1.9.1",
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-29401"
+      ],
+      "range_text": "\u003e=1.3.1-0.20190301021747-ccb9e902956d,\u003c1.9.1 (go)"
+    }
+  ],
+  "full": true
+}

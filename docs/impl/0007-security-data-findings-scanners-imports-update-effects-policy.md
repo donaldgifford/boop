@@ -589,7 +589,7 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 7.1 `internal/scan/grype`: `Args` for `sbom:<file>` and for a
+- [x] 7.1 `internal/scan/grype`: `Args` for `sbom:<file>` and for a
   purl file; `Parse` into findings and advisories, with EPSS and the
   known-exploited flag; golden tests.
 - [ ] 7.2 The match Job in `internal/jobspec`: reads a batch of SBOM

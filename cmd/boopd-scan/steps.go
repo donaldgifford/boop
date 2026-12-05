@@ -32,6 +32,7 @@ import (
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/scan"
+	_ "github.com/donaldgifford/boop/internal/scan/grype"
 	_ "github.com/donaldgifford/boop/internal/scan/syft"
 )
 
