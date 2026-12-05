@@ -867,7 +867,8 @@ prometheusRule:
   # BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox
   # and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied
   # from Hubble's hubble_drop_total (needs the drop metric with
-  # labelsContext=source_namespace).
+  # labelsContext=source_namespace). With security.enabled:
+  # BoopdVulnDBStale.
   enabled: false
   # -- Additional labels (e.g., to match Prometheus operator
   # `ruleSelector`).
@@ -875,9 +876,15 @@ prometheusRule:
   # -- Per-alert overrides: keys `replicasUnavailable`,
   # `containerRestarting`, `runResourceExhausted`, `runOOMKilled`,
   # `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`,
-  # `runsNeedSandbox` and `sandboxEgressDenied`, each accepting
+  # `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled,
+  # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting
   # `enabled`, `for`, `severity`, and `threshold`.
   alerts: {}
+
+security:
+  # -- Run the scanners (ADR-0010): SBOMs and findings by boopd-scan.
+  # Off by default.
+  enabled: false
 
 # -- Extra manifests rendered with the release (passed through `tpl`),
 # e.g. the App key Secret in a dev cluster.

@@ -226,8 +226,8 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. fsGroup makes the 0440 credential files readable by the nonroot worker. |
-| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable`, `containerRestarting`, `runResourceExhausted`, `runOOMKilled`, `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`, `runsNeedSandbox` and `sandboxEgressDenied`, each accepting `enabled`, `for`, `severity`, and `threshold`. |
-| prometheusRule.enabled | bool | `false` | Create the PrometheusRule: the generic DeploymentReplicasUnavailable and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space, out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult, BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled: BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied from Hubble's hubble_drop_total (needs the drop metric with labelsContext=source_namespace). |
+| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable`, `containerRestarting`, `runResourceExhausted`, `runOOMKilled`, `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`, `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled, `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting `enabled`, `for`, `severity`, and `threshold`. |
+| prometheusRule.enabled | bool | `false` | Create the PrometheusRule: the generic DeploymentReplicasUnavailable and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space, out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult, BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled: BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied from Hubble's hubble_drop_total (needs the drop metric with labelsContext=source_namespace). With security.enabled: BoopdVulnDBStale. |
 | prometheusRule.labels | object | `{}` | Additional labels (e.g., to match Prometheus operator `ruleSelector`). |
 | rbac.create | bool | `true` | Create the worker's Role and RoleBinding in the runs namespace: jobs create/get/list/watch/patch/delete, pods get/list/watch, pods/log get, secrets create/get/delete (no list); with sandbox.enabled, events list, and with sandbox.checkRuntimeClass a ClusterRole with get on the sandbox's one RuntimeClass. |
 | readinessProbe.httpGet.path | string | `"/readyz"` |  |
@@ -266,6 +266,7 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | secrets.create | bool | `true` | Create the Secret resource (false = use existingSecret) |
 | secrets.existingSecret | string | `""` | Name of an existing Secret for envFrom (when create=false) |
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret (stringData) and injected via envFrom. Same collision guard as configMap.data. |
+| security.enabled | bool | `false` | Run the scanners (ADR-0010): SBOMs and findings by boopd-scan. Off by default. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532}` | Container security context (65532 = distroless nonroot uid) |
 | service.httpPort | int | `80` | HTTP port |
 | service.metricsPort | int | `9090` | Metrics port |

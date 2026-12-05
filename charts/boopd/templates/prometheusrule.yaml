@@ -94,6 +94,13 @@ spec:
             "description" "The delivery audit found failed or missed {{ $labels.event }} deliveries for {{ $labels.app }}: redeliver them from the App's settings, or wait for the next discovery pass.")
         ) }}
         {{- end }}
+        {{- if (.Values.security).enabled }}
+        {{- $defs = append $defs
+          (dict "key" "vulnDBStale" "alert" "BoopdVulnDBStale" "for" "15m" "threshold" 172800
+            "expr" (printf "max by (runner) (boopd_vulndb_age_seconds{namespace=\"%s\"}) > %%v" $ns)
+            "summary" "A boopd vulnerability database is stale"
+            "description" "The {{ $labels.runner }} database is older than the threshold (48h by default): its updates are failing, so matches record findings but resolve none.") }}
+        {{- end }}
         {{- if .Values.sandbox.enabled }}
         {{- if .Values.sandbox.checkRuntimeClass }}
         {{- $defs = append $defs

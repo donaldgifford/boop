@@ -747,6 +747,14 @@
         }
       }
     },
+    "security": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
     "sandbox": {
       "type": "object",
       "additionalProperties": false,

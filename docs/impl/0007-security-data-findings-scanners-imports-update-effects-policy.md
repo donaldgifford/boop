@@ -603,7 +603,7 @@ Vulnerability findings that follow the database, not the last push.
 - [x] 7.6 `RecordScan` appends `findings.synced` (full) and
   `advisory.updated` per repository, with `db_version` on the scan.
 - [x] 7.7 A failed or stale database never resolves a finding.
-- [ ] 7.8 Metrics and alerts: database age, match duration, findings by
+- [x] 7.8 Metrics and alerts: database age, match duration, findings by
   kind and severity; `PrometheusRule` entries for a database older
   than 48 hours.
 - [ ] 7.9 `GET /scanners`: one row per runner with its image, the
