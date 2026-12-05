@@ -7,6 +7,7 @@ import (
 
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 
 	"github.com/donaldgifford/boop/internal/workflows"
 )
@@ -28,6 +29,8 @@ func TestReplay_Histories(t *testing.T) {
 			t.Parallel()
 			r := worker.NewWorkflowReplayer()
 			workflows.Register(r)
+			// boopd-scan's own; the others it shares are registered above.
+			r.RegisterWorkflowWithOptions(workflows.ScanWorkflow, workflow.RegisterOptions{Name: workflows.ScanWorkflowName})
 			logger := log.NewStructuredLogger(slog.New(slog.DiscardHandler))
 			if err := r.ReplayWorkflowHistoryFromJSONFile(logger, f); err != nil {
 				t.Errorf("replay %s: %v", f, err)

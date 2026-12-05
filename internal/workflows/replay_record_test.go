@@ -16,6 +16,7 @@ import (
 	"go.temporal.io/sdk/client"
 	sdktemporal "go.temporal.io/sdk/temporal"
 	sdkworker "go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/donaldgifford/boop/internal/temporal"
@@ -299,4 +300,86 @@ var capacityRecordings = []struct {
 		&workflows.CapacityWorkflowInput{MaxConcurrentRuns: 1, MaxHandled: 4, Kind: workflows.LeaseScans},
 		&workflows.Capacity{MaxConcurrentRuns: 2},
 	},
+}
+
+// TestRecordScanHistories writes the ScanWorkflow baseline: a rescan
+// that scans and records, a push event and a discovered signal, then a
+// ContinueAsNew at MaxScanIterations.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordScanHistories ./internal/workflows/
+func TestRecordScanHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.ScanWorkflow, workflow.RegisterOptions{Name: workflows.ScanWorkflowName})
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	register(workflows.PlanScanActivity, func(_ context.Context, in *workflows.PlanScanInput) (*workflows.ScanPlan, error) {
+		plan := &workflows.ScanPlan{Settle: time.Hour, MinInterval: time.Hour, Cadence: 168 * time.Hour, Record: true}
+		if len(in.Installations) > 0 {
+			plan.App, plan.InstallationID = in.Installations[0].App, in.Installations[0].InstallationID
+		}
+		return plan, nil
+	})
+	grant := func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: in.UpdateID}, nil
+	}
+	register(workflows.AcquireBudgetActivity, grant)
+	register(workflows.AcquireCapacityActivity, grant)
+	register(workflows.RunScanActivity, func(_ context.Context, in *workflows.RunScanInput) (*workflows.ScanRunResult, error) {
+		now := time.Now().UTC()
+		return &workflows.ScanRunResult{
+			ScanID: in.ScanID, CommitSHA: "abc", Outcome: workflows.ScanSucceeded, StartedAt: now, FinishedAt: now,
+			Runners: []string{"syft"}, Exits: map[string]int{"syft": 0},
+		}, nil
+	})
+	register(workflows.RecordScanActivity, func(context.Context, *workflows.RecordScanInput) (*workflows.RecordScanResult, error) {
+		return &workflows.RecordScanResult{Components: 1}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	id := workflows.ScanWorkflowID(7)
+	// The rescan comes with the start, so it is buffered before the
+	// first wait and the iteration count is the same on every record.
+	run, err := srv.Client.SignalWithStartWorkflow(ctx, id, workflows.RescanSignal,
+		workflows.Recheck{Actor: "alice", RequestID: "req-1"},
+		client.StartWorkflowOptions{ID: id, TaskQueue: srv.Config.TaskQueue},
+		workflows.ScanWorkflowName, &workflows.ScanState{
+			RepoID: 7, Slug: "acme/api", DefaultBranch: "main",
+			Installations: []workflows.ScanInstallation{{App: "boop-scan", InstallationID: 20, LastSeen: time.Now().UTC()}},
+			NextDue:       time.Now().Add(24 * time.Hour).UTC(),
+			Iterations:    workflows.MaxScanIterations - 3,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(name string, arg any) {
+		t.Helper()
+		if err := srv.Client.SignalWorkflow(ctx, id, "", name, arg); err != nil {
+			t.Fatalf("signal %s: %v", name, err)
+		}
+	}
+	for ctx.Err() == nil {
+		v, err := srv.Client.QueryWorkflow(ctx, id, "", workflows.StateQuery)
+		var s workflows.ScanState
+		if err == nil && v.Get(&s) == nil && s.LastScan != nil {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	send(workflows.EventSignal, workflows.Event{Reason: workflows.EventReasonPush})
+	send(workflows.DiscoveredSignal, workflows.ScanDiscovered{App: "boop-scan", InstallationID: 20, Slug: "acme/api"})
+	waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW)
+	write(ctx, t, srv.Client, run, "scan.json")
+	if err := srv.Client.TerminateWorkflow(ctx, id, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
 }

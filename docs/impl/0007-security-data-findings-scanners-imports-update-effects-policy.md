@@ -559,7 +559,7 @@ The first producer: an SBOM for every scanned repository.
   partial outcome is recorded and never resolves a finding.
 - [x] 6.11 Metrics: scans by outcome and runner, duration, tarball
   size, components per SBOM.
-- [ ] 6.12 Tests: Temporal test-suite tests for settle, min-interval,
+- [x] 6.12 Tests: Temporal test-suite tests for settle, min-interval,
   cadence and rescan; a replay test; the Job golden.
 <!--docz:tasks:end-->
 
