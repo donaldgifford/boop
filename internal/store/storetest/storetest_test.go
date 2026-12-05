@@ -48,6 +48,19 @@ func TestStart(t *testing.T) {
 		if !strings.HasPrefix(version, "17.") {
 			t.Errorf("server_version = %q, want 17.x", version)
 		}
+
+		// Each role logs in with its name as the password.
+		for _, role := range []string{
+			storetest.RoleOwner, storetest.RoleWorker, storetest.RoleIngest,
+			storetest.RoleRO, storetest.RoleScan, storetest.RoleImport,
+		} {
+			rc, err := pgx.Connect(t.Context(), srv.RoleDSN(role))
+			if err != nil {
+				t.Errorf("connect as %s: %v", role, err)
+				continue
+			}
+			rc.Close(t.Context())
+		}
 	})
 
 	// The subtest's cleanup has run, so the container is gone.

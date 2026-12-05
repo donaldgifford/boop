@@ -253,7 +253,7 @@ What has to be known and in place before any schema is written.
   protobuf decoded with `protojson`) cover what is read (id, aliases,
   summary, severity, affected ranges and fixed events, references), so
   OSV needs no boopd struct.
-- [ ] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
+- [x] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
 - [ ] 1.10 `internal/artifacts/artifactstest`: two throwaway object
   stores for integration tests, started with `testcontainers-go`
