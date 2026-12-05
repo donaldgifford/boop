@@ -86,6 +86,13 @@ func recordedLog(t *testing.T) []store.Event {
 var projections = []string{
 	"installations", "repositories", "runs", "branch_updates", "dependencies",
 	"pull_requests", "dashboard_items", "webhook_deliveries", "discovery_passes", "dashboards",
+	"scans", "sboms", "components", "advisories", "findings", "finding_sets",
+}
+
+// scanKinds are written by boopd-scan's role.
+var scanKinds = map[store.Kind]bool{
+	store.KindScanStarted: true, store.KindScanFinished: true, store.KindSBOMStored: true,
+	store.KindFindingsSynced: true, store.KindAdvisoryUpdated: true,
 }
 
 // projectionState snapshots every projection.
@@ -104,14 +111,18 @@ func TestRebuild_EqualsIncremental(t *testing.T) {
 	// Each event goes in as the role that writes its source.
 	worker := store.New(pool(t, srv.RoleDSN(storetest.RoleWorker)), storetest.RoleWorker, nil)
 	ingest := store.New(pool(t, srv.RoleDSN(storetest.RoleIngest)), storetest.RoleIngest, nil)
+	scan := store.New(pool(t, srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil)
 
 	events := recordedLog(t)
 	covered := make(map[store.Kind]bool)
 	for i := range events {
 		covered[events[i].Kind] = true
 		writer := worker
-		if events[i].Source == store.SourceWebhook {
+		switch {
+		case events[i].Source == store.SourceWebhook:
 			writer = ingest
+		case scanKinds[events[i].Kind]:
+			writer = scan
 		}
 		if err := writer.Append(t.Context(), events[i]); err != nil {
 			t.Fatalf("Append(%s): %v", events[i].Key, err)
@@ -123,7 +134,7 @@ func TestRebuild_EqualsIncremental(t *testing.T) {
 		}
 	}
 	incremental := projectionState(t, owner)
-	if incremental["runs"] == "[]" || incremental["dashboard_items"] == "[]" {
+	if incremental["runs"] == "[]" || incremental["dashboard_items"] == "[]" || incremental["findings"] == "[]" {
 		t.Fatalf("incremental projections are empty: %v", incremental)
 	}
 

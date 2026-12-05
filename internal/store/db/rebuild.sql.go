@@ -80,9 +80,13 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 
 const truncateProjections = `-- name: TruncateProjections :exec
 TRUNCATE installations, repositories, runs, branch_updates, dependencies,
-    pull_requests, dashboard_items, webhook_deliveries, discovery_passes, dashboards
+    pull_requests, dashboard_items, webhook_deliveries, discovery_passes, dashboards,
+    scans, sboms, components, advisories, findings, finding_sets
+RESTART IDENTITY
 `
 
+// TruncateProjections empties every projection. Finding IDs restart, so
+// a rebuild numbers findings in log order.
 func (q *Queries) TruncateProjections(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, truncateProjections)
 	return err
