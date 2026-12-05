@@ -461,7 +461,7 @@ nothing else yet.
   `scan`); the `scans` block; `runner` blocks; `security.enabled`.
   Any number of Apps of either role (OQ10). Validation: no write
   permission asked by a scan App.
-- [ ] 5.2 `cmd/boopd-scan`: a second main package (OQ11) with
+- [x] 5.2 `cmd/boopd-scan`: a second main package (OQ11) with
   `boopd-scan worker --config`. It reads the scan Apps' keys and the
   `boopd_scan` DSN and never a Renovate App's key. `Dockerfile` and
   `docker-bake.hcl` gain a `boopd-scan` target, `.goreleaser.yml` a

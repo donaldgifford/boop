@@ -199,7 +199,9 @@ type Store struct {
 	IngestDSNSecretRef *SecretRef
 	// RODSNSecretRef is the API's read-only DSN.
 	RODSNSecretRef *SecretRef
-	Retention      Retention
+	// ScanDSNSecretRef is boopd-scan's, as boopd_scan.
+	ScanDSNSecretRef *SecretRef
+	Retention        Retention
 	// Artifacts is store.artifacts; nil when the file has none.
 	Artifacts *Artifacts
 }
@@ -661,6 +663,7 @@ func (b *builder) store(in *storeBlock) Store {
 		DSNSecretRef:       secretRef(in.DSNSecretRef),
 		IngestDSNSecretRef: secretRef(in.IngestDSNSecretRef),
 		RODSNSecretRef:     secretRef(in.RODSNSecretRef),
+		ScanDSNSecretRef:   secretRef(in.ScanDSNSecretRef),
 		Retention: Retention{
 			Events:           b.duration(r.Events, DefaultRetainEvents),
 			DeliveryPayloads: b.duration(r.DeliveryPayloads, DefaultRetainDeliveryPayloads),

@@ -1,0 +1,189 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"k8s.io/client-go/kubernetes"
+
+	"github.com/donaldgifford/boop/internal/activities"
+	"github.com/donaldgifford/boop/internal/artifacts"
+	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/kube"
+	"github.com/donaldgifford/boop/internal/observability"
+	"github.com/donaldgifford/boop/internal/store"
+	"github.com/donaldgifford/boop/internal/temporal"
+	"github.com/donaldgifford/boop/internal/worker"
+	"github.com/donaldgifford/boop/internal/workflows"
+)
+
+// Defaults matching the chart's scan worker.
+const (
+	defaultListenAddr  = ":8080"
+	defaultMetricsAddr = ":9090"
+	defaultConfigPath  = "/etc/boopd/boopd.hcl"
+	// scanRole is the database role boopd-scan's DSN logs in as.
+	scanRole = "boopd_scan"
+)
+
+// runWorker is `boopd-scan worker --config <file>`: the scan worker
+// until SIGTERM or SIGINT, then a graceful stop.
+func runWorker(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("worker", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	path := fs.String("config", defaultConfigPath, "config file")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return exitUsage
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	if err := runScanWorker(ctx, *path, stdout, stderr); err != nil {
+		return write(stderr, exitInvalid, "boopd-scan worker: %v\n", err)
+	}
+	return exitOK
+}
+
+// loadScanConfig loads the file and keeps the scan Apps only, reading
+// their keys and never a Renovate App's (DESIGN-0007 § Components).
+func loadScanConfig(path string, stderr io.Writer) (*config.Config, error) {
+	cfg, diags := config.Load(path)
+	if _, err := diags.WriteTo(stderr); err != nil {
+		return nil, err
+	}
+	if diags.HasErrors() {
+		return nil, fmt.Errorf("%s: invalid config", path)
+	}
+	cfg = cfg.ForRole(config.RoleScan)
+	if err := cfg.ReadSecrets(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) error {
+	log, err := observability.NewLogger(stdout, os.Getenv("LOG_LEVEL"))
+	if err != nil {
+		return err
+	}
+	cfg, err := loadScanConfig(path, stderr)
+	if err != nil {
+		return err
+	}
+
+	mp, metricsHandler, err := observability.NewMeterProvider(temporal.MetricViews()...)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
+			log.Warn("meter provider shutdown", "error", err)
+		}
+	}()
+	metrics, err := observability.NewMetrics(mp)
+	if err != nil {
+		return err
+	}
+
+	tcfg, err := temporal.ConfigFromEnv()
+	if err != nil {
+		return err
+	}
+	c, err := temporal.Dial(ctx, &tcfg, temporal.DialOptions{Logger: log, MeterProvider: mp})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	wc, err := temporal.WorkerConfigFromEnv(&tcfg)
+	if err != nil {
+		return err
+	}
+	wc.StopTimeout = workflows.RunStartToClose
+
+	rc, err := kube.RestConfig()
+	if err != nil {
+		return err
+	}
+	cs, err := kubernetes.NewForConfig(kube.Instrument(rc, metrics))
+	if err != nil {
+		return fmt.Errorf("kubernetes client: %w", err)
+	}
+
+	rec, closeStore, err := openScanStore(ctx, cfg, metrics)
+	if err != nil {
+		return err
+	}
+	defer closeStore()
+
+	return worker.RunScan(ctx, &worker.ScanOptions{
+		Config:         cfg,
+		Temporal:       c,
+		Namespace:      tcfg.Namespace,
+		Worker:         wc,
+		Clientset:      cs,
+		Logger:         log.With("pod", os.Getenv("POD_NAME")),
+		Metrics:        metrics,
+		Store:          rec,
+		ListenAddr:     envOr("LISTEN_ADDR", defaultListenAddr),
+		MetricsAddr:    envOr("METRICS_ADDR", defaultMetricsAddr),
+		MetricsHandler: metricsHandler,
+	})
+}
+
+// openScanStore connects as boopd_scan, with the object store, when the
+// file has a scan App; with none the scan worker idles and needs
+// neither. The returned func closes the pool.
+func openScanStore(ctx context.Context, cfg *config.Config, metrics *observability.Metrics) (activities.Recorder, func(), error) {
+	if len(cfg.Apps) == 0 {
+		return nil, func() {}, nil
+	}
+	dsn, err := cfg.ReadStoreDSN(cfg.Store.ScanDSNSecretRef, "store.scan_dsn_secret_ref")
+	if err != nil {
+		return nil, nil, err
+	}
+	ac, err := cfg.ArtifactsConfig()
+	if err != nil {
+		return nil, nil, err
+	}
+	objects, err := artifacts.New(ctx, ac)
+	if err != nil {
+		return nil, nil, err
+	}
+	pool, err := store.Open(ctx, dsn.Reveal())
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := store.RequireVersion(ctx, pool, store.SchemaVersion); err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
+	return store.New(pool, scanRole, metrics).WithObjects(objects), pool.Close, nil
+}
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}

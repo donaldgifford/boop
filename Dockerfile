@@ -14,9 +14,22 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 go build \
       -trimpath \
       -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
-      -o /out/boopd ./cmd/boopd
+      -o /out/boopd ./cmd/boopd && \
+    CGO_ENABLED=0 go build \
+      -trimpath \
+      -ldflags="-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" \
+      -o /out/boopd-scan ./cmd/boopd-scan
 
-FROM gcr.io/distroless/static-debian12:nonroot
+# boopd-scan (ADR-0010, IMPL-0007 OQ11): its own image from the same
+# build, selected with bake's target "boopd-scan". It holds no boopd
+# binary, and the boopd image below holds no boopd-scan.
+FROM gcr.io/distroless/static-debian12:nonroot AS boopd-scan
+COPY --from=build /out/boopd-scan /usr/local/bin/boopd-scan
+USER nonroot:nonroot
+ENTRYPOINT ["/usr/local/bin/boopd-scan"]
+
+# boopd, the default (last) stage.
+FROM gcr.io/distroless/static-debian12:nonroot AS boopd
 COPY --from=build /out/boopd /usr/local/bin/boopd
 USER nonroot:nonroot
 ENTRYPOINT ["/usr/local/bin/boopd"]

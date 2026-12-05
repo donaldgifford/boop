@@ -6,6 +6,8 @@
 //   - release: multi-arch build + push to GHCR (CI only, gated on tag)
 //   - ui-dev, ui-ci, ui-release: the same three for boopd-ui (ui/), with
 //     the same tag as boopd
+//   - boopd-scan, boopd-scan-ci: boopd-scan's image (the Dockerfile's
+//     boopd-scan stage), in the default and ci groups
 //
 // CI workflow consumes this via docker/bake-action@v6 with the `targets`
 // input. The release workflow merges in tag-derived image refs from
@@ -13,6 +15,10 @@
 
 variable "REGISTRY" {
   default = "ghcr.io/donaldgifford/boopd"
+}
+
+variable "SCAN_REGISTRY" {
+  default = "ghcr.io/donaldgifford/boopd-scan"
 }
 
 variable "UI_REGISTRY" {
@@ -36,11 +42,11 @@ variable "DATE" {
 }
 
 group "default" {
-  targets = ["boopd"]
+  targets = ["boopd", "boopd-scan"]
 }
 
 group "ci" {
-  targets = ["boopd-ci"]
+  targets = ["boopd-ci", "boopd-scan-ci"]
 }
 
 group "release" {
@@ -92,6 +98,23 @@ target "boopd" {
 target "boopd-ci" {
   inherits  = ["_common"]
   tags      = ["${REGISTRY}:${TAG}-ci"]
+  platforms = ["linux/amd64"]
+}
+
+// boopd-scan (ADR-0010 as amended 2026-12-02): the Dockerfile's
+// boopd-scan stage, from the same build and with the same tag as boopd.
+// Its release target joins the release group with the release workflow
+// (IMPL-0007 21.6).
+target "boopd-scan" {
+  inherits = ["_common"]
+  target   = "boopd-scan"
+  tags     = ["${SCAN_REGISTRY}:${TAG}"]
+}
+
+target "boopd-scan-ci" {
+  inherits  = ["_common"]
+  target    = "boopd-scan"
+  tags      = ["${SCAN_REGISTRY}:${TAG}-ci"]
   platforms = ["linux/amd64"]
 }
 

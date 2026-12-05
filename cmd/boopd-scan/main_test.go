@@ -1,0 +1,108 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRun_VersionAndUsage(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	if code := run([]string{"version"}, &out, &errOut); code != exitOK || !strings.HasPrefix(out.String(), "boopd-scan ") {
+		t.Errorf("version = %d %q", code, out.String())
+	}
+	if code := run([]string{"nope"}, &out, &errOut); code != exitUsage || !strings.Contains(errOut.String(), "boopd-scan worker") {
+		t.Errorf("unknown command = %d %q", code, errOut.String())
+	}
+}
+
+// TestLoadScanConfig_ReadsOnlyScanKeys: the scan worker reads the scan
+// App's key and never the Renovate App's, whose file does not exist.
+func TestLoadScanConfig_ReadsOnlyScanKeys(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "secrets", "boop-scan"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "secrets", "boop-scan", "key"), []byte("pem"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "boopd.hcl")
+	src := strings.ReplaceAll(scanConfigFile, "SECRETS", filepath.Join(dir, "secrets"))
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var stderr bytes.Buffer
+	cfg, err := loadScanConfig(path, &stderr)
+	if err != nil {
+		t.Fatalf("loadScanConfig: %v (%s)", err, stderr.String())
+	}
+	if len(cfg.Apps) != 1 || cfg.Apps[0].Name != "boop-scan" || cfg.Apps[0].PrivateKey.Reveal() != "pem" {
+		t.Errorf("apps = %+v, want boop-scan with its key", cfg.Apps)
+	}
+}
+
+const scanConfigFile = `
+secrets_dir = "SECRETS"
+renovate {
+  image = "ghcr.io/renovatebot/renovate:44@sha256:0f5b1a9e4c3d2b1a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a392"
+}
+runs {
+  namespace = "boopd"
+}
+profile "baseline" {}
+order           = ["baseline"]
+default_profile = "baseline"
+unknown_profile = "baseline"
+store {
+  enabled = true
+  dsn_secret_ref {
+    name = "boopd-store"
+    key  = "worker"
+  }
+  artifacts {
+    bucket = "boopd-artifacts"
+  }
+}
+security {
+  enabled = true
+}
+scans {
+  namespace = "boopd-scan"
+}
+app "boop-bot" {
+  app_id = 1
+  private_key_secret_ref {
+    name = "boop-bot"
+    key  = "key"
+  }
+}
+app "boop-scan" {
+  role   = "scan"
+  app_id = 2
+  private_key_secret_ref {
+    name = "boop-scan"
+    key  = "key"
+  }
+}
+`

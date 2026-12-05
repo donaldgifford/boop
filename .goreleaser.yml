@@ -32,6 +32,26 @@ builds:
       - amd64
       - arm64
 
+  # boopd-scan (IMPL-0007 OQ11): the security binary, released with boopd.
+  - id: boopd-scan
+    main: ./cmd/boopd-scan
+    binary: boopd-scan
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .Commit }}
+      - -X main.date={{ .Date }}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+
 archives:
   - id: default
     name_template: '{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}'

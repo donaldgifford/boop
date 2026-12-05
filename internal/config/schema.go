@@ -52,6 +52,7 @@ type storeBlock struct {
 	DSNSecretRef       *secretRefBlock `hcl:"dsn_secret_ref,block"`
 	IngestDSNSecretRef *secretRefBlock `hcl:"ingest_dsn_secret_ref,block"`
 	RODSNSecretRef     *secretRefBlock `hcl:"ro_dsn_secret_ref,block"`
+	ScanDSNSecretRef   *secretRefBlock `hcl:"scan_dsn_secret_ref,block"`
 	Retention          *retentionBlock `hcl:"retention,block"`
 	Artifacts          *artifactsBlock `hcl:"artifacts,block"`
 	DefRange           hcl.Range       `hcl:",def_range"`

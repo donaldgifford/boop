@@ -523,8 +523,9 @@ store {
 | `dsn_secret_ref` | block | none | The worker's DSN, as `boopd_worker`. Required when `enabled`. |
 | `ingest_dsn_secret_ref` | block | none | Ingest's DSN, as `boopd_ingest`. |
 | `ro_dsn_secret_ref` | block | none | The API's read-only DSN, as `boopd_ro`. |
+| `scan_dsn_secret_ref` | block | none | `boopd-scan`'s DSN, as `boopd_scan`. Required by `boopd-scan worker` when it has a scan App. |
 | `retention` | block | see below | How long the store keeps what. |
-| `artifacts` | block | none | The object store for SBOMs, raw scanner output and imported documents (DESIGN-0006). Only `boopd-scan` uses it. |
+| `artifacts` | block | none | The object store for SBOMs, raw scanner output and imported documents (DESIGN-0006). `boopd-scan` writes it; `boopd api` reads SBOMs from it for downloads. |
 
 Each ref is a `name` and `key` like the App's `private_key_secret_ref`.
 Each role reads only its own DSN; one that needs a DSN the file does not
