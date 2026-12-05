@@ -35,7 +35,12 @@ limitations under the License.
 // role, boopd_scan, whose grants Migrate applies on every run through
 // grant_scan_roles, so the role may be created after its migration.
 // A full findings.synced set resolves what it omits; a partial one only
-// adds. The record types are internal/findings'.
+// adds. The record types are internal/findings'. A set over
+// MaxInlineFindings travels as an object in the artifacts store, which
+// Append and Rebuild read through Objects (WithObjects); Rebuild also
+// restores an SBOM whose sbom.stored event has aged out from its
+// object. FindingsMaintenanceRules are the findings retention, which
+// boopd-scan runs.
 //
 // Rebuild truncates the projections and replays the log through the same
 // applies; it equals the incremental result. Two reads serve the worker:
