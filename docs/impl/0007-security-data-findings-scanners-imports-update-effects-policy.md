@@ -474,7 +474,7 @@ nothing else yet.
   probe, no pull-request reconcile, a `discovered` signal to
   `ScanWorkflow`. Behind a version gate, with replay tests from the
   recorded histories proving Renovate discovery is unchanged.
-- [ ] 5.5 The `discovery/<app>` Schedule of each scan App targets the
+- [x] 5.5 The `discovery/<app>` Schedule of each scan App targets the
   `boopd-scan` queue.
 - [ ] 5.6 `InstallationWorkflow` runs for each scan App's
   installations with `ReadRateLimit` through that App's key.

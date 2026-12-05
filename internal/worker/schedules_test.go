@@ -35,6 +35,21 @@ func TestDiscoverySchedules(t *testing.T) {
 	}
 }
 
+// A scan App's Schedule targets the scan queue with a scan pass that
+// records nothing (IMPL-0007 5.5).
+func TestDiscoverySchedules_ScanApp(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Apps: []*config.App{
+		{Name: "boop-scan", Role: config.RoleScan, Discovery: config.Discovery{Every: 6 * time.Hour}},
+	}}
+	cfg.Store.Enabled = true
+	s := worker.DiscoverySchedules(cfg, workflows.ScanTaskQueue)[0]
+	in, ok := s.Args[0].(*workflows.DiscoveryInput)
+	if s.ID != "discovery/boop-scan" || s.TaskQueue != workflows.ScanTaskQueue || !ok || !in.Scan || in.Record {
+		t.Errorf("schedule = %+v args %+v, want a scan pass on %s", s, s.Args, workflows.ScanTaskQueue)
+	}
+}
+
 // Only Apps with a webhook block get a delivery-audit Schedule.
 func TestDeliveryAuditSchedules(t *testing.T) {
 	t.Parallel()

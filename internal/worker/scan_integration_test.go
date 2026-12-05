@@ -29,6 +29,7 @@ import (
 	"time"
 
 	enumspb "go.temporal.io/api/enums/v1"
+	"go.temporal.io/sdk/client"
 	authv1 "k8s.io/api/authorization/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -201,5 +202,15 @@ func TestRunScan_ScanApp(t *testing.T) {
 	}
 	if err := temporal.RequireCurrentVersion(t.Context(), srv.Client, temporal.DefaultDeployment, "0.1.0"); err == nil {
 		t.Error("the scan worker promoted a build in boopd's deployment")
+	}
+	desc, err := srv.Client.ScheduleClient().GetHandle(t.Context(), workflows.DiscoveryScheduleID("boop-scan")).Describe(t.Context())
+	if err != nil {
+		t.Fatalf("scan discovery schedule: %v", err)
+	}
+	if act, ok := desc.Schedule.Action.(*client.ScheduleWorkflowAction); !ok || act.TaskQueue != workflows.ScanTaskQueue {
+		t.Errorf("schedule action = %+v, want %s", desc.Schedule.Action, workflows.ScanTaskQueue)
+	}
+	if _, err := srv.Client.ScheduleClient().GetHandle(t.Context(), workflows.DiscoveryScheduleID("boop-bot")).Describe(t.Context()); err == nil {
+		t.Error("the scan worker ensured the Renovate App's schedule")
 	}
 }

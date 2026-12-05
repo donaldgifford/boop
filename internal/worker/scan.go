@@ -120,6 +120,12 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 		w.Stop()
 		return fmt.Errorf("promote build %s: %w", o.Worker.BuildID, err)
 	}
+	for _, sched := range DiscoverySchedules(o.Config, tq) {
+		if err := temporal.EnsureSchedule(ctx, o.Temporal, sched); err != nil {
+			w.Stop()
+			return err
+		}
+	}
 	started.Store(true)
 	log.Info("scan worker started", "task_queue", tq, "build_id", o.Worker.BuildID, "apps", len(o.Config.Apps))
 

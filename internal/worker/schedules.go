@@ -34,15 +34,20 @@ import (
 
 // DiscoverySchedules is one Schedule per configured App: discovery/<app>
 // every discovery.every, starting DiscoveryWorkflow for that app, with
-// overlap skip (EnsureSchedule's policy).
+// overlap skip (EnsureSchedule's policy). An App of role scan gets a
+// scan pass (DiscoveryInput.Scan), which records nothing; boopd-scan
+// ensures those on its own queue (IMPL-0007 5.5).
 func DiscoverySchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
 	out := make([]*temporal.Schedule, 0, len(cfg.Apps))
 	for _, app := range cfg.Apps {
+		scan := app.Role == config.RoleScan
 		out = append(out, &temporal.Schedule{
-			ID:        workflows.DiscoveryScheduleID(app.Name),
-			Every:     app.Discovery.Every,
-			Workflow:  workflows.DiscoveryWorkflowName,
-			Args:      []any{&workflows.DiscoveryInput{App: app.Name, Record: cfg.Store.Enabled}},
+			ID:       workflows.DiscoveryScheduleID(app.Name),
+			Every:    app.Discovery.Every,
+			Workflow: workflows.DiscoveryWorkflowName,
+			Args: []any{&workflows.DiscoveryInput{
+				App: app.Name, Record: cfg.Store.Enabled && !scan, Scan: scan,
+			}},
 			TaskQueue: taskQueue,
 			Priority:  workflows.TaskPriority(workflows.PriorityNormal, 0),
 		})
