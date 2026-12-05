@@ -547,7 +547,7 @@ The first producer: an SBOM for every scanned repository.
 - [x] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
   mints a `contents: read` token for one repository and revokes it at
   the end.
-- [ ] 6.7 `ScanWorkflow` (ID `scan/github/<repository id>`): signals
+- [x] 6.7 `ScanWorkflow` (ID `scan/github/<repository id>`): signals
   `discovered`, `event` and `rescan`; `settle` and `min_interval`;
   cadence; ContinueAsNew; budget and capacity leases; low priority by
   default.

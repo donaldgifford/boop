@@ -45,13 +45,37 @@ type ScanState struct {
 	Slug          string
 	DefaultBranch string
 	Installations []ScanInstallation
-	// EventAt and EventReason are the newest event signal not yet
-	// scanned for (a push to the default branch); zero when none is
-	// waiting. Later events merge into it.
-	EventAt     time.Time `json:",omitzero"`
+	// NextDue is the cadence's next scan; zero until the first plan.
+	NextDue time.Time `json:",omitzero"`
+	// EventDue and EventReason are the scan a pending event asks for (a
+	// push to the default branch), settled and no sooner than
+	// min_interval after the last scan; zero when none is waiting. A
+	// later event never moves it later.
+	EventDue    time.Time `json:",omitzero"`
 	EventReason string    `json:",omitempty"`
-	// Iterations counts signals handled since the last ContinueAsNew.
+	// Rescan is an operator's pending rescan, run at once at normal
+	// priority; nil when none.
+	Rescan *Recheck `json:",omitempty"`
+	// LastScan is the last scan's summary; nil before the first.
+	LastScan *ScanSummary `json:",omitempty"`
+	// Scans numbers the scans, across ContinueAsNew: the Job name's
+	// attempt.
+	Scans int `json:",omitempty"`
+	// Failures counts scans in a row that ended in an activity error,
+	// for the backoff.
+	Failures int `json:",omitempty"`
+	// Iterations counts signals and scans since the last ContinueAsNew.
 	Iterations int
+}
+
+// ScanSummary is the last scan.
+type ScanSummary struct {
+	ScanID     string
+	CommitSHA  string
+	Outcome    string
+	Reason     string `json:",omitempty"`
+	StartedAt  time.Time
+	FinishedAt time.Time
 }
 
 // Reaches records that inst's discovery listed the repository at now,
@@ -73,10 +97,39 @@ func (s *ScanState) Reaches(d *ScanDiscovered, now time.Time) {
 	s.Installations = append(s.Installations, ScanInstallation{App: d.App, InstallationID: d.InstallationID, LastSeen: now})
 }
 
-// Event records an event signal at now: the newest wins.
-func (s *ScanState) Event(e *Event, now time.Time) {
-	s.EventAt, s.EventReason = now, e.Reason
+// Event schedules the scan an event signal at now asks for: settle
+// after now, and no sooner than minInterval after the last scan's
+// start. A pending event keeps the earlier due time, so an event only
+// ever brings a scan forward.
+func (s *ScanState) Event(e *Event, now time.Time, settle, minInterval time.Duration) {
+	due := now.Add(settle)
+	if s.LastScan != nil {
+		if floor := s.LastScan.StartedAt.Add(minInterval); floor.After(due) {
+			due = floor
+		}
+	}
+	if s.EventDue.IsZero() || due.Before(s.EventDue) {
+		s.EventDue, s.EventReason = due, e.Reason
+	}
 }
+
+// due is when the next scan is due, at what priority and why: a
+// pending rescan at once, else an event's scan when it is due no later
+// than the cadence's.
+func (s *ScanState) due(now time.Time) (time.Time, Priority, string) {
+	switch {
+	case s.Rescan != nil:
+		return now, PriorityNormal, ScanReasonRescan
+	case !s.EventDue.IsZero() && (s.NextDue.IsZero() || !s.EventDue.After(s.NextDue)):
+		return s.EventDue, PriorityLow, s.EventReason
+	}
+	return s.NextDue, PriorityLow, ScanReasonCadence
+}
+
+// ErrTypeNoScanInstallation is PlanScan's non-retryable error type when
+// none of the installations it was given belongs to a configured scan
+// App.
+const ErrTypeNoScanInstallation = "NoScanInstallation"
 
 // PlanScanInput is PlanScan's input: the repository and the
 // installations that reach it.
@@ -86,12 +139,20 @@ type PlanScanInput struct {
 }
 
 // ScanPlan is PlanScan's answer: the installation the scan takes its
-// budget lease from and mints its token through.
+// budget lease from and mints its token through, and the scans block's
+// timings, since config never travels in a payload. With no
+// installation in the input the installation is zero and only the
+// timings are set.
 type ScanPlan struct {
 	App            string
 	InstallationID int64
 	// Remaining is that installation's core requests left when planned.
 	Remaining int
+	// Settle and MinInterval debounce push events; Cadence is the
+	// longest a repository goes unscanned.
+	Settle, MinInterval, Cadence time.Duration
+	// Record is set when the scan is recorded to the store.
+	Record bool
 }
 
 // Scan outcomes, as scans.outcome records them (DESIGN-0007 § Failure
@@ -104,6 +165,12 @@ const (
 	ScanFailed  = "Failed"
 	// ScanSkipped is a scan that did not run, with a reason.
 	ScanSkipped = "Skipped"
+)
+
+// Why a scan ran, besides an event's reason.
+const (
+	ScanReasonCadence = "cadence"
+	ScanReasonRescan  = "rescan"
 )
 
 // Scan reasons.

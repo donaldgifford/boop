@@ -28,14 +28,19 @@ import (
 
 // ErrTypeNoScanInstallation is PlanScan's non-retryable error type when
 // no installation of a configured scan App reaches the repository.
-const ErrTypeNoScanInstallation = "NoScanInstallation"
+const ErrTypeNoScanInstallation = workflows.ErrTypeNoScanInstallation
 
 // PlanScan picks the installation a scan runs through: of the scan Apps'
 // installations that reach the repository, the one with the most core
 // requests left (IMPL-0007 OQ10). /rate_limit is free, so reading each
 // costs no budget. An installation whose App is no longer configured, or
-// whose read fails, is passed over; with none left PlanScan fails.
+// whose read fails, is passed over; with none left PlanScan fails. The
+// plan carries the scans block's timings; with no installation in the
+// input it carries only those.
 func (a *Activities) PlanScan(ctx context.Context, in *workflows.PlanScanInput) (*workflows.ScanPlan, error) {
+	if len(in.Installations) == 0 {
+		return a.scanTimings(&workflows.ScanPlan{}), nil
+	}
 	var best *workflows.ScanPlan
 	var errs []error
 	for _, inst := range in.Installations {
@@ -62,11 +67,20 @@ func (a *Activities) PlanScan(ctx context.Context, in *workflows.PlanScanInput) 
 		}
 	}
 	if best != nil {
-		return best, nil
+		return a.scanTimings(best), nil
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	return nil, temporal.NewNonRetryableApplicationError(
 		fmt.Sprintf("no configured scan App reaches repository %d", in.RepoID), ErrTypeNoScanInstallation, nil)
+}
+
+// scanTimings sets the plan's timings from the scans block.
+func (a *Activities) scanTimings(p *workflows.ScanPlan) *workflows.ScanPlan {
+	if s := a.cfg.Scans; s != nil {
+		p.Settle, p.MinInterval, p.Cadence = s.Settle, s.MinInterval, s.Cadence
+	}
+	p.Record = a.cfg.Store.Enabled
+	return p
 }
