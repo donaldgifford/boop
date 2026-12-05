@@ -653,6 +653,11 @@ Vulnerability findings that follow the database, not the last push.
   `PlanRun` read it. `security.image` names the `boopd-scan` image,
   which follows the chart's version. Migrations run either way; the
   tables stay empty.
+- [ ] 9.10 The store setup Job (IMPL-0008, `charts/boopd/files/
+  store-setup.sql`) also creates `boopd_scan` and `boopd_import` and
+  sets their passwords when `security.enabled` is on, with their DSN
+  keys in `store.existingSecret`; its helm-unittest suite and
+  `internal/store/setup_integration_test.go` cover both roles.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1249,7 +1254,8 @@ The tasks marked (human) are done by a person on the homelab.
   - F: M5 (Phase 15) with its part of Phase 20;
   - G: M6 (phases 16 and 17) with the rest of Phase 20.
 - [ ] 22.2 (human) The bucket on Garage and its credential; the
-  database roles `boopd_scan` and `boopd_import`.
+  database roles `boopd_scan` and `boopd_import`, by hand or with the
+  setup Job of task 9.10.
 - [ ] 22.3 (human) The `boop-scan` GitHub App with `contents: read` and
   `metadata: read`, installed where scanning is wanted.
 - [ ] 22.4 Homelab, M2: Syft only, then Grype, then Trivy, each a
