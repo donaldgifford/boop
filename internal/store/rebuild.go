@@ -18,12 +18,14 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/store/db"
 )
 
@@ -38,14 +40,20 @@ type RebuildResult struct {
 	// Unknown is how many were of a kind this boopd does not know, and
 	// were skipped.
 	Unknown int
+	// MissingObjects is how many kept their data in an object that is
+	// gone, deleted by retention, and were skipped.
+	MissingObjects int
 }
 
 // Rebuild truncates the projections and replays the log through the same
 // applies Append uses, in (occurred_at, id) order, batch events at a
 // time. It runs in one transaction as the owner: writers block on the
 // truncated tables until it commits, then apply on top, so nothing is
-// lost or applied twice.
-func Rebuild(ctx context.Context, pool *pgxpool.Pool, batch int, logger *slog.Logger) (res RebuildResult, err error) {
+// lost or applied twice. objects reads the events whose data is in the
+// object store; it may be nil when there are none.
+func Rebuild(
+	ctx context.Context, pool *pgxpool.Pool, objects Objects, batch int, logger *slog.Logger,
+) (res RebuildResult, err error) {
 	if batch <= 0 {
 		batch = DefaultRebuildBatch
 	}
@@ -77,6 +85,13 @@ func Rebuild(ctx context.Context, pool *pgxpool.Pool, batch int, logger *slog.Lo
 			if !ok {
 				res.Unknown++
 				continue
+			}
+			if err := load(ctx, objects, &e); errors.Is(err, artifacts.ErrNotFound) {
+				logger.WarnContext(ctx, "rebuild skipped an event whose object is gone", "key", e.Key, "error", err)
+				res.MissingObjects++
+				continue
+			} else if err != nil {
+				return res, err
 			}
 			if err := apply(ctx, q, &e); err != nil {
 				return res, err

@@ -53,6 +53,31 @@ type FindingsSynced struct {
 	// Full resolves every open finding of the source the set omits.
 	Full     bool               `json:"full"`
 	Findings []findings.Finding `json:"findings,omitempty"`
+	// ObjectKey, set instead of Findings for a set over
+	// MaxInlineFindings, names the object holding the set as a JSON
+	// array; SHA256 is that object's (DESIGN-0006 OQ7).
+	ObjectKey string `json:"object_key,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+	// Count is the set's size, inline or not.
+	Count int `json:"count,omitempty"`
+
+	// loaded is the set read from ObjectKey before the apply; it is
+	// never stored in the event.
+	loaded []findings.Finding
+}
+
+// MaxInlineFindings is the most findings a findings.synced event
+// carries in its data; a larger set goes to the object store. It is
+// workflows.MaxDependencies, the cap RunResult.Dependencies uses.
+const MaxInlineFindings = 2000
+
+// set returns the findings to apply: inline, or loaded from the object.
+func (d *FindingsSynced) set() []findings.Finding {
+	if d.ObjectKey != "" {
+		return d.loaded
+	}
+
+	return d.Findings
 }
 
 // AdvisoryUpdated is advisory.updated: what one source says about a

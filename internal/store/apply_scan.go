@@ -137,10 +137,9 @@ func applyFindingsSynced(ctx context.Context, q *db.Queries, e *Event) error {
 		return err
 	}
 	observed := orTime(d.ObservedAt, e.OccurredAt)
-	set := db.GetFindingSetParams{RepoID: e.RepoID, Source: d.Source}
 
 	if d.Full {
-		last, err := q.GetFindingSet(ctx, set)
+		last, err := q.GetFindingSet(ctx, db.GetFindingSetParams{RepoID: e.RepoID, Source: d.Source})
 		switch {
 		case err == nil && last.After(observed):
 			return nil
@@ -150,16 +149,17 @@ func applyFindingsSynced(ctx context.Context, q *db.Queries, e *Event) error {
 		}
 	}
 
-	canonical, err := advisoryNames(ctx, q, d.Findings)
+	set := d.set()
+	canonical, err := advisoryNames(ctx, q, set)
 	if err != nil {
 		return err
 	}
 
 	repoID := nullInt64(e.RepoID)
-	fingerprints := make([]string, 0, len(d.Findings))
-	args := make([]db.UpsertFindingParams, 0, len(d.Findings))
-	for i := range d.Findings {
-		arg, err := findingRow(&d.Findings[i], canonical)
+	fingerprints := make([]string, 0, len(set))
+	args := make([]db.UpsertFindingParams, 0, len(set))
+	for i := range set {
+		arg, err := findingRow(&set[i], canonical)
 		if err != nil {
 			return err
 		}

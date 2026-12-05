@@ -139,7 +139,7 @@ func TestRebuild_EqualsIncremental(t *testing.T) {
 	}
 
 	// A small batch makes Rebuild page.
-	res, err := store.Rebuild(t.Context(), owner, 4, quiet)
+	res, err := store.Rebuild(t.Context(), owner, nil, 4, quiet)
 	if err != nil {
 		t.Fatalf("Rebuild: %v", err)
 	}

@@ -33,6 +33,7 @@ func TestKeys(t *testing.T) {
 		artifacts.SBOMKey(42, "abc123", "syft", "cyclonedx"): "sbom/42/abc123/syft.cyclonedx.json",
 		artifacts.ScanKey(42, "abc123", "trivy"):             "scan/42/abc123/trivy.json",
 		artifacts.ImportKey("wiz", at, "imp-1"):              "import/wiz/2026/03/10/imp-1.json",
+		artifacts.FindingsKey(42, "scan-9", "grype"):         "scan/42/scan-9/grype.findings.json",
 		// A segment never adds a level or climbs out.
 		artifacts.ScanKey(1, "../x", "a/b"): "scan/1/.._x/a_b.json",
 		artifacts.ScanKey(1, "..", ""):      "scan/1/_/_.json",

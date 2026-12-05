@@ -51,6 +51,7 @@ type Store struct {
 	pool    *pgxpool.Pool
 	role    string
 	metrics Metrics
+	objects Objects
 }
 
 // New returns a Store on pool. role is the database role the pool logs in
@@ -154,6 +155,9 @@ func (s *Store) Append(ctx context.Context, events ...Event) (err error) {
 		return err
 	}
 	for i := range events {
+		if err := load(ctx, s.objects, &events[i]); err != nil {
+			return err
+		}
 		appended, err := appendOne(ctx, tx, &events[i])
 		if err != nil {
 			return err

@@ -40,6 +40,13 @@ func ScanKey(repoID int64, commitSHA, source string) string {
 	return fmt.Sprintf("%s%d/%s/%s.json", PrefixScan, repoID, seg(commitSHA), seg(source))
 }
 
+// FindingsKey is scan/<repo_id>/<scan_id>/<source>.findings.json: a
+// findings set too large for its event (DESIGN-0006 OQ7). It sits under
+// scan/, so it is kept as long as raw scanner output.
+func FindingsKey(repoID int64, scanID, source string) string {
+	return fmt.Sprintf("%s%d/%s/%s.findings.json", PrefixScan, repoID, seg(scanID), seg(source))
+}
+
 // ImportKey is import/<source>/<yyyy>/<mm>/<dd>/<id>.json, dated in UTC.
 func ImportKey(source string, at time.Time, id string) string {
 	return fmt.Sprintf("%s%s/%s/%s.json", PrefixImport, seg(source), at.UTC().Format("2006/01/02"), seg(id))

@@ -383,7 +383,7 @@ their data.
   `path_style = true` and both checksums `when_required`, because the
   SDK's default CRC32 trailers (since its 2025-01-15 release) make
   uploads to Garage fail or hang.
-- [ ] 3.3 `findings.synced` over the inline cap carries an object key,
+- [x] 3.3 `findings.synced` over the inline cap carries an object key,
   and its apply reads the object (DESIGN-0006 OQ7). The cap is the one
   `RunResult.Dependencies` uses.
 - [ ] 3.4 `components` can be rebuilt from the SBOM object when the

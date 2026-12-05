@@ -465,7 +465,7 @@ func TestApply_ScheduleBeforeOnboarding(t *testing.T) {
 		t.Fatalf("side by side: %d repositories with next_due, want %d", got, 1+n)
 	}
 
-	if _, err := store.Rebuild(t.Context(), owner, 4, quiet); err != nil {
+	if _, err := store.Rebuild(t.Context(), owner, nil, 4, quiet); err != nil {
 		t.Fatalf("Rebuild: %v", err)
 	}
 	if got := scheduled(); got != 1+n {

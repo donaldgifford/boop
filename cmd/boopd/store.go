@@ -27,6 +27,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/store"
@@ -80,10 +81,24 @@ func rebuild(ctx context.Context, path string, batch int, stdout, stderr io.Writ
 		return err
 	}
 
-	res, err := store.Rebuild(ctx, pool, batch, log)
+	// Findings sets over the inline cap are read back from the object
+	// store, when the file configures one.
+	var objects store.Objects
+	if ac, err := cfg.ArtifactsConfig(); err != nil {
+		return err
+	} else if ac != nil {
+		c, err := artifacts.New(ctx, ac)
+		if err != nil {
+			return err
+		}
+		objects = c
+	}
+
+	res, err := store.Rebuild(ctx, pool, objects, batch, log)
 	if err != nil {
 		return err
 	}
-	log.InfoContext(ctx, "store rebuilt", "events", res.Events, "unknown_kinds", res.Unknown)
+	log.InfoContext(ctx, "store rebuilt",
+		"events", res.Events, "unknown_kinds", res.Unknown, "missing_objects", res.MissingObjects)
 	return nil
 }
