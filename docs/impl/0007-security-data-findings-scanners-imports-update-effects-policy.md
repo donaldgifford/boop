@@ -323,7 +323,7 @@ DESIGN-0006's data model, with no producer.
   `scan.finished`, `sbom.stored`, `findings.synced`,
   `advisory.updated`, with the idempotency keys of DESIGN-0006
   § Events.
-- [ ] 2.7 `internal/store/apply_scan.go`: the applies.
+- [x] 2.7 `internal/store/apply_scan.go`: the applies.
   - `sbom.stored` replaces `components` for the repository and source.
   - `findings.synced` full: upsert, set `last_seen_at`, resolve what
     the set omits, reopen what returns.

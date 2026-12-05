@@ -100,6 +100,12 @@ var applies = map[Kind]applyFunc{
 	KindInstallationRemove: applyInstallation,
 
 	KindDiscoveryFinished: applyDiscoveryFinished,
+
+	KindScanStarted:     applyScan,
+	KindScanFinished:    applyScan,
+	KindSBOMStored:      applySBOMStored,
+	KindFindingsSynced:  applyFindingsSynced,
+	KindAdvisoryUpdated: applyAdvisoryUpdated,
 }
 
 // apply runs e's apply, if its kind has one.
