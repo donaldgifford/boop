@@ -457,7 +457,7 @@ nothing else yet.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 5.1 `internal/config`: `role` on `app` (`renovate` by default,
+- [x] 5.1 `internal/config`: `role` on `app` (`renovate` by default,
   `scan`); the `scans` block; `runner` blocks; `security.enabled`.
   Any number of Apps of either role (OQ10). Validation: no write
   permission asked by a scan App.

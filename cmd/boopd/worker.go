@@ -77,6 +77,9 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 	if diags.HasErrors() {
 		return fmt.Errorf("%s: invalid config", path)
 	}
+	// The worker runs Renovate with Apps of role renovate only, and never
+	// reads a scan App's key (DESIGN-0007 § Components).
+	cfg = cfg.ForRole(config.RoleRenovate)
 	if err := cfg.ReadSecrets(); err != nil {
 		return err
 	}

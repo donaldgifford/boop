@@ -137,7 +137,11 @@ type Config struct {
 	API API
 	// Security is the security block, defaulted (and off) when absent.
 	Security Security
-	Apps     []*App
+	// Scans is the scans block; nil when the file has none.
+	Scans *Scans
+	// Runners are the runner blocks, in file order.
+	Runners []*Runner
+	Apps    []*App
 }
 
 // Security is the security block (ADR-0010): off by default, behind the
@@ -156,7 +160,8 @@ type Capabilities struct {
 	// Findings is DESIGN-0006: findings, advisories, components and
 	// SBOMs. On with security, the store and its artifacts bucket.
 	Findings bool
-	// Scans is DESIGN-0007, boopd's own scanners.
+	// Scans is DESIGN-0007, boopd's own scanners: on with findings, a
+	// scan App, the scans block and a tree runner.
 	Scans bool
 	// Imports is DESIGN-0008, external finding sources.
 	Imports bool
@@ -173,8 +178,10 @@ type Capabilities struct {
 // Capabilities computes the features this configuration runs. The
 // features after findings turn on as their configuration lands.
 func (c *Config) Capabilities() Capabilities {
+	findings := c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil
 	return Capabilities{
-		Findings: c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil,
+		Findings: findings,
+		Scans:    findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner(),
 	}
 }
 
@@ -350,6 +357,12 @@ type ProfileRule struct {
 // App is one configured GitHub App.
 type App struct {
 	Name string
+	// Role is RoleRenovate or RoleScan.
+	Role string
+	// Permissions is what a scan App's installation tokens ask for, all
+	// read; nil for a renovate App, whose tokens ask for what it was
+	// granted.
+	Permissions map[string]string
 	// Endpoint is the API base URL; https://api.github.com by default.
 	Endpoint            string
 	AppID               int64
@@ -523,6 +536,8 @@ func (b *builder) build(raw *fileSchema) *Config {
 	if raw.Security != nil {
 		cfg.Security.Enabled = derefOr(raw.Security.Enabled, false)
 	}
+	cfg.Scans = b.scans(raw.Scans)
+	cfg.Runners = b.runners(raw.Runners)
 	cfg.Sandbox = b.sandbox(raw.Sandbox, &cfg.Runs)
 	cfg.Profiles = b.profiles(raw.Profiles)
 	for i := range raw.ProfileRules {
@@ -588,6 +603,7 @@ func (b *builder) app(a *appBlock) *App {
 		Installations: b.intList(a.Installations),
 		Cadence:       b.duration(a.Cadence, DefaultCadence),
 	}
+	b.appRole(a, out)
 	d := a.Discovery
 	if d == nil {
 		d = &discoveryBlock{}

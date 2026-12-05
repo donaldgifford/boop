@@ -39,6 +39,8 @@ type fileSchema struct {
 	Store           *storeBlock        `hcl:"store,block"`
 	API             *apiBlock          `hcl:"api,block"`
 	Security        *securityBlock     `hcl:"security,block"`
+	Scans           *scansBlock        `hcl:"scans,block"`
+	Runners         []runnerBlock      `hcl:"runner,block"`
 	Apps            []appBlock         `hcl:"app,block"`
 }
 
@@ -240,18 +242,21 @@ type profileRuleBlock struct {
 }
 
 type appBlock struct {
-	Name                string          `hcl:"name,label"`
-	Endpoint            *string         `hcl:"endpoint,optional"`
-	EndpointRange       hcl.Range       `hcl:"endpoint,attr_value_range"`
-	AppID               int64           `hcl:"app_id"`
-	AppIDRange          hcl.Range       `hcl:"app_id,attr_value_range"`
-	PrivateKeySecretRef secretRefBlock  `hcl:"private_key_secret_ref,block"`
-	Installations       hcl.Expression  `hcl:"installations,optional"`
-	Cadence             hcl.Expression  `hcl:"cadence,optional"`
-	Discovery           *discoveryBlock `hcl:"discovery,block"`
-	Budget              *budgetBlock    `hcl:"budget,block"`
-	Webhook             *webhookBlock   `hcl:"webhook,block"`
-	DefRange            hcl.Range       `hcl:",def_range"`
+	Name                string            `hcl:"name,label"`
+	Endpoint            *string           `hcl:"endpoint,optional"`
+	EndpointRange       hcl.Range         `hcl:"endpoint,attr_value_range"`
+	AppID               int64             `hcl:"app_id"`
+	AppIDRange          hcl.Range         `hcl:"app_id,attr_value_range"`
+	PrivateKeySecretRef secretRefBlock    `hcl:"private_key_secret_ref,block"`
+	Installations       hcl.Expression    `hcl:"installations,optional"`
+	Cadence             hcl.Expression    `hcl:"cadence,optional"`
+	Discovery           *discoveryBlock   `hcl:"discovery,block"`
+	Budget              *budgetBlock      `hcl:"budget,block"`
+	Webhook             *webhookBlock     `hcl:"webhook,block"`
+	Role                hcl.Expression    `hcl:"role,optional"`
+	Permissions         map[string]string `hcl:"permissions,optional"`
+	PermissionsRange    hcl.Range         `hcl:"permissions,attr_value_range"`
+	DefRange            hcl.Range         `hcl:",def_range"`
 }
 
 // webhookBlock is an App's webhook: its bot login and signing secret.

@@ -97,6 +97,10 @@ api { … } # optional: the API role's authentication and authorisation
 
 security { … } # optional: findings and SBOMs (ADR-0010); off by default
 
+scans { … } # optional: boopd-scan's scan Jobs (DESIGN-0007); needs security
+
+runner "syft" { … } # zero or more: the scanners; need security
+
 app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for it
 ```
 
@@ -117,6 +121,8 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `store` | block | disabled | The Postgres product store and the DSN each role reads (DESIGN-0004). |
 | `api` | block | defaults | The API role's authentication and authorisation (DESIGN-0004). |
 | `security` | block | off | Findings, SBOMs and the features built on them (ADR-0010, DESIGN-0006). |
+| `scans` | block | none | Where scan Jobs run and which repositories are scanned (DESIGN-0007). |
+| `runner` | block, labelled | none | A scanner: `syft`, `trivy` or `grype`. |
 | `app` | block, labelled | at least one | A GitHub App whose installations are discovered. |
 
 ## renovate
@@ -383,6 +389,8 @@ The label names the App in logs, metrics and the discovery Schedule
 | `discovery` | block | defaults | How repositories are found. |
 | `budget` | block | defaults | How runs are admitted against the installation's rate limits. |
 | `webhook` | block | none | The App delivers webhooks to `boopd ingest` (DESIGN-0003). Without it, ingest rejects the App's deliveries and no delivery audit runs for it. |
+| `role` | string | `renovate` | `renovate`: the `boopd` worker runs Renovate with it. `scan`: a read-only App `boopd-scan` discovers and scans with (DESIGN-0007 § The scan App); it needs `security` on and a `scans` block. Each binary reads only its own role's keys. Any number of Apps of either role. |
+| `permissions` | map of strings | `{contents = "read", metadata = "read"}` | For `role = "scan"` only: what its installation tokens ask for. Every value must be `read`; a scan App never asks for write access. Add `dependabot_alerts = "read"` for a `github-dependabot` source. |
 
 ### private_key_secret_ref
 
@@ -605,6 +613,73 @@ api {
 | `name_claim` | string | `preferred_username` | The claim `/me` shows as the caller's name; the subject when absent. |
 | `groups_claim` | string | `groups` | The claim holding the caller's groups, matched against the authz file. |
 
+## scans
+
+The `scans` block configures `boopd-scan`'s scan Jobs and which
+repositories its scan Apps scan (DESIGN-0007). It needs `security` on.
+Every repository a scan App is installed on is scanned unless it is
+archived, a fork (without `include_forks`) or excluded.
+
+```hcl
+scans {
+  namespace       = "boopd"
+  max_concurrent  = 10
+  cadence         = "168h"
+  pending_timeout = "5m"
+  max_tarball     = "2Gi"
+  include_forks   = false
+
+  exclude {
+    owners = []
+    repos  = ["donaldgifford/large-fixtures"]
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `namespace` | string | required | Where scan Jobs run; a DNS label. |
+| `max_concurrent` | number | `10` | Scan Jobs at once across installations: a second cap in `CapacityWorkflow`, separate from `runs.max_concurrent`. At least 1. |
+| `cadence` | duration | `168h` | How long a repository goes without a scan when nothing is pushed, so a new scanner version is picked up. |
+| `pending_timeout` | duration | `5m` | How long a scan Job's pod may stay unscheduled. |
+| `settle` | duration | `60s` | How long a push waits for more before the scan starts (DESIGN-0003). |
+| `min_interval` | duration | `15m` | The least time between two scans of one repository. |
+| `max_tarball` | quantity | `2Gi` | The repository tarball's size cap; a larger one is skipped as `too-large`. |
+| `include_forks` | bool | `false` | Scans forks too. |
+| `exclude` | block | none | `owners` and `repos` (`owner/name`) never scanned, case-insensitive. |
+
+## runner
+
+A `runner` block, labelled with the runner's name, turns a scanner on
+(DESIGN-0007 § Runner interface). `boopd-scan` knows `syft` and `trivy`
+(phase `tree`, run in the scan Job over the repository) and `grype`
+(phase `match`, run over stored SBOMs). Each needs `security` on.
+
+```hcl
+runner "syft" {
+  image  = "ghcr.io/anchore/syft:v1.57.2@sha256:…"
+  format = "cyclonedx-json"
+}
+
+runner "grype" {
+  image = "ghcr.io/anchore/grype:v0.122.1@sha256:…"
+
+  db {
+    check_every = "1h"
+    max_age     = "48h"
+    volume_size = "5Gi"
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `image` | string | required | The scanner image, pinned by digest. |
+| `phase` | string | the runner's | `tree` or `match`; it must be the runner's own. |
+| `format` | string | `cyclonedx-json` for syft | The SBOM format a tree runner writes. |
+| `scanners` | list of strings | none | For trivy: which of its scanners run, such as `misconfig`, `secret`, `license`. |
+| `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`5Gi`, its volume). Not allowed on a tree runner. |
+
 ## security
 
 The `security` block turns on the security data (ADR-0010): findings,
@@ -626,7 +701,8 @@ security {
 
 `/api/v1/capabilities` reports each feature on only when the
 configuration that runs it is present: `findings` with this block on;
-`scans`, `imports`, `effects`, `images`, `policy` and `assessment`
+`scans` with it, an App of role `scan`, the `scans` block and a tree
+runner; `imports`, `effects`, `images`, `policy` and `assessment`
 with their own blocks, which later phases of IMPL-0007 add.
 
 ## Secrets
