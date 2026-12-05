@@ -35,6 +35,7 @@ type signalCall struct {
 	ID     string
 	Signal string
 	Arg    workflows.Discovered
+	Scan   workflows.ScanDiscovered
 	Opts   client.StartWorkflowOptions
 	Type   any
 	State  *workflows.RepoState
@@ -46,7 +47,13 @@ func (s *starter) SignalWithStartWorkflow(_ context.Context, id, signal string, 
 ) (client.WorkflowRun, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := signalCall{ID: id, Signal: signal, Arg: arg.(workflows.Discovered), Opts: opts, Type: wf}
+	c := signalCall{ID: id, Signal: signal, Opts: opts, Type: wf}
+	switch v := arg.(type) {
+	case workflows.Discovered:
+		c.Arg = v
+	case workflows.ScanDiscovered:
+		c.Scan = v
+	}
 	if len(args) == 1 {
 		c.State, _ = args[0].(*workflows.RepoState)
 	}
@@ -244,6 +251,44 @@ func TestDiscoverInstallation_GraphQL(t *testing.T) {
 	}
 	if c.State == nil || c.State.RepoID != 1 || c.State.Platform != workflows.Platform || c.State.LastSeen.IsZero() {
 		t.Errorf("start state = %+v", c.State)
+	}
+}
+
+// TestDiscoverInstallation_ScanPass: a scan App's pass signals
+// ScanWorkflow for every repository but forks and excluded ones, with no
+// config probe (IMPL-0007 5.4).
+func TestDiscoverInstallation_ScanPass(t *testing.T) {
+	t.Parallel()
+	repos := fleet(30)
+	gh := fastFake(t, repos)
+	h := newDiscovery(t, gh, config.ProbeGraphQL, func(d *activities.Deps) {
+		d.Config.Scans = &config.Scans{ExcludeRepos: []string{"acme/r2"}}
+	})
+	val, err := h.env.ExecuteActivity(workflows.DiscoverInstallationActivity,
+		&workflows.DiscoverInput{App: "main", InstallationID: 1, Scan: true})
+	if err != nil {
+		t.Fatalf("DiscoverInstallation: %v", err)
+	}
+	var sum workflows.DiscoverSummary
+	if err := val.Get(&sum); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i := range repos {
+		if r := &repos[i]; !r.Fork && r.Slug != "acme/r2" {
+			want = append(want, workflows.ScanWorkflowID(r.ID))
+		}
+	}
+	if got := h.start.ids(); !slices.Equal(got, want) {
+		t.Fatalf("signalled %v, want %v", got, want)
+	}
+	if sum.Onboarded != len(want) || sum.ProbeCost != 0 || len(gh.ProbeSizes()) != 0 {
+		t.Errorf("summary = %+v, probes %v; want %d onboarded and no probe", sum, gh.ProbeSizes(), len(want))
+	}
+	c := h.start.calls[0]
+	if c.Type != workflows.ScanWorkflowName || c.Signal != workflows.DiscoveredSignal ||
+		c.Scan != (workflows.ScanDiscovered{App: "main", InstallationID: 1, Slug: "acme/r1", DefaultBranch: "main"}) {
+		t.Errorf("call = %+v", c)
 	}
 }
 

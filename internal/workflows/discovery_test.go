@@ -262,3 +262,90 @@ func TestDiscoveryWorkflow_RecordsThePass(t *testing.T) {
 		}
 	}
 }
+
+// TestDiscoveryWorkflow_ScanPass: a pass for an App of role scan asks
+// DiscoverInstallation for a scan pass and neither reconciles nor
+// records, even with Record set (IMPL-0007 5.4).
+func TestDiscoveryWorkflow_ScanPass(t *testing.T) {
+	t.Parallel()
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(DiscoveryWorkflow, workflow.RegisterOptions{Name: DiscoveryWorkflowName})
+	env.RegisterActivityWithOptions(func(context.Context, *ListInstallationsInput) ([]InstallationInfo, error) {
+		return []InstallationInfo{{ID: 1, Account: "acme"}, {ID: 2, Account: "beta"}}, nil
+	}, activity.RegisterOptions{Name: ListInstallationsActivity})
+	var (
+		mu     sync.Mutex
+		inputs []DiscoverInput
+	)
+	env.RegisterActivityWithOptions(func(_ context.Context, in *DiscoverInput) (*DiscoverSummary, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		inputs = append(inputs, *in)
+		return &DiscoverSummary{InstallationID: in.InstallationID, Seen: 3, Onboarded: 3}, nil
+	}, activity.RegisterOptions{Name: DiscoverInstallationActivity})
+	env.RegisterActivityWithOptions(func(context.Context, *ReconcilePRsInput) (*ReconcilePRsResult, error) {
+		t.Error("a scan pass reconciled pull requests")
+		return &ReconcilePRsResult{}, nil
+	}, activity.RegisterOptions{Name: ReconcilePullRequestsActivity})
+	env.RegisterActivityWithOptions(func(context.Context, *RecordEventsInput) error {
+		t.Error("a scan pass recorded events")
+		return nil
+	}, activity.RegisterOptions{Name: RecordEventsActivity})
+	env.OnSignalExternalWorkflow(mock.Anything, mock.Anything, "", SuspendSignal, mock.Anything).Return(nil)
+
+	env.ExecuteWorkflow(DiscoveryWorkflowName, &DiscoveryInput{App: "boop-scan", Record: true, Scan: true})
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+	var res DiscoveryResult
+	if err := env.GetWorkflowResult(&res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Onboarded != 6 || len(inputs) != 2 {
+		t.Errorf("result = %+v, inputs = %+v", res, inputs)
+	}
+	for _, in := range inputs {
+		if !in.Scan || in.App != "boop-scan" {
+			t.Errorf("DiscoverInput = %+v, want a scan pass", in)
+		}
+	}
+}
+
+// TestScanWorkflow_KeepsInstallations: every installation whose pass
+// lists the repository is kept, once, refreshed on each pass.
+func TestScanWorkflow_KeepsInstallations(t *testing.T) {
+	t.Parallel()
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(ScanWorkflow, workflow.RegisterOptions{Name: ScanWorkflowName})
+	send := func(at time.Duration, d ScanDiscovered) {
+		env.RegisterDelayedCallback(func() { env.SignalWorkflow(DiscoveredSignal, d) }, at)
+	}
+	send(time.Minute, ScanDiscovered{App: "scan-a", InstallationID: 10, Slug: "acme/api", DefaultBranch: "main"})
+	send(2*time.Minute, ScanDiscovered{App: "scan-b", InstallationID: 20, Slug: "acme/api"})
+	send(3*time.Minute, ScanDiscovered{App: "scan-a", InstallationID: 10, Slug: "acme/api-renamed"})
+	var state ScanState
+	env.RegisterDelayedCallback(func() {
+		v, err := env.QueryWorkflow(StateQuery)
+		if err != nil {
+			t.Errorf("query: %v", err)
+			return
+		}
+		if err := v.Get(&state); err != nil {
+			t.Error(err)
+		}
+	}, 4*time.Minute)
+	env.SetTestTimeout(time.Minute)
+	env.RegisterDelayedCallback(env.CancelWorkflow, 5*time.Minute)
+
+	env.ExecuteWorkflow(ScanWorkflowName, &ScanState{RepoID: 7})
+	if len(state.Installations) != 2 || state.Slug != "acme/api-renamed" || state.DefaultBranch != "main" || state.Platform != Platform {
+		t.Errorf("state = %+v, want both installations and the new slug", state)
+	}
+	if a := state.Installations[0]; a.App != "scan-a" || a.LastSeen.Sub(state.Installations[1].LastSeen) <= 0 {
+		t.Errorf("installations = %+v, want scan-a refreshed after scan-b", state.Installations)
+	}
+}

@@ -296,6 +296,10 @@ type InstallationInfo struct {
 type DiscoverInput struct {
 	App            string
 	InstallationID int64
+	// Scan is a pass for an App of role scan: no config probe, and each
+	// repository the onboarding rules keep is signalled to its
+	// ScanWorkflow instead of a RepoWorkflow (DESIGN-0007 § The scan App).
+	Scan bool `json:",omitempty"`
 }
 
 // DiscoverProgress is DiscoverInstallation's heartbeat; a retry resumes
@@ -389,6 +393,10 @@ type DiscoveryInput struct {
 	// an ID outside it, or not in the App's listing, is skipped with a
 	// warn. Empty is every installation, as the Schedule passes.
 	Installations []int64
+	// Scan is a pass for an App of role scan, on boopd-scan's queue: no
+	// config probe, no pull-request reconcile and no recording; each
+	// repository is signalled to its ScanWorkflow (DESIGN-0007).
+	Scan bool `json:",omitempty"`
 }
 
 // DiscoveryResult is DiscoveryWorkflow's summary of one pass.

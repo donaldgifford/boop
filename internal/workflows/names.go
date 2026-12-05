@@ -54,6 +54,9 @@ const (
 	// StoreMaintenanceWorkflowName applies the store's retention daily
 	// (DESIGN-0004 § Retention).
 	StoreMaintenanceWorkflowName = "StoreMaintenanceWorkflow"
+	// ScanWorkflowName is the per-repository scan entity on boopd-scan's
+	// queue (DESIGN-0007 § Components).
+	ScanWorkflowName = "ScanWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -121,6 +124,12 @@ const Platform = "github"
 // transfers because GitHub's numeric id never changes.
 func RepoWorkflowID(repoID int64) string {
 	return "repo/" + Platform + "/" + strconv.FormatInt(repoID, 10)
+}
+
+// ScanWorkflowID is scan/github/<repository id>: one ScanWorkflow per
+// repository, whichever scan Apps reach it (DESIGN-0007).
+func ScanWorkflowID(repoID int64) string {
+	return "scan/" + Platform + "/" + strconv.FormatInt(repoID, 10)
 }
 
 // InstallationWorkflowID is installation/github/<installation id>, the

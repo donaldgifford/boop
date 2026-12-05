@@ -470,7 +470,7 @@ nothing else yet.
   the classifier packages.
 - [x] 5.3 `internal/worker`: a second registration set on the
   `boopd-scan` queue, with its own readiness and graceful stop.
-- [ ] 5.4 `DiscoveryWorkflow` for an App of role `scan`: no config
+- [x] 5.4 `DiscoveryWorkflow` for an App of role `scan`: no config
   probe, no pull-request reconcile, a `discovered` signal to
   `ScanWorkflow`. Behind a version gate, with replay tests from the
   recorded histories proving Renovate discovery is unchanged.
