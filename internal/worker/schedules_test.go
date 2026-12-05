@@ -73,7 +73,15 @@ func TestStoreMaintenanceSchedules(t *testing.T) {
 		t.Fatalf("schedules = %d, want one", len(got))
 	}
 	if s := got[0]; s.ID != "store-maintenance" || s.Every != 24*time.Hour ||
-		s.Workflow != workflows.StoreMaintenanceWorkflowName || s.TaskQueue != "boopd" || len(s.Args) != 0 {
+		s.Workflow != workflows.StoreMaintenanceWorkflowName || s.TaskQueue != "boopd" ||
+		len(s.Args) != 1 || *s.Args[0].(*workflows.StoreMaintenanceInput) != (workflows.StoreMaintenanceInput{}) {
 		t.Errorf("schedule = %+v", s)
+	}
+
+	// With the object store, the findings rules run on boopd-scan's queue.
+	cfg.Store.Artifacts = &config.Artifacts{Bucket: "b"}
+	got = worker.StoreMaintenanceSchedules(cfg, "boopd")
+	if in := got[0].Args[0].(*workflows.StoreMaintenanceInput); in.FindingsQueue != workflows.ScanTaskQueue {
+		t.Errorf("input with artifacts = %+v, want the findings queue", in)
 	}
 }

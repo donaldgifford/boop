@@ -388,7 +388,7 @@ their data.
   `RunResult.Dependencies` uses.
 - [x] 3.4 `components` can be rebuilt from the SBOM object when the
   event that carried it has aged out.
-- [ ] 3.5 `StoreMaintenanceWorkflow` gains the four retention passes:
+- [x] 3.5 `StoreMaintenanceWorkflow` gains the four retention passes:
   resolved findings, `scans` rows, older SBOM objects, raw scan
   objects.
 - [ ] 3.6 Tests: an oversized set round-trips through an object; a

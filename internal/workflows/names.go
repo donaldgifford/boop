@@ -74,6 +74,9 @@ const (
 	ReconcilePullRequestsActivity = "ReconcilePullRequests"
 	// MaintainStoreActivity runs one retention rule.
 	MaintainStoreActivity = "MaintainStore"
+	// MaintainFindingsActivity runs one findings retention rule on the
+	// boopd-scan queue (DESIGN-0006 § Retention).
+	MaintainFindingsActivity = "MaintainFindings"
 	// RecordRunActivity and RecordEventsActivity write to the event
 	// store (DESIGN-0004 § Workflow and activity changes).
 	RecordRunActivity    = "RecordRun"
@@ -156,6 +159,14 @@ const StoreMaintenanceScheduleID = "store-maintenance"
 // StoreMaintenanceWorkflow runs them. The store's catalogue is the same
 // (a test keeps them in step).
 var MaintenanceRules = []string{"partitions", "delivery-payloads", "offboarded", "runs"}
+
+// FindingsMaintenanceRules are the findings retention rules, which
+// StoreMaintenanceWorkflow runs on ScanTaskQueue after MaintenanceRules
+// when its input names that queue. The store's catalogue is the same.
+var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects"}
+
+// ScanTaskQueue is boopd-scan's task queue (ADR-0010).
+const ScanTaskQueue = "boopd-scan"
 
 // DiscoveryWorkflowID is the workflow ID the Schedule's action starts.
 // The server appends the fire time, giving ADR-0002's

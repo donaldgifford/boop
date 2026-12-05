@@ -165,6 +165,20 @@ func reconcileOptions(ctx workflow.Context, installationID int64) workflow.Conte
 // pass catches up on a failure.
 const MaintainStartToClose = 30 * time.Minute
 
+// MaintainFindingsScheduleToClose bounds a findings rule from scheduling
+// to completion: with no boopd-scan worker polling its queue the rule
+// fails, and the pass ends instead of waiting for one.
+const MaintainFindingsScheduleToClose = time.Hour
+
+// maintainFindingsOptions runs MaintainFindings on queue, boopd-scan's.
+func maintainFindingsOptions(ctx workflow.Context, queue string) workflow.Context {
+	ctx = maintainOptions(ctx)
+	opts := workflow.GetActivityOptions(ctx)
+	opts.TaskQueue = queue
+	opts.ScheduleToCloseTimeout = MaintainFindingsScheduleToClose
+	return workflow.WithActivityOptions(ctx, opts)
+}
+
 func maintainOptions(ctx workflow.Context) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: MaintainStartToClose,

@@ -488,6 +488,14 @@ type MaintainStoreResult struct {
 	Removed int64
 }
 
+// StoreMaintenanceInput is the store-maintenance Schedule's argument.
+// A Schedule created before it existed starts the workflow with none.
+type StoreMaintenanceInput struct {
+	// FindingsQueue, when set, is the task queue of boopd-scan, which
+	// runs FindingsMaintenanceRules after the worker's rules.
+	FindingsQueue string
+}
+
 // StoreMaintenanceResult is one maintenance pass: each rule that ran, and
 // how many failed.
 type StoreMaintenanceResult struct {

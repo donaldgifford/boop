@@ -63,3 +63,16 @@ func TestMaintenanceRules_AreStoreRules(t *testing.T) {
 		t.Errorf("workflows.MaintenanceRules = %v, want the store's %v", workflows.MaintenanceRules, want)
 	}
 }
+
+// TestFindingsMaintenanceRules_AreStoreRules does the same for the
+// findings rules boopd-scan runs.
+func TestFindingsMaintenanceRules_AreStoreRules(t *testing.T) {
+	t.Parallel()
+	want := make([]string, 0, len(store.FindingsMaintenanceRules()))
+	for _, r := range store.FindingsMaintenanceRules() {
+		want = append(want, string(r))
+	}
+	if !slices.Equal(workflows.FindingsMaintenanceRules, want) {
+		t.Errorf("workflows.FindingsMaintenanceRules = %v, want the store's %v", workflows.FindingsMaintenanceRules, want)
+	}
+}

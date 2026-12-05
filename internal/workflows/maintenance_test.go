@@ -64,3 +64,40 @@ func TestStoreMaintenanceWorkflow(t *testing.T) {
 		t.Errorf("result = %+v, want 3 rules and 1 failure", res)
 	}
 }
+
+// With boopd-scan's queue named, the findings rules run there after the
+// worker's, and a failed one does not stop the rest.
+func TestStoreMaintenanceWorkflow_Findings(t *testing.T) {
+	t.Parallel()
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(StoreMaintenanceWorkflow, workflow.RegisterOptions{Name: StoreMaintenanceWorkflowName})
+	var worker, scan []string
+	env.RegisterActivityWithOptions(func(_ context.Context, in *MaintainStoreInput) (*MaintainStoreResult, error) {
+		worker = append(worker, in.Rule)
+		return &MaintainStoreResult{Rule: in.Rule}, nil
+	}, activity.RegisterOptions{Name: MaintainStoreActivity})
+	env.RegisterActivityWithOptions(func(ctx context.Context, in *MaintainStoreInput) (*MaintainStoreResult, error) {
+		if q := activity.GetInfo(ctx).TaskQueue; q != ScanTaskQueue {
+			return nil, temporal.NewNonRetryableApplicationError("ran on "+q, "test", nil)
+		}
+		scan = append(scan, in.Rule)
+		if in.Rule == "scans" {
+			return nil, temporal.NewNonRetryableApplicationError("down", "test", nil)
+		}
+		return &MaintainStoreResult{Rule: in.Rule}, nil
+	}, activity.RegisterOptions{Name: MaintainFindingsActivity})
+
+	env.ExecuteWorkflow(StoreMaintenanceWorkflowName, &StoreMaintenanceInput{FindingsQueue: ScanTaskQueue})
+	var res StoreMaintenanceResult
+	if err := env.GetWorkflowResult(&res); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(worker, MaintenanceRules) || !slices.Equal(scan, FindingsMaintenanceRules) {
+		t.Errorf("ran %v then %v, want %v then %v", worker, scan, MaintenanceRules, FindingsMaintenanceRules)
+	}
+	if res.Failed != 1 || len(res.Rules) != len(MaintenanceRules)+len(FindingsMaintenanceRules)-1 {
+		t.Errorf("result = %+v, want one failure", res)
+	}
+}

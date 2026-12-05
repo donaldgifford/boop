@@ -77,15 +77,21 @@ const StoreMaintenanceInterval = 24 * time.Hour
 
 // StoreMaintenanceSchedules is the store-maintenance Schedule when
 // store.enabled, daily, starting StoreMaintenanceWorkflow with overlap
-// skip; none otherwise.
+// skip; none otherwise. With store.artifacts, which only boopd-scan
+// uses, the pass also runs the findings rules on its queue.
 func StoreMaintenanceSchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
 	if !cfg.Store.Enabled {
 		return nil
+	}
+	in := &workflows.StoreMaintenanceInput{}
+	if cfg.Store.Artifacts != nil {
+		in.FindingsQueue = workflows.ScanTaskQueue
 	}
 	return []*temporal.Schedule{{
 		ID:        workflows.StoreMaintenanceScheduleID,
 		Every:     StoreMaintenanceInterval,
 		Workflow:  workflows.StoreMaintenanceWorkflowName,
+		Args:      []any{in},
 		TaskQueue: taskQueue,
 		Priority:  workflows.TaskPriority(workflows.PriorityLow, 0),
 	}}
