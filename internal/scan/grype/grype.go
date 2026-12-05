@@ -31,6 +31,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/purl"
@@ -260,4 +261,46 @@ func fixState(s string) findings.FixState {
 	default:
 		return findings.FixUnknown
 	}
+}
+
+// DBEnv points grype at the database under dir. The match never
+// updates it nor refuses it by age; CheckVulnDB updates it and judges
+// its age against the runner's max_age.
+func (Runner) DBEnv(dir string, update bool) map[string]string {
+	const off = "false"
+	env := map[string]string{
+		"GRYPE_DB_CACHE_DIR":         dir,
+		"GRYPE_CHECK_FOR_APP_UPDATE": off,
+	}
+	if !update {
+		env["GRYPE_DB_AUTO_UPDATE"] = off
+		env["GRYPE_DB_VALIDATE_AGE"] = off
+		env["GRYPE_DB_REQUIRE_UPDATE_CHECK"] = off
+	}
+	return env
+}
+
+// DBUpdate updates the database.
+func (Runner) DBUpdate() []string { return []string{"db", "update"} }
+
+// DBStatus prints the database's status as JSON.
+func (Runner) DBStatus() []string { return []string{"db", "status", "-o", "json"} }
+
+// ErrNoDB is ParseDBStatus's error for a status with no build time.
+var ErrNoDB = errors.New("grype: no database built")
+
+// ParseDBStatus reads `grype db status -o json`.
+func (Runner) ParseDBStatus(r io.Reader) (*scan.DBStatus, error) {
+	var st struct {
+		SchemaVersion string    `json:"schemaVersion"`
+		Built         time.Time `json:"built"`
+		Valid         bool      `json:"valid"`
+	}
+	if err := json.NewDecoder(r).Decode(&st); err != nil {
+		return nil, fmt.Errorf("grype: db status: %w", err)
+	}
+	if st.Built.IsZero() {
+		return nil, ErrNoDB
+	}
+	return &scan.DBStatus{Built: st.Built.UTC(), Schema: st.SchemaVersion, Valid: st.Valid}, nil
 }

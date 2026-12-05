@@ -118,8 +118,13 @@ func runMatch(args []string, _, stderr io.Writer) int {
 
 // runOne runs a command and returns its exit code, or exitNotRun.
 func runOne(ctx context.Context, name string, args []string, stderr io.Writer) int {
+	return runOneTo(ctx, name, args, os.Stdout, stderr)
+}
+
+// runOneTo is runOne with the command's standard output to stdout.
+func runOneTo(ctx context.Context, name string, args []string, stdout, stderr io.Writer) int {
 	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the runner command is the Job's own
-	cmd.Stdout, cmd.Stderr = os.Stdout, stderr
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	err := cmd.Run()
 	if err == nil {
 		return 0

@@ -184,7 +184,7 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 	fetch := corev1.Container{
 		Name:                     MatchFetchContainer,
 		Image:                    in.Image,
-		Args:                     []string{"match-fetch", "--dest", MatchInputDir, "--tools", ScanToolsDir},
+		Args:                     []string{"match-fetch", flagDest, MatchInputDir, "--tools", ScanToolsDir},
 		Env:                      append(artifactsEnv(&in.Artifacts), itemsEnv),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
@@ -203,7 +203,7 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 		Image:           in.Runner.Image,
 		Command:         cmd,
 		Args:            in.Runner.Args,
-		Env:             append([]corev1.EnvVar{{Name: "HOME", Value: scanTmpDir}}, in.DBEnv...),
+		Env:             append([]corev1.EnvVar{{Name: envHome, Value: scanTmpDir}}, in.DBEnv...),
 		SecurityContext: restricted(),
 		VolumeMounts: []corev1.VolumeMount{
 			{Name: matchInVolume, MountPath: MatchInputDir, ReadOnly: true},

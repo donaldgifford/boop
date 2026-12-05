@@ -232,7 +232,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 		Image: in.Image,
 		Args: []string{
 			"fetch", "--api", in.APIURL, "--repo", in.Slug, "--sha", in.CommitSHA,
-			"--dest", ScanSourceDir, "--tools", ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxTarball, 10),
+			flagDest, ScanSourceDir, "--tools", ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxTarball, 10),
 			"--termination-log", corev1.TerminationMessagePathDefault,
 		},
 		Env: []corev1.EnvVar{{
@@ -260,7 +260,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 			Image:           r.Image,
 			Command:         cmd,
 			Args:            r.Args,
-			Env:             []corev1.EnvVar{{Name: "HOME", Value: scanTmpDir}},
+			Env:             []corev1.EnvVar{{Name: envHome, Value: scanTmpDir}},
 			SecurityContext: restricted(),
 			VolumeMounts: []corev1.VolumeMount{
 				{Name: scanSrcVolume, MountPath: ScanSourceDir, ReadOnly: true},

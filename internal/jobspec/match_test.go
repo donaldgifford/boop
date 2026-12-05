@@ -135,3 +135,68 @@ func TestBuildMatchJob_Invalid(t *testing.T) {
 		})
 	}
 }
+
+func vulnDBInput() *jobspec.VulnDBInput {
+	return &jobspec.VulnDBInput{
+		Namespace: "boopd-scan", Image: "ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00",
+		Runner: jobspec.ScanRunner{Name: "grype", Image: "ghcr.io/anchore/grype:v0.122.1@sha256:00", Command: []string{"/grype"}},
+		Update: []string{"db", "update"}, Status: []string{"db", "status", "-o", "json"},
+		Env:  jobspec.EnvList(map[string]string{"GRYPE_DB_CACHE_DIR": "/db", "GRYPE_CHECK_FOR_APP_UPDATE": "false"}),
+		Pass: "20261205t1200", WorkflowID: "match", RunID: "run-1",
+	}
+}
+
+// TestBuildVulnDBJob_Golden pins the database Job (IMPL-0007 7.3).
+func TestBuildVulnDBJob_Golden(t *testing.T) {
+	t.Parallel()
+	job, err := jobspec.BuildVulnDBJob(vulnDBInput())
+	if err != nil {
+		t.Fatalf("BuildVulnDBJob: %v", err)
+	}
+	got, err := yaml.Marshal(job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join("testdata", "vulndb.yaml")
+	if *update {
+		if err := os.WriteFile(path, got, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("%v (run with -update to create it)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("Job differs from %s (run with -update after checking):\n%s", path, got)
+	}
+}
+
+// Only the update container writes the database; no container has a
+// credential; the pod's egress label is the database's own.
+func TestBuildVulnDBJob_Posture(t *testing.T) {
+	t.Parallel()
+	job, err := jobspec.BuildVulnDBJob(vulnDBInput())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Spec.Template.Labels[jobspec.LabelScanEgress] != jobspec.ScanEgressVulnDB {
+		t.Errorf("labels = %v", job.Spec.Template.Labels)
+	}
+	pod := job.Spec.Template.Spec
+	for _, c := range append(pod.InitContainers, pod.Containers...) {
+		for _, e := range c.Env {
+			if e.ValueFrom != nil {
+				t.Errorf("%s env %s from a Secret", c.Name, e.Name)
+			}
+		}
+		for _, m := range c.VolumeMounts {
+			if m.MountPath == jobspec.MatchDBDir && !m.ReadOnly && c.Name != jobspec.VulnDBUpdateContainer {
+				t.Errorf("%s writes the database", c.Name)
+			}
+		}
+	}
+	if pod.Volumes[2].PersistentVolumeClaim.ClaimName != jobspec.VulnDBClaim("grype") {
+		t.Errorf("volumes = %+v", pod.Volumes)
+	}
+}

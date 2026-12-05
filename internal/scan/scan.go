@@ -28,6 +28,7 @@ import (
 	"io"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/donaldgifford/boop/internal/findings"
 )
@@ -113,4 +114,31 @@ func Names() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// DBRunner is a match runner with a vulnerability database of its own
+// (DESIGN-0007 § Data the scanners need): CheckVulnDB updates it on its
+// volume and reads its build time, which is each match's db_version.
+type DBRunner interface {
+	Runner
+	// DBEnv is the runner's environment for a database under dir; update
+	// is set for the update Job, unset for the match, which must not
+	// update or refuse a database by its age (CheckVulnDB judges that).
+	DBEnv(dir string, update bool) map[string]string
+	// DBUpdate and DBStatus are the arguments that update the database
+	// and print its status.
+	DBUpdate() []string
+	DBStatus() []string
+	// ParseDBStatus reads DBStatus's output.
+	ParseDBStatus(r io.Reader) (*DBStatus, error)
+}
+
+// DBStatus is a vulnerability database's state.
+type DBStatus struct {
+	// Built is when the database was built: its version.
+	Built time.Time
+	// Schema is its schema version.
+	Schema string
+	// Valid is the runner's own check of it.
+	Valid bool
 }

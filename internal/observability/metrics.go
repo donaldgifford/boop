@@ -70,6 +70,7 @@ const (
 	ScanDurationSeconds = "boopd_scan_duration_seconds"
 	ScanTarballBytes    = "boopd_scan_tarball_bytes"
 	SBOMComponents      = "boopd_sbom_components"
+	VulnDBAgeSeconds    = "boopd_vulndb_age_seconds"
 )
 
 // tarballBuckets span a small repository's tarball to the 2 GiB cap.
@@ -119,6 +120,7 @@ type Metrics struct {
 	scanTime    metric.Float64Histogram
 	tarball     metric.Int64Histogram
 	components  metric.Int64Histogram
+	vulnDBAge   metric.Float64Gauge
 }
 
 // NewMetrics creates the instruments on mp's boopd meter. Call it once
@@ -199,7 +201,15 @@ func (m *Metrics) scanInstruments(
 		metric.WithExplicitBucketBoundaries(tarballBuckets...))
 	m.components, err2 = meter.Int64Histogram(SBOMComponents, metric.WithDescription("Components per stored SBOM, by runner."),
 		metric.WithExplicitBucketBoundaries(componentBuckets...))
-	return errors.Join(err1, err2)
+	var err3 error
+	m.vulnDBAge, err3 = meter.Float64Gauge(VulnDBAgeSeconds,
+		metric.WithDescription("Age of each match runner's vulnerability database at its last check, by runner."))
+	return errors.Join(err1, err2, err3)
+}
+
+// VulnDBAge implements scanrun.Metrics.
+func (m *Metrics) VulnDBAge(runner string, age time.Duration) {
+	m.vulnDBAge.Record(context.Background(), age.Seconds(), metric.WithAttributes(attribute.String("runner", runner)))
 }
 
 // ScanRunner implements scanrun.Metrics: one runner's result of a scan.

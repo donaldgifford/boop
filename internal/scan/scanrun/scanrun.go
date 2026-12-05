@@ -97,6 +97,8 @@ type Metrics interface {
 	ScanFinished(outcome string, duration time.Duration, tarballBytes int64)
 	// SBOMStored is boopd_sbom_components{runner}.
 	SBOMStored(runner string, components int)
+	// VulnDBAge is boopd_vulndb_age_seconds{runner}.
+	VulnDBAge(runner string, age time.Duration)
 }
 
 type nopMetrics struct{}
@@ -104,6 +106,7 @@ type nopMetrics struct{}
 func (nopMetrics) ScanRunner(string, string)                 {}
 func (nopMetrics) ScanFinished(string, time.Duration, int64) {}
 func (nopMetrics) SBOMStored(string, int)                    {}
+func (nopMetrics) VulnDBAge(string, time.Duration)           {}
 
 // New returns the scan activities.
 func New(d *Deps) *Activities {
@@ -127,6 +130,7 @@ func New(d *Deps) *Activities {
 func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.RunScan, activity.RegisterOptions{Name: workflows.RunScanActivity})
 	r.RegisterActivityWithOptions(a.RecordScan, activity.RegisterOptions{Name: workflows.RecordScanActivity})
+	r.RegisterActivityWithOptions(a.CheckVulnDB, activity.RegisterOptions{Name: workflows.CheckVulnDBActivity})
 }
 
 // treeRunners are the configured tree runners with their registered

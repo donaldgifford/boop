@@ -594,7 +594,7 @@ Vulnerability findings that follow the database, not the last push.
   known-exploited flag; golden tests.
 - [x] 7.2 The match Job in `internal/jobspec`: reads a batch of SBOM
   objects, mounts the database volume read-only, uploads results.
-- [ ] 7.3 `CheckVulnDB`: a small Job that runs `grype db update`
+- [x] 7.3 `CheckVulnDB`: a small Job that runs `grype db update`
   against the volume and reports the build timestamp.
 - [ ] 7.4 `MatchSBOMs` and `MatchWorkflow` on an hourly Schedule: skip
   when neither the database nor any SBOM changed; batch otherwise.

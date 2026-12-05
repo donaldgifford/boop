@@ -68,6 +68,7 @@ func TestMetrics_Names(t *testing.T) {
 	m.ScanRunner("syft", "Succeeded")
 	m.ScanFinished("Succeeded", time.Minute, 4096)
 	m.SBOMStored("syft", 120)
+	m.VulnDBAge("grype", time.Hour)
 
 	got := collect(t, reader)
 	names := make([]string, 0, len(got))
@@ -105,6 +106,7 @@ func TestMetrics_Names(t *testing.T) {
 		"boopd_store_append_total",
 		"boopd_token_mints_total",
 		"boopd_token_revocations_total",
+		"boopd_vulndb_age_seconds",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("metric names:\n got %v\nwant %v", names, want)

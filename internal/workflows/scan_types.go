@@ -236,3 +236,26 @@ type RecordScanResult struct {
 	Components int
 	Findings   int
 }
+
+// CheckVulnDBInput is CheckVulnDB's input: the match runner whose
+// database to update, and the pass, which names the Job.
+type CheckVulnDBInput struct {
+	Runner string
+	Pass   string
+}
+
+// VulnDB is a match runner's database after CheckVulnDB.
+type VulnDB struct {
+	Runner string
+	// Built is the database's build time; its RFC 3339 form is the
+	// db_version each match records.
+	Built  time.Time
+	Schema string
+	// Stale is set when the database is older than the runner's max_age
+	// or the runner calls it invalid: a match against it never resolves
+	// a finding (DESIGN-0007 § Failure handling).
+	Stale bool
+}
+
+// Version is the database's db_version.
+func (v *VulnDB) Version() string { return v.Built.UTC().Format(time.RFC3339) }

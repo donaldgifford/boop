@@ -40,6 +40,7 @@ import (
 	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/scan"
+	_ "github.com/donaldgifford/boop/internal/scan/grype"
 	"github.com/donaldgifford/boop/internal/scan/scanrun"
 	_ "github.com/donaldgifford/boop/internal/scan/syft"
 	"github.com/donaldgifford/boop/internal/store"
@@ -98,6 +99,8 @@ func (m *memMetrics) SBOMStored(_ string, n int) {
 	defer m.mu.Unlock()
 	m.components = append(m.components, n)
 }
+
+func (*memMetrics) VulnDBAge(string, time.Duration) {}
 
 // memObjects serves objects by key.
 type memObjects map[string][]byte
@@ -391,6 +394,61 @@ func TestRecordScan_FailureHandling(t *testing.T) {
 		}
 		if o := st.events[0].Data.(*store.Scan).Outcome; o != workflows.ScanFailed {
 			t.Errorf("unparseable runner's row = %s, want Failed", o)
+		}
+	})
+}
+
+// checkVulnDB runs CheckVulnDB against a pod whose update container
+// exits update and whose status container prints the recorded status.
+func checkVulnDB(t *testing.T, update int32, maxAge time.Duration, now time.Time) (*workflows.VulnDB, error) {
+	t.Helper()
+	status, err := os.ReadFile("../testdata/grype/db-status.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := fake.NewClientset()
+	kubelet(t, cs, corev1.PodSucceeded,
+		[]*corev1.ContainerStatus{done("tools", 0, ""), done("update", update, "")}, done("status", 0, string(status)))
+	cfg := &config.Config{
+		Runners: []*config.Runner{{
+			Name: "grype", Image: "ghcr.io/anchore/grype:v0.122.1@sha256:00", Phase: config.PhaseMatch,
+			DB: &config.RunnerDB{MaxAge: maxAge},
+		}},
+		Scans: &config.Scans{Namespace: ns, PendingTimeout: 5 * time.Second},
+	}
+	a := scanrun.New(&scanrun.Deps{
+		Config: cfg, Image: "ghcr.io/donaldgifford/boopd-scan:dev", Now: func() time.Time { return now },
+		Runner: kube.NewRunner(cs, ns, kube.WithPollInterval(20*time.Millisecond), kube.WithDeleteTimeout(time.Second)),
+	})
+	return a.CheckVulnDB(t.Context(), &workflows.CheckVulnDBInput{Runner: "grype", Pass: "p1"})
+}
+
+// CheckVulnDB reports the database's build time, stale past max_age; a
+// failed update is ErrDBUpdate (IMPL-0007 7.3).
+func TestCheckVulnDB(t *testing.T) {
+	t.Parallel()
+	built := time.Date(2026, 12, 5, 6, 20, 24, 0, time.UTC)
+	t.Run("fresh", func(t *testing.T) {
+		t.Parallel()
+		db, err := checkVulnDB(t, 0, 48*time.Hour, built.Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if db.Version() != "2026-12-05T06:20:24Z" || db.Stale || db.Schema != "v6.1.10" {
+			t.Errorf("db = %+v", db)
+		}
+	})
+	t.Run("stale", func(t *testing.T) {
+		t.Parallel()
+		db, err := checkVulnDB(t, 0, 48*time.Hour, built.Add(72*time.Hour))
+		if err != nil || !db.Stale {
+			t.Errorf("db = %+v, %v; want stale", db, err)
+		}
+	})
+	t.Run("update failed", func(t *testing.T) {
+		t.Parallel()
+		if _, err := checkVulnDB(t, 1, 48*time.Hour, built); !errors.Is(err, scanrun.ErrDBUpdate) {
+			t.Errorf("err = %v, want ErrDBUpdate", err)
 		}
 	})
 }

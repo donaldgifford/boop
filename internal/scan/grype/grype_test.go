@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/scan"
@@ -162,5 +163,31 @@ func TestRunner_Args(t *testing.T) {
 	purls.SBOMPath = "/in/7" + grype.PURLFileSuffix
 	if got := r.Args(&purls)[0]; got != "purl:/in/7.purls" {
 		t.Errorf("purl file input = %q", got)
+	}
+}
+
+func TestParseDBStatus(t *testing.T) {
+	t.Parallel()
+	f, err := os.Open(filepath.Join("..", "testdata", "grype", "db-status.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var r scan.DBRunner = grype.Runner{}
+	st, err := r.ParseDBStatus(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Built.Format(time.RFC3339) != "2026-12-05T06:20:24Z" || st.Schema != "v6.1.10" || !st.Valid {
+		t.Errorf("status = %+v", st)
+	}
+	if _, err := r.ParseDBStatus(strings.NewReader(`{"valid":false}`)); !errors.Is(err, grype.ErrNoDB) {
+		t.Errorf("no build time = %v, want ErrNoDB", err)
+	}
+	if env := r.DBEnv("/db", false); env["GRYPE_DB_AUTO_UPDATE"] != "false" || env["GRYPE_DB_CACHE_DIR"] != "/db" {
+		t.Errorf("match env = %v", env)
+	}
+	if env := r.DBEnv("/db", true); env["GRYPE_DB_AUTO_UPDATE"] != "" {
+		t.Errorf("update env = %v", env)
 	}
 }
