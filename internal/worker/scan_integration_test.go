@@ -213,4 +213,11 @@ func TestRunScan_ScanApp(t *testing.T) {
 	if _, err := srv.Client.ScheduleClient().GetHandle(t.Context(), workflows.DiscoveryScheduleID("boop-bot")).Describe(t.Context()); err == nil {
 		t.Error("the scan worker ensured the Renovate App's schedule")
 	}
+	d, err := srv.Client.DescribeWorkflowExecution(t.Context(), workflows.ScanCapacityWorkflowID, "")
+	if err != nil || d.GetExecutionConfig().GetTaskQueue().GetName() != workflows.ScanTaskQueue {
+		t.Errorf("capacity/scans = %v, %v; want it running on %s", d, err, workflows.ScanTaskQueue)
+	}
+	if _, err := srv.Client.DescribeWorkflowExecution(t.Context(), workflows.CapacityWorkflowID, ""); err == nil {
+		t.Error("the scan worker started capacity/runs")
+	}
 }

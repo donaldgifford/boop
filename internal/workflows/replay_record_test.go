@@ -169,6 +169,62 @@ func TestRecordReplayHistories(t *testing.T) {
 	write(ctx, t, srv.Client, run, "discovery-two-installations.json")
 }
 
+// TestRecordCapacityHistories writes the CapacityWorkflow baselines:
+// two acquires against a cap of one, a report and a cap Signal, then a
+// ContinueAsNew at MaxHandled.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordCapacityHistories ./internal/workflows/
+func TestRecordCapacityHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	workflows.Register(w)
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	for _, c := range capacityRecordings {
+		run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: c.id, TaskQueue: srv.Config.TaskQueue},
+			workflows.CapacityWorkflowName, c.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lease string
+		for i, holder := range []string{"a", "b"} {
+			h, err := srv.Client.UpdateWorkflow(ctx, client.UpdateWorkflowOptions{
+				WorkflowID: c.id, UpdateName: workflows.AcquireUpdate, WaitForStage: client.WorkflowUpdateStageCompleted,
+				Args: []any{&workflows.AcquireRequest{Holder: holder, Priority: workflows.PriorityLow}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var res workflows.AcquireResult
+			if err := h.Get(ctx, &res); err != nil || res.Granted != (i == 0) {
+				t.Fatalf("acquire %s = %+v, %v", holder, res, err)
+			}
+			if i == 0 {
+				lease = res.LeaseID
+			}
+		}
+		if err := srv.Client.SignalWorkflow(ctx, c.id, "", workflows.ReportSignal, workflows.Report{LeaseID: lease}); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.Client.SignalWorkflow(ctx, c.id, "", workflows.CapacitySignal, c.cap); err != nil {
+			t.Fatal(err)
+		}
+		waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW)
+		write(ctx, t, srv.Client, run, c.file)
+		if err := srv.Client.TerminateWorkflow(ctx, c.id, "", "recorded"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func signal(ctx context.Context, t *testing.T, c client.Client, repoID int64, name string, arg any) {
 	t.Helper()
 	if err := c.SignalWorkflow(ctx, workflows.RepoWorkflowID(repoID), "", name, arg); err != nil {
@@ -226,4 +282,21 @@ func write(ctx context.Context, t *testing.T, c client.Client, run client.Workfl
 	if err := os.WriteFile(filepath.Join("testdata", "replay", name), append(b, '\n'), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// capacityRecordings are TestRecordCapacityHistories' workflows.
+var capacityRecordings = []struct {
+	id, file string
+	input    *workflows.CapacityWorkflowInput
+	cap      *workflows.Capacity
+}{
+	{
+		workflows.CapacityWorkflowID, "capacity-runs.json",
+		&workflows.CapacityWorkflowInput{MaxConcurrentRuns: 1, MaxHandled: 4}, &workflows.Capacity{MaxConcurrentRuns: 2},
+	},
+	{
+		workflows.ScanCapacityWorkflowID, "capacity-scans.json",
+		&workflows.CapacityWorkflowInput{MaxConcurrentRuns: 1, MaxHandled: 4, Kind: workflows.LeaseScans},
+		&workflows.Capacity{MaxConcurrentRuns: 2},
+	},
 }

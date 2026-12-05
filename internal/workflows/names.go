@@ -138,8 +138,29 @@ func InstallationWorkflowID(installationID int64) string {
 	return "installation/" + Platform + "/" + strconv.FormatInt(installationID, 10)
 }
 
-// CapacityWorkflowID is capacity/runs: the one cluster-wide run cap.
-const CapacityWorkflowID = "capacity/runs"
+// CapacityWorkflowID is capacity/runs: the cluster-wide run cap.
+const CapacityWorkflowID = "capacity/" + LeaseRuns
+
+// ScanCapacityWorkflowID is capacity/scans: the cluster-wide scan cap
+// (scans.max_concurrent), a second CapacityWorkflow on boopd-scan's
+// queue (IMPL-0007 5.7).
+const ScanCapacityWorkflowID = "capacity/" + LeaseScans
+
+// The lease kinds a CapacityWorkflow caps.
+const (
+	// LeaseRuns are Renovate runs, capped by runs.max_concurrent.
+	LeaseRuns = "runs"
+	// LeaseScans are scan and image Jobs, capped by scans.max_concurrent.
+	LeaseScans = "scans"
+)
+
+// CapacityID is the CapacityWorkflow ID of a lease kind; "" is runs.
+func CapacityID(kind string) string {
+	if kind == "" {
+		kind = LeaseRuns
+	}
+	return "capacity/" + kind
+}
 
 // DiscoveryScheduleID is discovery/<app name>: one Temporal Schedule per
 // configured GitHub App (DESIGN-0001 § DiscoveryWorkflow).

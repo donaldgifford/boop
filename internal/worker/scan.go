@@ -107,11 +107,13 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 		Metrics: metrics, Logger: log, Store: o.Store,
 	})
 	budget := activities.NewBudget(o.Temporal, tq, budgetConfig(o.Config))
+	capacity := activities.NewCapacity(o.Temporal, tq, scanCapacityConfig(o.Config))
 
 	w := temporal.NewWorker(o.Temporal, &o.Worker)
 	workflows.RegisterScan(w)
 	acts.RegisterScan(w)
 	budget.Register(w)
+	capacity.Register(w)
 
 	if err := w.Start(); err != nil {
 		return fmt.Errorf("start scan worker: %w", err)
@@ -120,11 +122,9 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 		w.Stop()
 		return fmt.Errorf("promote build %s: %w", o.Worker.BuildID, err)
 	}
-	for _, sched := range DiscoverySchedules(o.Config, tq) {
-		if err := temporal.EnsureSchedule(ctx, o.Temporal, sched); err != nil {
-			w.Stop()
-			return err
-		}
+	if err := scanBoot(ctx, &o, capacity); err != nil {
+		w.Stop()
+		return err
 	}
 	started.Store(true)
 	log.Info("scan worker started", "task_queue", tq, "build_id", o.Worker.BuildID, "apps", len(o.Config.Apps))
@@ -135,6 +135,27 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 	w.Stop()
 	log.Info("scan worker stopped")
 	return nil
+}
+
+// scanBoot ensures the scan Apps' discovery Schedules and hands
+// scans.max_concurrent to capacity/scans.
+func scanBoot(ctx context.Context, o *ScanOptions, capacity *activities.Capacity) error {
+	for _, sched := range DiscoverySchedules(o.Config, o.Worker.TaskQueue) {
+		if err := temporal.EnsureSchedule(ctx, o.Temporal, sched); err != nil {
+			return err
+		}
+	}
+	return capacity.SetCap(ctx)
+}
+
+// scanCapacityConfig is capacity/scans' cap: scans.max_concurrent, or
+// none without a scans block.
+func scanCapacityConfig(cfg *config.Config) activities.CapacityConfig {
+	c := activities.CapacityConfig{Kind: workflows.LeaseScans, LeaseTTL: workflows.DefaultLeaseTTL}
+	if cfg.Scans != nil {
+		c.MaxConcurrentRuns = cfg.Scans.MaxConcurrent
+	}
+	return c
 }
 
 // scanReadiness is the scan worker's ready: connected to Temporal and

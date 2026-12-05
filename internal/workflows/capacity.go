@@ -28,8 +28,9 @@ type CapacityState struct {
 	LeaseBook
 }
 
-// Capacity is the cap Signal's payload: runs.max_concurrent as the
-// worker read it at start. 0 lifts the cap.
+// Capacity is the cap Signal's payload: the cap of the workflow's lease
+// kind as the worker read it at start (runs.max_concurrent, or
+// scans.max_concurrent for LeaseScans). 0 lifts the cap.
 type Capacity struct {
 	MaxConcurrentRuns int
 }
@@ -37,9 +38,15 @@ type Capacity struct {
 // CapacityWorkflowInput is CapacityWorkflow's input and its
 // ContinueAsNew state.
 type CapacityWorkflowInput struct {
-	// MaxConcurrentRuns caps open leases across every installation
-	// (runs.max_concurrent); 0 grants every request.
+	// MaxConcurrentRuns caps open leases across every installation:
+	// runs.max_concurrent, or scans.max_concurrent for LeaseScans; 0
+	// grants every request.
 	MaxConcurrentRuns int
+
+	// Kind is the lease kind the workflow caps, LeaseRuns or LeaseScans;
+	// "" is LeaseRuns. Each kind is its own workflow (CapacityID), so the
+	// two caps never share leases.
+	Kind string `json:",omitempty"`
 
 	// LeaseTTL releases a grant that was never reported; 0 means
 	// DefaultLeaseTTL.
@@ -58,7 +65,9 @@ type capacity struct {
 }
 
 // CapacityWorkflow holds the cluster-wide cap on concurrent runs
-// (runs.max_concurrent, DESIGN-0001 OQ12 as amended by IMPL-0002). A
+// (runs.max_concurrent, DESIGN-0001 OQ12 as amended by IMPL-0002), or,
+// with Kind LeaseScans, on concurrent scan Jobs (scans.max_concurrent,
+// DESIGN-0007 § Budget and capacity) as capacity/scans. A
 // RepoWorkflow takes a lease here after its installation's budget lease
 // and before the run mints a token or creates a Job, and reports it when
 // the run ends. It is the InstallationWorkflow's lease book without the
@@ -81,7 +90,7 @@ func CapacityWorkflow(ctx workflow.Context, in *CapacityWorkflowInput) error {
 			c.handled++
 			res := c.acquire(workflow.Now(ctx), req)
 			if !res.Granted {
-				workflow.GetMetricsHandler(ctx).Counter(MetricCapacityDenied).Inc(1)
+				workflow.GetMetricsHandler(ctx).WithTags(c.tags()).Counter(MetricCapacityDenied).Inc(1)
 			}
 			c.gauges(ctx)
 
@@ -190,7 +199,16 @@ func (c *capacity) continueAsNew(ctx workflow.Context, reports, caps workflow.Re
 // gauges publishes the open leases and the cap through the SDK's
 // metrics handler, which stays silent during replay.
 func (c *capacity) gauges(ctx workflow.Context) {
-	m := workflow.GetMetricsHandler(ctx)
+	m := workflow.GetMetricsHandler(ctx).WithTags(c.tags())
 	m.Gauge(MetricCapacityLeases).Update(float64(c.in.State.open()))
 	m.Gauge(MetricCapacityLimit).Update(float64(c.in.MaxConcurrentRuns))
+}
+
+// tags are the capacity metrics' tags: the lease kind.
+func (c *capacity) tags() map[string]string {
+	kind := c.in.Kind
+	if kind == "" {
+		kind = LeaseRuns
+	}
+	return map[string]string{"kind": kind}
 }

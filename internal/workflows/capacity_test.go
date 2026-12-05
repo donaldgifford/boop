@@ -1,12 +1,14 @@
 package workflows
 
 import (
+	"errors"
 	"log/slog"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
@@ -122,5 +124,39 @@ func TestCapacityWorkflow_CapSignal(t *testing.T) {
 		if r := p.result(t, i); r.Granted != want {
 			t.Errorf("acquire %d = %+v, want granted %v", i, r, want)
 		}
+	}
+}
+
+// capacity/scans is the same lease book with its own kind and cap
+// (IMPL-0007 5.7): it denies at scans.max_concurrent and carries its kind
+// across ContinueAsNew.
+func TestCapacityWorkflow_ScansKind(t *testing.T) {
+	t.Parallel()
+	p := newCW(t)
+	p.at(time.Minute, p.acquire)
+	p.at(2*time.Minute, p.acquire)
+	p.env.ExecuteWorkflow(CapacityWorkflowName, &CapacityWorkflowInput{
+		MaxConcurrentRuns: 1, LeaseTTL: testLeaseTTL, MaxHandled: 2, Kind: LeaseScans,
+	})
+
+	if r := p.result(t, 0); !r.Granted {
+		t.Errorf("first scan acquire = %+v, want a grant", r)
+	}
+	if r := p.result(t, 1); r.Granted {
+		t.Errorf("scan acquire at the cap = %+v, want a wait", r)
+	}
+	var can *workflow.ContinueAsNewError
+	if err := p.env.GetWorkflowError(); !errors.As(err, &can) {
+		t.Fatalf("workflow error = %v, want ContinueAsNew", err)
+	}
+	var next CapacityWorkflowInput
+	if err := converter.GetDefaultDataConverter().FromPayloads(can.Input, &next); err != nil {
+		t.Fatal(err)
+	}
+	if next.Kind != LeaseScans || next.MaxConcurrentRuns != 1 || next.State.open() != 1 {
+		t.Errorf("continued as %+v, want kind scans with its open lease", next)
+	}
+	if CapacityID("") != CapacityWorkflowID || CapacityID(LeaseScans) != ScanCapacityWorkflowID {
+		t.Errorf("CapacityID = %s, %s", CapacityID(""), CapacityID(LeaseScans))
 	}
 }

@@ -478,7 +478,7 @@ nothing else yet.
   `boopd-scan` queue.
 - [x] 5.6 `InstallationWorkflow` runs for each scan App's
   installations with `ReadRateLimit` through that App's key.
-- [ ] 5.7 `CapacityWorkflow` gains the second cap,
+- [x] 5.7 `CapacityWorkflow` gains the second cap,
   `scans.max_concurrent`, with its own lease kind. Replay tests.
 - [ ] 5.8 Onboarding rules: skip archived repositories, forks unless
   `include_forks`, and the `exclude` lists.
