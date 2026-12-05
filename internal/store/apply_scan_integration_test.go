@@ -306,3 +306,58 @@ func TestGrants_Findings(t *testing.T) {
 		}
 	}
 }
+
+// scan.started and scan.finished set the repository's scan state
+// through boopd_scan's column grant; an older scan never overwrites a
+// newer one, and a repository with no row is left alone (IMPL-0007 6.8).
+func TestApply_RepoScanState(t *testing.T) {
+	srv := migrated(t)
+	owner := pool(t, srv.OwnerDSN())
+	s := store.New(pool(t, srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil)
+	ctx := t.Context()
+	const repo = 420
+	if _, err := owner.Exec(ctx,
+		`INSERT INTO repositories (id, installation_id, owner, slug, updated_at) VALUES ($1, 1, 'acme', 'acme/api', $2)`,
+		repo, base); err != nil {
+		t.Fatal(err)
+	}
+	scanEv := func(kind store.Kind, id string, at time.Time, outcome string) store.Event {
+		sc := findings.Scan{ID: id, Source: "syft", StartedAt: at, Outcome: outcome}
+		if kind == store.KindScanFinished {
+			fin := at.Add(time.Minute)
+			sc.FinishedAt = &fin
+		}
+		return ev(kind, string(kind)+"/"+id, at, repo, &store.Scan{V: 1, Scan: sc})
+	}
+	state := func() (st, id string, at time.Time) {
+		t.Helper()
+		if err := owner.QueryRow(ctx,
+			`SELECT scan_state, last_scan_id, last_scan_at FROM repositories WHERE id = $1`, repo).Scan(&st, &id, &at); err != nil {
+			t.Fatal(err)
+		}
+		return st, id, at
+	}
+
+	t1 := base.Add(time.Hour)
+	if err := s.Append(ctx, scanEv(store.KindScanStarted, "s1-syft", t1, "")); err != nil {
+		t.Fatal(err)
+	}
+	if st, id, at := state(); st != store.ScanStateRunning || id != "s1-syft" || !at.Equal(t1) {
+		t.Errorf("after the start = %s %s %s", st, id, at)
+	}
+	if err := s.Append(ctx, scanEv(store.KindScanFinished, "s1-syft", t1, "Succeeded")); err != nil {
+		t.Fatal(err)
+	}
+	if st, _, at := state(); st != "Succeeded" || !at.Equal(t1.Add(time.Minute)) {
+		t.Errorf("after the finish = %s %s", st, at)
+	}
+	if err := s.Append(ctx,
+		scanEv(store.KindScanFinished, "s0-syft", base, "Failed"),
+		ev(store.KindScanFinished, "sf/none", t1, 999, &store.Scan{V: 1, Scan: findings.Scan{ID: "x", Source: "syft", StartedAt: t1}}),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if st, id, _ := state(); st != "Succeeded" || id != "s1-syft" {
+		t.Errorf("an older scan overwrote the state: %s %s", st, id)
+	}
+}

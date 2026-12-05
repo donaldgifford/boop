@@ -155,3 +155,14 @@ DELETE FROM sboms WHERE repo_id = @repo_id AND source = @source;
 
 -- name: CountComponents :one
 SELECT count(*) FROM components WHERE repo_id = @repo_id AND source = @source;
+
+-- name: SetRepoScanState :exec
+-- SetRepoScanState records a repository's newest scan: an event older
+-- than the one recorded changes nothing, and a repository with no row
+-- (not onboarded for Renovate) is left alone.
+UPDATE repositories SET
+    scan_state   = @scan_state,
+    last_scan_id = @last_scan_id,
+    last_scan_at = @last_scan_at
+WHERE id = @repo_id
+  AND (last_scan_at IS NULL OR last_scan_at <= @last_scan_at);

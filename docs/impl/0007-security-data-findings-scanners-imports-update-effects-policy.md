@@ -551,7 +551,7 @@ The first producer: an SBOM for every scanned repository.
   `discovered`, `event` and `rescan`; `settle` and `min_interval`;
   cadence; ContinueAsNew; budget and capacity leases; low priority by
   default.
-- [ ] 6.8 Migration `0010_scan_state.sql`: `scan_state`,
+- [x] 6.8 Migration `0010_scan_state.sql`: `scan_state`,
   `last_scan_id` and `last_scan_at` on `repositories`.
 - [ ] 6.9 `POST /repositories/{id}/rescan` (operators), with the actor
   recorded as recheck does.

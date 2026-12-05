@@ -50,7 +50,7 @@ func applyScan(ctx context.Context, q *db.Queries, e *Event) error {
 		causeKey = e.CauseKey
 	}
 
-	return q.UpsertScan(ctx, db.UpsertScanParams{
+	err = q.UpsertScan(ctx, db.UpsertScanParams{
 		ID:            d.ID,
 		RepoID:        nullInt64(repoID),
 		Source:        d.Source,
@@ -62,6 +62,29 @@ func applyScan(ctx context.Context, q *db.Queries, e *Event) error {
 		FinishedAt:    finished,
 		CauseKey:      nullText(causeKey),
 		UpdatedAt:     e.OccurredAt,
+	})
+	if err != nil || repoID == 0 {
+		return err
+	}
+	return setRepoScanState(ctx, q, e, d, repoID)
+}
+
+// ScanStateRunning is repositories.scan_state while a scan runs; a
+// finished scan sets its outcome.
+const ScanStateRunning = "Running"
+
+// setRepoScanState records the scan on the repository's row: running at
+// its start, its outcome at its end (DESIGN-0007 § Data Model).
+func setRepoScanState(ctx context.Context, q *db.Queries, e *Event, d *Scan, repoID int64) error {
+	state, at := ScanStateRunning, orTime(d.StartedAt, e.OccurredAt)
+	if e.Kind == KindScanFinished {
+		state, at = d.Outcome, e.OccurredAt
+		if d.FinishedAt != nil {
+			at = *d.FinishedAt
+		}
+	}
+	return q.SetRepoScanState(ctx, db.SetRepoScanStateParams{
+		RepoID: repoID, ScanState: &state, LastScanID: &d.ID, LastScanAt: &at,
 	})
 }
 

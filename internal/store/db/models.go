@@ -206,6 +206,9 @@ type Repository struct {
 	UpdatedAt      time.Time
 	StateAt        *time.Time
 	ScheduledAt    *time.Time
+	ScanState      *string
+	LastScanID     *string
+	LastScanAt     *time.Time
 }
 
 type Run struct {

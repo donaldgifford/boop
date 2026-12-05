@@ -168,6 +168,35 @@ func (q *Queries) ResolveOmittedFindings(ctx context.Context, arg ResolveOmitted
 	return err
 }
 
+const setRepoScanState = `-- name: SetRepoScanState :exec
+UPDATE repositories SET
+    scan_state   = $1,
+    last_scan_id = $2,
+    last_scan_at = $3
+WHERE id = $4
+  AND (last_scan_at IS NULL OR last_scan_at <= $3)
+`
+
+type SetRepoScanStateParams struct {
+	ScanState  *string
+	LastScanID *string
+	LastScanAt *time.Time
+	RepoID     int64
+}
+
+// SetRepoScanState records a repository's newest scan: an event older
+// than the one recorded changes nothing, and a repository with no row
+// (not onboarded for Renovate) is left alone.
+func (q *Queries) SetRepoScanState(ctx context.Context, arg SetRepoScanStateParams) error {
+	_, err := q.db.Exec(ctx, setRepoScanState,
+		arg.ScanState,
+		arg.LastScanID,
+		arg.LastScanAt,
+		arg.RepoID,
+	)
+	return err
+}
+
 const upsertAdvisory = `-- name: UpsertAdvisory :exec
 INSERT INTO advisories
     (id, aliases, summary, severity, cvss, cvss_vector, epss, kev,
