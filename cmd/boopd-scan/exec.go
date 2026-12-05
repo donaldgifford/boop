@@ -18,11 +18,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
@@ -49,18 +47,7 @@ func runExec(args []string, _, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	argv := fs.Args()
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: the runner command is the Job's own
-	cmd.Stdout, cmd.Stderr = os.Stdout, stderr
-	code := 0
-	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			code = exitErr.ExitCode()
-		} else {
-			code = exitNotRun
-			_ = write(stderr, 0, "boopd-scan exec: %v\n", err)
-		}
-	}
+	code := runOne(ctx, argv[0], argv[1:], stderr)
 	if err := os.WriteFile(filepath.Clean(*exitFile), []byte(strconv.Itoa(code)+"\n"), 0o600); err != nil {
 		return write(stderr, exitInvalid, "boopd-scan exec: %v\n", err)
 	}

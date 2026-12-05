@@ -592,7 +592,7 @@ Vulnerability findings that follow the database, not the last push.
 - [x] 7.1 `internal/scan/grype`: `Args` for `sbom:<file>` and for a
   purl file; `Parse` into findings and advisories, with EPSS and the
   known-exploited flag; golden tests.
-- [ ] 7.2 The match Job in `internal/jobspec`: reads a batch of SBOM
+- [x] 7.2 The match Job in `internal/jobspec`: reads a batch of SBOM
   objects, mounts the database volume read-only, uploads results.
 - [ ] 7.3 `CheckVulnDB`: a small Job that runs `grype db update`
   against the volume and reports the build timestamp.

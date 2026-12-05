@@ -285,8 +285,23 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 			tmp,
 		},
 	}
-	grace := int64(DefaultTerminationGracePeriod.Seconds())
 	empty := corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}
+	pod := scanPodBase()
+	pod.InitContainers = inits
+	pod.Containers = []corev1.Container{upload}
+	pod.Volumes = []corev1.Volume{
+		{Name: scanSrcVolume, VolumeSource: empty},
+		{Name: scanOutVolume, VolumeSource: empty},
+		{Name: scanToolsVolume, VolumeSource: empty},
+		{Name: tmpVolumeName, VolumeSource: empty},
+	}
+	return pod
+}
+
+// scanPodBase is the pod every scan-side Job runs in: non-root as
+// ScanUID, no service-account token, no service links, never restarted.
+func scanPodBase() corev1.PodSpec {
+	grace := int64(DefaultTerminationGracePeriod.Seconds())
 	return corev1.PodSpec{
 		RestartPolicy:                 corev1.RestartPolicyNever,
 		AutomountServiceAccountToken:  ptr.To(false),
@@ -298,14 +313,6 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 			RunAsGroup:     ptr.To(ScanUID),
 			FSGroup:        ptr.To(ScanUID),
 			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
-		},
-		InitContainers: inits,
-		Containers:     []corev1.Container{upload},
-		Volumes: []corev1.Volume{
-			{Name: scanSrcVolume, VolumeSource: empty},
-			{Name: scanOutVolume, VolumeSource: empty},
-			{Name: scanToolsVolume, VolumeSource: empty},
-			{Name: tmpVolumeName, VolumeSource: empty},
 		},
 	}
 }

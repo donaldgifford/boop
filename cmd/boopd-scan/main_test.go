@@ -18,6 +18,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,3 +148,32 @@ app "boop-scan" {
   }
 }
 `
+
+// match runs the command once per item with {in} and {out} replaced,
+// records each exit and exits 0.
+func TestRun_Match(t *testing.T) {
+	t.Parallel()
+	in, out := t.TempDir(), t.TempDir()
+	for i, body := range []string{"0", "1"} {
+		if err := os.WriteFile(filepath.Join(in, fmt.Sprintf("%d.cdx.json", i)), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// cp copies the SBOM to the output; item 2 has no SBOM, so cp fails.
+	var stdout, errOut bytes.Buffer
+	code := run([]string{"match", "--in", in, "--out", out, "--count", "3", "--", "cp", "{in}", "{out}"}, &stdout, &errOut)
+	if code != exitOK {
+		t.Fatalf("match = %d: %s", code, errOut.String())
+	}
+	for i, want := range []string{"0\n", "0\n", "1\n"} {
+		if b, err := os.ReadFile(filepath.Join(out, fmt.Sprintf("%d.exit", i))); err != nil || string(b) != want {
+			t.Errorf("item %d exit = %q, %v; want %q", i, b, err, want)
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "1.json")); err != nil || string(b) != "1" {
+		t.Errorf("item 1 output = %q, %v", b, err)
+	}
+	if code := run([]string{"match", "--count", "0", "--", "true"}, &stdout, &errOut); code != exitUsage {
+		t.Errorf("match without items = %d, want usage", code)
+	}
+}

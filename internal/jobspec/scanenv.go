@@ -30,6 +30,9 @@ const (
 	EnvArtifactsPathStyle        = "BOOPD_ARTIFACTS_PATH_STYLE"
 	EnvArtifactsRequestChecksum  = "BOOPD_ARTIFACTS_REQUEST_CHECKSUM"
 	EnvArtifactsResponseChecksum = "BOOPD_ARTIFACTS_RESPONSE_CHECKSUM"
+	// EnvMatchItems is the match Job's batch as JSON (scan.MatchItem),
+	// for its fetch and upload containers.
+	EnvMatchItems = "BOOPD_MATCH_ITEMS"
 )
 
 // ExitTooLarge is the fetch container's exit code for a tarball over

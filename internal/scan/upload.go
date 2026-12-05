@@ -24,7 +24,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/donaldgifford/boop/internal/artifacts"
@@ -104,17 +103,7 @@ type ReportObject struct {
 func ExitFile(dir, runner string) string { return filepath.Join(dir, runner+".exit") }
 
 // readExit is the runner's recorded exit code, or ExitMissing.
-func readExit(dir, runner string) int {
-	b, err := os.ReadFile(filepath.Clean(ExitFile(dir, runner)))
-	if err != nil {
-		return ExitMissing
-	}
-	code, err := strconv.Atoi(strings.TrimSpace(string(b)))
-	if err != nil {
-		return ExitMissing
-	}
-	return code
-}
+func readExit(dir, runner string) int { return readExitFile(ExitFile(dir, runner)) }
 
 // Upload validates each runner's output and writes it to its key. A
 // runner that exited non-zero, or left no output, is skipped: its result

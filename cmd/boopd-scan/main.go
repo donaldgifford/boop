@@ -49,6 +49,9 @@ const usage = `usage:
   boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--tools <dir>] [--max-bytes <n>]
   boopd-scan exec --exit-file <file> -- <command...>
   boopd-scan upload --repo-id <id> --sha <sha> --runners <a,b> [--dir <dir>] [--max-bytes <n>]
+  boopd-scan match-fetch [--dest <dir>] [--tools <dir>]           (batch in BOOPD_MATCH_ITEMS)
+  boopd-scan match --count <n> [--in <dir>] [--out <dir>] -- <command with {in} and {out}...>
+  boopd-scan match-upload --runner <name> [--dir <dir>] [--max-bytes <n>]
 `
 
 func main() {
@@ -62,6 +65,10 @@ var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"fetch":  runFetch,
 	"upload": runUpload,
 	"exec":   runExec,
+	// The match Job's (DESIGN-0007 § Matching).
+	"match-fetch":  runMatchFetch,
+	"match":        runMatch,
+	"match-upload": runMatchUpload,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
