@@ -1153,25 +1153,41 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
   request. Nothing in this document waits for that release.
   Note (2026-12-05): the components are built; the three design-system
   issues await a person's approval to be opened.
-- [ ] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
+- [x] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
   each backend phase.
-- [ ] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
+- [x] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
   the command palette's advisory and package lookups.
-- [ ] 18.4 `badges.tsx`: the severity, bucket, tier, finding-state,
+- [x] 18.4 `badges.tsx`: the severity, bucket, tier, finding-state,
   source, policy-mode, risk and outcome maps, each with a `muted`
   fallback.
-- [ ] 18.5 `views/findings.tsx`: the kind control, grouped rows, chips
+- [x] 18.5 `views/findings.tsx`: the kind control, grouped rows, chips
   and the detail panel.
-- [ ] 18.6 `views/advisory.tsx`.
-- [ ] 18.7 `views/repository.tsx`: scan state and **Rescan** in the
+  Note (2026-12-05): `GET /findings` has no bucket yet, so the bucket
+  column and chip and the panel's "fixed by" links come with effects
+  (M4); a source's stale label comes with the source status rows
+  (19.1).
+- [x] 18.6 `views/advisory.tsx`.
+  Note (2026-12-05): each affected repository's bucket and fixing pull
+  request come with effects (M4), as for 18.5.
+- [x] 18.7 `views/repository.tsx`: scan state and **Rescan** in the
   header; the Scans tab; the "All components" view and
   **Download SBOM** in Dependencies.
-- [ ] 18.8 `ui/server/proxy.ts`: the rescan POST in `actionPaths`.
-- [ ] 18.9 The untrusted-text rules: text nodes only; `https` links
+  Note (2026-12-05): the repository read has no scan fields, so the
+  header's scan state and the "Last scan" figure are the newest row of
+  `GET /repositories/{id}/scans`, polled every 5 s while it runs.
+- [x] 18.8 `ui/server/proxy.ts`: the rescan POST in `actionPaths`.
+- [x] 18.9 The untrusted-text rules: text nodes only; `https` links
   with `rel="noopener noreferrer"`; the ESLint ban list gains a
   Markdown renderer and `dangerouslySetInnerHTML`, with its test.
-- [ ] 18.10 Fixtures in `ui/web/testing/data.ts`; view tests; proxy
+- [x] 18.10 Fixtures in `ui/web/testing/data.ts`; view tests; proxy
   tests; a pinned screenshot per new page; axe.
+  Note (2026-12-05): `/findings`, and an advisory when
+  `BOOP_E2E_ADVISORY` names a seeded one (21.4), joined `PAGES` in
+  `ui/e2e/stack.ts`, so the visual spec pins their screenshots and the
+  flows run axe on them. The images render only in the pinned
+  Playwright image against the k3d stack (`just ui-visual`), which did
+  not run here. Axe passed on every new page and tab in a local run
+  against the BFF and a stub API over the fixtures.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->

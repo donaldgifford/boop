@@ -3,7 +3,9 @@ import { createRootRoute, createRoute, createRouter, Outlet, retainSearchParams 
 import { parseScopeSearch } from "./components/PageControls";
 import { NotFound, RouteError } from "./shell/errors";
 import { Shell } from "./shell/Shell";
+import { AdvisoryView } from "./views/advisory";
 import { EstateView } from "./views/estate";
+import { FindingsView, parseFindingsSearch } from "./views/findings";
 import { DeliveriesView, parseDeliveriesSearch } from "./views/deliveries";
 import { EventsView, parseEventsSearch } from "./views/events";
 import { PackagesView, PackageView } from "./views/packages";
@@ -35,6 +37,8 @@ const waitingRoute = createRoute({ getParentRoute: () => shellRoute, path: "/wai
 const repositoriesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/repositories", validateSearch: parseRepositoriesSearch, component: RepositoriesView });
 const packagesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/packages", component: PackagesView });
 const packageRoute = createRoute({ getParentRoute: () => shellRoute, path: "/packages/$purl", component: PackageView });
+const findingsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/findings", validateSearch: parseFindingsSearch, component: FindingsView });
+const advisoryRoute = createRoute({ getParentRoute: () => shellRoute, path: "/advisories/$id", component: AdvisoryView });
 const runsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/runs", validateSearch: parseRunsSearch, component: RunsView });
 const eventsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/events", validateSearch: parseEventsSearch, component: EventsView });
 const deliveriesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/deliveries", validateSearch: parseDeliveriesSearch, component: DeliveriesView });
@@ -46,7 +50,7 @@ const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$",
 // session will be asked for (DESIGN-0004).
 const statusRoute = createRoute({ getParentRoute: () => rootRoute, path: "/status", component: StatusView });
 
-export const routeTree = rootRoute.addChildren([shellRoute.addChildren([estateRoute, pullsRoute, waitingRoute, repositoriesRoute, repositoryRoute, packagesRoute, packageRoute, runsRoute, eventsRoute, deliveriesRoute, notFoundRoute]), statusRoute]);
+export const routeTree = rootRoute.addChildren([shellRoute.addChildren([estateRoute, pullsRoute, waitingRoute, repositoriesRoute, repositoryRoute, packagesRoute, packageRoute, findingsRoute, advisoryRoute, runsRoute, eventsRoute, deliveriesRoute, notFoundRoute]), statusRoute]);
 
 export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultNotFoundComponent: NotFound });
 

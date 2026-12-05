@@ -40,6 +40,22 @@ test.describe("operator", () => {
     await expect(page.getByRole("status").filter({ hasText: /Recheck requested|Already requested/ })).toBeVisible();
     await expect(page.getByText("action.recheck").first()).toBeVisible({ timeout: 30_000 });
   });
+
+  // DESIGN-0013 § Testing Strategy: an operator's rescan reaches the API.
+  test("rescan is accepted", async ({ page }) => {
+    test.skip(!stack.scans, "the stack runs no scanners (BOOP_E2E_SCANS=1)");
+    await page.goto(`/repositories/${stack.repoId}`);
+    const accepted = page.waitForResponse((r) => r.url().endsWith(`/api/v1/repositories/${stack.repoId}/rescan`) && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Rescan" }).click();
+    expect((await accepted).status()).toBe(202);
+    await expect(page.getByRole("status").filter({ hasText: /Rescan requested|Already requested/ })).toBeVisible();
+  });
+
+  test("findings: the list, or the empty state that names the setting", async ({ page }) => {
+    await page.goto("/findings");
+    await expectHeading(page, "Findings");
+    await expect(page.getByRole("table").or(page.getByText("Findings are off")).first()).toBeVisible();
+  });
 });
 
 test.describe("viewer", () => {
@@ -49,6 +65,13 @@ test.describe("viewer", () => {
     await page.goto(`/repositories/${stack.repoId}`);
     await expectHeading(page, /\//);
     await expect(page.getByRole("button", { name: "Recheck" })).toHaveCount(0);
+  });
+
+  test("a repository has no rescan button", async ({ page }) => {
+    await page.goto(`/repositories/${stack.repoId}`);
+    await expectHeading(page, /\//);
+    await expect(page.getByText("Live phase")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Rescan" })).toHaveCount(0);
   });
 
   test("a repository under an invisible owner is 404", async ({ page }) => {

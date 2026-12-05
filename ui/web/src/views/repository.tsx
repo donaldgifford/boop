@@ -2,47 +2,75 @@ import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { LoadMore } from "@donaldgifford/design-system/blocks/load-more";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { StatStrip } from "@donaldgifford/design-system/blocks/stat-strip";
 import { Time } from "@donaldgifford/design-system/blocks/time";
+import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Button } from "@donaldgifford/design-system/components/button";
 import { Card, CardContent } from "@donaldgifford/design-system/components/card";
+import { Input } from "@donaldgifford/design-system/components/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@donaldgifford/design-system/components/tabs";
-import { IconExternalLink, IconRefresh } from "@tabler/icons-react";
+import { isApiError } from "@donaldgifford/design-system/lib/errors";
+import { IconDownload, IconExternalLink, IconRadar, IconRefresh } from "@tabler/icons-react";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
 import type { Schemas } from "../api/client";
 import {
+  type Capabilities,
   inProgress,
+  sbomPath,
+  scanning,
+  useCapabilities,
   useDashboardItems,
   useMe,
   usePullRequests,
   useRecheck,
   useRepository,
+  useRepositoryComponents,
   useRepositoryDependencies,
   useRepositoryEvents,
   useRepositoryRuns,
+  useRepositoryScans,
+  useRescan,
 } from "../api/queries";
-import { StateBadge } from "../components/badges";
+import { StateBadge, stateVariant } from "../components/badges";
+import { CapabilityOff } from "../components/capability";
 import { EventTimeline } from "../components/events";
 import { ListCard } from "../components/ListCard";
 import { Endpoint, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { repositoryRunColumns } from "../components/runs";
+import { oneOf, text } from "../components/search";
 import { dashboardURL, WaitingSections } from "../components/waiting";
+import { duration } from "../lib/format";
 import { prId, repositoryPullColumns } from "./pulls";
 
-const TABS = ["timeline", "runs", "pulls", "waiting", "dependencies", "config"] as const;
+const TABS = ["timeline", "runs", "pulls", "waiting", "dependencies", "scans", "config"] as const;
 type Tab = (typeof TABS)[number];
+
+// SCOPES are a component's scope in the SBOM view.
+const SCOPES = ["direct", "transitive", "unknown"] as const;
 
 export interface RepositorySearch extends ScopeSearch {
   tab?: Tab | undefined;
+  // view, scope and q are the Dependencies tab's: "components" is the
+  // SBOM view (DESIGN-0013 § Repository), filtered by scope and text.
+  view?: "components" | undefined;
+  scope?: string | undefined;
+  q?: string | undefined;
 }
 
 export function parseRepositorySearch(search: Record<string, unknown>): RepositorySearch {
   const out: RepositorySearch = parseScopeSearch(search);
   const tab = search.tab;
   if (typeof tab === "string" && (TABS as readonly string[]).includes(tab) && tab !== "timeline") out.tab = tab as Tab;
+  if (search.view === "components") out.view = "components";
+  const scope = oneOf(search.scope, SCOPES);
+  if (scope) out.scope = scope;
+  const q = text(search.q);
+  if (q) out.q = q;
   return out;
 }
 
@@ -58,6 +86,9 @@ export function RepositoryView() {
 function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
   const search = useSearch({ strict: false }) as RepositorySearch;
   const navigate = useNavigate();
+  const caps = useCapabilities();
+  const scans = useRepositoryScans(repo.id, showScans(caps));
+  const lastScan = caps.scans ? scans.items[0] : undefined;
   const live = inProgress(repo);
   const tab = search.tab ?? "timeline";
   return (
@@ -67,6 +98,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
           <span className="flex items-center gap-2">
             <span className="font-mono">{repo.slug}</span>
             <StateBadge state={repo.state} />
+            {lastScan ? <ScanStateBadge scan={lastScan} prefix /> : null}
           </span>
         }
         description={<Endpoint path={`/api/v1/repositories/${repo.id}`} />}
@@ -74,6 +106,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
           <span className="flex items-center gap-2">
             <DashboardButton repo={repo} />
             <RecheckButton id={repo.id} />
+            {caps.scans ? <RescanButton id={repo.id} /> : null}
           </span>
         }
       />
@@ -83,6 +116,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
             { label: "Live phase", value: repo.live ? (repo.phase ?? "—") : "unknown", sub: phaseSub(repo) },
             { label: "Profile", value: repo.profile },
             { label: "Last run", value: repo.last_outcome ?? "—", sub: repo.last_run_at ? <Time iso={repo.last_run_at} /> : undefined },
+            ...(caps.scans ? [{ label: "Last scan", value: lastScan ? scanLabel(lastScan) : "—", sub: lastScan ? scanSub(lastScan) : undefined }] : []),
             // Relative, with the time under it: a date and time is wider
             // than a stat's value has room for.
             { label: "Next due", value: repo.next_due ? <Time iso={repo.next_due} style="relative" /> : "—", sub: repo.next_due ? <Time iso={repo.next_due} /> : undefined },
@@ -98,6 +132,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
           <TabsTrigger value="pulls">Pull requests</TabsTrigger>
           <TabsTrigger value="waiting">Waiting</TabsTrigger>
           <TabsTrigger value="dependencies">Dependencies</TabsTrigger>
+          {showScans(caps) ? <TabsTrigger value="scans">Scans</TabsTrigger> : null}
           <TabsTrigger value="config">Config</TabsTrigger>
         </TabsList>
         <TabsContent value="timeline">
@@ -112,15 +147,34 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
         <TabsContent value="waiting">
           <WaitingTab id={repo.id} />
         </TabsContent>
-        <TabsContent value="dependencies">
-          <DependenciesTab id={repo.id} />
-        </TabsContent>
+        <TabsContent value="dependencies">{caps.findings ? <SecureDependenciesTab id={repo.id} /> : <DependenciesTab id={repo.id} />}</TabsContent>
+        {tab === "scans" ? <TabsContent value="scans">{showScans(caps) ? <ScansTab list={scans} /> : <CapabilityOff capability="scans" />}</TabsContent> : null}
         <TabsContent value="config">
           <ConfigTab repo={repo} />
         </TabsContent>
       </Tabs>
     </>
   );
+}
+
+// showScans is whether the Scans tab is offered: a repository's scans
+// are boopd's own and its imports (DESIGN-0007, DESIGN-0008).
+const showScans = (caps: Capabilities) => caps.scans || caps.imports;
+
+// scanLabel is a scan's state: its outcome, or "running" until it has
+// one.
+const scanLabel = (s: Schemas["Scan"]) => (scanning(s) ? "running" : s.outcome);
+
+function scanSub(s: Schemas["Scan"]) {
+  if (scanning(s)) return <>since <Time iso={s.started_at} /></>;
+  return s.finished_at ? <Time iso={s.finished_at} /> : undefined;
+}
+
+// ScanStateBadge is a scan's state; in the header it says "scan" so it
+// does not read as the run state beside it.
+function ScanStateBadge({ scan, prefix = false }: { scan: Schemas["Scan"]; prefix?: boolean }) {
+  const label = scanLabel(scan);
+  return <Badge variant={stateVariant(label)}>{prefix ? `scan ${label}` : label}</Badge>;
 }
 
 function phaseSub(repo: Schemas["RepositoryDetail"]) {
@@ -161,6 +215,37 @@ function RecheckButton({ id }: { id: number }) {
       <Button variant="outline" size="sm" disabled={recheck.isPending} onClick={() => recheck.mutate()}>
         <IconRefresh aria-hidden="true" className="size-3.5" />
         Recheck
+      </Button>
+    </span>
+  );
+}
+
+// rescanMessage is the outcome of a rescan, as the status line says it.
+function rescanMessage(rescan: ReturnType<typeof useRescan>): string | null {
+  if (rescan.isSuccess) return rescan.data.deduplicated ? "Already requested in the last minute" : "Rescan requested";
+  if (rescan.isError) {
+    const e = rescan.error;
+    if (isApiError(e) && e.status === 409) return "Rescan failed: no scan workflow for this repository";
+    if (isApiError(e) && e.status === 503) return "Rescan failed: Temporal is unavailable";
+    return "Rescan failed";
+  }
+  return null;
+}
+
+// RescanButton is for operators only, with scans on; a viewer never sees
+// it (the API would answer 403 anyway).
+function RescanButton({ id }: { id: number }) {
+  const me = useMe();
+  const rescan = useRescan(id);
+  if (!me.data?.operator) return null;
+  return (
+    <span className="flex items-center gap-2">
+      <span role="status" className="text-xs text-muted-foreground">
+        {rescanMessage(rescan)}
+      </span>
+      <Button variant="outline" size="sm" disabled={rescan.isPending} onClick={() => rescan.mutate()}>
+        <IconRadar aria-hidden="true" className="size-3.5" />
+        Rescan
       </Button>
     </span>
   );
@@ -249,6 +334,115 @@ function DependenciesTab({ id }: { id: number }) {
       empty={<InlineEmpty>No report yet.</InlineEmpty>}
     />
   );
+}
+
+// SecureDependenciesTab is the Dependencies tab with findings on: Renovate's
+// declared dependencies, or every component of the current SBOM, and the
+// SBOM's download.
+function SecureDependenciesTab({ id }: { id: number }) {
+  const search = useSearch({ strict: false }) as RepositorySearch;
+  const navigate = useNavigate();
+  const patch = (next: Partial<RepositorySearch>) => void navigate({ to: ".", search: (prev: RepositorySearch) => ({ ...prev, ...next }) });
+  const view = search.view ?? "declared";
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentedControl
+          label="Dependencies view"
+          value={view}
+          options={[
+            { value: "declared", label: "Declared" },
+            { value: "components", label: "All components" },
+          ]}
+          onValueChange={(next) => patch({ view: next === "components" ? "components" : undefined, scope: undefined, q: undefined })}
+        />
+        <Button variant="outline" size="sm" className="ml-auto" nativeButton={false} render={<a href={sbomPath(id)} download />}>
+          <IconDownload aria-hidden="true" className="size-3.5" />
+          Download SBOM
+        </Button>
+      </div>
+      {view === "components" ? <ComponentsView id={id} scope={search.scope} q={search.q} onChange={patch} /> : <DependenciesTab id={id} />}
+    </div>
+  );
+}
+
+const compHelper = dataTableColumns<Schemas["Component"]>();
+const componentColumns = compHelper.columns([
+  compHelper.accessor("purl_base", {
+    header: "Package",
+    cell: ({ row }) => (
+      <Link to="/packages/$purl" params={{ purl: row.original.purl_base }} className="font-mono text-xs underline-offset-2 hover:underline">
+        {row.original.purl_base}
+      </Link>
+    ),
+  }),
+  compHelper.accessor("version", { header: "Version", cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() || "—"}</span> }),
+  compHelper.accessor("scope", { header: "Scope", cell: ({ getValue }) => <Badge variant="muted">{getValue()}</Badge> }),
+  compHelper.accessor("source", { header: "Source", cell: ({ getValue }) => <span className="font-mono text-xs">{getValue()}</span>, meta: { hideBelow: "compact" } }),
+  compHelper.accessor("locations", {
+    header: "Found in",
+    cell: ({ getValue }) => <span className="block max-w-[32ch] truncate font-mono text-xs" title={getValue().join(", ")}>{getValue().join(", ") || "—"}</span>,
+    meta: { hideBelow: "lg" },
+  }),
+]);
+
+function ComponentsView({ id, scope, q, onChange }: { id: number; scope: string | undefined; q: string | undefined; onChange: (p: Partial<RepositorySearch>) => void }) {
+  const list = useRepositoryComponents(id, { scope, q });
+  const [typed, setTyped] = useState(q ?? "");
+  // The text filter reaches the URL, and so the query, once typing pauses.
+  useEffect(() => {
+    if (typed === (q ?? "")) return;
+    const t = setTimeout(() => onChange({ q: typed === "" ? undefined : typed }), 300);
+    return () => clearTimeout(t);
+  }, [typed, q, onChange]);
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-3">
+        <SegmentedControl
+          label="Scope"
+          value={scope ?? "all"}
+          options={[{ value: "all", label: "All" }, ...SCOPES.map((s) => ({ value: s, label: s }))]}
+          onValueChange={(next) => onChange({ scope: next === "all" ? undefined : next })}
+        />
+        <Input aria-label="Filter components by package URL" placeholder="Filter by package URL…" value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs" />
+      </div>
+      <ListCard
+        list={list}
+        columns={componentColumns}
+        label="Components from the current SBOM"
+        noun="components"
+        getRowId={(c) => `${c.source}:${c.purl}`}
+        empty={<InlineEmpty>No components match. A repository has none until its first scan.</InlineEmpty>}
+      />
+    </>
+  );
+}
+
+const scanHelper = dataTableColumns<Schemas["Scan"]>();
+const scanColumns = scanHelper.columns([
+  scanHelper.accessor("started_at", { header: "Started", cell: ({ getValue }) => <Time iso={getValue()} /> }),
+  scanHelper.accessor("source", {
+    header: "Source",
+    cell: ({ row }) => (
+      <span className="font-mono text-xs">
+        {row.original.source}
+        {row.original.source_version ? <span className="text-muted-foreground"> {row.original.source_version}</span> : null}
+      </span>
+    ),
+  }),
+  scanHelper.accessor("commit_sha", { header: "Commit", cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() ? getValue().slice(0, 7) : "—"}</span>, meta: { hideBelow: "compact" } }),
+  scanHelper.accessor("db_version", { header: "Database", cell: ({ getValue }) => <span className="font-mono text-xs">{getValue() || "—"}</span>, meta: { hideBelow: "lg" } }),
+  scanHelper.accessor("outcome", { header: "Outcome", cell: ({ row }) => <ScanStateBadge scan={row.original} /> }),
+  scanHelper.accessor((s) => (s.finished_at ? Date.parse(s.finished_at) - Date.parse(s.started_at) : null), {
+    id: "duration",
+    header: "Duration",
+    cell: ({ getValue }) => duration(getValue()),
+    meta: { numeric: true },
+  }),
+]);
+
+function ScansTab({ list }: { list: ReturnType<typeof useRepositoryScans> }) {
+  return <ListCard list={list} columns={scanColumns} label="Scans and imports, newest first" noun="scans" getRowId={(s) => s.id} empty={<InlineEmpty>No scans yet.</InlineEmpty>} />;
 }
 
 function ConfigTab({ repo }: { repo: Schemas["RepositoryDetail"] }) {

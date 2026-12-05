@@ -32,6 +32,22 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => unwrap(api.GET("/me")), staleTime: 5 * 60_000 });
 }
 
+// Capabilities are the optional features the API runs (DESIGN-0013 §
+// Capabilities). Read once per session; until they answer, or if they
+// fail, every feature is off and the UI is as it was without them.
+export type Capabilities = Schemas["Capabilities"];
+export type Capability = keyof Capabilities;
+
+export const noCapabilities: Capabilities = { findings: false, scans: false, imports: false, effects: false, images: false, policy: false, assessment: false };
+
+export function useCapabilitiesQuery() {
+  return useQuery({ queryKey: keys.capabilities(), queryFn: () => unwrap(api.GET("/capabilities")), staleTime: Infinity, refetchInterval: false });
+}
+
+export function useCapabilities(): Capabilities {
+  return useCapabilitiesQuery().data ?? noCapabilities;
+}
+
 // --- filters, one per list, as the URL and the query key carry them ---
 
 export interface RepositoryFilters {
@@ -81,6 +97,25 @@ export interface EventFilters {
   cause_key?: string | undefined;
 }
 
+export interface FindingFilters {
+  owner?: string | undefined;
+  repo?: number | undefined;
+  kind?: string | undefined;
+  severity?: string | undefined;
+  state?: string | undefined;
+  source?: string | undefined;
+  advisory?: string | undefined;
+  purl?: string | undefined;
+  kev?: boolean | undefined;
+  fix_state?: string | undefined;
+  unattached?: boolean | undefined;
+}
+
+export interface ComponentFilters {
+  scope?: string | undefined;
+  q?: string | undefined;
+}
+
 export interface DeliveryFilters {
   event?: string | undefined;
   outcome?: string | undefined;
@@ -108,6 +143,12 @@ export const keys = {
   events: (f: EventFilters) => ["events", clean(f)] as const,
   deliveries: (f: DeliveryFilters) => ["deliveries", clean(f)] as const,
   status: () => ["status"] as const,
+  capabilities: () => ["capabilities"] as const,
+  findings: (f: FindingFilters) => ["findings", clean(f)] as const,
+  finding: (id: number) => ["finding", id] as const,
+  advisory: (id: string) => ["advisory", id] as const,
+  repositoryScans: (id: number) => ["repository-scans", id] as const,
+  repositoryComponents: (id: number, f: ComponentFilters) => ["repository-components", id, clean(f)] as const,
 };
 
 function clean<T extends object>(f: T): Partial<T> {
@@ -215,6 +256,78 @@ export function useRecheck(id: number) {
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: keys.repository(id) }),
+        client.invalidateQueries({ queryKey: keys.repositoryEvents(id) }),
+      ]);
+    },
+  });
+}
+
+// --- security (DESIGN-0006, DESIGN-0007) ---
+
+// findingsPollMs is DESIGN-0013's refresh for findings: 60 s.
+export const findingsPollMs = 60_000;
+
+export function useFindings(f: FindingFilters, enabled = true) {
+  return useList(keys.findings(f), (cursor) => unwrap(api.GET("/findings", { params: { query: q({ ...f, cursor }) } })), { refetchInterval: findingsPollMs, enabled });
+}
+
+export function useFinding(id: number | undefined) {
+  return useQuery({
+    queryKey: keys.finding(id ?? 0),
+    queryFn: () => unwrap(api.GET("/findings/{id}", { params: { path: { id: id ?? 0 } } })),
+    enabled: id !== undefined,
+    refetchInterval: findingsPollMs,
+  });
+}
+
+export function useAdvisory(id: string, enabled = true) {
+  return useQuery({ queryKey: keys.advisory(id), queryFn: () => unwrap(api.GET("/advisories/{id}", { params: { path: { id } } })), enabled, refetchInterval: findingsPollMs });
+}
+
+// scanning reports whether a scan is going: its outcome is empty until
+// it finishes.
+export function scanning(s: Pick<Schemas["Scan"], "outcome"> | undefined): boolean {
+  return s !== undefined && s.outcome === "";
+}
+
+// useRepositoryScans polls at livePollMs while the newest scan runs, as
+// a repository with a run in progress does.
+export function useRepositoryScans(id: number, enabled = true) {
+  const query = useInfiniteQuery({
+    queryKey: keys.repositoryScans(id),
+    queryFn: ({ pageParam }) => unwrap(api.GET("/repositories/{id}/scans", { params: { path: { id }, query: q({ cursor: pageParam }) } })),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    refetchInterval: (query) => (scanning(query.state.data?.pages[0]?.items[0]) ? livePollMs : listPollMs),
+    enabled,
+  });
+  const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
+  return { ...query, items };
+}
+
+export function useRepositoryComponents(id: number, f: ComponentFilters, enabled = true) {
+  return useList(
+    keys.repositoryComponents(id, f),
+    (cursor) => unwrap(api.GET("/repositories/{id}/components", { params: { path: { id }, query: q({ ...f, cursor }) } })),
+    { enabled },
+  );
+}
+
+// sbomPath is the repository's current SBOM: a same-origin GET through
+// the proxy, which the API streams from the object store (DESIGN-0013
+// OQ7), so a plain link downloads it.
+export const sbomPath = (id: number) => `/api/v1/repositories/${id}/sbom`;
+
+// useRescan signals the repository's scan workflow (operators only; the
+// BFF checks Origin, the API checks the operator group). Its scans and
+// timeline are refetched once it is accepted.
+export function useRescan(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/repositories/{id}/rescan", { params: { path: { id } } })),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: keys.repositoryScans(id) }),
         client.invalidateQueries({ queryKey: keys.repositoryEvents(id) }),
       ]);
     },
