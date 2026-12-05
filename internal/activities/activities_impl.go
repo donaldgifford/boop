@@ -226,6 +226,7 @@ func (a *Activities) RegisterScan(r Registry) {
 		workflows.DiscoverInstallationActivity: a.DiscoverInstallation,
 		workflows.ReadRateLimitActivity:        a.ReadRateLimit,
 		workflows.MaintainFindingsActivity:     a.MaintainFindings,
+		workflows.PlanScanActivity:             a.PlanScan,
 	} {
 		r.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}

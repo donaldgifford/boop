@@ -77,3 +77,19 @@ func (s *ScanState) Reaches(d *ScanDiscovered, now time.Time) {
 func (s *ScanState) Event(e *Event, now time.Time) {
 	s.EventAt, s.EventReason = now, e.Reason
 }
+
+// PlanScanInput is PlanScan's input: the repository and the
+// installations that reach it.
+type PlanScanInput struct {
+	RepoID        int64
+	Installations []ScanInstallation
+}
+
+// ScanPlan is PlanScan's answer: the installation the scan takes its
+// budget lease from and mints its token through.
+type ScanPlan struct {
+	App            string
+	InstallationID int64
+	// Remaining is that installation's core requests left when planned.
+	Remaining int
+}

@@ -489,7 +489,7 @@ nothing else yet.
   `push` deliveries.
 - [x] 5.11 Names in `internal/workflows/names.go` for every workflow
   and activity of phases 5 to 8.
-- [ ] 5.12 Several scan Apps over one repository: `ScanWorkflow`
+- [x] 5.12 Several scan Apps over one repository: `ScanWorkflow`
   keeps the installations that reach it, and `PlanScan` takes its
   lease from the one with the most budget left. A test with two scan
   Apps, one of them exhausted.
