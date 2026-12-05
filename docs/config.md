@@ -484,6 +484,22 @@ store {
     events            = "9600h" # 400 days
     delivery_payloads = "720h"  # 30 days
     offboarded        = "2160h" # 90 days
+    findings_resolved = "9600h" # 400 days
+    scans             = "9600h" # 400 days
+    sbom_objects      = "2160h" # 90 days
+    scan_objects      = "2160h" # 90 days
+  }
+
+  artifacts {
+    endpoint = "https://garage.example.internal"
+    bucket   = "boopd-artifacts"
+    region   = "garage"
+    credentials_secret_ref {
+      name = "boopd-artifacts"
+    }
+    path_style        = true
+    request_checksum  = "when_required"
+    response_checksum = "when_required"
   }
 }
 ```
@@ -496,6 +512,7 @@ store {
 | `ingest_dsn_secret_ref` | block | none | Ingest's DSN, as `boopd_ingest`. |
 | `ro_dsn_secret_ref` | block | none | The API's read-only DSN, as `boopd_ro`. |
 | `retention` | block | see below | How long the store keeps what. |
+| `artifacts` | block | none | The object store for SBOMs, raw scanner output and imported documents (DESIGN-0006). Only `boopd-scan` uses it. |
 
 Each ref is a `name` and `key` like the App's `private_key_secret_ref`.
 Each role reads only its own DSN; one that needs a DSN the file does not
@@ -508,10 +525,47 @@ name stops at start.
 | `events` | duration | `9600h` (400 days) | How long events and runs are kept. Events are dropped a month partition at a time. |
 | `delivery_payloads` | duration | `720h` (30 days) | How long a delivery's decoded payload subset is kept. The delivery row and its events stay. |
 | `offboarded` | duration | `2160h` (90 days) | How long an offboarded repository's projections stay after `repo.offboarded`. |
+| `findings_resolved` | duration | `9600h` (400 days) | How long a resolved finding stays after `resolved_at`. Open findings stay until resolved. |
+| `scans` | duration | `9600h` (400 days) | How long a `scans` row stays. |
+| `sbom_objects` | duration | `2160h` (90 days) | How long an SBOM object stays once it is no longer the current one for its repository and source. The current one always stays. |
+| `scan_objects` | duration | `2160h` (90 days) | How long raw scanner output stays in the object store. |
 
 With `enabled`, the worker starts a daily `store-maintenance` Schedule
 that applies these rules. It also keeps the `events` partitions two
 months ahead. A duration of `0` keeps everything for that rule.
+
+### artifacts
+
+One S3-compatible bucket for raw artifacts (DESIGN-0006 § Object
+storage): SBOMs under `sbom/`, raw scanner output under `scan/` and
+imported documents under `import/`. Objects are immutable, and each
+carries its SHA-256, checked on every read.
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `bucket` | string | required | The bucket. |
+| `endpoint` | string | AWS S3 | The store's `http` or `https` URL. |
+| `region` | string | `us-east-1` | The region the client signs for. Garage's is its `s3_region`, `garage` by default. |
+| `credentials_secret_ref` | block | the SDK's chain | A Secret `name` holding the access key pair under the keys `access_key_id` and `secret_access_key`. Without it the AWS SDK's default chain is used (environment, IRSA, instance role). |
+| `path_style` | bool | `false` | Path-style addressing (`<endpoint>/<bucket>/<key>`). `false` is the SDK's default, virtual-hosted (`<bucket>.<endpoint>/<key>`). |
+| `request_checksum` | string | SDK default | `when_supported` or `when_required`: when the client adds a checksum to an upload. Unset is the SDK's default, `when_supported`. |
+| `response_checksum` | string | SDK default | `when_supported` or `when_required`: when the client validates a download's checksum. Unset is the SDK's default, `when_supported`. |
+
+The client sets only what the block sets; everything else is the AWS
+SDK's default, which is right for AWS S3. Other stores need some of the
+three client settings:
+
+| Store | `path_style` | `request_checksum` | `response_checksum` |
+| - | - | - | - |
+| AWS S3 | unset | unset | unset |
+| Garage | `true` | `when_required` | `when_required` |
+| Backblaze B2 | unset | `when_required` | `when_required` |
+
+Garage serves buckets by path, so virtual-hosted requests fail; an
+integration test runs the SDK's defaults against Garage and expects
+them to fail. Since its 2025-01-15 release the SDK adds CRC32 checksums
+to uploads by default, which Garage and B2 do not accept on every
+request, so both modes are `when_required` there.
 
 ## api
 

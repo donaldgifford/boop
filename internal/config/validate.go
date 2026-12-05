@@ -94,9 +94,9 @@ func issuerURL(s string) bool {
 		return false
 	}
 	switch u.Scheme {
-	case "https":
+	case schemeHTTPS:
 		return true
-	case "http":
+	case schemeHTTP:
 		h := u.Hostname()
 		if h == "localhost" {
 			return true
@@ -151,6 +151,53 @@ func (b *builder) validateStore(s *storeBlock) {
 	}
 	if derefOr(s.Enabled, false) && s.DSNSecretRef == nil {
 		b.errorf(s.DefRange, "Missing store.dsn_secret_ref", "An enabled store needs dsn_secret_ref, the worker's DSN.")
+	}
+	if s.Artifacts != nil {
+		b.validateArtifacts(s.Artifacts)
+	}
+}
+
+// The URL schemes the file accepts.
+const (
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+)
+
+// httpURL reports whether s is an absolute http or https URL.
+func httpURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Host != "" && (u.Scheme == schemeHTTP || u.Scheme == schemeHTTPS)
+}
+
+// validateArtifacts checks store.artifacts: a bucket, an http(s)
+// endpoint when set, the two checksum modes, the credentials Secret.
+func (b *builder) validateArtifacts(a *artifactsBlock) {
+	if strings.TrimSpace(a.Bucket) == "" {
+		b.errorf(rangeOr(a.BucketRange, a.DefRange), "Missing bucket", "store.artifacts.bucket must not be empty.")
+	}
+	if a.Endpoint != nil {
+		if !httpURL(*a.Endpoint) {
+			b.errorf(a.EndpointRange, "Invalid endpoint", "store.artifacts.endpoint %q must be an http or https URL.", *a.Endpoint)
+		}
+	}
+	checksums := []struct {
+		what string
+		v    *string
+		rng  hcl.Range
+	}{
+		{"request_checksum", a.RequestChecksum, a.RequestChecksumRange},
+		{"response_checksum", a.ResponseChecksum, a.ResponseChecksumRange},
+	}
+	for _, c := range checksums {
+		if c.v != nil && *c.v != "when_supported" && *c.v != "when_required" {
+			b.errorf(c.rng, "Invalid checksum mode", "store.artifacts.%s %q must be when_supported or when_required.", c.what, *c.v)
+		}
+	}
+	if ref := a.CredentialsSecretRef; ref != nil {
+		if errs := validation.IsDNS1123Subdomain(ref.Name); len(errs) > 0 {
+			b.errorf(rangeOr(ref.NameRange, ref.DefRange), "Invalid secret ref",
+				"store.artifacts.credentials_secret_ref.name %q: %s.", ref.Name, strings.Join(errs, "; "))
+		}
 	}
 }
 
@@ -263,7 +310,7 @@ func (b *builder) validateApps(apps []appBlock) {
 			b.errorf(a.AppIDRange, "Invalid app_id", "app_id must be a positive GitHub App id.")
 		}
 		if a.Endpoint != nil {
-			if u, err := url.Parse(*a.Endpoint); err != nil || u.Scheme != "https" || u.Host == "" {
+			if u, err := url.Parse(*a.Endpoint); err != nil || u.Scheme != schemeHTTPS || u.Host == "" {
 				b.errorf(a.EndpointRange, "Invalid endpoint", "endpoint %q must be an https URL.", *a.Endpoint)
 			}
 		}

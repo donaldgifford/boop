@@ -66,6 +66,20 @@ const (
 	DefaultRetainEvents           = 400 * 24 * time.Hour
 	DefaultRetainDeliveryPayloads = 30 * 24 * time.Hour
 	DefaultRetainOffboarded       = 90 * 24 * time.Hour
+
+	// The findings rules (DESIGN-0006 § Retention).
+	DefaultRetainFindingsResolved = 400 * 24 * time.Hour
+	DefaultRetainScans            = 400 * 24 * time.Hour
+	DefaultRetainSBOMObjects      = 90 * 24 * time.Hour
+	DefaultRetainScanObjects      = 90 * 24 * time.Hour
+)
+
+// store.artifacts defaults and the keys of its credentials Secret.
+const (
+	DefaultArtifactsRegion = "us-east-1"
+
+	ArtifactsAccessKeyIDKey     = "access_key_id"
+	ArtifactsSecretAccessKeyKey = "secret_access_key"
 )
 
 // API defaults (DESIGN-0004 § boopd.hcl).
@@ -139,6 +153,27 @@ type Store struct {
 	// RODSNSecretRef is the API's read-only DSN.
 	RODSNSecretRef *SecretRef
 	Retention      Retention
+	// Artifacts is store.artifacts; nil when the file has none.
+	Artifacts *Artifacts
+}
+
+// Artifacts is store.artifacts: the S3-compatible bucket for raw
+// artifacts. The client settings are empty, meaning the SDK's default,
+// unless the file sets them (IMPL-0007 OQ3).
+type Artifacts struct {
+	// Endpoint is the store's URL; empty is AWS S3.
+	Endpoint string
+	Bucket   string
+	Region   string
+	// CredentialsSecretRef names the Secret holding the access key pair
+	// under ArtifactsAccessKeyIDKey and ArtifactsSecretAccessKeyKey; nil
+	// uses the SDK's default credential chain.
+	CredentialsSecretRef *SecretRef
+	PathStyle            bool
+	// RequestChecksum and ResponseChecksum are when_supported or
+	// when_required; empty is the SDK's default, when_supported.
+	RequestChecksum  string
+	ResponseChecksum string
 }
 
 // API is the api block: the API role (DESIGN-0004 § The API).
@@ -167,6 +202,15 @@ type Retention struct {
 	DeliveryPayloads time.Duration
 	// Offboarded is how long an offboarded repository's projections stay.
 	Offboarded time.Duration
+	// FindingsResolved is how long a resolved finding stays.
+	FindingsResolved time.Duration
+	// Scans is how long scans rows stay.
+	Scans time.Duration
+	// SBOMObjects is how long an SBOM object that is no longer current
+	// stays.
+	SBOMObjects time.Duration
+	// ScanObjects is how long raw scanner output stays.
+	ScanObjects time.Duration
 }
 
 // Ingest is the ingest block: webhook ingest's path and the timings
@@ -562,8 +606,31 @@ func (b *builder) store(in *storeBlock) Store {
 			Events:           b.duration(r.Events, DefaultRetainEvents),
 			DeliveryPayloads: b.duration(r.DeliveryPayloads, DefaultRetainDeliveryPayloads),
 			Offboarded:       b.duration(r.Offboarded, DefaultRetainOffboarded),
+			FindingsResolved: b.duration(r.FindingsResolved, DefaultRetainFindingsResolved),
+			Scans:            b.duration(r.Scans, DefaultRetainScans),
+			SBOMObjects:      b.duration(r.SBOMObjects, DefaultRetainSBOMObjects),
+			ScanObjects:      b.duration(r.ScanObjects, DefaultRetainScanObjects),
 		},
+		Artifacts: buildArtifacts(in.Artifacts),
 	}
+}
+
+func buildArtifacts(in *artifactsBlock) *Artifacts {
+	if in == nil {
+		return nil
+	}
+	out := &Artifacts{
+		Endpoint:         derefOr(in.Endpoint, ""),
+		Bucket:           in.Bucket,
+		Region:           derefOr(in.Region, DefaultArtifactsRegion),
+		PathStyle:        derefOr(in.PathStyle, false),
+		RequestChecksum:  derefOr(in.RequestChecksum, ""),
+		ResponseChecksum: derefOr(in.ResponseChecksum, ""),
+	}
+	if in.CredentialsSecretRef != nil {
+		out.CredentialsSecretRef = &SecretRef{Name: in.CredentialsSecretRef.Name}
+	}
+	return out
 }
 
 func buildAPI(in *apiBlock) API {

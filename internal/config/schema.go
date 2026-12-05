@@ -50,7 +50,33 @@ type storeBlock struct {
 	IngestDSNSecretRef *secretRefBlock `hcl:"ingest_dsn_secret_ref,block"`
 	RODSNSecretRef     *secretRefBlock `hcl:"ro_dsn_secret_ref,block"`
 	Retention          *retentionBlock `hcl:"retention,block"`
+	Artifacts          *artifactsBlock `hcl:"artifacts,block"`
 	DefRange           hcl.Range       `hcl:",def_range"`
+}
+
+// artifactsBlock is store.artifacts: the object store for SBOMs, raw
+// scanner output and imported documents (DESIGN-0006 § Object storage).
+type artifactsBlock struct {
+	Endpoint              *string                 `hcl:"endpoint,optional"`
+	EndpointRange         hcl.Range               `hcl:"endpoint,attr_value_range"`
+	Bucket                string                  `hcl:"bucket"`
+	BucketRange           hcl.Range               `hcl:"bucket,attr_value_range"`
+	Region                *string                 `hcl:"region,optional"`
+	CredentialsSecretRef  *credentialsSecretBlock `hcl:"credentials_secret_ref,block"`
+	PathStyle             *bool                   `hcl:"path_style,optional"`
+	RequestChecksum       *string                 `hcl:"request_checksum,optional"`
+	RequestChecksumRange  hcl.Range               `hcl:"request_checksum,attr_value_range"`
+	ResponseChecksum      *string                 `hcl:"response_checksum,optional"`
+	ResponseChecksumRange hcl.Range               `hcl:"response_checksum,attr_value_range"`
+	DefRange              hcl.Range               `hcl:",def_range"`
+}
+
+// credentialsSecretBlock names a Secret holding an access key pair under
+// fixed keys (ArtifactsAccessKeyIDKey, ArtifactsSecretAccessKeyKey).
+type credentialsSecretBlock struct {
+	Name      string    `hcl:"name"`
+	NameRange hcl.Range `hcl:"name,attr_value_range"`
+	DefRange  hcl.Range `hcl:",def_range"`
 }
 
 // apiBlock configures the API role (DESIGN-0004 § boopd.hcl).
@@ -77,6 +103,11 @@ type retentionBlock struct {
 	Events           hcl.Expression `hcl:"events,optional"`
 	DeliveryPayloads hcl.Expression `hcl:"delivery_payloads,optional"`
 	Offboarded       hcl.Expression `hcl:"offboarded,optional"`
+	// The findings rules (DESIGN-0006 § Retention).
+	FindingsResolved hcl.Expression `hcl:"findings_resolved,optional"`
+	Scans            hcl.Expression `hcl:"scans,optional"`
+	SBOMObjects      hcl.Expression `hcl:"sbom_objects,optional"`
+	ScanObjects      hcl.Expression `hcl:"scan_objects,optional"`
 }
 
 // sandboxBlock is the sandboxed tier (DESIGN-0005 § boopd.hcl).

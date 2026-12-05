@@ -179,3 +179,29 @@ app "boop-bot" {
     }
   }
 }
+
+# The product store (DESIGN-0004), off by default. artifacts is the
+# object store boopd-scan writes SBOMs and scanner output to
+# (DESIGN-0006); the client settings below are the ones Garage needs.
+store {
+  enabled = false
+
+  artifacts {
+    endpoint = "https://garage.example.internal"
+    bucket   = "boopd-artifacts"
+    region   = "garage"
+    credentials_secret_ref {
+      name = "boopd-artifacts"
+    }
+    path_style        = true
+    request_checksum  = "when_required"
+    response_checksum = "when_required"
+  }
+
+  retention {
+    findings_resolved = "9600h" # 400 days
+    scans             = "9600h" # 400 days
+    sbom_objects      = "2160h" # 90 days
+    scan_objects      = "2160h" # 90 days
+  }
+}

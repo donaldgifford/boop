@@ -373,7 +373,7 @@ their data.
   addressing; a small `PutObject` at the default request checksum
   alone succeeded, so the test asserts that the defaults fail, not
   which setting makes them.
-- [ ] 3.2 `internal/config`: `store.artifacts` (endpoint, bucket,
+- [x] 3.2 `internal/config`: `store.artifacts` (endpoint, bucket,
   region, `credentials_secret_ref`, `path_style`, `request_checksum`
   and `response_checksum`, each `when_supported` or `when_required`)
   and the four `store.retention` settings; validation;
