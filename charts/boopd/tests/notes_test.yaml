@@ -70,3 +70,34 @@ tests:
     asserts:
       - notMatchRegexRaw:
           pattern: hostUsers
+
+  - it: says nothing about the store without it
+    asserts:
+      - notMatchRegexRaw:
+          pattern: migrate
+
+  - it: names the migrate mode with the store
+    values: [values/store-api-ui.yaml]
+    asserts:
+      - matchRegexRaw:
+          pattern: "roll, as a Helm pre-install and pre-upgrade hook\\."
+      - notMatchRegexRaw:
+          pattern: store setup Job
+
+  - it: names the PreSync mode
+    values: [values/store-api-ui.yaml]
+    set:
+      store.migrate.hook: argocd
+    asserts:
+      - matchRegexRaw:
+          pattern: "roll, as an Argo CD PreSync hook\\."
+
+  - it: names the Sync wave, the setup Job and how to rotate
+    values: [values/store-setup.yaml]
+    asserts:
+      - matchRegexRaw:
+          pattern: "roll, as an Argo CD Sync hook at wave -1\\."
+      - matchRegexRaw:
+          pattern: "The store setup Job \\(RELEASE-NAME-boopd-store-setup-[0-9a-f]{8}\\) runs\nfirst, as the admin in boopd-db-admin"
+      - matchRegexRaw:
+          pattern: change store.setup.rotation

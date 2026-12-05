@@ -89,6 +89,58 @@ redis reads the ACL file only when it starts, and the worker reads the
 password only when it starts. `just helm-template-stable` checks that two
 renders with an existing Secret are identical.
 
+### External Postgres
+
+The chart runs no database, and migrations grant to roles that must
+already exist. On an external Postgres such as Amazon RDS, the setup Job
+creates them: it connects as the instance's admin and creates or updates
+the database and the roles `boopd_owner`, `boopd_worker`, `boopd_ingest`
+and `boopd_ro`. It is off by default and safe to run again.
+
+```yaml
+store:
+  enabled: true
+  existingSecret: boopd-store        # owner-dsn, worker-dsn, ingest-dsn, ro-dsn
+  migrate:
+    hook: argocd-sync                # migrate as a Sync hook, after the setup Job
+  setup:
+    enabled: true
+    host: boopd.abc123.us-east-1.rds.amazonaws.com
+    admin:
+      existingSecret: boopd-db-admin # username, password
+    roles:                           # each: username, password
+      owner: {existingSecret: boopd-db-owner}
+      worker: {existingSecret: boopd-db-worker}
+      ingest: {existingSecret: boopd-db-ingest}
+      ro: {existingSecret: boopd-db-ro}
+```
+
+Every password comes from a Secret you manage (External Secrets, Sealed
+Secrets, SOPS); the chart generates none, so renders stay identical.
+
+Under Argo CD one sync runs in this order:
+
+| Wave | Object | Kind of resource |
+| --- | --- | --- |
+| `-3` (`store.setup.syncWave`) | the setup ConfigMap, NetworkPolicy and Job | plain |
+| `-2` | the migrate ConfigMap and NetworkPolicy | `Sync` hook; plain |
+| `-1` (`store.migrate.syncWave`) | the migrate Job | `Sync` hook |
+| `0` | everything else | plain |
+
+The setup Job is a plain resource, not a hook, so Argo CD does not run
+it on every sync. Its name ends in a hash of its spec and
+`store.setup.rotation`: a sync that changes neither leaves the finished
+Job alone, and a change renders a new one. After rotating a password,
+change `store.setup.rotation`. The Secrets must exist before wave `-3`.
+
+`store.migrate.hook: argocd` (a `PreSync` hook) cannot be combined with
+the setup Job and fails the render: `PreSync` finishes before any plain
+resource is applied. With `hook: helm` the setup Job is a pre-install
+and pre-upgrade hook ahead of migrate.
+
+[docs/config.md](https://github.com/donaldgifford/boop/blob/main/docs/config.md#external-postgres-on-rds)
+covers the DSNs, RDS Proxy, rotation and what the Job does not do.
+
 {{ template "chart.requirementsSection" . }}
 
 {{ template "chart.valuesSection" . }}

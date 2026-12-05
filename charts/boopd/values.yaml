@@ -454,15 +454,133 @@ store:
     ingest: ingest-dsn
     ro: ro-dsn
   migrate:
-    # -- `helm` (pre-install/pre-upgrade hooks) or `argocd` (PreSync).
-    # Either way the migration finishes before the roles roll.
+    # -- `helm` (pre-install/pre-upgrade hooks), `argocd` (a PreSync
+    # hook) or `argocd-sync` (a Sync hook at `syncWave`, which lets the
+    # setup Job run first). Either way the migration finishes before the
+    # roles roll.
     hook: helm
+    # -- With `argocd-sync`, the migrate Job's sync wave; its ConfigMap
+    # is one lower. Must be negative: the workloads sync at wave 0.
+    syncWave: -1
     # -- Retries of the migrate Job.
     backoffLimit: 2
     # -- Deadline of one migrate run, in seconds.
     activeDeadlineSeconds: 600
     # -- Migrate container resources.
     resources: {}
+  # The setup Job, for an external Postgres such as Amazon RDS: it
+  # connects as the instance's admin and creates or updates the store's
+  # database and its four roles (boopd_owner, boopd_worker, boopd_ingest,
+  # boopd_ro), so nobody runs role SQL by hand. Safe to run again. With
+  # `migrate.hook: helm` it is a pre-install/pre-upgrade hook before
+  # migrate; with `argocd-sync` a plain Job at `syncWave`, named with a
+  # hash of its spec so it runs once per change and not on every sync.
+  setup:
+    # -- Render the setup Job. Needs `store.enabled`, and
+    # `store.migrate.hook` `helm` or `argocd-sync`.
+    enabled: false
+    image:
+      # -- Setup image repository: any image with `psql` and
+      # `pg_isready` 15 or later.
+      repository: postgres
+      # -- Setup image tag.
+      tag: "18.4"
+      # -- Setup image digest (`sha256:...`), appended to the tag when
+      # set.
+      digest: ""
+      # -- Setup image pull policy.
+      pullPolicy: IfNotPresent
+    # -- The instance's host. Required. On RDS this is the instance
+    # endpoint, never RDS Proxy.
+    host: ""
+    # -- The instance's port.
+    port: 5432
+    # -- The store's database, created when missing and given to
+    # boopd_owner.
+    database: boopd
+    # -- The database the admin connects to first.
+    adminDatabase: postgres
+    # -- libpq `sslmode` of the admin's connection: `disable`, `allow`,
+    # `prefer` or `require`. RDS with `rds.force_ssl=1` needs `require`.
+    # The `verify-*` modes need a CA bundle the Job cannot mount yet.
+    sslmode: require
+    admin:
+      # -- Secret with the admin's credentials (on RDS the master user).
+      # Required.
+      existingSecret: ""
+      # -- Key of the admin's username.
+      usernameKey: username
+      # -- Key of the admin's password.
+      passwordKey: password
+    # One Secret per role, each with the role's username and password,
+    # the shape External Secrets Operator makes from a
+    # `{"username","password"}` secret. The role names are fixed by the
+    # migrations; the Job fails when a Secret's username is not its
+    # role's, which catches a Secret wired to the wrong role.
+    roles:
+      owner:
+        # -- Secret with boopd_owner's credentials. Required.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_owner`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+      worker:
+        # -- Secret with boopd_worker's credentials. Required.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_worker`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+      ingest:
+        # -- Secret with boopd_ingest's credentials. Required.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_ingest`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+      ro:
+        # -- Secret with boopd_ro's credentials. Required.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_ro`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+    # A role-level `statement_timeout`, as a Postgres duration (`30s`,
+    # `500ms`, `2min`). Empty resets the role's setting. Set one for a
+    # role whose DSN goes through RDS Proxy, which cannot cancel a query.
+    statementTimeout:
+      # -- boopd_worker's statement timeout; empty for none.
+      worker: ""
+      # -- boopd_ingest's statement timeout; empty for none.
+      ingest: ""
+      # -- boopd_ro's statement timeout, the one migration 0003 asks
+      # for.
+      ro: 5s
+    # -- Any string; changing it renders a new Job under `argocd-sync`.
+    # Change it after a password rotation so the roles get the new
+    # passwords, and to run the Job again after one failed for a reason
+    # outside its spec (a Secret's content, the network): a failed Job
+    # keeps its name and Argo CD does not re-create it.
+    rotation: ""
+    # -- With `argocd-sync`, the sync wave of the Job, its ConfigMap and
+    # its NetworkPolicy. Must be below the migrate ConfigMap's wave
+    # (`store.migrate.syncWave` minus one).
+    syncWave: -3
+    # -- Retries of the setup Job.
+    backoffLimit: 3
+    # -- Deadline of one setup run, in seconds.
+    activeDeadlineSeconds: 300
+    # -- How long to wait for the instance to accept connections, in
+    # seconds.
+    waitTimeoutSeconds: 120
+    # -- Setup container resources.
+    resources: {}
+    networkPolicy:
+      # -- With `networkPolicies.enabled`, the egress rules
+      # (NetworkPolicyEgressRule list) of the setup pod, beside DNS.
+      # Empty allows TCP `store.setup.port` to anywhere.
+      egress: []
   # With networkPolicies.enabled, the egress rules reaching Postgres.
   networkPolicy:
     # -- Egress rules (NetworkPolicyEgressRule list) to the read-write

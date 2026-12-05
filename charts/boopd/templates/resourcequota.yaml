@@ -21,6 +21,10 @@
 {{- if .Values.store.enabled -}}
 {{- $pods = add $pods 1 -}}
 {{- end -}}
+{{- /* The store setup Job's pod. */ -}}
+{{- if .Values.store.setup.enabled -}}
+{{- $pods = add $pods 1 -}}
+{{- end -}}
 {{- $pods = add $pods (int (.Values.resourceQuota.extraPods | default 0)) -}}
 {{- end -}}
 # A cluster-side backstop for runs.max_concurrent (IMPL-0001 OQ12). The

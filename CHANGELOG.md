@@ -3,7 +3,23 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
-## [unreleased]
+## [0.15.0] - 2026-12-04
+
+### Features
+
+- *(chart)* Add the store setup SQL for external Postgres
+- *(chart)* Add the store setup script
+- *(chart)* Add store.setup values and the argocd-sync migrate mode to the schema
+- *(chart)* Render the store setup Job
+- *(chart)* Add a NetworkPolicy for the store setup pod
+- *(chart)* Count the store setup pod in the runs quota
+- *(chart)* Run migrate as an Argo CD Sync hook with hook argocd-sync
+- *(chart)* Sync the migrate NetworkPolicy before the Sync hook
+- *(chart)* Describe the migrate mode and the setup Job in NOTES.txt
+
+### Bug Fixes
+
+- *(chart)* Harden the store setup Job after review, and document external Postgres
 
 ### Documentation
 
@@ -16,8 +32,30 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(design)* Apply INV-0006 to DESIGN-0012 and IMPL-0007 Phase 14
 - *(design)* Mark OCI charts not-an-image from Renovate's depType
 - *(inv)* INV-0006 Part 2 completed for 99 of 101 updates
-- *(inv)* INV-0007, generated package rules on the pinned Renovate
-- *(impl)* Apply INV-0007, approve the designs, add working rules
+- *(impl)* IMPL-0008 store setup Job and Argo CD sync ordering
+- *(impl)* Record the Phase 1 findings of IMPL-0008
+- *(impl)* Record the v0.14.4 render diff and the Phase 2 findings
+- *(config)* External Postgres on RDS and the store setup values
+- *(design)* Amend DESIGN-0004 and IMPL-0005 OQ8 for the store setup Job
+- Describe the store setup Job in CLAUDE.md
+- *(impl)* IMPL-0008 in progress, with the e2e and review findings
+- *(impl)* Check off IMPL-0008 6.1
+- *(impl)* Link the pull request in IMPL-0008 6.2
+- *(impl)* Check off IMPL-0008 6.3
+
+### Testing
+
+- *(store)* Storetest options, an RDS-like admin and a setup runner
+- *(store)* Run the store setup against PostgreSQL 18 as a non-superuser admin
+- *(chart)* Unit tests for the store setup Job
+- *(chart)* Check the setup Job's render is stable
+- *(chart)* Unit tests for the argocd-sync migrate mode
+- *(e2e)* Install the chart with the store setup Job against PostgreSQL 18
+
+### Miscellaneous Tasks
+
+- Pull the store setup image for the integration tests
+- Import the store setup image for the e2e suite
 
 ## [0.14.4] - 2026-11-25
 

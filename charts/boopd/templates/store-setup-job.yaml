@@ -1,0 +1,36 @@
+{{- include "boopd.storeSetup.validate" . -}}
+{{- if .Values.store.setup.enabled -}}
+{{- $name := include "boopd.storeSetup.name" . -}}
+# The store's database and roles on an external Postgres (IMPL-0008):
+# files/store-setup.sql as the instance's admin, before `boopd migrate`.
+# The pod mounts no ServiceAccount token and holds only the admin's and
+# the four roles' credentials, as env from the Secrets the values name.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . "store-setup") | nindent 4 }}
+  annotations:
+    {{- include "boopd.storeSetup.annotations" (list . -30) | nindent 4 }}
+data:
+  store-setup.sh: |
+    {{- .Files.Get "files/store-setup.sh" | nindent 4 }}
+  store-setup.sql: |
+    {{- .Files.Get "files/store-setup.sql" | nindent 4 }}
+---
+# No ttlSecondsAfterFinished: under Argo CD a finished Job that is
+# deleted counts as missing, and self-heal would create and run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . "store-setup") | nindent 4 }}
+  annotations:
+    {{- include "boopd.storeSetup.annotations" (list . -20) | nindent 4 }}
+spec:
+  {{- include "boopd.storeSetup.spec" (list . $name) | nindent 2 }}
+{{- end }}

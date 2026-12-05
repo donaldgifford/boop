@@ -601,7 +601,8 @@ What the chart adds:
 - **The runs quota's `pods`:** `runs.maxConcurrent`, plus, when the runs
   share the release namespace, each Deployment's replicas with one
   rolling-update surge pod (worker, redis, ingest, api, ui), the migrate
-  hook's pod with `store.enabled`, and `resourceQuota.extraPods` for pods
+  hook's pod with `store.enabled`, the setup Job's pod with
+  `store.setup.enabled`, and `resourceQuota.extraPods` for pods
   the chart does not manage there, such as a CNPG instance. A pod past
   the quota is refused, so an undercount stalls runs or a rollout.
 - **The sandbox:** `sandbox.enabled` also renders the `boopd-sandbox`
@@ -616,9 +617,18 @@ What the chart adds:
   fails the render without an App `webhook` block, and only the ingest
   pods mount the webhook Secrets. [webhooks.md](webhooks.md) walks
   through it.
-- **The store's migrate hook:** `store.enabled` runs `boopd migrate` as
-  a Helm hook (`store.migrate.hook: argocd` for a sync-wave hook) before
-  the roles roll. The hook carries its own copy of the file.
+- **The store's migrate hook:** `store.enabled` runs `boopd migrate`
+  before the roles roll. The hook carries its own copy of the file.
+  `store.migrate.hook` picks how:
+  - `helm` (the default): a pre-install and pre-upgrade hook;
+  - `argocd`: an Argo CD `PreSync` hook;
+  - `argocd-sync`: an Argo CD `Sync` hook at `store.migrate.syncWave`
+    (default `-1`), with its copy of the file one wave earlier. Use it
+    with the setup Job, which `PreSync` would run ahead of.
+- **The store setup Job:** `store.setup.enabled` (off by default) creates
+  the store's database and roles on an external Postgres, so nobody runs
+  role SQL by hand. [External Postgres on RDS](#external-postgres-on-rds)
+  walks through it. None of `store.setup.*` is in the file.
 - **One DSN per role:** each pod mounts only its own key of
   `store.existingSecret`:
   - the worker: `worker-dsn`;
@@ -639,6 +649,217 @@ What the chart adds:
   env, not this file. It fails the render without `api.enabled` and its
   sign-in settings (`publicURL`, `existingSecret`, `oidc.issuer`).
   [ui.md](ui.md) walks through it.
+
+## External Postgres on RDS
+
+The chart runs no database. With CloudNativePG the operator creates the
+roles; on an external Postgres such as Amazon RDS, the chart's setup Job
+does (`store.setup.*`, IMPL-0008). This section is the Argo CD and RDS
+setup end to end; the same values work with plain Helm.
+
+### The four DSNs
+
+`store.existingSecret` holds one DSN per role, and each pod mounts only
+its own key:
+
+| Key | Role | Read by | Through RDS Proxy? |
+| - | - | - | - |
+| `owner-dsn` | `boopd_owner` | the migrate Job, `boopd store rebuild` | no: the instance endpoint |
+| `worker-dsn` | `boopd_worker` | the worker | yes, with `default_query_exec_mode=exec` |
+| `ingest-dsn` | `boopd_ingest` | ingest | yes, with `default_query_exec_mode=exec` |
+| `ro-dsn` | `boopd_ro` | the API | no: the instance endpoint or a reader |
+
+- **`sslmode=require`** on every DSN: RDS sets `rds.force_ssl=1`.
+- **Owner and read-only connect directly.** `boopd migrate` holds a
+  session advisory lock for the whole run, and the API sets
+  `default_transaction_read_only` and `statement_timeout` when it
+  connects. Both pin an RDS Proxy connection to one client, which
+  defeats the proxy.
+- **Worker and ingest may go through RDS Proxy** when the DSN carries
+  `default_query_exec_mode=exec`. pgx's default mode prepares
+  statements, which pins; `simple_protocol` interpolates parameters into
+  the SQL text, so a large value passes the proxy's 16 KB statement
+  limit and pins too. `exec` does neither.
+- **Give proxied roles a `statement_timeout`.** RDS Proxy does not
+  forward Postgres `CancelRequest`, so a client that gives up on a query
+  cannot stop it; only a server-side timeout does. Set
+  `store.setup.statementTimeout.worker` and `.ingest` (for example
+  `30s`), which the setup Job applies with `ALTER ROLE … SET`.
+
+A worker DSN through the proxy looks like:
+
+```text
+postgres://boopd_worker:<password>@<proxy endpoint>:5432/boopd?sslmode=require&default_query_exec_mode=exec
+```
+
+Percent-encode the password in a DSN; generated passwords contain
+characters a URL reserves.
+
+### The Secrets
+
+All of them come from outside the chart, which generates no password
+(Argo CD renders with `helm template`, where a generated value would
+change on every sync). With External Secrets Operator and one Secrets
+Manager secret per role, as JSON `{"username","password"}`:
+
+| Secret | Keys | For |
+| - | - | - |
+| the admin's (`store.setup.admin.existingSecret`) | `username`, `password` | the setup Job: on RDS, the master user |
+| one per role (`store.setup.roles.<role>.existingSecret`) | `username`, `password` | the setup Job |
+| `store.existingSecret` | `owner-dsn`, `worker-dsn`, `ingest-dsn`, `ro-dsn` | migrate, the worker, ingest, the API |
+
+The role names are fixed by the migrations: `boopd_owner`,
+`boopd_worker`, `boopd_ingest` and `boopd_ro`. Each role Secret's
+`username` must be its role's name; the Job stops before any SQL when
+one is not, which catches a Secret wired to the wrong role. The key
+names are configurable (`usernameKey`, `passwordKey`).
+
+All of these Secrets must exist before the setup Job's wave. Give the
+ExternalSecrets an earlier sync wave than `store.setup.syncWave`.
+
+### The values
+
+```yaml
+store:
+  enabled: true
+  existingSecret: boopd-store
+  migrate:
+    hook: argocd-sync   # a Sync hook, after the setup Job
+    syncWave: -1        # its ConfigMap syncs at -2
+  setup:
+    enabled: true
+    host: boopd.abc123.us-east-1.rds.amazonaws.com  # the instance, never the proxy
+    port: 5432
+    database: boopd
+    sslmode: require
+    admin:
+      existingSecret: boopd-db-admin
+    roles:
+      owner: {existingSecret: boopd-db-owner}
+      worker: {existingSecret: boopd-db-worker}
+      ingest: {existingSecret: boopd-db-ingest}
+      ro: {existingSecret: boopd-db-ro}
+    statementTimeout:
+      worker: 30s       # for roles behind RDS Proxy
+      ingest: 30s
+    rotation: ""        # change it after a password rotation
+    syncWave: -3
+```
+
+`just helm-test` renders these values (`tests/values/store-setup.yaml`).
+
+### What the Job does
+
+It connects to `adminDatabase` (`postgres`) on the instance as the
+admin and runs `files/store-setup.sql`. On RDS the master user is not a
+superuser; it is a member of `rds_superuser` with CREATEROLE and
+CREATEDB, and that is all the SQL needs. Every step is safe to repeat:
+
+1. creates the four roles when missing, as `LOGIN NOCREATEROLE
+   NOCREATEDB`, and refuses a role of one of those names that is a
+   superuser;
+2. sets each role's password from its Secret, on every run;
+3. sets `default_transaction_read_only = on` and the `statement_timeout`
+   on `boopd_ro` (migration 0003 only warns when it cannot), and the
+   worker's and ingest's `statement_timeout` when set, resetting them
+   when empty;
+4. creates the database when missing. RDS may already have created it
+   from the instance's `database_name`;
+5. grants itself `boopd_owner` with SET and without INHERIT, which
+   PostgreSQL 16 and later require before changing ownership, and gives
+   the database to `boopd_owner`.
+
+The pod runs as a non-root user on a read-only root filesystem with all
+capabilities dropped, mounts no ServiceAccount token, and holds the
+credentials only as env from the Secrets. With `networkPolicies.enabled`
+it reaches only DNS and TCP `store.setup.port`, or the rules in
+`store.setup.networkPolicy.egress` when that is set.
+
+### When it runs
+
+| `store.migrate.hook` | The setup Job is | Runs |
+| - | - | - |
+| `helm` | a pre-install and pre-upgrade hook, ahead of migrate | on every install and upgrade |
+| `argocd-sync` | a plain Job at `store.setup.syncWave` | once per change |
+| `argocd` | not rendered: the render fails | - |
+
+Under `argocd-sync` the order of one sync is: the setup Job (wave
+`-3`), the migrate ConfigMap (`-2`), the migrate Job (`-1`), then the
+workloads (wave 0, with no annotation). Argo CD waits for each wave to
+be healthy, and a Job is healthy when it completes, so a failed setup
+stops the sync before migrate.
+
+The Job's name ends in a hash of its own spec: the script and SQL, the
+image, the host and database, the Secret names and keys, the timeouts,
+the resources and `store.setup.rotation`. A sync that changes none of
+them leaves the finished Job alone; one that changes any renders a new
+Job, and pruning removes the old one. A chart release on its own does
+not change the name. The Job sets no `ttlSecondsAfterFinished`: Argo CD
+would see a deleted Job as missing and run it again.
+
+`PreSync` (`hook: argocd`) cannot work with the setup Job, because
+Argo CD finishes `PreSync` before it applies any plain resource; the
+migration would run before the roles exist.
+
+The release namespace must exist before wave `-3`: set
+`CreateNamespace=true` on the Application, or create it yourself. The
+chart's own `namespace.create` syncs at wave 0, after the Job.
+
+### When the Job fails
+
+A failed setup Job stops the sync before migrate, and its pod's log
+says why: a role Secret with the wrong username, an input that is
+missing, the instance not answering within `waitTimeoutSeconds`, or the
+SQL error.
+
+Under `argocd-sync` the fix decides what happens next:
+
+- **A fix in the values** (the host, a Secret's name, a timeout) changes
+  the Job's spec, so its name: the next sync runs a new Job.
+- **A fix outside them** (a Secret's content, a security group, the
+  ExternalSecret arriving late) changes nothing Argo CD can see. The
+  failed Job keeps its name and is not run again. Change
+  `store.setup.rotation`, or delete the failed Job, and sync.
+
+With pruning off, each new name leaves the previous Job and ConfigMap
+behind; delete them by hand.
+
+### Rotating a password
+
+1. Rotate the secret in Secrets Manager and let External Secrets update
+   the role's Secret and the DSN Secret.
+2. Change `store.setup.rotation` (a date works). The next sync runs a
+   new setup Job, which sets the role's password.
+3. Restart that role's pods so they read the new DSN.
+
+Between steps 1 and 2 the DSN holds a password the role does not have
+yet: running connections carry on, new ones fail until the Job has run.
+Rotate in a quiet window, or run steps 1 and 2 in one sync.
+
+### What it does not do
+
+- **Passwords in the server log:** `ALTER ROLE … PASSWORD` carries the
+  password in the statement. The SQL turns `log_statement` off for its
+  session where the admin may; on stock PostgreSQL a non-superuser may
+  not, and the run continues. If the instance logs DDL
+  (`log_statement` at `ddl` or `all` in the parameter group), expect the
+  statements in the log, and restrict who reads it.
+- **Certificate verification:** `store.setup.sslmode` goes up to
+  `require`, which encrypts without checking the server's certificate.
+  `verify-ca` and `verify-full` need the RDS CA bundle in the pod, which
+  the Job cannot mount yet, so the schema refuses them.
+- **PostgreSQL before 16:** the SQL stops at its first statement with
+  "the store setup needs PostgreSQL 16 or later".
+- **Roles somebody else created:** changing a role's password or
+  settings needs ADMIN OPTION on it. A role created by hand under
+  another user fails the Job with a permission error; its creator can
+  `GRANT <role> TO <admin> WITH ADMIN OPTION`.
+- **An existing schema:** `ALTER DATABASE … OWNER` does not reassign
+  tables. Moving an install whose tables another role owns is a manual
+  `REASSIGN OWNED`.
+- **`CONNECT`:** the database keeps `PUBLIC`'s default `CONNECT`.
+- **The instance, RDS Proxy, Secrets Manager and ExternalSecrets:** the
+  deploying repository owns them.
 
 ## Validation
 

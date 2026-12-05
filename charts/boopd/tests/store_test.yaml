@@ -2,6 +2,7 @@
 suite: store
 templates:
   - templates/migrate-job.yaml
+  - templates/store-setup-job.yaml
   - templates/deployment.yaml
   - templates/ingest.yaml
   - templates/config.yaml
@@ -150,6 +151,118 @@ tests:
       - notMatchRegex:
           path: data["boopd.hcl"]
           pattern: 'store \{'
+
+  - it: runs it as an Argo CD Sync hook with hook argocd-sync, its config a wave earlier
+    values: [values/store-api-ui.yaml]
+    template: templates/migrate-job.yaml
+    set:
+      store.migrate.hook: argocd-sync
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/hook: Sync
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+            argocd.argoproj.io/sync-wave: "-2"
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/hook: Sync
+            argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+            argocd.argoproj.io/sync-wave: "-1"
+        documentIndex: 1
+
+  - it: takes the Sync hook's wave from store.migrate.syncWave
+    values: [values/store-api-ui.yaml]
+    template: templates/migrate-job.yaml
+    set:
+      store.migrate.hook: argocd-sync
+      store.migrate.syncWave: -5
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-6"
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-5"
+        documentIndex: 1
+
+  - it: refuses a migrate wave of 0 or above
+    values: [values/store-api-ui.yaml]
+    template: templates/migrate-job.yaml
+    set:
+      store.migrate.hook: argocd-sync
+      store.migrate.syncWave: 0
+    asserts:
+      - failedTemplate: {}
+
+  - it: orders the setup Job before the Sync hook's config
+    values: [values/store-setup.yaml]
+    templates:
+      - templates/store-setup-job.yaml
+      - templates/migrate-job.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-3"
+        template: templates/store-setup-job.yaml
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+        template: templates/store-setup-job.yaml
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-2"
+        template: templates/migrate-job.yaml
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-1"
+        template: templates/migrate-job.yaml
+        documentIndex: 1
+
+  - it: leaves the workloads and their config without a wave under argocd-sync
+    values: [values/store-api-ui.yaml]
+    templates:
+      - templates/deployment.yaml
+      - templates/ingest.yaml
+      - templates/config.yaml
+    set:
+      store.migrate.hook: argocd-sync
+    asserts:
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+      - notExists:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+
+  - it: syncs the migrate policy with the Sync hook's config
+    values: [values/store-api-ui.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      store.migrate.hook: argocd-sync
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-migrate
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value:
+            argocd.argoproj.io/sync-wave: "-2"
+
+  - it: gives the migrate policy no wave in the helm and argocd modes
+    values: [values/store-api-ui.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      store.migrate.hook: argocd
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-migrate
+    asserts:
+      - notExists:
+          path: metadata.annotations
 
   - it: fails without the DSN Secret
     template: templates/migrate-job.yaml

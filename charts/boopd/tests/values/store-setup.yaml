@@ -1,0 +1,25 @@
+---
+# The store with the setup Job for an external Postgres, as Argo CD
+# installs it: for store_setup_test.yaml and `just helm-template-stable`.
+temporal:
+  address: temporal-frontend:7233
+boopd:
+  apps:
+    boop-bot:
+      appId: 123456
+      privateKeySecretRef: {name: boop-bot-app, key: private-key.pem}
+store:
+  enabled: true
+  existingSecret: boopd-store
+  migrate:
+    hook: argocd-sync
+  setup:
+    enabled: true
+    host: boopd.abc123.us-east-1.rds.amazonaws.com
+    admin:
+      existingSecret: boopd-db-admin
+    roles:
+      owner: {existingSecret: boopd-db-owner}
+      worker: {existingSecret: boopd-db-worker}
+      ingest: {existingSecret: boopd-db-ingest}
+      ro: {existingSecret: boopd-db-ro}
