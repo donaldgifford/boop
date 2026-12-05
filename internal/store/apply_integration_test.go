@@ -342,7 +342,8 @@ func kindCases() []kindCase {
 		older: ev(store.KindActionRecheck, "ar/old", olderAt, 190, &store.Recheck{V: 1, RequestID: "b"}),
 		views: []view{repoView(190)},
 	})
-	return cases
+
+	return append(cases, findingsKindCases()...)
 }
 
 func TestApply_EveryKind(t *testing.T) {
@@ -351,6 +352,7 @@ func TestApply_EveryKind(t *testing.T) {
 	stores := map[string]*store.Store{
 		storetest.RoleWorker: store.New(pool(t, srv.RoleDSN(storetest.RoleWorker)), storetest.RoleWorker, nil),
 		storetest.RoleIngest: store.New(pool(t, srv.RoleDSN(storetest.RoleIngest)), storetest.RoleIngest, nil),
+		storetest.RoleScan:   store.New(pool(t, srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil),
 	}
 
 	cases := kindCases()

@@ -334,7 +334,7 @@ DESIGN-0006's data model, with no producer.
 - [x] 2.8 sqlc queries in `internal/store/queries/findings.sql`;
   regenerate `internal/store/db`.
 - [x] 2.9 `Rebuild` covers the five tables.
-- [ ] 2.10 Tests (integration, in the style of
+- [x] 2.10 Tests (integration, in the style of
   `apply_integration_test.go`): full resolves omissions, partial does
   not, a duplicate key is a no-op, an older set never overwrites a
   newer one, alias re-attachment, grants per role.

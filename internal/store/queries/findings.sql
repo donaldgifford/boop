@@ -2,7 +2,8 @@
 
 -- name: UpsertScan :exec
 -- UpsertScan applies scan.started and scan.finished in either order: a
--- field set by one is never cleared by the other.
+-- field one sets is never cleared by the other, and where both set it
+-- the newer event's value wins.
 INSERT INTO scans
     (id, repo_id, source, source_version, commit_sha, db_version, outcome,
      started_at, finished_at, cause_key, updated_at)
@@ -10,13 +11,25 @@ VALUES
     (@id, sqlc.narg(repo_id), @source, @source_version, @commit_sha, @db_version, @outcome,
      @started_at, sqlc.narg(finished_at), sqlc.narg(cause_key), @updated_at)
 ON CONFLICT (id) DO UPDATE SET
-    repo_id        = COALESCE(EXCLUDED.repo_id, scans.repo_id),
-    source_version = COALESCE(NULLIF(EXCLUDED.source_version, ''), scans.source_version),
-    commit_sha     = COALESCE(NULLIF(EXCLUDED.commit_sha, ''), scans.commit_sha),
-    db_version     = COALESCE(NULLIF(EXCLUDED.db_version, ''), scans.db_version),
-    outcome        = COALESCE(NULLIF(EXCLUDED.outcome, ''), scans.outcome),
+    repo_id        = COALESCE(scans.repo_id, EXCLUDED.repo_id),
+    source         = CASE WHEN EXCLUDED.updated_at >= scans.updated_at
+                          THEN EXCLUDED.source ELSE scans.source END,
+    source_version = CASE WHEN EXCLUDED.updated_at >= scans.updated_at
+                          THEN COALESCE(NULLIF(EXCLUDED.source_version, ''), scans.source_version)
+                          ELSE COALESCE(NULLIF(scans.source_version, ''), EXCLUDED.source_version) END,
+    commit_sha     = CASE WHEN EXCLUDED.updated_at >= scans.updated_at
+                          THEN COALESCE(NULLIF(EXCLUDED.commit_sha, ''), scans.commit_sha)
+                          ELSE COALESCE(NULLIF(scans.commit_sha, ''), EXCLUDED.commit_sha) END,
+    db_version     = CASE WHEN EXCLUDED.updated_at >= scans.updated_at
+                          THEN COALESCE(NULLIF(EXCLUDED.db_version, ''), scans.db_version)
+                          ELSE COALESCE(NULLIF(scans.db_version, ''), EXCLUDED.db_version) END,
+    outcome        = CASE WHEN EXCLUDED.updated_at >= scans.updated_at
+                          THEN COALESCE(NULLIF(EXCLUDED.outcome, ''), scans.outcome)
+                          ELSE COALESCE(NULLIF(scans.outcome, ''), EXCLUDED.outcome) END,
     started_at     = LEAST(scans.started_at, EXCLUDED.started_at),
-    finished_at    = COALESCE(EXCLUDED.finished_at, scans.finished_at),
+    finished_at    = CASE WHEN EXCLUDED.updated_at >= scans.updated_at
+                          THEN COALESCE(EXCLUDED.finished_at, scans.finished_at)
+                          ELSE COALESCE(scans.finished_at, EXCLUDED.finished_at) END,
     cause_key      = COALESCE(scans.cause_key, EXCLUDED.cause_key),
     updated_at     = GREATEST(scans.updated_at, EXCLUDED.updated_at);
 
