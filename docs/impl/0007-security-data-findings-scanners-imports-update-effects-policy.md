@@ -661,6 +661,14 @@ object store only; it holds no GitHub client). The k3d run is 21.1's
 - The fixture repository shows one finding of each kind.
 - A search of Postgres and the bucket for the planted secret's text
   finds nothing.
+
+Note (2026-12-05): the second criterion is
+`internal/scan/scanrun/secret_integration_test.go`: an unredacted Trivy
+output goes through the upload step, `RecordScan` and Postgres, and no
+object, event or table row holds any text of the match. The first holds
+across the recorded fixtures (`internal/scan/trivy` goldens: misconfig,
+secret and licence; grype's: vulnerability); one repository with all
+four is 21.1's e2e.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
