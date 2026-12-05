@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
+## [unreleased]
+
+### Documentation
+
+- *(inv)* INV-0007, generated package rules on the pinned Renovate
+- *(impl)* Apply INV-0007, approve the designs, add working rules
+
 ## [0.15.0] - 2026-12-04
 
 ### Features
