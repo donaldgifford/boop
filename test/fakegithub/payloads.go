@@ -109,7 +109,16 @@ func Push(repo *Repo, installationID int64, ref, sender string, commits ...Commi
 	}
 	p["ref"] = ref
 	p["commits"] = list
+	if repo != nil {
+		p["after"] = repo.headSHA()
+	}
 	return p
+}
+
+// PushDefault is a push of one commit to repo's default branch, the
+// scan App's trigger (DESIGN-0007 § Triggers).
+func PushDefault(repo *Repo, installationID int64, sender string) map[string]any {
+	return Push(repo, installationID, "refs/heads/"+repo.DefaultBranch, sender, Commit{Modified: []string{"main.go"}})
 }
 
 // PushAtCap is a push to ref listing PushCommitCap commits that touch no

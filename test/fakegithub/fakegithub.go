@@ -18,7 +18,8 @@ limitations under the License.
 // App endpoints (installations, mint, revoke), installation repository
 // paging, the GraphQL config probe (with GitHub's 100-id cap and an
 // optional lookup limit that times out as GitHub does), the REST contents probe, repository
-// lookups and /rate_limit. It serves the GHES path shape go-github uses
+// lookups, /rate_limit (per installation when set), further Apps and
+// the tarball endpoint. It serves the GHES path shape go-github uses
 // for a non-github.com base URL (/api/v3/..., /api/graphql) and records
 // mints and revokes for assertions.
 package fakegithub
@@ -65,6 +66,11 @@ type Repo struct {
 	// Installation limits the repository to one installation's listing;
 	// zero lists it under every installation.
 	Installation int64
+	// HeadSHA is the default branch's commit; DefaultHeadSHA when empty.
+	HeadSHA string
+	// Contents are file contents for the tarball by path; a file without
+	// an entry holds its own path.
+	Contents map[string]string
 }
 
 // configPath is where the repository's config file lives.
@@ -205,6 +211,10 @@ type Server struct {
 	issues        []Issue
 	searchQueries []string
 	pullReads     int
+	apps          map[int64]*App
+	installRates  map[int64]map[string]Rate
+	tarballStatus int
+	tarballReads  []TarballRead
 }
 
 // NewFake returns a fake GitHub with one installation (id 1) and
@@ -438,6 +448,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, codeloadPrefix) {
+		s.codeload(w, r)
+		return
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/v3")
 	if strings.HasPrefix(path, "/app/") {
 		s.serveApp(w, r, path)
@@ -459,11 +473,11 @@ func (s *Server) serveInstallation(w http.ResponseWriter, r *http.Request, path 
 	case r.Method == http.MethodGet && path == "/installation/repositories":
 		s.listRepos(w, r)
 	case r.Method == http.MethodGet && path == "/rate_limit":
-		s.rateLimit(w)
+		s.rateLimit(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/repositories/"):
 		s.serveRepositoryByID(w, r, strings.TrimPrefix(path, "/repositories/"))
 	case r.Method == http.MethodGet && strings.HasPrefix(path, "/repos/"):
-		s.repoPath(w, strings.TrimPrefix(path, "/repos/"))
+		s.repoPath(w, r, strings.TrimPrefix(path, "/repos/"))
 	default:
 		notFound(w)
 	}
@@ -489,7 +503,7 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request, path string) {
 	isMint := underInstallations && isTokens
 	switch {
 	case r.Method == http.MethodGet && path == "/app/installations":
-		s.listInstallations(w)
+		s.listInstallations(w, r)
 	case r.Method == http.MethodPost && isMint:
 		s.mint(w, r, id)
 	case r.Method == http.MethodGet && path == "/app/hook/deliveries":
@@ -543,14 +557,15 @@ func notFound(w http.ResponseWriter) {
 	writeJSON(w, http.StatusNotFound, message("Not Found"))
 }
 
-func (s *Server) listInstallations(w http.ResponseWriter) {
+func (s *Server) listInstallations(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.secondaryLocked(w, SecondaryInstallations) {
 		return
 	}
-	out := make([]map[string]any, 0, len(s.installations))
-	for _, in := range s.installations {
+	installs := s.installationsFor(r)
+	out := make([]map[string]any, 0, len(installs))
+	for _, in := range installs {
 		m := map[string]any{"id": in.ID, "account": map[string]any{"login": in.Account}, "repository_selection": "all"}
 		if in.Suspended {
 			m["suspended_at"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
@@ -682,12 +697,14 @@ func tokenInstallation(r *http.Request, mints []Mint) int64 {
 	return 0
 }
 
-func (s *Server) rateLimit(w http.ResponseWriter) {
+func (s *Server) rateLimit(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rateReads++
-	res := make(map[string]any, len(s.rates))
-	for k, v := range s.rates {
+	rates := maps.Clone(s.rates)
+	maps.Copy(rates, s.installRates[tokenInstallation(r, s.mints)])
+	res := make(map[string]any, len(rates))
+	for k, v := range rates {
 		res[k] = map[string]any{"limit": v.Limit, "remaining": v.Remaining, "used": v.Limit - v.Remaining, "reset": v.Reset.Unix()}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"resources": res})
@@ -885,10 +902,10 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request, rest string) {
 	notFound(w)
 }
 
-// repoPath serves /repos/{owner}/{name} and
-// /repos/{owner}/{name}/contents/{path}: the config file, or a listing
-// of the directory it is in.
-func (s *Server) repoPath(w http.ResponseWriter, rest string) {
+// repoPath serves /repos/{owner}/{name},
+// /repos/{owner}/{name}/contents/{path} (the config file, or a listing
+// of the directory it is in) and /repos/{owner}/{name}/tarball/{ref}.
+func (s *Server) repoPath(w http.ResponseWriter, r *http.Request, rest string) {
 	parts := strings.SplitN(rest, "/", 4)
 	if len(parts) < 2 {
 		notFound(w)
@@ -907,6 +924,9 @@ func (s *Server) repoPath(w http.ResponseWriter, rest string) {
 			writeJSON(w, http.StatusOK, repoJSON(repo))
 		case len(parts) >= 3 && parts[2] == "contents":
 			s.contents(w, repo, parts)
+		case len(parts) >= 3 && strings.HasPrefix(parts[2], "tarball"):
+			_, ref, _ := strings.Cut(strings.Join(parts[2:], "/"), "tarball/")
+			s.tarballRedirect(w, r, repo, ref)
 		default:
 			notFound(w)
 		}

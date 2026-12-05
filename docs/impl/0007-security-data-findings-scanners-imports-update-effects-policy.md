@@ -485,7 +485,7 @@ nothing else yet.
 - [x] 5.9 `internal/ingest`: the scan App's webhook secret and route;
   `push` to the default branch becomes an `event` signal to
   `ScanWorkflow`.
-- [ ] 5.10 `test/fakegithub`: a second App, the tarball endpoint, and
+- [x] 5.10 `test/fakegithub`: a second App, the tarball endpoint, and
   `push` deliveries.
 - [ ] 5.11 Names in `internal/workflows/names.go` for every workflow
   and activity of phases 5 to 8.
