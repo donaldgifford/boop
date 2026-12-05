@@ -1151,6 +1151,8 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
   its props and screenshots. When a release carries a component,
   boop's pin moves and the local copy is deleted, in its own pull
   request. Nothing in this document waits for that release.
+  Note (2026-12-05): the components are built; the three design-system
+  issues await a person's approval to be opened.
 - [ ] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
   each backend phase.
 - [ ] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
