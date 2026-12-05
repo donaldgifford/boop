@@ -58,6 +58,27 @@ func DiscoverySchedules(cfg *config.Config, taskQueue string) []*temporal.Schedu
 	return out
 }
 
+// MatchSchedules is one Schedule per match runner with a database:
+// match/<runner> every db.check_every, starting MatchWorkflow on
+// boopd-scan's queue, overlap skip (DESIGN-0007 § Matching).
+func MatchSchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
+	var out []*temporal.Schedule
+	for _, r := range cfg.Runners {
+		if r.Phase != config.PhaseMatch || r.DB == nil {
+			continue
+		}
+		out = append(out, &temporal.Schedule{
+			ID:        workflows.MatchRunnerScheduleID(r.Name),
+			Every:     r.DB.CheckEvery,
+			Workflow:  workflows.MatchWorkflowName,
+			Args:      []any{&workflows.MatchWorkflowInput{Runner: r.Name}},
+			TaskQueue: taskQueue,
+			Priority:  workflows.TaskPriority(workflows.PriorityLow, 0),
+		})
+	}
+	return out
+}
+
 // DeliveryAuditSchedules is one Schedule per App with a webhook block:
 // delivery-audit/<app> every ingest.audit_every, starting
 // DeliveryAuditWorkflow, overlap skip. The workflow waits audit_every

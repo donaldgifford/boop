@@ -61,6 +61,13 @@ type Appender interface {
 	Append(ctx context.Context, events ...store.Event) error
 }
 
+// MatchStore is what a match pass reads from the store; *store.Store is
+// one.
+type MatchStore interface {
+	PendingMatches(ctx context.Context, runner, dbVersion string, repoID int64) ([]store.PendingMatch, error)
+	LastDBVersion(ctx context.Context, runner string) (string, error)
+}
+
 // Deps are what the scan activities need. Config holds the scan Apps
 // only, with ReadSecrets done.
 type Deps struct {
@@ -72,6 +79,8 @@ type Deps struct {
 	Image   string
 	Store   Appender
 	Objects store.Objects
+	// Matches finds the SBOMs a match pass reads; nil disables matching.
+	Matches MatchStore
 	// HTTP resolves the default branch's commit; http.DefaultClient
 	// when nil.
 	HTTP   *http.Client
@@ -99,6 +108,12 @@ type Metrics interface {
 	SBOMStored(runner string, components int)
 	// VulnDBAge is boopd_vulndb_age_seconds{runner}.
 	VulnDBAge(runner string, age time.Duration)
+	// MatchFinished is boopd_match_duration_seconds{runner} for one
+	// match Job of n SBOMs.
+	MatchFinished(runner string, d time.Duration, n int)
+	// Finding counts one finding a source reported in
+	// boopd_findings_total{source,kind,severity}.
+	Finding(source, kind, severity string)
 }
 
 type nopMetrics struct{}
@@ -107,6 +122,8 @@ func (nopMetrics) ScanRunner(string, string)                 {}
 func (nopMetrics) ScanFinished(string, time.Duration, int64) {}
 func (nopMetrics) SBOMStored(string, int)                    {}
 func (nopMetrics) VulnDBAge(string, time.Duration)           {}
+func (nopMetrics) MatchFinished(string, time.Duration, int)  {}
+func (nopMetrics) Finding(string, string, string)            {}
 
 // New returns the scan activities.
 func New(d *Deps) *Activities {
@@ -131,6 +148,7 @@ func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.RunScan, activity.RegisterOptions{Name: workflows.RunScanActivity})
 	r.RegisterActivityWithOptions(a.RecordScan, activity.RegisterOptions{Name: workflows.RecordScanActivity})
 	r.RegisterActivityWithOptions(a.CheckVulnDB, activity.RegisterOptions{Name: workflows.CheckVulnDBActivity})
+	r.RegisterActivityWithOptions(a.MatchSBOMs, activity.RegisterOptions{Name: workflows.MatchSBOMsActivity})
 }
 
 // treeRunners are the configured tree runners with their registered

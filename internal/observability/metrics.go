@@ -71,6 +71,8 @@ const (
 	ScanTarballBytes    = "boopd_scan_tarball_bytes"
 	SBOMComponents      = "boopd_sbom_components"
 	VulnDBAgeSeconds    = "boopd_vulndb_age_seconds"
+	MatchDurationSecs   = "boopd_match_duration_seconds"
+	FindingsTotal       = "boopd_findings_total"
 )
 
 // tarballBuckets span a small repository's tarball to the 2 GiB cap.
@@ -121,6 +123,8 @@ type Metrics struct {
 	tarball     metric.Int64Histogram
 	components  metric.Int64Histogram
 	vulnDBAge   metric.Float64Gauge
+	matchTime   metric.Float64Histogram
+	findings    metric.Int64Counter
 }
 
 // NewMetrics creates the instruments on mp's boopd meter. Call it once
@@ -204,7 +208,20 @@ func (m *Metrics) scanInstruments(
 	var err3 error
 	m.vulnDBAge, err3 = meter.Float64Gauge(VulnDBAgeSeconds,
 		metric.WithDescription("Age of each match runner's vulnerability database at its last check, by runner."))
+	m.matchTime = hist(MatchDurationSecs, "Match Job creation to its end, by runner.")
+	m.findings = counter(FindingsTotal, "Findings each source reported, by source, kind and severity.")
 	return errors.Join(err1, err2, err3)
+}
+
+// MatchFinished implements scanrun.Metrics.
+func (m *Metrics) MatchFinished(runner string, d time.Duration, _ int) {
+	m.matchTime.Record(context.Background(), d.Seconds(), metric.WithAttributes(attribute.String("runner", runner)))
+}
+
+// Finding implements scanrun.Metrics.
+func (m *Metrics) Finding(source, kind, severity string) {
+	m.findings.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("source", source), attribute.String("kind", kind), attribute.String("severity", severity)))
 }
 
 // VulnDBAge implements scanrun.Metrics.

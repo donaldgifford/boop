@@ -100,7 +100,9 @@ func (m *memMetrics) SBOMStored(_ string, n int) {
 	m.components = append(m.components, n)
 }
 
-func (*memMetrics) VulnDBAge(string, time.Duration) {}
+func (*memMetrics) VulnDBAge(string, time.Duration)          {}
+func (*memMetrics) MatchFinished(string, time.Duration, int) {}
+func (*memMetrics) Finding(string, string, string)           {}
 
 // memObjects serves objects by key.
 type memObjects map[string][]byte
@@ -447,8 +449,159 @@ func TestCheckVulnDB(t *testing.T) {
 	})
 	t.Run("update failed", func(t *testing.T) {
 		t.Parallel()
-		if _, err := checkVulnDB(t, 1, 48*time.Hour, built); !errors.Is(err, scanrun.ErrDBUpdate) {
-			t.Errorf("err = %v, want ErrDBUpdate", err)
+		db, err := checkVulnDB(t, 1, 48*time.Hour, built.Add(time.Hour))
+		if err != nil || !db.Stale || !db.UpdateFailed || db.Version() != "2026-12-05T06:20:24Z" {
+			t.Errorf("db = %+v, %v; want the last database, stale", db, err)
 		}
 	})
+}
+
+// memMatches answers the match pass's store reads.
+type memMatches struct {
+	pending []store.PendingMatch
+	last    string
+	asked   []string // the db versions PendingMatches was asked for
+}
+
+func (m *memMatches) PendingMatches(_ context.Context, _, dbVersion string, repoID int64) ([]store.PendingMatch, error) {
+	m.asked = append(m.asked, dbVersion)
+	var out []store.PendingMatch
+	for _, p := range m.pending {
+		if repoID == 0 || p.RepoID == repoID {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (m *memMatches) LastDBVersion(context.Context, string) (string, error) { return m.last, nil }
+
+// matchPass runs MatchSBOMs over two SBOMs whose Job reports exits; the
+// first item's stored output is output.
+func matchPass(t *testing.T, db *workflows.VulnDB, exits string, output []byte, matches *memMatches) (*workflows.MatchResult, *memStore) {
+	t.Helper()
+	cs := fake.NewClientset()
+	kubelet(t, cs, corev1.PodSucceeded,
+		[]*corev1.ContainerStatus{done("match-fetch", 0, ""), done("grype", 0, "")}, done("match-upload", 0, exits))
+	cfg := &config.Config{
+		Runners: []*config.Runner{{
+			Name: "grype", Image: "ghcr.io/anchore/grype:v0.122.1@sha256:00", Phase: config.PhaseMatch,
+			DB: &config.RunnerDB{MaxAge: 48 * time.Hour},
+		}},
+		Scans: &config.Scans{Namespace: ns, PendingTimeout: 5 * time.Second},
+	}
+	st := &memStore{}
+	a := scanrun.New(&scanrun.Deps{
+		Config: cfg, Image: "ghcr.io/donaldgifford/boopd-scan:dev", Store: st, Matches: matches,
+		Objects: memObjects{"scan/7/aaa/grype.json": output},
+		Now:     func() time.Time { return time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC) },
+		Runner:  kube.NewRunner(cs, ns, kube.WithPollInterval(20*time.Millisecond), kube.WithDeleteTimeout(time.Second)),
+	})
+	res, err := a.MatchSBOMs(t.Context(), &workflows.MatchSBOMsInput{Runner: "grype", Pass: "p1", DB: db})
+	if err != nil {
+		t.Fatalf("MatchSBOMs: %v", err)
+	}
+	return res, st
+}
+
+func twoSBOMs() *memMatches {
+	return &memMatches{pending: []store.PendingMatch{
+		{RepoID: 7, CommitSHA: "aaa", ObjectKey: "sbom/7/aaa/syft.cyclonedx-json.json", SHA256: "s7"},
+		{RepoID: 8, CommitSHA: "bbb", ObjectKey: "sbom/8/bbb/syft.cyclonedx-json.json", SHA256: "s8"},
+	}}
+}
+
+func grypeNode(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile("../testdata/grype/node.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A match pass records, per repository, the full findings set, the
+// advisories and a scan row with db_version; an item the runner failed
+// records only a Failed row (IMPL-0007 7.4, 7.6).
+func TestMatchSBOMs(t *testing.T) {
+	t.Parallel()
+	built := time.Date(2026, 12, 5, 6, 20, 24, 0, time.UTC)
+	res, st := matchPass(t, &workflows.VulnDB{Runner: "grype", Built: built}, `{"exits":[0,1]}`, grypeNode(t), twoSBOMs())
+	if res.Pending != 2 || res.Matched != 1 || res.Failed != 1 || res.Findings != 7 || res.DBVersion != "2026-12-05T06:20:24Z" {
+		t.Errorf("result = %+v", res)
+	}
+	want := []store.Kind{store.KindFindingsSynced, store.KindAdvisoryUpdated, store.KindScanFinished, store.KindScanFinished}
+	if k := st.kinds(); !slices.Equal(k, want) {
+		t.Fatalf("kinds = %v, want %v", k, want)
+	}
+	if set := st.events[0].Data.(*store.FindingsSynced); !set.Full || set.Source != "grype" || st.events[0].RepoID != 7 {
+		t.Errorf("set = %+v", set)
+	}
+	ok, failed := st.events[2].Data.(*store.Scan), st.events[3].Data.(*store.Scan)
+	if ok.DBVersion != res.DBVersion || ok.Outcome != workflows.ScanSucceeded || ok.CommitSHA != "aaa" || ok.ID != "match-p1-7" {
+		t.Errorf("row = %+v", ok.Scan)
+	}
+	if failed.Outcome != workflows.ScanFailed || st.events[3].RepoID != 8 {
+		t.Errorf("failed row = %+v", failed.Scan)
+	}
+}
+
+// A stale or failed database never resolves a finding: its sets are
+// partial (IMPL-0007 7.7).
+func TestMatchSBOMs_StaleResolvesNothing(t *testing.T) {
+	t.Parallel()
+	built := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	res, st := matchPass(t, &workflows.VulnDB{Runner: "grype", Built: built, Stale: true}, `{"exits":[0]}`, grypeNode(t),
+		&memMatches{pending: twoSBOMs().pending[:1]})
+	if !res.Stale {
+		t.Errorf("result = %+v", res)
+	}
+	if set := st.events[0].Data.(*store.FindingsSynced); set.Full {
+		t.Error("a stale database's set is full: it would resolve findings")
+	}
+	t.Run("last recorded database past max_age", func(t *testing.T) {
+		t.Parallel()
+		m := &memMatches{pending: twoSBOMs().pending[:1], last: "2026-12-01T00:00:00Z"}
+		res, st := matchPass(t, nil, `{"exits":[0]}`, grypeNode(t), m)
+		if !res.Stale || st.events[0].Data.(*store.FindingsSynced).Full || m.asked[0] != "2026-12-01T00:00:00Z" {
+			t.Errorf("result = %+v, asked %v", res, m.asked)
+		}
+	})
+}
+
+// With nothing pending no Job runs; with no database recorded yet the
+// pass waits for the first CheckVulnDB.
+func TestMatchSBOMs_Skips(t *testing.T) {
+	t.Parallel()
+	res, st := matchPass(t, &workflows.VulnDB{Runner: "grype", Built: time.Now()}, "", nil, &memMatches{})
+	if res.Pending != 0 || len(st.events) != 0 {
+		t.Errorf("nothing pending: %+v, %d events", res, len(st.events))
+	}
+	m := twoSBOMs()
+	res, _ = matchPass(t, nil, "", nil, m)
+	if res.DBVersion != "" || len(m.asked) != 0 {
+		t.Errorf("no database: %+v, asked %v", res, m.asked)
+	}
+}
+
+// A database update changes the findings with no new scan: the same
+// SBOM matched against an older database that knows nothing, then a
+// newer one that knows its vulnerabilities (IMPL-0007 7.10).
+func TestMatchSBOMs_NewDatabaseNoScan(t *testing.T) {
+	t.Parallel()
+	older := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	empty := []byte(`{"descriptor":{"name":"grype"},"matches":[]}`)
+	m := &memMatches{pending: twoSBOMs().pending[:1]}
+	_, before := matchPass(t, &workflows.VulnDB{Runner: "grype", Built: older}, `{"exits":[0]}`, empty, m)
+	_, after := matchPass(t, &workflows.VulnDB{Runner: "grype", Built: older.Add(24 * time.Hour)}, `{"exits":[0]}`, grypeNode(t), m)
+	if n := len(before.events[0].Data.(*store.FindingsSynced).Findings); n != 0 {
+		t.Errorf("older database: %d findings", n)
+	}
+	set := after.events[0].Data.(*store.FindingsSynced)
+	if len(set.Findings) != 7 || !set.Full {
+		t.Errorf("newer database: %d findings, full %v", len(set.Findings), set.Full)
+	}
+	if !slices.Equal(m.asked, []string{"2026-12-04T00:00:00Z", "2026-12-05T00:00:00Z"}) {
+		t.Errorf("asked = %v", m.asked)
+	}
 }

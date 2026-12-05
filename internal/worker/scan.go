@@ -150,10 +150,12 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 	return nil
 }
 
-// scanBoot ensures the scan Apps' discovery Schedules and hands
+// scanBoot ensures the scan Apps' discovery Schedules and the match
+// runners' Schedules, and hands
 // scans.max_concurrent to capacity/scans.
 func scanBoot(ctx context.Context, o *ScanOptions, capacity *activities.Capacity) error {
-	for _, sched := range DiscoverySchedules(o.Config, o.Worker.TaskQueue) {
+	scheds := append(DiscoverySchedules(o.Config, o.Worker.TaskQueue), MatchSchedules(o.Config, o.Worker.TaskQueue)...)
+	for _, sched := range scheds {
 		if err := temporal.EnsureSchedule(ctx, o.Temporal, sched); err != nil {
 			return err
 		}

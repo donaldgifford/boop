@@ -43,6 +43,10 @@ func twoScanApps(t *testing.T) (*fakegithub.Server, *testsuite.TestActivityEnvir
 	cfg := &config.Config{
 		Apps:  []*config.App{app("scan-a", 1), app("scan-b", 2)},
 		Scans: &config.Scans{Settle: time.Minute, MinInterval: 15 * time.Minute, Cadence: 168 * time.Hour},
+		Runners: []*config.Runner{
+			{Name: "syft", Phase: config.PhaseTree},
+			{Name: "grype", Phase: config.PhaseMatch, DB: &config.RunnerDB{CheckEvery: time.Hour}},
+		},
 	}
 	acts := activities.New(&activities.Deps{Config: cfg, TaskQueue: workflows.ScanTaskQueue})
 	env := (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()
@@ -115,6 +119,9 @@ func TestPlanScan_Timings(t *testing.T) {
 		}
 		if plan.Settle != time.Minute || plan.MinInterval != 15*time.Minute || plan.Cadence != 168*time.Hour {
 			t.Errorf("%s: plan = %+v, want the scans block's timings", name, plan)
+		}
+		if len(plan.MatchRunners) != 1 || plan.MatchRunners[0] != "grype" {
+			t.Errorf("%s: match runners = %v", name, plan.MatchRunners)
 		}
 		if name == "timings only" && plan.InstallationID != 0 {
 			t.Errorf("timings only planned installation %d", plan.InstallationID)

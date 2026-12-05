@@ -153,6 +153,9 @@ type ScanPlan struct {
 	Settle, MinInterval, Cadence time.Duration
 	// Record is set when the scan is recorded to the store.
 	Record bool
+	// MatchRunners are the configured match runners: a scan that stores
+	// an SBOM has each match it at once (DESIGN-0007 OQ8).
+	MatchRunners []string `json:",omitempty"`
 }
 
 // Scan outcomes, as scans.outcome records them (DESIGN-0007 § Failure
@@ -255,6 +258,40 @@ type VulnDB struct {
 	// or the runner calls it invalid: a match against it never resolves
 	// a finding (DESIGN-0007 § Failure handling).
 	Stale bool
+	// UpdateFailed is set when the update failed and Built is the
+	// database already on the volume; it is then Stale too.
+	UpdateFailed bool `json:",omitempty"`
+}
+
+// MatchSBOMsInput is MatchSBOMs' input.
+type MatchSBOMsInput struct {
+	Runner string
+	// Pass names the match Jobs and scan rows of this pass.
+	Pass string
+	// RepoID limits the pass to one repository's SBOM; 0 is all.
+	RepoID int64
+	// DB is CheckVulnDB's answer; nil matches against the database the
+	// last recorded match used, judged stale by its age.
+	DB *VulnDB `json:",omitempty"`
+	// CauseKey is carried into the scan rows.
+	CauseKey string `json:",omitempty"`
+}
+
+// MatchResult is MatchSBOMs' answer.
+type MatchResult struct {
+	// Pending is how many SBOMs needed a match; 0 skips the pass.
+	Pending  int
+	Matched  int
+	Failed   int
+	Findings int
+	// DBVersion is the database matched against; Stale as VulnDB's.
+	DBVersion string
+	Stale     bool
+}
+
+// MatchWorkflowInput is MatchWorkflow's input: the match runner.
+type MatchWorkflowInput struct {
+	Runner string
 }
 
 // Version is the database's db_version.

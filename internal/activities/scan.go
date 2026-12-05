@@ -23,6 +23,7 @@ import (
 
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
@@ -82,5 +83,10 @@ func (a *Activities) scanTimings(p *workflows.ScanPlan) *workflows.ScanPlan {
 		p.Settle, p.MinInterval, p.Cadence = s.Settle, s.MinInterval, s.Cadence
 	}
 	p.Record = a.cfg.Store.Enabled
+	for _, r := range a.cfg.Runners {
+		if r.Phase == config.PhaseMatch && r.DB != nil {
+			p.MatchRunners = append(p.MatchRunners, r.Name)
+		}
+	}
 	return p
 }

@@ -50,6 +50,26 @@ func TestDiscoverySchedules_ScanApp(t *testing.T) {
 	}
 }
 
+// A match runner with a database gets match/<runner> every
+// db.check_every on boopd-scan's queue; a tree runner gets none.
+func TestMatchSchedules(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Runners: []*config.Runner{
+		{Name: "syft", Phase: config.PhaseTree},
+		{Name: "grype", Phase: config.PhaseMatch, DB: &config.RunnerDB{CheckEvery: time.Hour}},
+	}}
+	got := worker.MatchSchedules(cfg, workflows.ScanTaskQueue)
+	if len(got) != 1 {
+		t.Fatalf("schedules = %d, want one", len(got))
+	}
+	s := got[0]
+	in, ok := s.Args[0].(*workflows.MatchWorkflowInput)
+	if s.ID != "match/grype" || s.Every != time.Hour || s.Workflow != workflows.MatchWorkflowName ||
+		s.TaskQueue != workflows.ScanTaskQueue || !ok || in.Runner != "grype" {
+		t.Errorf("schedule = %+v", s)
+	}
+}
+
 // Only Apps with a webhook block get a delivery-audit Schedule.
 func TestDeliveryAuditSchedules(t *testing.T) {
 	t.Parallel()

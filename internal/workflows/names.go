@@ -231,6 +231,9 @@ var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-obje
 // MatchWorkflow on boopd-scan's queue (IMPL-0007 7.4).
 const MatchScheduleID = "match"
 
+// MatchRunnerScheduleID is match/<runner>: a match runner's Schedule.
+func MatchRunnerScheduleID(runner string) string { return MatchScheduleID + "/" + runner }
+
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"
 

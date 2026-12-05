@@ -47,18 +47,20 @@ type swProbe struct {
 	t   *testing.T
 	env *testsuite.TestWorkflowEnvironment
 
-	mu         sync.Mutex
-	plans      []PlanScanInput
-	noInst     bool // PlanScan answers NoScanInstallation for a scan plan
-	runs       []RunScanInput
-	runAt      []time.Time
-	runErr     error
-	result     *ScanRunResult // RunScan answers this when set
-	acquires   []AcquireRequest
-	capDenials int
-	reports    []Report
-	capReports []Report
-	recorded   []RecordScanInput
+	mu     sync.Mutex
+	plans  []PlanScanInput
+	noInst bool // PlanScan answers NoScanInstallation for a scan plan
+	runs   []RunScanInput
+	runAt  []time.Time
+	runErr error
+	result *ScanRunResult // RunScan answers this when set
+	// matchRunners are the plan's match runners.
+	matchRunners []string
+	acquires     []AcquireRequest
+	capDenials   int
+	reports      []Report
+	capReports   []Report
+	recorded     []RecordScanInput
 }
 
 func newSW(t *testing.T) *swProbe {
@@ -74,7 +76,9 @@ func newSW(t *testing.T) *swProbe {
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		p.plans = append(p.plans, *in)
-		plan := &ScanPlan{Settle: scanSettle, MinInterval: scanMinInterval, Cadence: scanCadence, Record: true}
+		plan := &ScanPlan{
+			Settle: scanSettle, MinInterval: scanMinInterval, Cadence: scanCadence, Record: true, MatchRunners: p.matchRunners,
+		}
 		if len(in.Installations) == 0 {
 			return plan, nil
 		}

@@ -19,6 +19,8 @@ package workflows
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -248,9 +250,32 @@ func (w *scanEntity) scanOnce(ctx workflow.Context, prio Priority, reason string
 	if !plan.Record || res.Outcome == "" {
 		return nil
 	}
-	return workflow.ExecuteActivity(storeOptions(ctx, plan.InstallationID), RecordScanActivity, &RecordScanInput{
+	err = workflow.ExecuteActivity(storeOptions(ctx, plan.InstallationID), RecordScanActivity, &RecordScanInput{
 		InstallationID: plan.InstallationID, RepoID: w.s.RepoID, Result: res, CauseKey: cause,
 	}).Get(ctx, nil)
+	if err != nil {
+		return err
+	}
+	w.matchNew(ctx, plan.MatchRunners, &res, cause)
+	return nil
+}
+
+// matchNew matches a newly stored SBOM at once with each match runner,
+// so a pushed vulnerable dependency does not wait for the hourly pass
+// (DESIGN-0007 OQ8). It matches against the database the last pass
+// recorded; a failure waits for that pass.
+func (w *scanEntity) matchNew(ctx workflow.Context, runners []string, res *ScanRunResult, cause string) {
+	if len(runners) == 0 || !slices.ContainsFunc(res.Objects, func(o ScanObject) bool { return strings.HasPrefix(o.Key, "sbom/") }) {
+		return
+	}
+	for _, r := range runners {
+		err := workflow.ExecuteActivity(matchOptions(ctx), MatchSBOMsActivity, &MatchSBOMsInput{
+			Runner: r, Pass: res.ScanID, RepoID: w.s.RepoID, CauseKey: cause,
+		}).Get(ctx, nil)
+		if err != nil {
+			workflow.GetLogger(ctx).Warn("matching the new SBOM failed; the next pass will", "repo_id", w.s.RepoID, "runner", r, "error", err)
+		}
+	}
 }
 
 // failed schedules the scan again after an activity error: min(5 min ×

@@ -36,10 +36,10 @@ import (
 
 // ErrTypeNoDBRunner is CheckVulnDB's non-retryable error type for a
 // runner that is not a configured match runner with a database.
-const ErrTypeNoDBRunner = "NoDBRunner"
+const ErrTypeNoDBRunner = workflows.ErrTypeNoDBRunner
 
-// ErrDBUpdate is a database update that failed: the database on the
-// volume is the last one, and the match goes on against it.
+// ErrDBUpdate is a database update that failed with no database on
+// the volume to fall back on.
 var ErrDBUpdate = errors.New("vulnerability database update failed")
 
 // dbRunner is the configured match runner and its parser.
@@ -62,8 +62,9 @@ func (a *Activities) dbRunner(name string) (*config.Runner, scan.DBRunner, error
 
 // CheckVulnDB runs the database Job (DESIGN-0007 § Matching step 1):
 // it updates the runner's database on its volume and reads its build
-// time. A failed update is ErrDBUpdate; the caller matches against the
-// database already there, which CheckVulnDB then reports as stale.
+// time. After a failed update it reports the database already there as
+// stale, so the pass matches against it but resolves nothing; with no
+// database to read it fails with ErrDBUpdate.
 func (a *Activities) CheckVulnDB(ctx context.Context, in *workflows.CheckVulnDBInput) (*workflows.VulnDB, error) {
 	rc, db, err := a.dbRunner(in.Runner)
 	if err != nil {
@@ -88,15 +89,20 @@ func (a *Activities) CheckVulnDB(ctx context.Context, in *workflows.CheckVulnDBI
 		return nil, err
 	}
 	update, _ := exits.Container(jobspec.VulnDBUpdateContainer)
-	if !update.Terminated || update.Code != 0 {
-		return nil, fmt.Errorf("%w: exit %d: %s", ErrDBUpdate, update.Code, update.Message)
-	}
+	failed := !update.Terminated || update.Code != 0
 	status, _ := exits.Container(jobspec.VulnDBStatusContainer)
 	st, err := db.ParseDBStatus(strings.NewReader(status.Message))
 	if err != nil {
+		if failed {
+			return nil, fmt.Errorf("%w: exit %d: %s", ErrDBUpdate, update.Code, update.Message)
+		}
 		return nil, err
 	}
-	out := &workflows.VulnDB{Runner: rc.Name, Built: st.Built, Schema: st.Schema, Stale: !st.Valid}
+	if failed {
+		a.d.Logger.WarnContext(ctx, "vulnerability database update failed; matching against the last one",
+			"runner", rc.Name, "exit", update.Code, "built", st.Built)
+	}
+	out := &workflows.VulnDB{Runner: rc.Name, Built: st.Built, Schema: st.Schema, Stale: !st.Valid || failed, UpdateFailed: failed}
 	if rc.DB != nil && rc.DB.MaxAge > 0 && a.d.Now().Sub(st.Built) > rc.DB.MaxAge {
 		out.Stale = true
 	}

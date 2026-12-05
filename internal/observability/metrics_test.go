@@ -69,6 +69,8 @@ func TestMetrics_Names(t *testing.T) {
 	m.ScanFinished("Succeeded", time.Minute, 4096)
 	m.SBOMStored("syft", 120)
 	m.VulnDBAge("grype", time.Hour)
+	m.MatchFinished("grype", time.Minute, 3)
+	m.Finding("grype", "vulnerability", "high")
 
 	got := collect(t, reader)
 	names := make([]string, 0, len(got))
@@ -85,11 +87,13 @@ func TestMetrics_Names(t *testing.T) {
 		"boopd_discovery_probe_fallbacks_total",
 		"boopd_discovery_probe_splits_total",
 		"boopd_discovery_repos_total",
+		"boopd_findings_total",
 		"boopd_floor_detection_errors_total",
 		"boopd_floor_raised_total",
 		"boopd_ingest_deliveries_total",
 		"boopd_ingest_temporal_seconds",
 		"boopd_kube_requests_total",
+		"boopd_match_duration_seconds",
 		"boopd_run_duration_seconds",
 		"boopd_run_overhead_seconds",
 		"boopd_run_pending_timeouts_total",
@@ -129,6 +133,7 @@ func TestMetrics_Names(t *testing.T) {
 		"boopd_runs_needs_sandbox_total": {"app": "boop-bot"},
 		"boopd_floor_raised_total":       {"app": "boop-bot", "manager": "poetry", "mode": "enforce"},
 		"boopd_scans_total":              {"runner": "syft", "outcome": "Succeeded"},
+		"boopd_findings_total":           {"source": "grype", "kind": "vulnerability", "severity": "high"},
 	} {
 		attrs := firstPoint(t, got[name])
 		if attrs.Len() != len(want) {

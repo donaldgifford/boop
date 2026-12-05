@@ -596,19 +596,19 @@ Vulnerability findings that follow the database, not the last push.
   objects, mounts the database volume read-only, uploads results.
 - [x] 7.3 `CheckVulnDB`: a small Job that runs `grype db update`
   against the volume and reports the build timestamp.
-- [ ] 7.4 `MatchSBOMs` and `MatchWorkflow` on an hourly Schedule: skip
+- [x] 7.4 `MatchSBOMs` and `MatchWorkflow` on an hourly Schedule: skip
   when neither the database nor any SBOM changed; batch otherwise.
-- [ ] 7.5 A new SBOM triggers a match of that one SBOM at once
+- [x] 7.5 A new SBOM triggers a match of that one SBOM at once
   (DESIGN-0007 OQ8).
-- [ ] 7.6 `RecordScan` appends `findings.synced` (full) and
+- [x] 7.6 `RecordScan` appends `findings.synced` (full) and
   `advisory.updated` per repository, with `db_version` on the scan.
-- [ ] 7.7 A failed or stale database never resolves a finding.
+- [x] 7.7 A failed or stale database never resolves a finding.
 - [ ] 7.8 Metrics and alerts: database age, match duration, findings by
   kind and severity; `PrometheusRule` entries for a database older
   than 48 hours.
 - [ ] 7.9 `GET /scanners`: one row per runner with its image, the
   database version and age, and the last successful run.
-- [ ] 7.10 Tests: a match pass against an older then a newer database
+- [x] 7.10 Tests: a match pass against an older then a newer database
   fixture shows a finding appear with no new scan.
 <!--docz:tasks:end-->
 
