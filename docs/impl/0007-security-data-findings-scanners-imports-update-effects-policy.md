@@ -306,7 +306,7 @@ DESIGN-0006's data model, with no producer.
   with upper case (lower-cased). `FromRenovate` now returns the
   canonical form, so stored purls change once, on the next write or a
   `boopd store rebuild`, and the test proves none changes after that.
-- [ ] 2.3 `internal/findings`: the Go types (`Scan`, `SBOM`,
+- [x] 2.3 `internal/findings`: the Go types (`Scan`, `SBOM`,
   `Component`, `Advisory`, `Finding`, `Result` with its full or partial
   mark), the five-level severity map and the fingerprint function.
 - [ ] 2.4 `internal/store/migrations/0008_findings.sql`: `scans`,
