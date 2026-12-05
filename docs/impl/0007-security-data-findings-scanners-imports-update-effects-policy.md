@@ -391,7 +391,7 @@ their data.
 - [x] 3.5 `StoreMaintenanceWorkflow` gains the four retention passes:
   resolved findings, `scans` rows, older SBOM objects, raw scan
   objects.
-- [ ] 3.6 Tests: an oversized set round-trips through an object; a
+- [x] 3.6 Tests: an oversized set round-trips through an object; a
   tampered object fails its checksum; each retention pass keeps what it
   must.
 <!--docz:tasks:end-->

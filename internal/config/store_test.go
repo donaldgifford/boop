@@ -259,3 +259,42 @@ func TestStore_ArtifactsValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestArtifactsConfig(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for key, value := range map[string]string{
+		config.ArtifactsAccessKeyIDKey:     "GKexample\n",
+		config.ArtifactsSecretAccessKeyKey: "s3cr3t\n",
+	} {
+		path := filepath.Join(dir, "boopd-artifacts", key)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := &config.Config{SecretsDir: dir}
+	if ac, err := cfg.ArtifactsConfig(); ac != nil || err != nil {
+		t.Errorf("ArtifactsConfig without a block = %+v, %v; want nil", ac, err)
+	}
+
+	cfg.Store.Artifacts = &config.Artifacts{
+		Bucket: "b", Region: "garage", PathStyle: true,
+		CredentialsSecretRef: &config.SecretRef{Name: "boopd-artifacts"},
+	}
+	ac, err := cfg.ArtifactsConfig()
+	if err != nil {
+		t.Fatalf("ArtifactsConfig: %v", err)
+	}
+	if ac.AccessKeyID != "GKexample" || ac.SecretAccessKey != "s3cr3t" || ac.Bucket != "b" || !ac.PathStyle {
+		t.Errorf("ArtifactsConfig = %+v", ac)
+	}
+
+	cfg.Store.Artifacts.CredentialsSecretRef.Name = "missing"
+	if _, err := cfg.ArtifactsConfig(); err == nil {
+		t.Error("ArtifactsConfig with a missing Secret succeeded")
+	}
+}
