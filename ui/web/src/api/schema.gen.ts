@@ -171,6 +171,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repositories/{id}/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The repository's components, from its current SBOM per source. */
+        get: operations["listRepositoryComponents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repositories/{id}/sbom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository's current SBOM, streamed from the object store.
+         * @description The document as the source wrote it, checked against its recorded
+         *     SHA-256 before it is sent. Without `source` the first source by
+         *     name is served. 404 when there is no SBOM, or its object is gone.
+         */
+        get: operations["getRepositorySBOM"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repositories/{id}/scans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The repository's scans and imports, newest first. */
+        get: operations["listRepositoryScans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repositories/{id}/recheck": {
         parameters: {
             query?: never;
@@ -355,6 +411,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Findings, one item per repository and issue, most severe first.
+         * @description Each item is one issue in one repository, whatever the number of
+         *     sources that reported it (DESIGN-0006 § One issue, several
+         *     sources); `sources` lists them. Its severity is the highest a
+         *     source gave, its state open while any source still reports it.
+         *     `severity` and `state` filter on those; the other filters on the
+         *     reports. Findings tied to no repository are listed only to
+         *     operators.
+         */
+        get: operations["listFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One finding, with its advisory and each source's report.
+         * @description Any report's id names its item. A finding tied to no repository
+         *     is 404 to anyone but an operator.
+         */
+        get: operations["getFinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/advisories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One advisory, with the visible repositories it affects.
+         * @description Looked up by its identifier or any alias. The advisory itself is
+         *     public data; its repositories are filtered by owner, so two
+         *     callers see different lists.
+         */
+        get: operations["getAdvisory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which optional features this deployment runs.
+         * @description Computed from the configuration at start. The UI hides what is
+         *     off (DESIGN-0013 § Capabilities).
+         */
+        get: operations["getCapabilities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/status": {
         parameters: {
             query?: never;
@@ -463,6 +609,10 @@ export interface components {
          *     - installation.added, installation.removed, installation.suspended, installation.unsuspended: InstallationData
          *     - discovery.finished: DiscoveryFinishedData
          *     - action.recheck: RecheckData
+         *     - scan.started, scan.finished: ScanData
+         *     - sbom.stored: SBOMStoredData
+         *     - findings.synced: FindingsSyncedData
+         *     - advisory.updated: AdvisoryUpdatedData
          * @example run.finished
          */
         EventKind: string;
@@ -1051,6 +1201,267 @@ export interface components {
             v: number;
             request_id?: string;
         };
+        /** @description scan.started and scan.finished. */
+        ScanData: {
+            v: number;
+            id: string;
+            /** Format: int64 */
+            repo_id?: number;
+            source: string;
+            source_version?: string;
+            commit_sha?: string;
+            db_version?: string;
+            outcome?: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            cause_key?: string;
+        };
+        /** @description sbom.stored. `components` is the SBOM's component set. */
+        SBOMStoredData: {
+            v: number;
+            sbom: {
+                [key: string]: unknown;
+            };
+            components?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * @description findings.synced: one source's finding set for a repository. A set
+         *     over 2000 findings is in the object `object_key` instead of
+         *     `findings`.
+         */
+        FindingsSyncedData: {
+            v: number;
+            scan_id: string;
+            source: string;
+            /** Format: date-time */
+            observed_at: string;
+            /** @description Whether findings the set omits are resolved. */
+            full: boolean;
+            findings?: {
+                [key: string]: unknown;
+            }[];
+            object_key?: string;
+            sha256?: string;
+            count?: number;
+        };
+        /** @description advisory.updated. */
+        AdvisoryUpdatedData: {
+            v: number;
+            source: string;
+            /** Format: date-time */
+            observed_at: string;
+            advisories: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description The optional features this deployment runs; each off hides its UI. */
+        Capabilities: {
+            /** @description Findings, advisories, components and SBOMs (DESIGN-0006). */
+            findings: boolean;
+            /** @description boopd's own scanners (DESIGN-0007). */
+            scans: boolean;
+            /** @description External finding sources (DESIGN-0008). */
+            imports: boolean;
+            /** @description Which findings an update fixes or introduces (DESIGN-0009). */
+            effects: boolean;
+            /** @description Image update effects (DESIGN-0012). */
+            images: boolean;
+            /** @description Security-prioritised pull request creation (DESIGN-0010). */
+            policy: boolean;
+            /** @description Update assessment (DESIGN-0011). */
+            assessment: boolean;
+        };
+        /**
+         * @description Open enum: critical, high, medium, low, unknown.
+         * @example high
+         */
+        Severity: string;
+        /**
+         * @description Open enum: vulnerability, misconfig, secret, license.
+         * @example vulnerability
+         */
+        FindingKind: string;
+        /**
+         * @description Open enum: open, resolved, suppressed.
+         * @example open
+         */
+        FindingState: string;
+        /**
+         * @description Open enum: fixed, not-fixed, wont-fix, unknown.
+         * @example fixed
+         */
+        FixState: string;
+        /**
+         * @description Open enum: direct, transitive, unknown.
+         * @example direct
+         */
+        ComponentScope: string;
+        /** @description One issue in one repository, as every source that reported it agrees. */
+        Finding: {
+            /**
+             * Format: int64
+             * @description The lowest id of its reports.
+             */
+            id: number;
+            /**
+             * Format: int64
+             * @description Null for a finding tied to no repository.
+             */
+            repo_id?: number | null;
+            owner?: string | null;
+            slug?: string | null;
+            kind: components["schemas"]["FindingKind"];
+            /** @description The advisory's canonical identifier, for a vulnerability. */
+            advisory_id?: string | null;
+            /** @description The rule, for a misconfiguration, secret or licence. */
+            rule_id?: string | null;
+            /** @description The package URL, canonical form. */
+            purl?: string | null;
+            /** @description The purl without its version. */
+            purl_base?: string | null;
+            version?: string | null;
+            /** @description The distribution, for deb, rpm and apk packages. */
+            distro?: string | null;
+            severity: components["schemas"]["Severity"];
+            state: components["schemas"]["FindingState"];
+            fix_state: components["schemas"]["FixState"];
+            title: string;
+            /** @description Whether its advisory is in CISA's KEV catalogue. */
+            kev: boolean;
+            /** @description The sources that reported it, sorted. */
+            sources: string[];
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+        };
+        /** @description A page of finding items. */
+        FindingList: {
+            items: components["schemas"]["Finding"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description Where a finding sits. A secret's match text is never stored. */
+        FindingLocation: {
+            file?: string;
+            start_line?: number;
+            end_line?: number;
+            /** @description The configuration resource a misconfiguration is on. */
+            resource?: string;
+            /** @description The component path to a transitive package. */
+            path?: string[];
+        };
+        /** @description One source's report of a finding. */
+        FindingReport: {
+            /** Format: int64 */
+            id: number;
+            source: string;
+            severity: components["schemas"]["Severity"];
+            state: components["schemas"]["FindingState"];
+            fix_state: components["schemas"]["FixState"];
+            fixed_versions: string[];
+            location: components["schemas"]["FindingLocation"];
+            scan_id?: string | null;
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            /** Format: date-time */
+            resolved_at?: string | null;
+        };
+        /** @description A finding with its advisory and each source's report. */
+        FindingDetail: components["schemas"]["Finding"] & {
+            advisory?: components["schemas"]["Advisory"] | null;
+            /** @description One per source, sorted by source. */
+            reports: components["schemas"]["FindingReport"][];
+        };
+        /** @description One vulnerability under its canonical identifier. */
+        Advisory: {
+            /** @description CVE, then GHSA, then the source's own. */
+            id: string;
+            aliases: string[];
+            summary: string;
+            severity: components["schemas"]["Severity"];
+            /** Format: double */
+            cvss?: number | null;
+            cvss_vector: string;
+            /**
+             * Format: double
+             * @description The exploit prediction score, 0 to 1.
+             */
+            epss?: number | null;
+            kev: boolean;
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: date-time */
+            modified_at?: string | null;
+            urls: string[];
+            /** @description The affected range as a source wrote it, for display. */
+            range_text: string;
+        };
+        /** @description A repository an advisory affects. */
+        AffectedRepository: {
+            /** Format: int64 */
+            repo_id: number;
+            owner: string;
+            slug: string;
+            /**
+             * Format: int64
+             * @description The lowest id of its findings of the advisory.
+             */
+            finding_id: number;
+            /** @description The affected packages, sorted. */
+            purls: string[];
+            severity: components["schemas"]["Severity"];
+            state: components["schemas"]["FindingState"];
+        };
+        /** @description An advisory with the visible repositories it affects, by slug, at most 1000. */
+        AdvisoryDetail: components["schemas"]["Advisory"] & {
+            repositories: components["schemas"]["AffectedRepository"][];
+        };
+        /** @description One package in a repository's current SBOM. */
+        Component: {
+            /** Format: int64 */
+            repo_id: number;
+            source: string;
+            purl: string;
+            purl_base: string;
+            version: string;
+            distro: string;
+            scope: components["schemas"]["ComponentScope"];
+            /** @description The files it was found in. */
+            locations: string[];
+        };
+        /** @description A page of component items. */
+        ComponentList: {
+            items: components["schemas"]["Component"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description One scanner execution or import. */
+        Scan: {
+            id: string;
+            /** Format: int64 */
+            repo_id: number;
+            source: string;
+            source_version: string;
+            commit_sha: string;
+            /** @description The vulnerability database build, when there is one. */
+            db_version: string;
+            /** @description Open enum: succeeded, failed, partial; empty while running. */
+            outcome: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at?: string | null;
+        };
+        /** @description A page of scan items. */
+        ScanList: {
+            items: components["schemas"]["Scan"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
     };
     responses: {
         /** @description The request is malformed, or a cursor does not match its filters. */
@@ -1122,6 +1533,8 @@ export interface components {
         Range: string;
         /** @description A repository id (GitHub's). */
         RepositoryID: number;
+        /** @description Only from this source (a scanner, `import`, or an import source's name). */
+        FindingSource: string;
     };
     requestBodies: never;
     headers: never;
@@ -1397,6 +1810,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DependencyList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRepositoryComponents: {
+        parameters: {
+            query?: {
+                /** @description Only components of this ComponentScope. */
+                scope?: components["schemas"]["ComponentScope"];
+                /** @description Only from this source (a scanner, `import`, or an import source's name). */
+                source?: components["parameters"]["FindingSource"];
+                /** @description A package URL; with a version it matches exactly, without one every version. */
+                purl?: components["parameters"]["Purl"];
+                /** @description Only components whose purl contains this text, case-insensitive. */
+                q?: string;
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The components. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComponentList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRepositorySBOM: {
+        parameters: {
+            query?: {
+                /** @description Only from this source (a scanner, `import`, or an import source's name). */
+                source?: components["parameters"]["FindingSource"];
+                /** @description Only an SBOM in this format. Open enum: cyclonedx-json, spdx-json. */
+                format?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SBOM document. */
+            200: {
+                headers: {
+                    /** @description An attachment named for the repository, source and format. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRepositoryScans: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scans. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanList"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -1789,6 +2308,133 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listFindings: {
+        parameters: {
+            query?: {
+                /** @description Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404. */
+                owner?: components["parameters"]["Owner"];
+                /** @description Only this repository, by id. */
+                repo?: components["parameters"]["Repo"];
+                /** @description Only findings of this FindingKind. */
+                kind?: components["schemas"]["FindingKind"];
+                /** @description Only items of this Severity. */
+                severity?: components["schemas"]["Severity"];
+                /** @description Only items in this FindingState. */
+                state?: components["schemas"]["FindingState"];
+                /** @description Only from this source (a scanner, `import`, or an import source's name). */
+                source?: components["parameters"]["FindingSource"];
+                /** @description Only findings of this advisory, by its identifier or an alias. */
+                advisory?: string;
+                /** @description A package URL; with a version it matches exactly, without one every version. */
+                purl?: components["parameters"]["Purl"];
+                /** @description Only findings whose advisory is (true) or is not (false) in CISA's KEV catalogue. */
+                kev?: boolean;
+                /** @description Only findings in this FixState. */
+                fix_state?: components["schemas"]["FixState"];
+                /** @description Only findings tied to no repository. Operators only; anyone else gets an empty list. */
+                unattached?: boolean;
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The findings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A finding id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The finding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdvisory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An advisory identifier or alias (CVE, GHSA, or a source's own). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advisory. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCapabilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The capabilities. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             default: components["responses"]["Error"];
         };
     };

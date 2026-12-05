@@ -417,7 +417,7 @@ They return empty lists until a producer exists.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 4.1 `api/openapi.yaml`: `/findings`, `/findings/{id}`,
+- [x] 4.1 `api/openapi.yaml`: `/findings`, `/findings/{id}`,
   `/advisories/{id}`, `/repositories/{id}/components`,
   `/repositories/{id}/sbom`, `/repositories/{id}/scans` and
   `/capabilities`; regenerate `internal/api/gen`.
