@@ -32,11 +32,17 @@ import (
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/observability"
+	"github.com/donaldgifford/boop/internal/scan/scanrun"
+	_ "github.com/donaldgifford/boop/internal/scan/syft"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/temporal"
 	"github.com/donaldgifford/boop/internal/worker"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
+
+// envScanImage is boopd-scan's own image, which the scan Job's fetch
+// and upload containers run; the chart sets it from the image values.
+const envScanImage = "BOOPD_SCAN_IMAGE"
 
 // Defaults matching the chart's scan worker.
 const (
@@ -130,11 +136,21 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 		return fmt.Errorf("kubernetes client: %w", err)
 	}
 
-	rec, closeStore, err := openScanStore(ctx, cfg, metrics)
+	st, objects, closeStore, err := openScanStore(ctx, cfg, metrics)
 	if err != nil {
 		return err
 	}
 	defer closeStore()
+	var rec activities.Recorder
+	var extra []worker.Registrar
+	if st != nil {
+		rec = st
+		extra = append(extra, scanrun.New(&scanrun.Deps{
+			Config: cfg, GitHub: activities.NewGitHub(),
+			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
+			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Logger: log,
+		}))
+	}
 
 	return worker.RunScan(ctx, &worker.ScanOptions{
 		Config:         cfg,
@@ -145,6 +161,7 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 		Logger:         log.With("pod", os.Getenv("POD_NAME")),
 		Metrics:        metrics,
 		Store:          rec,
+		Extra:          extra,
 		ListenAddr:     envOr("LISTEN_ADDR", defaultListenAddr),
 		MetricsAddr:    envOr("METRICS_ADDR", defaultMetricsAddr),
 		MetricsHandler: metricsHandler,
@@ -154,31 +171,31 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 // openScanStore connects as boopd_scan, with the object store, when the
 // file has a scan App; with none the scan worker idles and needs
 // neither. The returned func closes the pool.
-func openScanStore(ctx context.Context, cfg *config.Config, metrics *observability.Metrics) (activities.Recorder, func(), error) {
+func openScanStore(ctx context.Context, cfg *config.Config, metrics *observability.Metrics) (*store.Store, store.Objects, func(), error) {
 	if len(cfg.Apps) == 0 {
-		return nil, func() {}, nil
+		return nil, nil, func() {}, nil
 	}
 	dsn, err := cfg.ReadStoreDSN(cfg.Store.ScanDSNSecretRef, "store.scan_dsn_secret_ref")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ac, err := cfg.ArtifactsConfig()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	objects, err := artifacts.New(ctx, ac)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	pool, err := store.Open(ctx, dsn.Reveal())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if err := store.RequireVersion(ctx, pool, store.SchemaVersion); err != nil {
 		pool.Close()
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	return store.New(pool, scanRole, metrics).WithObjects(objects), pool.Close, nil
+	return store.New(pool, scanRole, metrics).WithObjects(objects), objects, pool.Close, nil
 }
 
 func envOr(key, def string) string {

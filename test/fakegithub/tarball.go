@@ -157,3 +157,21 @@ func tarball(repo *Repo) ([]byte, error) {
 	}
 	return buf.Bytes(), nil
 }
+
+// commit serves GET /repos/{owner}/{name}/commits/{ref} for the default
+// branch or the head commit: the commit's SHA as plain text with the
+// application/vnd.github.sha media type, else {"sha": ...}.
+func (*Server) commit(w http.ResponseWriter, r *http.Request, repo *Repo, ref string) {
+	if ref != repo.DefaultBranch && ref != repo.headSHA() {
+		notFound(w)
+		return
+	}
+	if r.Header.Get("Accept") == "application/vnd.github.sha" {
+		w.Header().Set("Content-Type", "application/vnd.github.sha")
+		if _, err := w.Write([]byte(repo.headSHA())); err != nil {
+			return // the client hung up
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sha": repo.headSHA()})
+}

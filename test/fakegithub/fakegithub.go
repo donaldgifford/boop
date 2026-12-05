@@ -924,6 +924,8 @@ func (s *Server) repoPath(w http.ResponseWriter, r *http.Request, rest string) {
 			writeJSON(w, http.StatusOK, repoJSON(repo))
 		case len(parts) >= 3 && parts[2] == "contents":
 			s.contents(w, repo, parts)
+		case len(parts) == 4 && parts[2] == "commits":
+			s.commit(w, r, repo, parts[3])
 		case len(parts) >= 3 && strings.HasPrefix(parts[2], "tarball"):
 			_, ref, _ := strings.Cut(strings.Join(parts[2:], "/"), "tarball/")
 			s.tarballRedirect(w, r, repo, ref)

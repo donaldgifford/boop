@@ -544,7 +544,7 @@ The first producer: an SBOM for every scanned repository.
   message.
 - [x] 6.5 `internal/kube`: the Runner drives a multi-container Job and
   reports each container's exit.
-- [ ] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
+- [x] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
   mints a `contents: read` token for one repository and revokes it at
   the end.
 - [ ] 6.7 `ScanWorkflow` (ID `scan/github/<repository id>`): signals

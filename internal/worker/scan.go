@@ -35,6 +35,11 @@ import (
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
+// Registrar registers activities on the scan worker.
+type Registrar interface {
+	Register(r activities.Registry)
+}
+
 // ScanOptions are everything boopd-scan's worker runs with
 // (DESIGN-0007 § Components). cmd/boopd-scan builds them; the e2e suite
 // builds them against k3d, the dev server and a fake GitHub.
@@ -58,6 +63,11 @@ type ScanOptions struct {
 	// Store is the boopd_scan store with the object store, for the
 	// findings retention; nil without the store.
 	Store activities.Recorder
+	// Extra registers activities this package cannot import: the scan
+	// Job's RunScan and RecordScan live under internal/scan, which boopd
+	// never links (cmd/boopd's imports test), so cmd/boopd-scan hands
+	// them in.
+	Extra []Registrar
 
 	ListenAddr     string
 	MetricsAddr    string
@@ -114,6 +124,9 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 	acts.RegisterScan(w)
 	budget.Register(w)
 	capacity.Register(w)
+	for _, r := range o.Extra {
+		r.Register(w)
+	}
 
 	if err := w.Start(); err != nil {
 		return fmt.Errorf("start scan worker: %w", err)

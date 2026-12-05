@@ -93,3 +93,79 @@ type ScanPlan struct {
 	// Remaining is that installation's core requests left when planned.
 	Remaining int
 }
+
+// Scan outcomes, as scans.outcome records them (DESIGN-0007 § Failure
+// handling).
+const (
+	ScanSucceeded = "Succeeded"
+	// ScanPartial is a scan where some runner failed: the others' results
+	// are kept, and nothing is resolved by the failed runner's absence.
+	ScanPartial = "Partial"
+	ScanFailed  = "Failed"
+	// ScanSkipped is a scan that did not run, with a reason.
+	ScanSkipped = "Skipped"
+)
+
+// Scan reasons.
+const (
+	ScanReasonTooLarge = "too-large"
+	ScanReasonDeadline = "deadline"
+	ScanReasonFetch    = "fetch-failed"
+	ScanReasonUpload   = "upload-failed"
+	ScanReasonRunner   = "runner-failed"
+)
+
+// RunScanInput is RunScan's input: one scan of a repository's default
+// branch through one installation.
+type RunScanInput struct {
+	// ScanID names the scan; each runner's scan row is ScanID-<runner>.
+	ScanID         string
+	App            string
+	InstallationID int64
+	RepoID         int64
+	Slug           string
+	DefaultBranch  string
+	// Attempt numbers the Job, scan-<repo id>-<attempt>.
+	Attempt int
+}
+
+// ScanObject is one runner output the scan Job stored.
+type ScanObject struct {
+	Runner string
+	Key    string
+	SHA256 string
+	Size   int64
+}
+
+// ScanRunResult is RunScan's answer.
+type ScanRunResult struct {
+	ScanID    string
+	CommitSHA string
+	Outcome   string
+	Reason    string `json:",omitempty"`
+	StartedAt time.Time
+	// FinishedAt is when the Job ended.
+	FinishedAt time.Time
+	// Runners are the tree runners the scan ran, in order; Exits their
+	// codes (-1 for one that never ran).
+	Runners []string
+	Exits   map[string]int
+	Objects []ScanObject
+	// TarballBytes is the fetched tarball's size, when known.
+	TarballBytes int64 `json:",omitempty"`
+}
+
+// RecordScanInput is RecordScan's input.
+type RecordScanInput struct {
+	InstallationID int64
+	RepoID         int64
+	Result         ScanRunResult
+	// CauseKey is the key of the event that asked for the scan, if any.
+	CauseKey string `json:",omitempty"`
+}
+
+// RecordScanResult is what RecordScan recorded.
+type RecordScanResult struct {
+	Components int
+	Findings   int
+}
