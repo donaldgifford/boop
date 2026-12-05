@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 - *(inv)* INV-0007, generated package rules on the pinned Renovate
 - *(impl)* Apply INV-0007, approve the designs, add working rules
+- *(impl)* IMPL-0007 covers the scan and import roles in the store setup Job
 
 ## [0.15.0] - 2026-12-04
 
