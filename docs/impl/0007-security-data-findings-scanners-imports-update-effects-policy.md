@@ -266,7 +266,7 @@ What has to be known and in place before any schema is written.
   Grype and Trivy output for a fixture repository, as
   `test/stub-renovate` does for Renovate (OQ5). Bake target
   `stub-scanner`, never pushed.
-- [ ] 1.12 Record real output from the three pinned scanner images for
+- [x] 1.12 Record real output from the three pinned scanner images for
   four fixture trees (Go, Node, Python, Terraform) into
   `internal/scan/testdata`, with a README that says how, as
   `internal/renovate/testdata/README.md` does.

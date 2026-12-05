@@ -1,0 +1,55 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.77.0"
+  },
+  "ReportID": "01a24791-be5d-7549-94f7-aca39ac36613",
+  "CreatedAt": "2026-12-05T18:57:43.517347385Z",
+  "ArtifactName": "/src",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "go.mod",
+      "Class": "lang-pkgs",
+      "Type": "gomod",
+      "Packages": [
+        {
+          "ID": "example.com/boop-fixture",
+          "Name": "example.com/boop-fixture",
+          "Identifier": {
+            "PURL": "pkg:golang/example.com/boop-fixture",
+            "UID": "487a3bdfd9fb2c46"
+          },
+          "Relationship": "root",
+          "DependsOn": [
+            "github.com/gin-gonic/gin@v1.6.0",
+            "golang.org/x/text@v0.3.5"
+          ],
+          "AnalyzedBy": "gomod"
+        },
+        {
+          "ID": "github.com/gin-gonic/gin@v1.6.0",
+          "Name": "github.com/gin-gonic/gin",
+          "Identifier": {
+            "PURL": "pkg:golang/github.com/gin-gonic/gin@v1.6.0",
+            "UID": "16c5b3f1ae55a7c4"
+          },
+          "Version": "v1.6.0",
+          "Relationship": "direct",
+          "AnalyzedBy": "gomod"
+        },
+        {
+          "ID": "golang.org/x/text@v0.3.5",
+          "Name": "golang.org/x/text",
+          "Identifier": {
+            "PURL": "pkg:golang/golang.org/x/text@v0.3.5",
+            "UID": "a04dac5700357750"
+          },
+          "Version": "v0.3.5",
+          "Relationship": "direct",
+          "AnalyzedBy": "gomod"
+        }
+      ]
+    }
+  ]
+}

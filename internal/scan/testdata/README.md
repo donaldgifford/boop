@@ -1,0 +1,42 @@
+# Scanner output fixtures
+
+Real output of the three pinned scanner images (IMPL-0007 task 1.12),
+for the parser golden tests of phases 6 to 8 and the stub scanner image
+(`test/stub-scanner`).
+
+## Trees
+
+`trees.txtar` holds four small fixture repositories, kept in one
+archive so this repository's own dependency tooling never reads their
+manifests. Every pinned version is old on purpose.
+
+| Tree | Contents | Recorded |
+| - | - | - |
+| `go` | `go.mod` with gin 1.6.0 and x/text 0.3.5 | 3 components, 7 Grype matches |
+| `node` | `package.json`, lockfile v3 with lodash 4.17.15 and minimist 1.2.0, MIT `LICENSE` | 4 components, 7 matches, 2 Trivy licences |
+| `python` | `requirements.txt` with requests 2.19.0, Django 3.2.0, PyYAML 5.3 | 4 components, 47 matches |
+| `terraform` | a public S3 bucket ACL, SSH open to the world, a Dockerfile on Alpine 3.12 | no components, 14 Trivy misconfigurations |
+
+## Recording
+
+Recorded on 2026-12-05 with `./record.sh`, which unpacks the trees and
+runs, for each:
+
+```sh
+syft scan dir:/src -o cyclonedx-json            > syft/<tree>.cdx.json
+grype sbom:/in/<tree>.cdx.json -o json          > grype/<tree>.json
+trivy fs --quiet --scanners misconfig,secret,license \
+  --format json /src                            > trivy/<tree>.json
+```
+
+The images, pinned in `record.sh`:
+
+- `ghcr.io/anchore/syft:v1.57.2`
+- `ghcr.io/anchore/grype:v0.122.1`
+- `ghcr.io/aquasecurity/trivy:0.77.0`
+
+Grype matches against its database of the day, so a re-recording
+changes `grype/*.json` even with the same image. Bump a pin and
+re-record together; the golden tests pin each parser to this output.
+The trees are mounted at `/src`, so no host path appears in the
+output.
