@@ -292,6 +292,48 @@ func TestDiscoverInstallation_ScanPass(t *testing.T) {
 	}
 }
 
+// TestDiscoverInstallation_ScanOnboardingRules: archived repositories
+// never, forks only with include_forks, and neither an excluded owner
+// nor an excluded repository (IMPL-0007 5.8, DESIGN-0007 OQ5).
+func TestDiscoverInstallation_ScanOnboardingRules(t *testing.T) {
+	t.Parallel()
+	repos := []fakegithub.Repo{
+		{ID: 1, Slug: "acme/api", DefaultBranch: "main"},
+		{ID: 2, Slug: "acme/old", DefaultBranch: "main", Archived: true},
+		{ID: 3, Slug: "acme/fork", DefaultBranch: "main", Fork: true},
+		{ID: 4, Slug: "Archive/thing", DefaultBranch: "main"},
+		{ID: 5, Slug: "acme/Large-Fixtures", DefaultBranch: "main"},
+		{ID: 6, Slug: "acme/web", DefaultBranch: "trunk"},
+	}
+	for name, tt := range map[string]struct {
+		scans *config.Scans
+		want  []int64
+	}{
+		"defaults":      {&config.Scans{}, []int64{1, 4, 5, 6}},
+		"include forks": {&config.Scans{IncludeForks: true}, []int64{1, 3, 4, 5, 6}},
+		"exclude": {
+			&config.Scans{ExcludeOwners: []string{"archive"}, ExcludeRepos: []string{"acme/large-fixtures"}},
+			[]int64{1, 6},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newDiscovery(t, fastFake(t, repos), config.ProbeGraphQL, func(d *activities.Deps) { d.Config.Scans = tt.scans })
+			if _, err := h.env.ExecuteActivity(workflows.DiscoverInstallationActivity,
+				&workflows.DiscoverInput{App: "main", InstallationID: 1, Scan: true}); err != nil {
+				t.Fatalf("DiscoverInstallation: %v", err)
+			}
+			want := make([]string, len(tt.want))
+			for i, id := range tt.want {
+				want[i] = workflows.ScanWorkflowID(id)
+			}
+			if got := h.start.ids(); !slices.Equal(got, want) {
+				t.Errorf("signalled %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 func equalDiscovered(a, b *workflows.Discovered) bool {
 	return a.Slug == b.Slug && a.DefaultBranch == b.DefaultBranch && a.InstallationID == b.InstallationID &&
 		a.DiscoveryInterval == b.DiscoveryInterval && slices.Equal(a.Extends, b.Extends) && a.Record == b.Record
