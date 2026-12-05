@@ -38,6 +38,39 @@ type statusReader struct {
 	Reader
 
 	pingErr error
+	// security counts reads of the security tables, which the status
+	// page must never make (DESIGN-0006 § Authorisation).
+	security int
+}
+
+func (r *statusReader) Findings(context.Context, store.Scope, bool, *db.ListFindingsParams) ([]db.ListFindingsRow, error) {
+	r.security++
+	return nil, nil
+}
+
+func (r *statusReader) FindingReports(context.Context, store.Scope, bool, int64) ([]db.ListFindingReportsRow, error) {
+	r.security++
+	return nil, store.ErrNotFound
+}
+
+func (r *statusReader) Advisory(context.Context, store.Scope, string) (*store.AdvisoryDetail, error) {
+	r.security++
+	return nil, store.ErrNotFound
+}
+
+func (r *statusReader) Components(context.Context, *db.ListComponentsParams) ([]db.Component, error) {
+	r.security++
+	return nil, nil
+}
+
+func (r *statusReader) Scans(context.Context, *db.ListScansParams) ([]db.ListScansRow, error) {
+	r.security++
+	return nil, nil
+}
+
+func (r *statusReader) SBOM(context.Context, *db.GetSBOMParams) (*db.Sbom, error) {
+	r.security++
+	return nil, store.ErrNotFound
 }
 
 func (r *statusReader) Ping(context.Context) error { return r.pingErr }
@@ -78,11 +111,17 @@ var statusNames = map[string]bool{
 }
 
 // TestStatus_PrivacyGuard: the status page carries no free text outside
-// the allowlist, and its names come from a closed set.
+// the allowlist, its names come from a closed set, and it reads nothing
+// from the security tables, so it gains no field from them.
+// TestAPI_StatusIgnoresSecurityData proves the same over Postgres.
 func TestStatus_PrivacyGuard(t *testing.T) {
 	t.Parallel()
-	page := NewStatusPage(&StatusOptions{Reader: &statusReader{}, Temporal: &statusTemporal{pollers: 2}, Version: "v1.2.3"})
+	reader := &statusReader{}
+	page := NewStatusPage(&StatusOptions{Reader: reader, Temporal: &statusTemporal{pollers: 2}, Version: "v1.2.3"})
 	page.Refresh(t.Context())
+	if reader.security != 0 {
+		t.Errorf("the status page made %d security reads, want none", reader.security)
+	}
 	b, err := json.Marshal(page.Current())
 	if err != nil {
 		t.Fatal(err)

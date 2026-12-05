@@ -429,9 +429,9 @@ They return empty lists until a producer exists.
   to operators only.
 - [x] 4.4 `/capabilities` is computed from the config: `findings`,
   `scans`, `imports`, `effects`, `images`, `policy`, `assessment`.
-- [ ] 4.5 The status page's privacy-guard test is extended to prove
+- [x] 4.5 The status page's privacy-guard test is extended to prove
   `/status` gains no field from the new tables.
-- [ ] 4.6 Tests: the contract tests for each endpoint; every endpoint
+- [x] 4.6 Tests: the contract tests for each endpoint; every endpoint
   in the owner-visibility matrix.
 <!--docz:tasks:end-->
 
