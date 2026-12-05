@@ -519,7 +519,7 @@ The first producer: an SBOM for every scanned repository.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 6.1 `internal/scan`: the `Runner` interface, `Phase`, `Target`
+- [x] 6.1 `internal/scan`: the `Runner` interface, `Phase`, `Target`
   and a registry of runners by name.
 - [ ] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
   through the decoder of task 10.2, with golden tests over the recordings of task 1.12.
