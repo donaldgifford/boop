@@ -99,6 +99,7 @@ func rebuild(ctx context.Context, path string, batch int, stdout, stderr io.Writ
 		return err
 	}
 	log.InfoContext(ctx, "store rebuilt",
-		"events", res.Events, "unknown_kinds", res.Unknown, "missing_objects", res.MissingObjects)
+		"events", res.Events, "unknown_kinds", res.Unknown,
+		"missing_objects", res.MissingObjects, "restored_sboms", res.RestoredSBOMs)
 	return nil
 }

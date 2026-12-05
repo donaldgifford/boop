@@ -149,3 +149,9 @@ WHERE repo_id IS NOT DISTINCT FROM sqlc.narg(repo_id)
   AND state = 'open'
   AND last_seen_at <= @observed_at::timestamptz
   AND NOT (fingerprint = ANY(@fingerprints::text[]));
+
+-- name: DeleteSBOM :exec
+DELETE FROM sboms WHERE repo_id = @repo_id AND source = @source;
+
+-- name: CountComponents :one
+SELECT count(*) FROM components WHERE repo_id = @repo_id AND source = @source;

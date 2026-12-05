@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/donaldgifford/boop/internal/artifacts"
+	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/store/db"
 )
 
@@ -43,6 +44,10 @@ type RebuildResult struct {
 	// MissingObjects is how many kept their data in an object that is
 	// gone, deleted by retention, and were skipped.
 	MissingObjects int
+	// RestoredSBOMs is how many current SBOMs whose sbom.stored event
+	// had aged out were restored, with their components, from the SBOM
+	// object.
+	RestoredSBOMs int
 }
 
 // Rebuild truncates the projections and replays the log through the same
@@ -67,20 +72,40 @@ func Rebuild(
 		}
 	}()
 	q := db.New(tx)
+	sboms, err := q.ListSBOMs(ctx)
+	if err != nil {
+		return res, fmt.Errorf("read sboms: %w", err)
+	}
 	if err := q.TruncateProjections(ctx); err != nil {
 		return res, fmt.Errorf("truncate projections: %w", err)
 	}
 
+	if err := replay(ctx, q, objects, batch, logger, &res); err != nil {
+		return res, err
+	}
+	if res.RestoredSBOMs, err = restoreSBOMs(ctx, q, objects, sboms, logger); err != nil {
+		return res, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return res, fmt.Errorf("commit rebuild: %w", err)
+	}
+	return res, nil
+}
+
+// replay applies the whole log in (occurred_at, id) order, batch events
+// at a time, counting into res.
+func replay(ctx context.Context, q *db.Queries, objects Objects, batch int, logger *slog.Logger, res *RebuildResult) error {
 	after := db.ListEventsAfterParams{Batch: i32(batch)}
 	for {
 		rows, err := q.ListEventsAfter(ctx, after)
 		if err != nil {
-			return res, fmt.Errorf("read events: %w", err)
+			return fmt.Errorf("read events: %w", err)
 		}
 		for i := range rows {
 			e, ok, err := eventOf(&rows[i])
 			if err != nil {
-				return res, err
+				return err
 			}
 			if !ok {
 				res.Unknown++
@@ -91,25 +116,82 @@ func Rebuild(
 				res.MissingObjects++
 				continue
 			} else if err != nil {
-				return res, err
+				return err
 			}
 			if err := apply(ctx, q, &e); err != nil {
-				return res, err
+				return err
 			}
 			res.Events++
 		}
 		if len(rows) < batch {
-			break
+			return nil
 		}
 		last := rows[len(rows)-1]
 		after.AfterOccurredAt, after.AfterID = last.OccurredAt, last.ID
 		logger.DebugContext(ctx, "rebuild progress", "events", res.Events, "at", last.OccurredAt)
 	}
+}
 
-	if err := tx.Commit(ctx); err != nil {
-		return res, fmt.Errorf("commit rebuild: %w", err)
+// restoreSBOMs puts back each SBOM the log no longer reproduces, its
+// sbom.stored event having aged out, with its components read from the
+// SBOM object (DESIGN-0006 § Object storage). An SBOM the log does
+// reproduce, or a newer one, is left as the replay made it. Without an
+// object store, or with the object gone, the SBOM stays dropped.
+func restoreSBOMs(ctx context.Context, q *db.Queries, objects Objects, before []db.Sbom, logger *slog.Logger) (int, error) {
+	if objects == nil {
+		return 0, nil
 	}
-	return res, nil
+
+	restored := 0
+	for i := range before {
+		s := &before[i]
+		n, err := q.UpsertSBOM(ctx, db.UpsertSBOMParams{
+			RepoID: s.RepoID, Source: s.Source, CommitSha: s.CommitSha, Format: s.Format,
+			ObjectKey: s.ObjectKey, Sha256: s.Sha256, ComponentCount: s.ComponentCount,
+			GeneratedAt: s.GeneratedAt,
+		})
+		if err != nil {
+			return restored, fmt.Errorf("restore sbom %d/%s: %w", s.RepoID, s.Source, err)
+		}
+		if n == 0 {
+			continue // the replay holds a newer SBOM
+		}
+		if done, err := alreadyReplayed(ctx, q, s); err != nil || done {
+			if err != nil {
+				return restored, err
+			}
+			continue
+		}
+
+		data, err := objects.Get(ctx, s.ObjectKey, s.Sha256)
+		if err != nil {
+			logger.WarnContext(ctx, "rebuild could not restore an SBOM", "key", s.ObjectKey, "error", err)
+			if derr := q.DeleteSBOM(ctx, db.DeleteSBOMParams{RepoID: s.RepoID, Source: s.Source}); derr != nil {
+				return restored, derr
+			}
+			continue
+		}
+		cs, err := findings.ComponentsFromCycloneDX(data)
+		if err != nil {
+			return restored, fmt.Errorf("restore sbom %s: %w", s.ObjectKey, err)
+		}
+		if err := replaceComponents(ctx, q, s.RepoID, s.Source, cs); err != nil {
+			return restored, err
+		}
+		restored++
+	}
+
+	return restored, nil
+}
+
+// alreadyReplayed reports whether the replay applied s itself: then its
+// components are already the event's, and nothing is restored.
+func alreadyReplayed(ctx context.Context, q *db.Queries, s *db.Sbom) (bool, error) {
+	n, err := q.CountComponents(ctx, db.CountComponentsParams{RepoID: s.RepoID, Source: s.Source})
+	if err != nil {
+		return false, fmt.Errorf("count components %d/%s: %w", s.RepoID, s.Source, err)
+	}
+	return n > 0 || s.ComponentCount == 0, nil
 }
 
 // eventOf decodes a stored row. It reports false for a kind this boopd

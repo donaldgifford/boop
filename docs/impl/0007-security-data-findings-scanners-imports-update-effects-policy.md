@@ -386,7 +386,7 @@ their data.
 - [x] 3.3 `findings.synced` over the inline cap carries an object key,
   and its apply reads the object (DESIGN-0006 OQ7). The cap is the one
   `RunResult.Dependencies` uses.
-- [ ] 3.4 `components` can be rebuilt from the SBOM object when the
+- [x] 3.4 `components` can be rebuilt from the SBOM object when the
   event that carried it has aged out.
 - [ ] 3.5 `StoreMaintenanceWorkflow` gains the four retention passes:
   resolved findings, `scans` rows, older SBOM objects, raw scan

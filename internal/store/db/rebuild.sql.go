@@ -78,6 +78,42 @@ func (q *Queries) ListEventsAfter(ctx context.Context, arg ListEventsAfterParams
 	return items, nil
 }
 
+const listSBOMs = `-- name: ListSBOMs :many
+SELECT repo_id, source, commit_sha, format, object_key, sha256, component_count, generated_at
+FROM sboms
+ORDER BY repo_id, source
+`
+
+// ListSBOMs is every current SBOM, read before a rebuild truncates them.
+func (q *Queries) ListSBOMs(ctx context.Context) ([]Sbom, error) {
+	rows, err := q.db.Query(ctx, listSBOMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Sbom
+	for rows.Next() {
+		var i Sbom
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Source,
+			&i.CommitSha,
+			&i.Format,
+			&i.ObjectKey,
+			&i.Sha256,
+			&i.ComponentCount,
+			&i.GeneratedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const truncateProjections = `-- name: TruncateProjections :exec
 TRUNCATE installations, repositories, runs, branch_updates, dependencies,
     pull_requests, dashboard_items, webhook_deliveries, discovery_passes, dashboards,

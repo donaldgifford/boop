@@ -10,6 +10,22 @@ import (
 	"time"
 )
 
+const countComponents = `-- name: CountComponents :one
+SELECT count(*) FROM components WHERE repo_id = $1 AND source = $2
+`
+
+type CountComponentsParams struct {
+	RepoID int64
+	Source string
+}
+
+func (q *Queries) CountComponents(ctx context.Context, arg CountComponentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countComponents, arg.RepoID, arg.Source)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteAdvisories = `-- name: DeleteAdvisories :exec
 DELETE FROM advisories WHERE id = ANY($1::text[])
 `
@@ -30,6 +46,20 @@ type DeleteComponentsParams struct {
 
 func (q *Queries) DeleteComponents(ctx context.Context, arg DeleteComponentsParams) error {
 	_, err := q.db.Exec(ctx, deleteComponents, arg.RepoID, arg.Source)
+	return err
+}
+
+const deleteSBOM = `-- name: DeleteSBOM :exec
+DELETE FROM sboms WHERE repo_id = $1 AND source = $2
+`
+
+type DeleteSBOMParams struct {
+	RepoID int64
+	Source string
+}
+
+func (q *Queries) DeleteSBOM(ctx context.Context, arg DeleteSBOMParams) error {
+	_, err := q.db.Exec(ctx, deleteSBOM, arg.RepoID, arg.Source)
 	return err
 }
 

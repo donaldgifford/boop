@@ -15,3 +15,9 @@ FROM events
 WHERE (occurred_at, id) > (@after_occurred_at::timestamptz, @after_id::bigint)
 ORDER BY occurred_at, id
 LIMIT @batch;
+
+-- name: ListSBOMs :many
+-- ListSBOMs is every current SBOM, read before a rebuild truncates them.
+SELECT repo_id, source, commit_sha, format, object_key, sha256, component_count, generated_at
+FROM sboms
+ORDER BY repo_id, source;
