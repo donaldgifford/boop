@@ -192,3 +192,16 @@ target "stub-oidc" {
   tags       = ["${STUB_OIDC_IMAGE}"]
   output     = ["type=docker"]
 }
+
+// The stub scanner for the scan e2e (IMPL-0007 1.11): replays recorded
+// Syft, Grype and Trivy output. Like the other stubs, never pushed.
+variable "STUB_SCANNER_IMAGE" {
+  default = "ghcr.io/donaldgifford/boopd-stub-scanner:dev"
+}
+
+target "stub-scanner" {
+  context    = "."
+  dockerfile = "test/stub-scanner/Dockerfile"
+  tags       = ["${STUB_SCANNER_IMAGE}"]
+  output     = ["type=docker"]
+}

@@ -262,7 +262,7 @@ What has to be known and in place before any schema is written.
   `dxflrs/garage`, assigns its layout, creates a bucket and a key, and
   returns the settings Garage needs. Both images are pinned by tag and
   digest with a Renovate annotation.
-- [ ] 1.11 `test/stub-scanner`: an image that replays recorded Syft,
+- [x] 1.11 `test/stub-scanner`: an image that replays recorded Syft,
   Grype and Trivy output for a fixture repository, as
   `test/stub-renovate` does for Renovate (OQ5). Bake target
   `stub-scanner`, never pushed.

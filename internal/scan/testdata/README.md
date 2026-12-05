@@ -29,6 +29,9 @@ trivy fs --quiet --scanners misconfig,secret,license \
   --format json /src                            > trivy/<tree>.json
 ```
 
+`grype/db-status.json` is `grype db status -o json` for the database
+the matches used, recorded by `record.sh` after the loop.
+
 The images, pinned in `record.sh`:
 
 - `ghcr.io/anchore/syft:v1.57.2`

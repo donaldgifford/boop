@@ -6,7 +6,8 @@
 #
 #   ./record.sh
 #
-# Writes syft/<tree>.cdx.json, grype/<tree>.json and trivy/<tree>.json.
+# Writes syft/<tree>.cdx.json, grype/<tree>.json, trivy/<tree>.json and
+# grype/db-status.json.
 # The images are the pins below; change them together with the goldens.
 
 set -euo pipefail
@@ -61,6 +62,9 @@ main() {
       "${TRIVY}" fs --quiet --scanners misconfig,secret,license \
       --format json /src >"trivy/${tree}.json"
   done
+
+  docker run --rm -v boop-grype-db:/cache -e GRYPE_DB_CACHE_DIR=/cache \
+    "${GRYPE}" db status -o json >grype/db-status.json
 }
 
 main "$@"
