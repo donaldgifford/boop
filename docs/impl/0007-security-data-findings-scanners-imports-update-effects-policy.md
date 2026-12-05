@@ -468,7 +468,7 @@ nothing else yet.
   second build, and `just e2e` imports the image. A test fails if
   `cmd/boopd` comes to import `internal/scan`, `internal/imports` or
   the classifier packages.
-- [ ] 5.3 `internal/worker`: a second registration set on the
+- [x] 5.3 `internal/worker`: a second registration set on the
   `boopd-scan` queue, with its own readiness and graceful stop.
 - [ ] 5.4 `DiscoveryWorkflow` for an App of role `scan`: no config
   probe, no pull-request reconcile, a `discovered` signal to

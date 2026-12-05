@@ -216,6 +216,21 @@ func (a *Activities) minterFor(app *config.App) (platform.Minter, error) {
 	return a.gh.App(app)
 }
 
+// RegisterScan registers the activities boopd-scan's worker runs for
+// its scan Apps: discovery, the rate-limit read and the findings
+// retention. Nothing here needs a Renovate App's key or the
+// boopd_worker role.
+func (a *Activities) RegisterScan(r Registry) {
+	for name, fn := range map[string]any{
+		workflows.ListInstallationsActivity:    a.ListInstallations,
+		workflows.DiscoverInstallationActivity: a.DiscoverInstallation,
+		workflows.ReadRateLimitActivity:        a.ReadRateLimit,
+		workflows.MaintainFindingsActivity:     a.MaintainFindings,
+	} {
+		r.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+}
+
 // Register registers every activity on r under its workflows package
 // name. The budget activity registers separately (Budget.Register).
 func (a *Activities) Register(r Registry) {
