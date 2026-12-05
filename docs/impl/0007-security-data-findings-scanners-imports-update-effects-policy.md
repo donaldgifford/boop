@@ -620,6 +620,13 @@ Vulnerability findings that follow the database, not the last push.
 - Replacing the database fixture changes the findings without a scan
   Job.
 - Matching makes no request to GitHub.
+
+Note (2026-12-05): the criteria pass in unit tests: `TestMatchSBOMs`
+(one finding and its advisory from a match), `TestMatchSBOMs_NewDatabaseNoScan`
+(a newer database fixture changes the findings with no scan Job) and
+the activity's dependencies (`MatchSBOMs` reads the store and the
+object store only; it holds no GitHub client). The k3d run is 21.1's
+`test/e2e/scan_test.go`.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

@@ -42,7 +42,12 @@ limitations under the License.
 // after the last scan) and at once for an operator's rescan; each scan
 // takes the planned installation's budget lease and a capacity/scans
 // lease (a CapacityWorkflow of kind LeaseScans), runs RunScan and
-// RecordScan, and backs off on failure (IMPL-0007 Phase 6).
+// RecordScan, and backs off on failure (IMPL-0007 Phase 6). A scan that
+// stored an SBOM then matches it at once (MatchSBOMs). MatchWorkflow
+// (match.go), on a match/<runner> Schedule, checks the runner's
+// vulnerability database (CheckVulnDB) and matches every SBOM not yet
+// matched at its version; a stale database records findings but
+// resolves none (IMPL-0007 Phase 7).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 

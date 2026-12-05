@@ -14,9 +14,12 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package scanrun holds boopd-scan's scan activities (IMPL-0007 6.6):
-// RunScan drives one scan Job and RecordScan parses its outputs into the
-// store's events. It sits under internal/scan so boopd never imports it;
+// Package scanrun holds boopd-scan's scan activities (IMPL-0007 6.6,
+// Phase 7): RunScan drives one scan Job and RecordScan parses its
+// outputs into the store's events; CheckVulnDB updates and reads a
+// match runner's database in a Job, and MatchSBOMs matches batches of
+// stored SBOMs in match Jobs, recording one findings set per
+// repository. It sits under internal/scan so boopd never imports it;
 // cmd/boopd-scan registers it on the scan worker.
 package scanrun
 
