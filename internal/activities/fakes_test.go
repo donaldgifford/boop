@@ -20,13 +20,18 @@ type fakeGitHub struct {
 	// fresh replaces an installation's client on Forget.
 	fresh  map[int64]*fakeInstall
 	forgot []int64
+	// via is the App each installation client was asked for with.
+	via map[int64]string
 }
 
 func (f *fakeGitHub) App(app *config.App) (activities.AppAPI, error) {
 	return f.apps[app.Name], nil
 }
 
-func (f *fakeGitHub) Installation(_ *config.App, id int64, _ []string) (activities.InstallationAPI, error) {
+func (f *fakeGitHub) Installation(app *config.App, id int64, _ []string) (activities.InstallationAPI, error) {
+	if f.via != nil {
+		f.via[id] = app.Name
+	}
 	return f.installs[id], nil
 }
 

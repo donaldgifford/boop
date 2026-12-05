@@ -104,6 +104,29 @@ func TestReadRateLimit_LearnsAppFromListings(t *testing.T) {
 	}
 }
 
+// boopd-scan's activities hold only the scan Apps (Config.ForRole), so
+// an InstallationWorkflow on boopd-scan reads /rate_limit through the
+// scan App's key, never boop-bot's (IMPL-0007 5.6).
+func TestReadRateLimit_ScanAppKey(t *testing.T) {
+	t.Parallel()
+	cfg := (&config.Config{Apps: []*config.App{
+		{Name: "boop-bot", AppID: 1, Role: config.RoleRenovate},
+		{Name: "boop-scan", AppID: 2, Role: config.RoleScan},
+	}}).ForRole(config.RoleScan)
+	gh := &fakeGitHub{
+		apps:     map[string]*fakeApp{"boop-scan": {installs: []platform.Installation{{ID: 20}}}},
+		installs: map[int64]*fakeInstall{20: {readings: readings(time.Unix(1000, 0))}},
+		via:      map[int64]string{},
+	}
+	env := newEnv(t, gh, cfg.Apps...)
+	if _, err := env.ExecuteActivity(workflows.ReadRateLimitActivity, &workflows.ReadRateLimitInput{InstallationID: 20}); err != nil {
+		t.Fatalf("ReadRateLimit: %v", err)
+	}
+	if gh.via[20] != "boop-scan" {
+		t.Errorf("read through %q, want boop-scan", gh.via[20])
+	}
+}
+
 func checkRepo(t *testing.T, env *testsuite.TestActivityEnvironment, installationID int64) (*workflows.CheckRepoResult, error) {
 	t.Helper()
 	val, err := env.ExecuteActivity(workflows.CheckRepoActivity, &workflows.CheckRepoInput{InstallationID: installationID, RepoID: 42})

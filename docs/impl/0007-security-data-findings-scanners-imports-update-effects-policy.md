@@ -476,7 +476,7 @@ nothing else yet.
   recorded histories proving Renovate discovery is unchanged.
 - [x] 5.5 The `discovery/<app>` Schedule of each scan App targets the
   `boopd-scan` queue.
-- [ ] 5.6 `InstallationWorkflow` runs for each scan App's
+- [x] 5.6 `InstallationWorkflow` runs for each scan App's
   installations with `ReadRateLimit` through that App's key.
 - [ ] 5.7 `CapacityWorkflow` gains the second cap,
   `scans.max_concurrent`, with its own lease kind. Replay tests.
