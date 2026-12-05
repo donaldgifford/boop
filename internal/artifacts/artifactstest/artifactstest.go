@@ -22,14 +22,13 @@ limitations under the License.
 // AWS emulator that works with the SDK's defaults, and Garage, the
 // homelab's store, which needs path-style addressing and checksums only
 // when required. Each runs a pinned image through testcontainers-go,
-// returns Settings with a bucket ready to use, and is removed when the
-// test finishes.
+// returns an artifacts.Config with a bucket ready to use, and is
+// removed when the test finishes.
 package artifactstest
 
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"regexp"
 	"strings"
@@ -41,6 +40,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/donaldgifford/boop/internal/artifacts"
 )
 
 // The pinned images, by tag and digest.
@@ -55,13 +56,6 @@ const (
 // Bucket is the bucket each store is started with.
 const Bucket = "boopd-artifacts"
 
-// Checksum modes, as store.artifacts names them. Empty is the SDK's
-// default (when_supported).
-const (
-	ChecksumWhenSupported = "when_supported"
-	ChecksumWhenRequired  = "when_required"
-)
-
 // Garage's fixed test credentials. An access key ID is "GK" and 24 hex
 // digits, a secret 64 hex digits.
 const (
@@ -70,25 +64,9 @@ const (
 	garageRegion = "garage"
 )
 
-// Settings is what a client needs to reach a store: the fields of
-// store.artifacts and the credential its Secret would hold.
-type Settings struct {
-	Endpoint        string
-	Bucket          string
-	Region          string
-	AccessKeyID     string
-	SecretAccessKey string
-
-	// PathStyle, RequestChecksum and ResponseChecksum are left at the
-	// zero value, the SDK's default, unless the store needs otherwise.
-	PathStyle        bool
-	RequestChecksum  string
-	ResponseChecksum string
-}
-
-// Floci runs floci/floci and returns settings at the SDK's defaults,
+// Floci runs floci/floci and returns a config at the SDK's defaults,
 // with Bucket created.
-func Floci(tb testing.TB) Settings {
+func Floci(tb testing.TB) *artifacts.Config {
 	tb.Helper()
 
 	ctx := tb.Context()
@@ -107,18 +85,18 @@ func Floci(tb testing.TB) Settings {
 		tb.Fatalf("artifactstest: floci endpoint: %v", err)
 	}
 
-	s := Settings{
+	cfg := &artifacts.Config{
 		Endpoint:        endpoint,
 		Bucket:          Bucket,
 		Region:          "us-east-1",
 		AccessKeyID:     "test",
 		SecretAccessKey: "test",
 	}
-	if _, err := Client(&s).CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(Bucket)}); err != nil {
+	if _, err := S3(cfg).CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(Bucket)}); err != nil {
 		tb.Fatalf("artifactstest: create bucket on floci: %v", err)
 	}
 
-	return s
+	return cfg
 }
 
 // garageConfig is a one-node Garage with its S3 API on 3900.
@@ -140,9 +118,9 @@ root_domain = ".s3.garage.localhost"
 var nodeID = regexp.MustCompile(`^([0-9a-f]{64})@`)
 
 // Garage runs dxflrs/garage as one node, assigns its layout, creates
-// Bucket and a key that owns it, and returns the settings Garage
-// needs: path-style addressing and both checksums when required.
-func Garage(tb testing.TB) Settings {
+// Bucket and a key that owns it, and returns the config Garage needs:
+// path-style addressing and both checksums when required.
+func Garage(tb testing.TB) *artifacts.Config {
 	tb.Helper()
 
 	ctx := tb.Context()
@@ -184,15 +162,15 @@ func Garage(tb testing.TB) Settings {
 		tb.Fatalf("artifactstest: garage endpoint: %v", err)
 	}
 
-	return Settings{
+	return &artifacts.Config{
 		Endpoint:         endpoint,
 		Bucket:           Bucket,
 		Region:           garageRegion,
 		AccessKeyID:      garageKeyID,
 		SecretAccessKey:  garageSecret,
 		PathStyle:        true,
-		RequestChecksum:  ChecksumWhenRequired,
-		ResponseChecksum: ChecksumWhenRequired,
+		RequestChecksum:  artifacts.ChecksumWhenRequired,
+		ResponseChecksum: artifacts.ChecksumWhenRequired,
 	}
 }
 
@@ -216,24 +194,20 @@ func garage(ctx context.Context, tb testing.TB, ctr testcontainers.Container, ar
 	return string(out)
 }
 
-// Client returns an S3 client for s that sets only what s sets.
-func Client(s *Settings) *s3.Client {
+// S3 returns a raw S3 client for cfg, for what a test does behind the
+// artifacts client's back: creating a bucket, tampering with an object.
+func S3(cfg *artifacts.Config) *s3.Client {
 	return s3.New(s3.Options{
-		BaseEndpoint: aws.String(s.Endpoint),
-		Region:       s.Region,
-		Credentials:  credentials.NewStaticCredentialsProvider(s.AccessKeyID, s.SecretAccessKey, ""),
-		UsePathStyle: s.PathStyle,
+		BaseEndpoint: aws.String(cfg.Endpoint),
+		Region:       cfg.Region,
+		Credentials:  credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, ""),
+		UsePathStyle: cfg.PathStyle,
 	}, func(o *s3.Options) {
-		if s.RequestChecksum == ChecksumWhenRequired {
+		if cfg.RequestChecksum == artifacts.ChecksumWhenRequired {
 			o.RequestChecksumCalculation = aws.RequestChecksumCalculationWhenRequired
 		}
-		if s.ResponseChecksum == ChecksumWhenRequired {
+		if cfg.ResponseChecksum == artifacts.ChecksumWhenRequired {
 			o.ResponseChecksumValidation = aws.ResponseChecksumValidationWhenRequired
 		}
 	})
-}
-
-// String names the store in test output.
-func (s *Settings) String() string {
-	return fmt.Sprintf("%s/%s", s.Endpoint, s.Bucket)
 }

@@ -361,7 +361,7 @@ their data.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 3.1 `internal/artifacts`: `Put`, `Get`, `Stat`, `Delete` and
+- [x] 3.1 `internal/artifacts`: `Put`, `Get`, `Stat`, `Delete` and
   `List` over an S3-compatible bucket with `aws-sdk-go-v2`; keys built
   by typed helpers for `sbom/…`, `scan/…` and `import/…`; SHA-256
   computed on write and checked on read. The client takes its
@@ -369,6 +369,10 @@ their data.
   nothing the config does not (OQ3). Its tests run against both stores
   of task 1.10, and one test proves the SDK's defaults fail against
   Garage, so the documented Garage settings stay true.
+  Done: against Garage v2.6.0 the defaults fail on virtual-hosted
+  addressing; a small `PutObject` at the default request checksum
+  alone succeeded, so the test asserts that the defaults fail, not
+  which setting makes them.
 - [ ] 3.2 `internal/config`: `store.artifacts` (endpoint, bucket,
   region, `credentials_secret_ref`, `path_style`, `request_checksum`
   and `response_checksum`, each `when_supported` or `when_required`)
