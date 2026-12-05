@@ -9,6 +9,22 @@ import (
 	"time"
 )
 
+type Advisory struct {
+	ID          string
+	Aliases     []string
+	Summary     string
+	Severity    string
+	Cvss        *float64
+	CvssVector  string
+	Epss        *float64
+	Kev         bool
+	PublishedAt *time.Time
+	ModifiedAt  *time.Time
+	Urls        []string
+	RangeText   string
+	UpdatedAt   time.Time
+}
+
 type BranchUpdate struct {
 	RepoID      int64
 	Branch      string
@@ -24,6 +40,17 @@ type BranchUpdate struct {
 	ToVersion   string
 	PurlFrom    *string
 	PurlTo      *string
+}
+
+type Component struct {
+	RepoID    int64
+	Source    string
+	Purl      string
+	PurlBase  string
+	Version   string
+	Distro    string
+	Scope     string
+	Locations []string
 }
 
 type Dashboard struct {
@@ -107,6 +134,37 @@ type EventsDefault struct {
 	Data           json.RawMessage
 }
 
+type Finding struct {
+	ID            int64
+	Fingerprint   string
+	RepoID        *int64
+	Source        string
+	Kind          string
+	AdvisoryID    *string
+	RuleID        *string
+	Purl          *string
+	PurlBase      *string
+	Version       *string
+	Distro        *string
+	FixedVersions []string
+	FixState      string
+	Severity      string
+	Location      json.RawMessage
+	Title         string
+	State         string
+	FirstSeenAt   time.Time
+	LastSeenAt    time.Time
+	ResolvedAt    *time.Time
+	ScanID        *string
+}
+
+type FindingSet struct {
+	RepoID     int64
+	Source     string
+	ObservedAt time.Time
+	ScanID     string
+}
+
 type Installation struct {
 	ID           int64
 	App          string
@@ -164,6 +222,31 @@ type Run struct {
 	Spend            json.RawMessage
 	Problems         json.RawMessage
 	UpdatedAt        time.Time
+}
+
+type Sbom struct {
+	RepoID         int64
+	Source         string
+	CommitSha      string
+	Format         string
+	ObjectKey      string
+	Sha256         string
+	ComponentCount int32
+	GeneratedAt    time.Time
+}
+
+type Scan struct {
+	ID            string
+	RepoID        *int64
+	Source        string
+	SourceVersion string
+	CommitSha     string
+	DbVersion     string
+	Outcome       string
+	StartedAt     time.Time
+	FinishedAt    *time.Time
+	CauseKey      *string
+	UpdatedAt     time.Time
 }
 
 type StoreMetum struct {

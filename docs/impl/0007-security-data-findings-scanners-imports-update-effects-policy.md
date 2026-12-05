@@ -309,7 +309,7 @@ DESIGN-0006's data model, with no producer.
 - [x] 2.3 `internal/findings`: the Go types (`Scan`, `SBOM`,
   `Component`, `Advisory`, `Finding`, `Result` with its full or partial
   mark), the five-level severity map and the fingerprint function.
-- [ ] 2.4 `internal/store/migrations/0008_findings.sql`: `scans`,
+- [x] 2.4 `internal/store/migrations/0008_findings.sql`: `scans`,
   `sboms`, `components`, `advisories`, `findings` and the indexes of
   DESIGN-0006 § Data Model.
 - [ ] 2.5 `0009_findings_grants.sql`: `boopd_scan` (INSERT on `events`;
