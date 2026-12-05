@@ -51,6 +51,7 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Dest, "dest", "/src", "directory to unpack into")
 	fs.Int64Var(&o.MaxBytes, "max-bytes", 2<<30, "tarball cap")
 	tools := fs.String("tools", "", "directory to copy boopd-scan into for the runners' wrapper")
+	termLog := fs.String("termination-log", "", "where the tarball's size is written, for the worker's metrics")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || o.Slug == "" || o.SHA == "" {
 		return exitUsage
 	}
@@ -69,6 +70,11 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	n, err := scan.Fetch(ctx, o)
+	if *termLog != "" && n > 0 {
+		if werr := os.WriteFile(*termLog, []byte(strconv.FormatInt(n, 10)), 0o600); werr != nil {
+			write(stderr, 0, "boopd-scan fetch: write %s: %v\n", *termLog, werr)
+		}
+	}
 	if errors.Is(err, scan.ErrTooLarge) {
 		return write(stderr, jobspec.ExitTooLarge, "boopd-scan fetch: %v\n", err)
 	}

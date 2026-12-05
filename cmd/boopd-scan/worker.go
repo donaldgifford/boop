@@ -148,7 +148,7 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 		extra = append(extra, scanrun.New(&scanrun.Deps{
 			Config: cfg, GitHub: activities.NewGitHub(),
 			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
-			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Logger: log,
+			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Logger: log, Metrics: metrics,
 		}))
 	}
 

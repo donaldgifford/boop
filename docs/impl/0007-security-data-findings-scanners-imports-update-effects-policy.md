@@ -557,7 +557,7 @@ The first producer: an SBOM for every scanned repository.
   recorded as recheck does.
 - [x] 6.10 Failure handling of DESIGN-0007 § Failure handling: a
   partial outcome is recorded and never resolves a finding.
-- [ ] 6.11 Metrics: scans by outcome and runner, duration, tarball
+- [x] 6.11 Metrics: scans by outcome and runner, duration, tarball
   size, components per SBOM.
 - [ ] 6.12 Tests: Temporal test-suite tests for settle, min-interval,
   cadence and rescan; a replay test; the Job golden.

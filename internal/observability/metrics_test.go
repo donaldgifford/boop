@@ -65,6 +65,9 @@ func TestMetrics_Names(t *testing.T) {
 	m.DashboardParse("parsed")
 	m.APIRequest("GET /api/v1/me", "200", 4*time.Millisecond)
 	m.APIAuthFailure("expired")
+	m.ScanRunner("syft", "Succeeded")
+	m.ScanFinished("Succeeded", time.Minute, 4096)
+	m.SBOMStored("syft", 120)
 
 	got := collect(t, reader)
 	names := make([]string, 0, len(got))
@@ -94,6 +97,10 @@ func TestMetrics_Names(t *testing.T) {
 		"boopd_runs_needs_sandbox_total",
 		"boopd_runs_total",
 		"boopd_sandbox_ready",
+		"boopd_sbom_components",
+		"boopd_scan_duration_seconds",
+		"boopd_scan_tarball_bytes",
+		"boopd_scans_total",
 		"boopd_store_append_seconds",
 		"boopd_store_append_total",
 		"boopd_token_mints_total",
@@ -119,6 +126,7 @@ func TestMetrics_Names(t *testing.T) {
 		"boopd_sandbox_ready":            {"runtime_class": "kata"},
 		"boopd_runs_needs_sandbox_total": {"app": "boop-bot"},
 		"boopd_floor_raised_total":       {"app": "boop-bot", "manager": "poetry", "mode": "enforce"},
+		"boopd_scans_total":              {"runner": "syft", "outcome": "Succeeded"},
 	} {
 		attrs := firstPoint(t, got[name])
 		if attrs.Len() != len(want) {

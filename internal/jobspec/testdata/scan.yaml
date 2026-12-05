@@ -95,6 +95,8 @@ spec:
         - /tools
         - --max-bytes
         - "2147483648"
+        - --termination-log
+        - /dev/termination-log
         env:
         - name: BOOPD_SCAN_TOKEN
           valueFrom:

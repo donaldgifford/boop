@@ -72,6 +72,33 @@ func (m *memStore) kinds() []store.Kind {
 	return out
 }
 
+// memMetrics records scan metrics.
+type memMetrics struct {
+	mu         sync.Mutex
+	runners    []string
+	outcome    string
+	tarball    int64
+	components []int
+}
+
+func (m *memMetrics) ScanRunner(runner, outcome string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.runners = append(m.runners, runner+"="+outcome)
+}
+
+func (m *memMetrics) ScanFinished(outcome string, _ time.Duration, tarball int64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.outcome, m.tarball = outcome, tarball
+}
+
+func (m *memMetrics) SBOMStored(_ string, n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.components = append(m.components, n)
+}
+
 // memObjects serves objects by key.
 type memObjects map[string][]byte
 
@@ -136,9 +163,21 @@ func runScan(
 	main *corev1.ContainerStatus,
 ) (*workflows.ScanRunResult, *fakegithub.Server, *fake.Clientset) {
 	t.Helper()
+	res, gh, cs, _ := runScanMetrics(t, phase, inits, main)
+	return res, gh, cs
+}
+
+func runScanMetrics(
+	t *testing.T,
+	phase corev1.PodPhase,
+	inits []*corev1.ContainerStatus,
+	main *corev1.ContainerStatus,
+) (*workflows.ScanRunResult, *fakegithub.Server, *fake.Clientset, *memMetrics) {
+	t.Helper()
 	gh := fakegithub.New(t)
 	gh.AddApp(fakegithub.App{ID: 2, Installations: []fakegithub.Installation{{ID: 20, Account: "acme"}}})
 	gh.SetRepos(fakegithub.Repo{ID: 7, Slug: "acme/api", DefaultBranch: "main"})
+	m := &memMetrics{}
 	cs := fake.NewClientset()
 	// The API server sets a Job's UID; the fake does not.
 	cs.PrependReactor("create", "jobs", func(a k8stesting.Action) (bool, runtime.Object, error) {
@@ -149,7 +188,7 @@ func runScan(
 	a := scanrun.New(&scanrun.Deps{
 		Config: scanConfig(gh), GitHub: activities.NewGitHub(),
 		Runner: kube.NewRunner(cs, ns, kube.WithPollInterval(20*time.Millisecond), kube.WithDeleteTimeout(time.Second)),
-		Image:  "ghcr.io/donaldgifford/boopd-scan:dev",
+		Image:  "ghcr.io/donaldgifford/boopd-scan:dev", Metrics: m,
 	})
 	res, err := a.RunScan(t.Context(), &workflows.RunScanInput{
 		ScanID: "s1", App: "boop-scan", InstallationID: 20, RepoID: 7, Slug: "acme/api", DefaultBranch: "main",
@@ -157,7 +196,7 @@ func runScan(
 	if err != nil {
 		t.Fatalf("RunScan: %v", err)
 	}
-	return res, gh, cs
+	return res, gh, cs, m
 }
 
 func report(t *testing.T, rep *scan.Report) string {
@@ -176,7 +215,12 @@ func TestRunScan_Succeeded(t *testing.T) {
 	t.Parallel()
 	key := "sbom/7/" + fakegithub.DefaultHeadSHA + "/syft.cyclonedx-json.json"
 	msg := report(t, &scan.Report{Exits: map[string]int{"syft": 0}, Objects: []scan.ReportObject{{Runner: "syft", Key: key, SHA256: "abc", Size: 9}}})
-	res, gh, cs := runScan(t, corev1.PodSucceeded, []*corev1.ContainerStatus{done("fetch", 0, ""), done("syft", 0, "")}, done("upload", 0, msg))
+	res, gh, cs, m := runScanMetrics(t, corev1.PodSucceeded,
+		[]*corev1.ContainerStatus{done("fetch", 0, "4096"), done("syft", 0, "")}, done("upload", 0, msg))
+	if res.TarballBytes != 4096 || m.tarball != 4096 || m.outcome != workflows.ScanSucceeded ||
+		!slices.Equal(m.runners, []string{"syft=Succeeded"}) {
+		t.Errorf("tarball %d, metrics %+v", res.TarballBytes, m)
+	}
 
 	if res.Outcome != workflows.ScanSucceeded || res.CommitSHA != fakegithub.DefaultHeadSHA || !slices.Equal(res.Runners, []string{"syft"}) {
 		t.Errorf("result = %+v", res)

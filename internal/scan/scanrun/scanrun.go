@@ -29,6 +29,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,12 +78,32 @@ type Deps struct {
 	Logger *slog.Logger
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// Metrics records scans; none when nil.
+	Metrics Metrics
 }
 
 // Activities are RunScan and RecordScan.
 type Activities struct {
 	d Deps
 }
+
+// Metrics is what the scan activities record (DESIGN-0007 §
+// Observability); *observability.Metrics implements it.
+type Metrics interface {
+	// ScanRunner is boopd_scans_total{runner,outcome}.
+	ScanRunner(runner, outcome string)
+	// ScanFinished is boopd_scan_duration_seconds{outcome} and
+	// boopd_scan_tarball_bytes; zero values are not recorded.
+	ScanFinished(outcome string, duration time.Duration, tarballBytes int64)
+	// SBOMStored is boopd_sbom_components{runner}.
+	SBOMStored(runner string, components int)
+}
+
+type nopMetrics struct{}
+
+func (nopMetrics) ScanRunner(string, string)                 {}
+func (nopMetrics) ScanFinished(string, time.Duration, int64) {}
+func (nopMetrics) SBOMStored(string, int)                    {}
 
 // New returns the scan activities.
 func New(d *Deps) *Activities {
@@ -95,6 +116,9 @@ func New(d *Deps) *Activities {
 	}
 	if a.d.Now == nil {
 		a.d.Now = time.Now
+	}
+	if a.d.Metrics == nil {
+		a.d.Metrics = nopMetrics{}
 	}
 	return a
 }
@@ -224,6 +248,10 @@ func (a *Activities) RunScan(ctx context.Context, in *workflows.RunScanInput) (*
 	}
 	res.FinishedAt = a.d.Now().UTC()
 	classify(res, exits)
+	for _, r := range res.Runners {
+		a.d.Metrics.ScanRunner(r, runnerOutcome(res, r))
+	}
+	a.d.Metrics.ScanFinished(res.Outcome, res.FinishedAt.Sub(res.StartedAt), res.TarballBytes)
 	return res, nil
 }
 
@@ -293,6 +321,9 @@ func classify(res *workflows.ScanRunResult, exits *kube.JobExits) {
 	}
 	fetch, _ := exits.Container(jobspec.ScanFetchContainer)
 	upload, _ := exits.Container(jobspec.ScanUploadContainer)
+	if n, err := strconv.ParseInt(strings.TrimSpace(fetch.Message), 10, 64); err == nil {
+		res.TarballBytes = n
+	}
 	switch {
 	case fetch.Terminated && fetch.Code == jobspec.ExitTooLarge:
 		res.Outcome, res.Reason = workflows.ScanSkipped, workflows.ScanReasonTooLarge
@@ -454,6 +485,7 @@ func (a *Activities) parsed(ctx context.Context, base *store.Event, in *workflow
 		e.Data = &store.SBOMStored{V: 1, SBOM: *r.SBOM, Components: r.Components}
 		events = append(events, e)
 		n.Components = len(r.Components)
+		a.d.Metrics.SBOMStored(obj.Runner, n.Components)
 	}
 	if len(r.Findings) > 0 || full {
 		e := *base

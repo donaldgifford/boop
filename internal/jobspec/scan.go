@@ -233,6 +233,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 		Args: []string{
 			"fetch", "--api", in.APIURL, "--repo", in.Slug, "--sha", in.CommitSHA,
 			"--dest", ScanSourceDir, "--tools", ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxTarball, 10),
+			"--termination-log", corev1.TerminationMessagePathDefault,
 		},
 		Env: []corev1.EnvVar{{
 			Name: EnvScanToken,
