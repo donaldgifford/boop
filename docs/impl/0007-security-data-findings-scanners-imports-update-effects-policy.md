@@ -427,7 +427,7 @@ They return empty lists until a producer exists.
 - [x] 4.3 Handlers in `internal/api`. `/repositories/{id}/sbom` streams
   the object (DESIGN-0013 OQ7). A finding with no repository is visible
   to operators only.
-- [ ] 4.4 `/capabilities` is computed from the config: `findings`,
+- [x] 4.4 `/capabilities` is computed from the config: `findings`,
   `scans`, `imports`, `effects`, `images`, `policy`, `assessment`.
 - [ ] 4.5 The status page's privacy-guard test is extended to prove
   `/status` gains no field from the new tables.

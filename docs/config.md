@@ -95,6 +95,8 @@ store { … } # optional: the Postgres product store (DESIGN-0004)
 
 api { … } # optional: the API role's authentication and authorisation
 
+security { … } # optional: findings and SBOMs (ADR-0010); off by default
+
 app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for it
 ```
 
@@ -113,6 +115,8 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `sandbox` | block | none | The sandboxed tier: where runs of repository code execute (DESIGN-0005). |
 | `ingest` | block | defaults | Webhook ingest's path and the timings webhook events run by. |
 | `store` | block | disabled | The Postgres product store and the DSN each role reads (DESIGN-0004). |
+| `api` | block | defaults | The API role's authentication and authorisation (DESIGN-0004). |
+| `security` | block | off | Findings, SBOMs and the features built on them (ADR-0010, DESIGN-0006). |
 | `app` | block, labelled | at least one | A GitHub App whose installations are discovered. |
 
 ## renovate
@@ -600,6 +604,30 @@ api {
 | `audience` | string | required | The `aud` an access token must carry. ID tokens are refused. |
 | `name_claim` | string | `preferred_username` | The claim `/me` shows as the caller's name; the subject when absent. |
 | `groups_claim` | string | `groups` | The claim holding the caller's groups, matched against the authz file. |
+
+## security
+
+The `security` block turns on the security data (ADR-0010): findings,
+advisories, components and SBOMs (DESIGN-0006), and the features later
+designs build on them. It is off by default, behind the chart's
+`security.enabled`. An enabled block needs an enabled `store` with an
+`artifacts` block, since findings are recorded in the store and SBOMs
+kept in the bucket.
+
+```hcl
+security {
+  enabled = true
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Turns the security data on. `/api/v1/capabilities` reports `findings` on only with it. |
+
+`/api/v1/capabilities` reports each feature on only when the
+configuration that runs it is present: `findings` with this block on;
+`scans`, `imports`, `effects`, `images`, `policy` and `assessment`
+with their own blocks, which later phases of IMPL-0007 add.
 
 ## Secrets
 

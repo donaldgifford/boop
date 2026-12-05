@@ -134,8 +134,48 @@ type Config struct {
 	Store Store
 	// API is the api block, defaulted when absent; API.Auth is nil then,
 	// and `boopd api` refuses to start.
-	API  API
-	Apps []*App
+	API API
+	// Security is the security block, defaulted (and off) when absent.
+	Security Security
+	Apps     []*App
+}
+
+// Security is the security block (ADR-0010): off by default, behind the
+// chart's security.enabled.
+type Security struct {
+	// Enabled turns on findings, SBOMs and the features built on them.
+	// It needs the store and its artifacts bucket.
+	Enabled bool
+}
+
+// Capabilities is which optional features this deployment runs, as
+// /api/v1/capabilities reports them (DESIGN-0013 § Capabilities). Each
+// is on only when the configuration that runs it is present; the zero
+// value is every feature off.
+type Capabilities struct {
+	// Findings is DESIGN-0006: findings, advisories, components and
+	// SBOMs. On with security, the store and its artifacts bucket.
+	Findings bool
+	// Scans is DESIGN-0007, boopd's own scanners.
+	Scans bool
+	// Imports is DESIGN-0008, external finding sources.
+	Imports bool
+	// Effects is DESIGN-0009, which findings an update fixes.
+	Effects bool
+	// Images is DESIGN-0012, image update effects.
+	Images bool
+	// Policy is DESIGN-0010, security-prioritised pull requests.
+	Policy bool
+	// Assessment is DESIGN-0011, update assessment.
+	Assessment bool
+}
+
+// Capabilities computes the features this configuration runs. The
+// features after findings turn on as their configuration lands.
+func (c *Config) Capabilities() Capabilities {
+	return Capabilities{
+		Findings: c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil,
+	}
 }
 
 // Store is the store block: the Postgres product store (DESIGN-0004).
@@ -480,6 +520,9 @@ func (b *builder) build(raw *fileSchema) *Config {
 	cfg.Ingest = b.ingest(raw.Ingest)
 	cfg.Store = b.store(raw.Store)
 	cfg.API = buildAPI(raw.API)
+	if raw.Security != nil {
+		cfg.Security.Enabled = derefOr(raw.Security.Enabled, false)
+	}
 	cfg.Sandbox = b.sandbox(raw.Sandbox, &cfg.Runs)
 	cfg.Profiles = b.profiles(raw.Profiles)
 	for i := range raw.ProfileRules {

@@ -83,6 +83,7 @@ func (b *builder) validate(cfg *Config, raw *fileSchema) {
 	b.validateSandbox(cfg, raw)
 	b.validateStore(raw.Store)
 	b.validateAPI(raw.API)
+	b.validateSecurity(raw.Security, raw.Store)
 	b.validateApps(raw.Apps)
 }
 
@@ -126,6 +127,19 @@ func (b *builder) validateAPI(in *apiBlock) {
 	}
 	if strings.TrimSpace(a.Audience) == "" {
 		b.errorf(a.AudienceRange, "Invalid audience", "api.auth.audience must not be empty.")
+	}
+}
+
+// validateSecurity checks enabled security has what it records into:
+// an enabled store with an artifacts bucket (DESIGN-0006 § Object
+// storage).
+func (b *builder) validateSecurity(in *securityBlock, st *storeBlock) {
+	if in == nil || !derefOr(in.Enabled, false) {
+		return
+	}
+	if st == nil || !derefOr(st.Enabled, false) || st.Artifacts == nil {
+		b.errorf(in.DefRange, "Security needs the store",
+			"An enabled security block needs an enabled store with an artifacts block.")
 	}
 }
 

@@ -28,6 +28,8 @@ import (
 	"syscall"
 
 	"github.com/donaldgifford/boop/internal/api"
+	"github.com/donaldgifford/boop/internal/api/gen"
+	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/store"
@@ -67,15 +69,9 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 	if err != nil {
 		return err
 	}
-	cfg, diags := config.Load(path)
-	if _, err := diags.WriteTo(stderr); err != nil {
+	cfg, err := loadAPIConfig(path, stderr)
+	if err != nil {
 		return err
-	}
-	if diags.HasErrors() {
-		return fmt.Errorf("%s: invalid config", path)
-	}
-	if cfg.API.Auth == nil {
-		return errNoAPIAuth
 	}
 	authz, err := api.LoadAuthzConfig(cfg.API.AuthzFile)
 	if err != nil {
@@ -107,6 +103,11 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 	}
 	defer pool.Close()
 	st := store.New(pool, apiRole, metrics)
+
+	caps, objects, err := apiSecurity(ctx, cfg)
+	if err != nil {
+		return err
+	}
 
 	tcfg, err := temporal.ConfigFromEnv()
 	if err != nil {
@@ -141,6 +142,8 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 			Temporal:           c,
 			Status:             status,
 			StatusRequiresAuth: !cfg.API.StatusPublic,
+			Objects:            objects,
+			Capabilities:       caps,
 			Logger:             log,
 			Metrics:            metrics,
 		},
@@ -158,4 +161,42 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 		MetricsHandler: metricsHandler,
 		Listening:      listening,
 	})
+}
+
+// loadAPIConfig loads the file, writing its diagnostics to stderr. The
+// API role needs api.auth.
+func loadAPIConfig(path string, stderr io.Writer) (*config.Config, error) {
+	cfg, diags := config.Load(path)
+	if _, err := diags.WriteTo(stderr); err != nil {
+		return nil, err
+	}
+	if diags.HasErrors() {
+		return nil, fmt.Errorf("%s: invalid config", path)
+	}
+	if cfg.API.Auth == nil {
+		return nil, errNoAPIAuth
+	}
+	return cfg, nil
+}
+
+// apiSecurity is what the API reports at /capabilities and, when
+// findings are on, the object store SBOM downloads read; nil otherwise.
+func apiSecurity(ctx context.Context, cfg *config.Config) (gen.Capabilities, store.Objects, error) {
+	c := cfg.Capabilities()
+	caps := gen.Capabilities{
+		Findings: c.Findings, Scans: c.Scans, Imports: c.Imports, Effects: c.Effects,
+		Images: c.Images, Policy: c.Policy, Assessment: c.Assessment,
+	}
+	if !c.Findings {
+		return caps, nil, nil
+	}
+	ac, err := cfg.ArtifactsConfig()
+	if err != nil {
+		return caps, nil, err
+	}
+	objects, err := artifacts.New(ctx, ac)
+	if err != nil {
+		return caps, nil, err
+	}
+	return caps, objects, nil
 }

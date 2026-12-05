@@ -38,6 +38,7 @@ type fileSchema struct {
 	Ingest          *ingestBlock       `hcl:"ingest,block"`
 	Store           *storeBlock        `hcl:"store,block"`
 	API             *apiBlock          `hcl:"api,block"`
+	Security        *securityBlock     `hcl:"security,block"`
 	Apps            []appBlock         `hcl:"app,block"`
 }
 
@@ -77,6 +78,13 @@ type credentialsSecretBlock struct {
 	Name      string    `hcl:"name"`
 	NameRange hcl.Range `hcl:"name,attr_value_range"`
 	DefRange  hcl.Range `hcl:",def_range"`
+}
+
+// securityBlock turns on the security data (ADR-0010, DESIGN-0006):
+// findings, SBOMs and the features built on them.
+type securityBlock struct {
+	Enabled  *bool     `hcl:"enabled,optional"`
+	DefRange hcl.Range `hcl:",def_range"`
 }
 
 // apiBlock configures the API role (DESIGN-0004 § boopd.hcl).
