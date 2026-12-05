@@ -294,7 +294,7 @@ DESIGN-0006's data model, with no producer.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 2.1 `internal/purl`: canonical form through `packageurl-go`;
+- [x] 2.1 `internal/purl`: canonical form through `packageurl-go`;
   `Base(purl) (base, version, distro string)`; the `distro` rule for
   `deb`, `rpm` and `apk`.
 - [ ] 2.2 A round-trip test over every case in `purl_test.go` proving

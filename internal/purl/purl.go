@@ -17,7 +17,8 @@ limitations under the License.
 // Package purl maps a Renovate datasource and package name to a package
 // URL (https://github.com/package-url/purl-spec), the identity a security
 // correlator joins on (DESIGN-0004 § Package identity and the security
-// join).
+// join). Canonical and Base give any purl, from Renovate or a scanner,
+// the canonical form and the join key of DESIGN-0006 § Package identity.
 package purl
 
 import (
