@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0013
 title: "boop UI: security, policy and assessment views"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-30
 ---

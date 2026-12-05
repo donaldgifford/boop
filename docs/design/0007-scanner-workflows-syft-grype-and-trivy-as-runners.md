@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0007
 title: "Scanner workflows: Syft, Grype and Trivy as runners"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-29
 ---

@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0006
 title: "Findings and SBOM model: purl identity, storage and events"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-29
 ---

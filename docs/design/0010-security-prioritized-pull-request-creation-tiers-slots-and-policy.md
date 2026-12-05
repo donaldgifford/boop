@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0010
 title: "Security-prioritized pull request creation: tiers, slots and policy"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-11-29
 ---
@@ -225,10 +225,12 @@ Rules:
 **release set**: the candidate updates that hold or are granted a slot.
 The run's config then carries:
 
-1. A base rule that holds everything:
+1. A base setting that holds everything:
    `dependencyDashboardApproval: true`.
-2. One generated package rule per released update that turns approval
-   off for it and sets `prPriority` from its tier.
+2. Generated package rules for every upgrade of each released branch,
+   which turn approval off and set `prPriority` from the tier.
+   Renovate releases a branch only when all of its upgrades are
+   released, so the release set is a set of branches.
 3. `prConcurrentLimit` set to `slots + overflow`, so Renovate's own
    limit never blocks a release boopd decided on.
 
@@ -247,10 +249,27 @@ The run's config then carries:
 }
 ```
 
-These are sent with `force`, because a repository's own
-`prConcurrentLimit` or approval setting would otherwise defeat the
-policy. Everything else in the repository's config is left alone:
-grouping, schedules, automerge, labels.
+**Where each part goes** (amended 2026-12-02 from [INV-0007](../investigation/0007-generated-package-rules-matchers-force-and-annotations-on-the.md)):
+
+| Part | Sent in | Why |
+| --- | --- | --- |
+| `prConcurrentLimit` | `force` | a top-level setting; a repository's own limit must not block a release |
+| the approval gate | the run's global config | a forced gate beats every package rule, so no rule could release anything |
+| the release rules | the run's global config | `force.packageRules` replaces the repository's own rules: its grouping, automerge and labels would stop applying |
+
+The repository's config is applied after the global config, so a
+repository that sets `dependencyDashboardApproval` itself, or has a
+package rule that sets it, is not held by the gate. boopd does not
+fight that. `CheckRepo` already parses the repository's config; when
+it finds approval set there, the repository is marked **policy not
+enforced**, with the reason, in `policy_plans`, the API and the UI,
+and counted in a metric. A policy in `gate` mode on such a repository
+behaves as `prioritize`. An approval setting that arrives through a
+preset is not seen by this check and shows up as a release boopd did
+not plan, which the plan-against-result comparison reports.
+
+Everything else in the repository's config is left alone: grouping,
+schedules, automerge, labels.
 
 A box ticked in the Dependency Dashboard still releases an update.
 That is Renovate's own approval mechanism, and boopd does not interfere
@@ -442,7 +461,7 @@ Answered 2026-11-30. The body above is written to these decisions.
 | OQ | Question | Decision |
 | - | - | - |
 | 1 | How does boopd control creation? | **a**: generated Renovate config per run (approval and priority rules) |
-| 2 | Is the policy forced over repository config? | **a**: yes for the approval rule and `prConcurrentLimit` only |
+| 2 | Is the policy forced over repository config? | **a**, amended 2026-12-02: `prConcurrentLimit` only. INV-0007 showed the approval gate and the release rules cannot be forced; they go in the global config, and a repository that overrides approval is reported as policy not enforced |
 | 3 | What bounds security PRs? | **a**: slots with a small overflow for `kev` and `critical` |
 | 4 | Renovate's own vulnerability alerts in gate mode? | **a**: disabled, so one system decides |
 | 5 | Are routine updates guaranteed a slot? | **a**: yes, `reserved_routine` |

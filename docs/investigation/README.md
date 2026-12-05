@@ -21,6 +21,7 @@ Design docs, plans, and implementation docs can reference investigations by ID
 | INV-0004 | Nix flake updates in boopd Jobs | Open | 2026-10-25 | Donald Gifford | [0004-nix-flake-updates-in-boopd-jobs.md](0004-nix-flake-updates-in-boopd-jobs.md) |
 | INV-0005 | boop UI: its own app on the design system, or a backend of repo-guardian's UI | Concluded | 2026-11-19 | Donald Gifford | [0005-boop-ui-its-own-app-on-the-design-system-or-a-backend-of-repo.md](0005-boop-ui-its-own-app-on-the-design-system-or-a-backend-of-repo.md) |
 | INV-0006 | Image update effects: digests in Renovate's report, and image fixes in policy tiers | Concluded | 2026-11-30 | Donald Gifford | [0006-image-update-effects-digests-in-renovates-report-and-image.md](0006-image-update-effects-digests-in-renovates-report-and-image.md) |
+| INV-0007 | Generated package rules: matchers, force and annotations on the pinned Renovate | Concluded | 2026-12-02 | Donald Gifford | [0007-generated-package-rules-matchers-force-and-annotations-on-the.md](0007-generated-package-rules-matchers-force-and-annotations-on-the.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
 <!-- BEGIN DOCZ AUTO-GENERATED -->

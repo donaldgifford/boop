@@ -1,7 +1,7 @@
 ---
 id: IMPL-0007
 title: "Security data: findings, scanners, imports, update effects, policy, assessment and UI"
-status: Draft
+status: In Progress
 author: Donald Gifford
 created: 2026-12-02
 ---
@@ -17,6 +17,7 @@ created: 2026-12-02
 - [Scope](#scope)
   - [In Scope](#in-scope)
   - [Out of Scope](#out-of-scope)
+- [Working Rules](#working-rules)
 - [Implementation Phases](#implementation-phases)
   - [Phase 1: Decisions, spikes and the test harness](#phase-1-decisions-spikes-and-the-test-harness)
     - [Tasks](#tasks)
@@ -166,6 +167,44 @@ requests and the homelab.
 <!--docz:out-of-scope:end-->
 <!--docz:scope:end-->
 
+## Working Rules
+
+For whoever works this plan, a person or an agent in a loop. Decided
+2026-12-02.
+
+- **Order.** Phases in number order. The next task is the first
+  unchecked one that is not marked (human). Check a task off in the
+  commit that completes it.
+- **Branches and pull requests.** One branch per milestone, named
+  `feat/impl-0007-<milestone>`, each stacked on the one before, one
+  pull request per milestone (task 22.1) labelled `minor`. Do not
+  merge; a person does.
+- **Everything off by default.** Each feature sits behind a setting
+  that defaults off, starting with `security.enabled`. With defaults,
+  the chart and the run config are unchanged. The waiting periods of
+  Phase 22 are about turning things on, not about writing them.
+- **Gates before a task is checked off:** `just check`; `just
+  helm-test` when the chart changed; `just lint-api` and `just
+  lint-sql` when the contract or queries changed; `just ui-lint` and
+  `just ui-test` when the UI changed; the phase's own tests. `just
+  e2e` and `just e2e-ui` before a milestone's pull request is opened.
+- **Tasks marked (human)** are skipped and left unchecked: 1.7 and
+  22.2 to 22.8. Nothing touches the homelab, its cluster or its
+  Secrets.
+- **Design-system components** are built here first and proposed
+  upstream by issue (task 18.1). Nothing waits for a release.
+- **The classifier** is built and tested against a stub
+  OpenAI-compatible server. No real model endpoint is called.
+- **When a task cannot be done,** write why under it as a `Blocked:`
+  line, leave it unchecked and take the next task that does not depend
+  on it. Do not weaken a test or a success criterion to get past it.
+- **When a design turns out wrong,** stop that phase, record what was
+  found in a new investigation, and continue with phases that do not
+  depend on it. Do not amend an Approved design without a person.
+- **Done** is every task that is not marked (human) checked, every
+  milestone's pull request open with its gates green, and no `Blocked:`
+  line left without an investigation.
+
 ## Implementation Phases
 
 Each phase builds on the previous one. A phase is complete when all its tasks
@@ -184,14 +223,14 @@ What has to be known and in place before any schema is written.
 - [x] 1.1 ADR-0010 accepted (scanners inside boopd).
 - [x] 1.2 Open questions of DESIGN-0006 to DESIGN-0013 answered
   (2026-11-30).
-- [ ] 1.3 Answer this document's open questions and mark the designs
+- [x] 1.3 Answer this document's open questions and mark the designs
   per OQ9.
 - [x] 1.4 INV-0006 Part 1 (digests in Renovate's report). Gates
   Phase 14.
 - [x] 1.5 INV-0006 Part 2 (image fixes and tiers). It removed
   `drive_tiers_from_images` from Phase 14.
-- [ ] 1.6 Spike for DESIGN-0009 OQ3, on the Renovate image pinned in
-  `examples/boopd.hcl`, recorded as a new investigation:
+- [x] 1.6 Spike for DESIGN-0009 OQ3, on the pinned Renovate image,
+  recorded as INV-0007 (2026-12-02):
   - which matchers pin a package rule to one update
     (`matchPackageNames`, `matchCurrentVersion`, `matchNewValue`, or a
     branch name) without touching others;
@@ -199,9 +238,11 @@ What has to be known and in place before any schema is written.
     existing pull request;
   - whether the report lists the upgrades of a branch that is held for
     dashboard approval.
-- [ ] 1.7 Confirm Jev's endpoints: URL, model name and whether input
+- [ ] 1.7 (human) Jev's endpoints: URL, model name and whether input
   leaves the deployment, for each provider that will be configured.
-  Gates Phase 17.
+  They go into `examples/boopd.hcl` and `docs/config.md`. Phase 17 is
+  built and tested against a stub OpenAI-compatible server and does
+  not wait for them; turning the classifier on does.
 - [ ] 1.8 New Go modules: `packageurl-go`, `aws-sdk-go-v2` (`config`,
   `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
   dependency, and the decoders of OQ7: `cyclonedx-go`, `tools-golang`,
@@ -231,7 +272,8 @@ What has to be known and in place before any schema is written.
 #### Success Criteria
 
 - The investigation for 1.6 is concluded and DESIGN-0009 is amended if
-  its answer differs from option a.
+  its answer differs from option a. Done: INV-0007; DESIGN-0009 and
+  DESIGN-0010 amended.
 - `go build ./...` and `just check` pass with the new modules.
 - An integration test writes and reads one object through the test
   object store.
@@ -611,6 +653,11 @@ Vulnerability findings that follow the database, not the last push.
   `PlanRun` read it. `security.image` names the `boopd-scan` image,
   which follows the chart's version. Migrations run either way; the
   tables stay empty.
+- [ ] 9.10 The store setup Job (IMPL-0008, `charts/boopd/files/
+  store-setup.sql`) also creates `boopd_scan` and `boopd_import` and
+  sets their passwords when `security.enabled` is on, with their DSN
+  keys in `store.existingSecret`; its helm-unittest suite and
+  `internal/store/setup_integration_test.go` cover both roles.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -769,8 +816,11 @@ What each proposed update fixes, shown in boopd only.
 - [ ] 13.2 `PlanRun` reads the repository's effects and returns the
   generated rules in `RunPlan`, behind a version gate.
 - [ ] 13.3 `internal/config/jobinput.go`: package rules built from
-  effects with the matchers the spike of 1.6 chose; `addLabels` and
-  `prBodyNotes`; the cap (`max_rules`, most severe first) and the event
+  effects and sent in the run's global config, never in `force`
+  (INV-0007). Matchers: name, current version and new value;
+  `matchCurrentValue` and `matchUpdateTypes` when the two values are
+  equal; `matchFileNames` only to split one package at two versions.
+  `addLabels` and `prBodyNotes`; the cap (`max_rules`, most severe first) and the event
   that records a cap being hit.
 - [ ] 13.4 The disclosure setting: one generic label and no advisory
   identifier on a public repository under `labels`.
@@ -779,7 +829,10 @@ What each proposed update fixes, shown in boopd only.
 - [ ] 13.6 Tests: golden JSON for the generated rules; replay tests for
   the `RunPlan` change.
 - [ ] 13.7 A Renovate dry run in the e2e harness proving a generated
-  rule labels exactly the intended update and no other.
+  rule labels exactly the intended update and no other, and that a
+  repository's own package rule still applies beside it. No clean-up
+  code: a rule that is no longer generated takes its labels and note
+  with it.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -870,8 +923,9 @@ The tasks below follow the amended design.
 <!--docz:phase:start-->
 ### Phase 15: Security policy
 
-Starts only after DESIGN-0009's rollout step 2: two weeks of comparing
-effects in the homelab.
+The code is written in order with the rest. Turning a policy on waits
+for DESIGN-0009's rollout step 2: two weeks of comparing effects in
+the homelab.
 
 <!--docz:tasks:start-->
 #### Tasks
@@ -885,10 +939,18 @@ effects in the homelab.
   (slots, reserve, overflow, `min_tier`, cascade). Pure code with
   table tests for every combination.
 - [ ] 15.3 `PlanRun` computes the release set from effects and open
-  pull requests and returns it in `RunPlan`, behind a version gate.
-- [ ] 15.4 `jobinput.go`: the base approval rule, one rule per released
-  update with `prPriority`, `prConcurrentLimit` set to slots plus
-  overflow, sent with `force`; one shared cap with Phase 13's rules.
+  pull requests, as a set of branches, and returns it in `RunPlan`,
+  behind a version gate.
+- [ ] 15.4 `jobinput.go` (INV-0007): the approval gate and the release
+  rules in the run's global config, with rules for every upgrade of a
+  released branch and `prPriority`; only `prConcurrentLimit`, set to
+  slots plus overflow, in `force`; one shared cap with Phase 13's
+  rules.
+- [ ] 15.4a `CheckRepo` reports a repository whose own config sets
+  `dependencyDashboardApproval`, at the top level or in a package
+  rule. `PlanRun` marks it policy not enforced with the reason, plans
+  it as `prioritize`, and a metric counts such repositories. A release
+  the plan did not contain is reported from the next run's result.
 - [ ] 15.5 Mode `prioritize`: `prPriority` only.
 - [ ] 15.6 `renovate_alerts`: `keep` counts alert pull requests against
   slots; `disable` forces both alert options off.
@@ -904,7 +966,9 @@ effects in the homelab.
 - [ ] 15.11 Tests: replay; golden rules; the e2e with more candidates
   than slots (the release set gets pull requests, the rest are under
   Pending Approval, a tick releases one, a repository's own
-  `prConcurrentLimit: 1` does not block a release).
+  `prConcurrentLimit: 1` does not block a release, a repository's own
+  package rule still applies, and a repository that sets approval
+  itself is reported as not enforced).
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1020,9 +1084,13 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 18.1 In the design-system repository: `SeverityCounts`,
-  `SlotMeter` and `ModelOutput`, released; boop's pin moves in its own
-  pull request.
+- [ ] 18.1 `SeverityCounts`, `SlotMeter` and `ModelOutput` are built
+  here first, under `ui/web/src/components/proposed/`, on the current
+  design-system release, each with its tests. One GitHub issue per
+  component is opened on the design-system repository with the mock,
+  its props and screenshots. When a release carries a component,
+  boop's pin moves and the local copy is deleted, in its own pull
+  request. Nothing in this document waits for that release.
 - [ ] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
   each backend phase.
 - [ ] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
@@ -1186,7 +1254,8 @@ The tasks marked (human) are done by a person on the homelab.
   - F: M5 (Phase 15) with its part of Phase 20;
   - G: M6 (phases 16 and 17) with the rest of Phase 20.
 - [ ] 22.2 (human) The bucket on Garage and its credential; the
-  database roles `boopd_scan` and `boopd_import`.
+  database roles `boopd_scan` and `boopd_import`, by hand or with the
+  setup Job of task 9.10.
 - [ ] 22.3 (human) The `boop-scan` GitHub App with `contents: read` and
   `metadata: read`, installed where scanning is wanted.
 - [ ] 22.4 Homelab, M2: Syft only, then Grype, then Trivy, each a
@@ -1281,17 +1350,21 @@ The tasks marked (human) are done by a person on the homelab.
 ## Dependencies
 
 - **PR #60 merged** (the designs, ADR-0010 and INV-0006).
-- **INV-0006** before Phase 14; the spike of task 1.6 before phases 12
-  and 13; Jev's endpoints (task 1.7) before Phase 17.
+- **INV-0006** (done) before Phase 14; INV-0007 (done) before phases
+  12, 13 and 15; Jev's endpoints (task 1.7) before the classifier is
+  turned on.
 - **New Go modules:** `packageurl-go`, `aws-sdk-go-v2`,
   `go-containerregistry` (direct).
 - **Scanner images**, pinned by digest: Syft, Grype, Trivy.
-- **`@donaldgifford/design-system`**: a release with `SeverityCounts`,
-  `SlotMeter` and `ModelOutput`, before Phase 18.
+- **`@donaldgifford/design-system`**: issues for `SeverityCounts`,
+  `SlotMeter` and `ModelOutput`, opened from the mocks of task 18.1. A
+  release is consumed when it exists.
 - **Homelab:** a Garage bucket, two CNPG roles, the `boop-scan` App,
   an in-cluster registry for the image e2e, and a model endpoint.
-- **Waiting periods** between milestones (Phase 22) are part of the
-  plan: Phase 15 does not start until Phase 12 has run for two weeks.
+- **Waiting periods** between milestones (Phase 22) apply to turning
+  things on in the homelab, not to writing the code. Every feature is
+  behind a setting that is off by default, so all phases can be built
+  in one pass on stacked branches, one pull request per milestone.
 <!--docz:dependencies:end-->
 
 <!--docz:open-questions:start-->
