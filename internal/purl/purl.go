@@ -26,9 +26,26 @@ import (
 )
 
 // FromRenovate returns the purl of packageName at version for a Renovate
-// datasource. version may be empty, for a purl without one. It returns
-// false for a datasource with no purl type, or no package name.
+// datasource, in canonical form. version may be empty, for a purl
+// without one. It returns false for a datasource with no purl type, or
+// no package name.
 func FromRenovate(datasource, packageName, version string) (string, bool) {
+	s, ok := fromRenovate(datasource, packageName, version)
+	if !ok {
+		return "", false
+	}
+
+	// Canonical form, so a dependency joins a scanner's purl by
+	// equality (IMPL-0007 2.2). A purl this package built always
+	// parses; the built form is kept if one ever does not.
+	if c, err := Canonical(s); err == nil {
+		return c, true
+	}
+
+	return s, true
+}
+
+func fromRenovate(datasource, packageName, version string) (string, bool) {
 	name := strings.TrimSpace(packageName)
 	if name == "" {
 		return "", false
