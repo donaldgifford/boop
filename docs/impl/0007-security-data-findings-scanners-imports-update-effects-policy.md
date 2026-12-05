@@ -243,12 +243,16 @@ What has to be known and in place before any schema is written.
   They go into `examples/boopd.hcl` and `docs/config.md`. Phase 17 is
   built and tested against a stub OpenAI-compatible server and does
   not wait for them; turning the classifier on does.
-- [ ] 1.8 New Go modules: `packageurl-go`, `aws-sdk-go-v2` (`config`,
+- [x] 1.8 New Go modules: `packageurl-go`, `aws-sdk-go-v2` (`config`,
   `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
   dependency, and the decoders of OQ7: `cyclonedx-go`, `tools-golang`,
   `go-sarif`. Check whether the OSV schema's Go bindings cover the
   fields read; if not, OSV keeps a boopd struct. `testcontainers-go`
   as a test dependency (OQ4).
+  Done: the OSV bindings (`ossf/osv-schema/bindings/go/osvschema`,
+  protobuf decoded with `protojson`) cover what is read (id, aliases,
+  summary, severity, affected ranges and fixed events, references), so
+  OSV needs no boopd struct.
 - [ ] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
 - [ ] 1.10 `internal/artifacts/artifactstest`: two throwaway object
