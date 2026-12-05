@@ -8,6 +8,8 @@
 //     the same tag as boopd
 //   - boopd-scan, boopd-scan-ci: boopd-scan's image (the Dockerfile's
 //     boopd-scan stage), in the default and ci groups
+//   - boop-trivy, boop-trivy-ci: Trivy with its checks bundle baked in
+//     (images/boop-trivy), in the default and ci groups
 //
 // CI workflow consumes this via docker/bake-action@v6 with the `targets`
 // input. The release workflow merges in tag-derived image refs from
@@ -19,6 +21,10 @@ variable "REGISTRY" {
 
 variable "SCAN_REGISTRY" {
   default = "ghcr.io/donaldgifford/boopd-scan"
+}
+
+variable "TRIVY_REGISTRY" {
+  default = "ghcr.io/donaldgifford/boop-trivy"
 }
 
 variable "UI_REGISTRY" {
@@ -42,11 +48,11 @@ variable "DATE" {
 }
 
 group "default" {
-  targets = ["boopd", "boopd-scan"]
+  targets = ["boopd", "boopd-scan", "boop-trivy"]
 }
 
 group "ci" {
-  targets = ["boopd-ci", "boopd-scan-ci"]
+  targets = ["boopd-ci", "boopd-scan-ci", "boop-trivy-ci"]
 }
 
 group "release" {
@@ -115,6 +121,25 @@ target "boopd-scan-ci" {
   inherits  = ["_common"]
   target    = "boopd-scan"
   tags      = ["${SCAN_REGISTRY}:${TAG}-ci"]
+  platforms = ["linux/amd64"]
+}
+
+// boop-trivy (DESIGN-0007 § Databases and offline operation): the
+// trivy runner's image, with the same tag as boopd. Its release target
+// joins the release group with the release workflow (IMPL-0007 21.6).
+target "_trivy" {
+  context    = "images/boop-trivy"
+  dockerfile = "Dockerfile"
+}
+
+target "boop-trivy" {
+  inherits = ["_trivy"]
+  tags     = ["${TRIVY_REGISTRY}:${TAG}"]
+}
+
+target "boop-trivy-ci" {
+  inherits  = ["_trivy"]
+  tags      = ["${TRIVY_REGISTRY}:${TAG}-ci"]
   platforms = ["linux/amd64"]
 }
 
