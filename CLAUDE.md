@@ -143,7 +143,7 @@ internal/activities/      # side effects, registered by name: discovery, CheckRe
 internal/observability/   # slog logger, OTel meter provider + Prometheus exporter, boopd metric set, /healthz and /readyz
 internal/worker/          # worker role: search attributes, register, start, promote, schedules, readiness, graceful stop
 api/                      # the v1 contract: openapi.yaml (embedded as api.Spec), vacuum ruleset, oapi-codegen config
-internal/api/             # API role (DESIGN-0004): strict server for api/openapi.yaml, OIDC authn, authz file, problem, cursor, reads, recheck, estate, status page, Run; gen/ is generated, apitest/ and oidctest/ are the contract harness
+internal/api/             # API role (DESIGN-0004): strict server for api/openapi.yaml, OIDC authn, authz file, problem, cursor, reads, security reads, capabilities, recheck, estate, status page, Run; gen/ is generated, apitest/ and oidctest/ are the contract harness
 internal/ingest/          # ingest role (DESIGN-0003): signature check, typed payloads, routing table, delivery records, StoreSink, handler, Run
 internal/jobspec/         # Job + env builder for one Renovate run (ported from renovate-operator)
 internal/config/          # HCL config file via hclkit: decode, defaults, validation, secrets, BuildInput

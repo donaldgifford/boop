@@ -183,7 +183,13 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | `/updates` | Proposed updates from the latest runs: `purl`, `from`, `to`, `update_type`. |
 | `/runs`, `/events` | Runs and events across the visible repositories. |
 | `/deliveries` | Webhook deliveries with GitHub's status from the audit (owners `"*"` only). |
-| `/status` | Public aggregate status: no owner or repository names. |
+| `/capabilities` | Which optional features run (`findings`, `scans`, `imports`, `effects`, `images`, `policy`, `assessment`); answers without a visible owner. |
+| `/findings` | Findings, most severe first, one item per repository and issue with the sources that reported it: `owner`, `repo`, `kind`, `severity`, `state`, `source`, `advisory` (identifier or alias), `purl`, `kev`, `fix_state`, `unattached` (operators). |
+| `/findings/{id}` | One finding by any of its reports' ids, with each source's report and the advisory. One tied to no repository is 404 to anyone but an operator. |
+| `/advisories/{id}` | One advisory by identifier or alias, with the visible repositories it affects. |
+| `/repositories/{id}/components`, `/scans` | Its components from the current SBOMs (`scope`, `source`, `purl`, `q`), and its scans newest first. |
+| `/repositories/{id}/sbom` | Its current SBOM (`source`, `format`), streamed from the object store as an attachment after its SHA-256 is checked. |
+| `/status` | Public aggregate status: no owner or repository names, and nothing from the security tables. |
 | `/openapi.yaml` | The contract. |
 
 **Conventions:**

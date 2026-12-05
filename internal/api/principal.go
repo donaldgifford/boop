@@ -41,7 +41,15 @@ limitations under the License.
 // /repositories/{id}/recheck signals the RepoWorkflow, deduplicated per
 // replica to one a minute per repository. /estate and /estate/series are
 // computed on read and cached 60 s per (scope, range, metric). /status
-// is recomputed every 30 s by a StatusPage and is aggregate-only.
+// is recomputed every 30 s by a StatusPage and is aggregate-only; it
+// reads nothing from the security tables.
+//
+// The security reads (DESIGN-0006) list findings one item per
+// repository and issue, folding the sources that reported it; a finding
+// tied to no repository is an operator's only. GET
+// /repositories/{id}/sbom streams the SBOM from the object store
+// (Options.Objects) after checking its SHA-256. GET /capabilities
+// answers Options.Capabilities, computed from the config at start.
 //
 // problem.go, cursor.go, middleware.go, authn.go, server.go, apitest and
 // oidctest are copied from repo-guardian at a72faf9 (each file says what
