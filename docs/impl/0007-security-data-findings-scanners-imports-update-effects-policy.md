@@ -331,7 +331,7 @@ DESIGN-0006's data model, with no producer.
   - `advisory.updated`: CVE, then GHSA, then source identifier;
     aliases; re-attach findings when an alias arrives; severity is the
     highest reported.
-- [ ] 2.8 sqlc queries in `internal/store/queries/findings.sql`;
+- [x] 2.8 sqlc queries in `internal/store/queries/findings.sql`;
   regenerate `internal/store/db`.
 - [ ] 2.9 `Rebuild` covers the five tables.
 - [ ] 2.10 Tests (integration, in the style of

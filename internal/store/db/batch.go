@@ -7,7 +7,9 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -95,6 +97,69 @@ func (b *InsertBranchUpdateBatchResults) Close() error {
 	return b.br.Close()
 }
 
+const insertComponent = `-- name: InsertComponent :batchexec
+INSERT INTO components (repo_id, source, purl, purl_base, version, distro, scope, locations)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (repo_id, source, purl) DO NOTHING
+`
+
+type InsertComponentBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertComponentParams struct {
+	RepoID    int64
+	Source    string
+	Purl      string
+	PurlBase  string
+	Version   string
+	Distro    string
+	Scope     string
+	Locations []string
+}
+
+func (q *Queries) InsertComponent(ctx context.Context, arg []InsertComponentParams) *InsertComponentBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.RepoID,
+			a.Source,
+			a.Purl,
+			a.PurlBase,
+			a.Version,
+			a.Distro,
+			a.Scope,
+			a.Locations,
+		}
+		batch.Queue(insertComponent, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertComponentBatchResults{br, len(arg), false}
+}
+
+func (b *InsertComponentBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertComponentBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const insertDependency = `-- name: InsertDependency :batchexec
 INSERT INTO dependencies
     (repo_id, manager, package_file, package_name, run_id, dep_name, datasource,
@@ -162,6 +227,114 @@ func (b *InsertDependencyBatchResults) Exec(f func(int, error)) {
 }
 
 func (b *InsertDependencyBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const upsertFinding = `-- name: UpsertFinding :batchexec
+INSERT INTO findings
+    (fingerprint, repo_id, source, kind, advisory_id, rule_id, purl, purl_base, version,
+     distro, fixed_versions, fix_state, severity, location, title, state,
+     first_seen_at, last_seen_at, scan_id)
+VALUES
+    ($1, $2, $3, $4, $5, $6,
+     $7, $8, $9, $10,
+     $11, $12, $13, $14, $15, 'open',
+     $16, $16, $17::text)
+ON CONFLICT (repo_id, source, fingerprint) DO UPDATE SET
+    kind           = EXCLUDED.kind,
+    advisory_id    = EXCLUDED.advisory_id,
+    rule_id        = EXCLUDED.rule_id,
+    purl           = EXCLUDED.purl,
+    purl_base      = EXCLUDED.purl_base,
+    version        = EXCLUDED.version,
+    distro         = EXCLUDED.distro,
+    fixed_versions = EXCLUDED.fixed_versions,
+    fix_state      = EXCLUDED.fix_state,
+    severity       = EXCLUDED.severity,
+    location       = EXCLUDED.location,
+    title          = EXCLUDED.title,
+    state          = CASE WHEN findings.state = 'suppressed' THEN findings.state ELSE 'open' END,
+    resolved_at    = CASE WHEN findings.state = 'suppressed' THEN findings.resolved_at END,
+    last_seen_at   = EXCLUDED.last_seen_at,
+    scan_id        = EXCLUDED.scan_id
+WHERE findings.last_seen_at <= EXCLUDED.last_seen_at
+`
+
+type UpsertFindingBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type UpsertFindingParams struct {
+	Fingerprint   string
+	RepoID        *int64
+	Source        string
+	Kind          string
+	AdvisoryID    *string
+	RuleID        *string
+	Purl          *string
+	PurlBase      *string
+	Version       *string
+	Distro        *string
+	FixedVersions []string
+	FixState      string
+	Severity      string
+	Location      json.RawMessage
+	Title         string
+	SeenAt        time.Time
+	ScanID        string
+}
+
+// UpsertFinding records one finding as seen: it opens a new one, or
+// reopens a resolved one keeping first_seen_at. A suppressed finding
+// stays suppressed. An older sighting than the last changes nothing.
+func (q *Queries) UpsertFinding(ctx context.Context, arg []UpsertFindingParams) *UpsertFindingBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.Fingerprint,
+			a.RepoID,
+			a.Source,
+			a.Kind,
+			a.AdvisoryID,
+			a.RuleID,
+			a.Purl,
+			a.PurlBase,
+			a.Version,
+			a.Distro,
+			a.FixedVersions,
+			a.FixState,
+			a.Severity,
+			a.Location,
+			a.Title,
+			a.SeenAt,
+			a.ScanID,
+		}
+		batch.Queue(upsertFinding, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &UpsertFindingBatchResults{br, len(arg), false}
+}
+
+func (b *UpsertFindingBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *UpsertFindingBatchResults) Close() error {
 	b.closed = true
 	return b.br.Close()
 }
