@@ -487,7 +487,7 @@ nothing else yet.
   `ScanWorkflow`.
 - [x] 5.10 `test/fakegithub`: a second App, the tarball endpoint, and
   `push` deliveries.
-- [ ] 5.11 Names in `internal/workflows/names.go` for every workflow
+- [x] 5.11 Names in `internal/workflows/names.go` for every workflow
   and activity of phases 5 to 8.
 - [ ] 5.12 Several scan Apps over one repository: `ScanWorkflow`
   keeps the installations that reach it, and `PlanScan` takes its

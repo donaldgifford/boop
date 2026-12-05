@@ -57,6 +57,9 @@ const (
 	// ScanWorkflowName is the per-repository scan entity on boopd-scan's
 	// queue (DESIGN-0007 § Components).
 	ScanWorkflowName = "ScanWorkflow"
+	// MatchWorkflowName re-matches stored SBOMs when the vulnerability
+	// database changed, on boopd-scan's queue (DESIGN-0007 § Matching).
+	MatchWorkflowName = "MatchWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -86,6 +89,24 @@ const (
 	RecordEventsActivity = "RecordEvents"
 )
 
+// Scan activity names, registered by boopd-scan only (IMPL-0007 Phases
+// 6 and 7).
+const (
+	// PlanScanActivity decides whether and how a ScanWorkflow scans: the
+	// installation with the most budget left, the runners, the cadence.
+	PlanScanActivity = "PlanScan"
+	// RunScanActivity runs one scan Job: a contents:read token for one
+	// repository, the tarball, the tree runners, the upload.
+	RunScanActivity = "RunScan"
+	// RecordScanActivity records a scan's outcome, SBOM and findings.
+	RecordScanActivity = "RecordScan"
+	// CheckVulnDBActivity updates the vulnerability database volume and
+	// reports its build.
+	CheckVulnDBActivity = "CheckVulnDB"
+	// MatchSBOMsActivity runs a match Job over a batch of stored SBOMs.
+	MatchSBOMsActivity = "MatchSBOMs"
+)
+
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
 // DESIGN-0003 § RepoWorkflow: event and changed).
 const (
@@ -96,6 +117,9 @@ const (
 	// ChangedSignal asks the workflow to CheckRepo, then refresh or
 	// offboard (Changed).
 	ChangedSignal = "changed"
+	// RescanSignal asks a ScanWorkflow for a scan now, from the API's
+	// rescan with its actor (IMPL-0007 6.9).
+	RescanSignal = "rescan"
 )
 
 // InstallationWorkflow's handlers: acquire is an Update, so the caller
@@ -194,6 +218,10 @@ var MaintenanceRules = []string{"partitions", "delivery-payloads", "offboarded",
 // StoreMaintenanceWorkflow runs on ScanTaskQueue after MaintenanceRules
 // when its input names that queue. The store's catalogue is the same.
 var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects"}
+
+// MatchScheduleID is match: the hourly Schedule that starts
+// MatchWorkflow on boopd-scan's queue (IMPL-0007 7.4).
+const MatchScheduleID = "match"
 
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"
