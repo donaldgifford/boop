@@ -175,12 +175,27 @@ func (a *Activities) treeRunners() ([]scan.Runner, error) {
 }
 
 func (a *Activities) runnerImage(name string) string {
-	for _, rc := range a.d.Config.Runners {
-		if rc.Name == name {
-			return rc.Image
-		}
+	if rc := a.runnerConfig(name); rc != nil {
+		return rc.Image
 	}
 	return ""
+}
+
+// runnerScanners are the runner block's scanners, nil for its default.
+func (a *Activities) runnerScanners(name string) []string {
+	if rc := a.runnerConfig(name); rc != nil {
+		return rc.Scanners
+	}
+	return nil
+}
+
+func (a *Activities) runnerConfig(name string) *config.Runner {
+	for _, rc := range a.d.Config.Runners {
+		if rc.Name == name {
+			return rc
+		}
+	}
+	return nil
 }
 
 func apiURL(app *config.App) string {
@@ -261,7 +276,7 @@ func (a *Activities) RunScan(ctx context.Context, in *workflows.RunScanInput) (*
 		res.Runners = append(res.Runners, r.Name())
 		t := &scan.Target{
 			RepoID: in.RepoID, Slug: in.Slug, CommitSHA: sha, SourceDir: jobspec.ScanSourceDir,
-			OutputPath: scan.OutputFile(jobspec.ScanOutputDir, r.Name()),
+			OutputPath: scan.OutputFile(jobspec.ScanOutputDir, r.Name()), Scanners: a.runnerScanners(r.Name()),
 		}
 		spec.Runners = append(spec.Runners, jobspec.ScanRunner{
 			Name: r.Name(), Image: a.runnerImage(r.Name()), Command: r.Command(), Args: r.Args(t),

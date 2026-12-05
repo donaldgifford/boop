@@ -18,7 +18,8 @@ limitations under the License.
 // interface): a Runner turns one scanner's output into the records of
 // DESIGN-0006, and the registry finds a runner by the name a runner
 // block in boopd.hcl gives. Each scanner is a subpackage that registers
-// itself (internal/scan/syft, and grype and trivy in later phases).
+// itself (internal/scan/syft, grype and trivy). A Sanitizer runner
+// (trivy) has its output stripped by the upload step before storage.
 // boopd never imports this package (cmd/boopd's imports test).
 package scan
 
@@ -56,6 +57,9 @@ type Target struct {
 	SBOMPath string
 	// OutputPath is the file the runner writes its output to.
 	OutputPath string
+	// Scanners are the runner block's scanners, for a runner that has
+	// several; empty for its default set.
+	Scanners []string
 }
 
 // Runner turns a scanner's output into the records of DESIGN-0006.
@@ -72,6 +76,13 @@ type Runner interface {
 	// Parse reads one output object. It must tolerate fields it does not
 	// know and must fail on a document it cannot identify.
 	Parse(r io.Reader, t *Target) (*findings.Result, error)
+}
+
+// Sanitizer is a runner whose output holds text that must never be
+// stored (DESIGN-0006 § Secrets). The upload step runs Sanitize on the
+// output before anything is written, and stores only what it returns.
+type Sanitizer interface {
+	Sanitize(data []byte) ([]byte, error)
 }
 
 // ErrUnknownRunner is Lookup's error for a name nothing registered.

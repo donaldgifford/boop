@@ -34,6 +34,7 @@ import (
 	"github.com/donaldgifford/boop/internal/scan"
 	_ "github.com/donaldgifford/boop/internal/scan/grype"
 	_ "github.com/donaldgifford/boop/internal/scan/syft"
+	_ "github.com/donaldgifford/boop/internal/scan/trivy"
 )
 
 // runFetch is the scan Job's init container (IMPL-0007 OQ6):

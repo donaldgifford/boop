@@ -35,6 +35,7 @@ import (
 	_ "github.com/donaldgifford/boop/internal/scan/grype"
 	"github.com/donaldgifford/boop/internal/scan/scanrun"
 	_ "github.com/donaldgifford/boop/internal/scan/syft"
+	_ "github.com/donaldgifford/boop/internal/scan/trivy"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/temporal"
 	"github.com/donaldgifford/boop/internal/worker"

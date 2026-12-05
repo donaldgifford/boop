@@ -180,11 +180,33 @@ app "boop-bot" {
   }
 }
 
-# The product store (DESIGN-0004), off by default. artifacts is the
-# object store boopd-scan writes SBOMs and scanner output to
-# (DESIGN-0006); the client settings below are the ones Garage needs.
+# The product store (DESIGN-0004), off by default; on here for the
+# security blocks below. artifacts is the object store boopd-scan writes
+# SBOMs and scanner output to (DESIGN-0006); the client settings below
+# are the ones Garage needs.
 store {
-  enabled = false
+  enabled = true
+
+  owner_dsn_secret_ref { # migrate, rebuild
+    name = "boopd-store"
+    key  = "owner-dsn"
+  }
+  dsn_secret_ref { # worker
+    name = "boopd-store"
+    key  = "worker-dsn"
+  }
+  ingest_dsn_secret_ref { # ingest
+    name = "boopd-store"
+    key  = "ingest-dsn"
+  }
+  ro_dsn_secret_ref { # api
+    name = "boopd-store"
+    key  = "ro-dsn"
+  }
+  scan_dsn_secret_ref { # boopd-scan
+    name = "boopd-store"
+    key  = "scan-dsn"
+  }
 
   artifacts {
     endpoint = "https://garage.example.internal"
@@ -203,5 +225,48 @@ store {
     scans             = "9600h" # 400 days
     sbom_objects      = "2160h" # 90 days
     scan_objects      = "2160h" # 90 days
+  }
+}
+
+# Security data and boopd-scan (ADR-0010), off by default. The runner
+# images are the pins the parsers' golden files were recorded from
+# (internal/scan/testdata): bump one and re-record together, or
+# TestRunnerPins fails.
+security {
+  enabled = true
+}
+
+app "boop-scan" {
+  role   = "scan"
+  app_id = 654321
+
+  private_key_secret_ref {
+    name = "boop-scan-app"
+    key  = "private-key.pem"
+  }
+}
+
+scans {
+  namespace = "boopd"
+}
+
+runner "syft" {
+  image  = "ghcr.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+  format = "cyclonedx-json"
+}
+
+runner "trivy" {
+  # boop-trivy (images/boop-trivy) is this Trivy with its checks bundle.
+  image    = "ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+  scanners = ["misconfig", "secret", "license"]
+}
+
+runner "grype" {
+  image = "ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
+
+  db {
+    check_every = "1h"
+    max_age     = "48h"
+    volume_size = "5Gi"
   }
 }

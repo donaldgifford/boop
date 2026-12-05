@@ -662,6 +662,11 @@ runner "syft" {
   format = "cyclonedx-json"
 }
 
+runner "trivy" {
+  image    = "ghcr.io/donaldgifford/boop-trivy:<version>@sha256:…"
+  scanners = ["misconfig", "secret", "license"]
+}
+
 runner "grype" {
   image = "ghcr.io/anchore/grype:v0.122.1@sha256:…"
 
@@ -678,7 +683,7 @@ runner "grype" {
 | `image` | string | required | The scanner image, pinned by digest. |
 | `phase` | string | the runner's | `tree` or `match`; it must be the runner's own. |
 | `format` | string | `cyclonedx-json` for syft | The SBOM format a tree runner writes. |
-| `scanners` | list of strings | none | For trivy: which of its scanners run, such as `misconfig`, `secret`, `license`. |
+| `scanners` | list of strings | `misconfig`, `secret`, `license` for trivy | For trivy: which of its scanners run. It runs offline, so use `boop-trivy` (Trivy with its checks bundle baked in); a secret's matched text is stripped before upload and never stored. |
 | `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`5Gi`, its volume). Not allowed on a tree runner. |
 
 ## security

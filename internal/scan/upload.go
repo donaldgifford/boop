@@ -105,8 +105,26 @@ func ExitFile(dir, runner string) string { return filepath.Join(dir, runner+".ex
 // readExit is the runner's recorded exit code, or ExitMissing.
 func readExit(dir, runner string) int { return readExitFile(ExitFile(dir, runner)) }
 
+// sanitize runs runner's Sanitizer, if it has one, on its output; an
+// error writes nothing.
+func sanitize(runner string, data []byte) ([]byte, error) {
+	r, err := Lookup(runner)
+	if err != nil {
+		return data, nil //nolint:nilerr // an unregistered runner has nothing to strip
+	}
+	s, ok := r.(Sanitizer)
+	if !ok {
+		return data, nil
+	}
+	out, err := s.Sanitize(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: sanitize: %w", runner, err)
+	}
+	return out, nil
+}
+
 // Upload validates each runner's output and writes it to its key. A
-// runner that exited non-zero, or left no output, is skipped: its result
+// Sanitizer's output is stripped first. A runner that exited non-zero, or left no output, is skipped: its result
 // is missing and the others are kept (DESIGN-0007 § Failure handling).
 // An output that is not one JSON document or is over the cap is an
 // error, and nothing after it is written. The report holds every
@@ -145,6 +163,9 @@ func Upload(ctx context.Context, p Putter, o *UploadOptions) (*Report, error) {
 		}
 		if !json.Valid(data) {
 			return rep, fmt.Errorf("%s: %w", runner, ErrInvalidOutput)
+		}
+		if data, err = sanitize(runner, data); err != nil {
+			return rep, err
 		}
 		key := ObjectKey(runner, o.RepoID, o.SHA)
 		if !strings.HasPrefix(key, prefixes[0]) && !strings.HasPrefix(key, prefixes[1]) {

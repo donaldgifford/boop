@@ -6,8 +6,8 @@
 #
 #   ./record.sh
 #
-# Writes syft/<tree>.cdx.json, grype/<tree>.json, trivy/<tree>.json and
-# grype/db-status.json.
+# Writes syft/<tree>.cdx.json, grype/<tree>.json, trivy/<tree>.json,
+# grype/db-status.json and trivy/secret.json (a planted fake secret).
 # The images are the pins below; change them together with the goldens.
 
 set -euo pipefail
@@ -20,6 +20,9 @@ readonly GRYPE="ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b
 readonly TRIVY="ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 
 readonly TREES=(go node python terraform)
+
+# The planted secret's body: GitHub token-shaped, and fake.
+readonly FAKE_TOKEN="boopFakeToken0123456789abcdefghijklm"
 
 #######################################
 # Unpacks a txtar archive into a directory.
@@ -65,6 +68,15 @@ main() {
 
   docker run --rm -v boop-grype-db:/cache -e GRYPE_DB_CACHE_DIR=/cache \
     "${GRYPE}" db status -o json >grype/db-status.json
+
+  # The secret tree is written here, not kept in trees.txtar, so no
+  # token-shaped text is committed: Trivy's own output redacts it.
+  mkdir -p "${work}/trees/secret"
+  printf 'GITHUB_TOKEN=ghp_%s\n' "${FAKE_TOKEN}" >"${work}/trees/secret/prod.env"
+  docker run --rm -v "${work}/trees/secret:/src:ro" \
+    -v boop-trivy-cache:/root/.cache \
+    "${TRIVY}" fs --quiet --scanners misconfig,secret,license \
+    --format json /src >trivy/secret.json
 }
 
 main "$@"

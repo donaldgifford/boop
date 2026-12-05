@@ -16,6 +16,7 @@ manifests. Every pinned version is old on purpose.
 | `node` | `package.json`, lockfile v3 with lodash 4.17.15 and minimist 1.2.0, MIT `LICENSE` | 4 components, 7 matches, 2 Trivy licences |
 | `python` | `requirements.txt` with requests 2.19.0, Django 3.2.0, PyYAML 5.3 | 4 components, 47 matches |
 | `terraform` | a public S3 bucket ACL, SSH open to the world, a Dockerfile on Alpine 3.12 | no components, 14 Trivy misconfigurations |
+| `secret` | `prod.env` with a planted fake GitHub token, written by `record.sh` (not kept in the archive) | Trivy only: 1 secret, redacted |
 
 ## Recording
 

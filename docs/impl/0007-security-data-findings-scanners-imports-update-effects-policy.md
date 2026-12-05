@@ -638,20 +638,20 @@ object store only; it holds no GitHub client). The k3d run is 21.1's
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 8.1 `images/boop-trivy`: Trivy with its checks bundle
+- [x] 8.1 `images/boop-trivy`: Trivy with its checks bundle
   baked in; bake targets; published with the release; a Renovate rule
   that keeps the base image and bundle current.
-- [ ] 8.2 `internal/scan/trivy`: `Args` for
+- [x] 8.2 `internal/scan/trivy`: `Args` for
   `--scanners misconfig,secret,license`, offline; `Parse` into the
   three kinds; golden tests.
-- [ ] 8.3 `boopd-scan upload` strips secret match text before any
+- [x] 8.3 `boopd-scan upload` strips secret match text before any
   object is written, and the parser never reads it.
-- [ ] 8.4 The secret fingerprint: SHA-256 of rule, file path and the
+- [x] 8.4 The secret fingerprint: SHA-256 of rule, file path and the
   scanner's redacted match.
-- [ ] 8.5 A golden test per runner pins its output schema to the image
+- [x] 8.5 A golden test per runner pins its output schema to the image
   tag in `examples/boopd.hcl`, so a Renovate bump of a scanner image
   fails CI when the shape changed.
-- [ ] 8.6 Tests: a fixture with a planted fake secret proves its text
+- [x] 8.6 Tests: a fixture with a planted fake secret proves its text
   is absent from the table, the event and the object.
 <!--docz:tasks:end-->
 

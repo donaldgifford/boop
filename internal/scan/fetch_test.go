@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -213,5 +214,48 @@ func TestUpload(t *testing.T) {
 	_, err = scan.Upload(t.Context(), memPutter{}, &scan.UploadOptions{Dir: big, RepoID: 7, SHA: "abc", Runners: []string{"syft"}, MaxBytes: 5})
 	if !errors.Is(err, scan.ErrOutputTooLarge) {
 		t.Errorf("Upload(over the cap) = %v, want ErrOutputTooLarge", err)
+	}
+}
+
+// sanitizingRunner strips "SECRET" from its output, and refuses an
+// output holding "REFUSE".
+type sanitizingRunner struct{ fakeRunner }
+
+func (sanitizingRunner) Sanitize(data []byte) ([]byte, error) {
+	if bytes.Contains(data, []byte("REFUSE")) {
+		return nil, errors.New("refused")
+	}
+	return bytes.ReplaceAll(data, []byte("SECRET"), []byte("x")), nil
+}
+
+// A Sanitizer's output is stored as Sanitize returned it, and a refused
+// output is not stored at all (IMPL-0007 8.3).
+func TestUpload_Sanitizes(t *testing.T) {
+	t.Parallel()
+	name := fmt.Sprintf("sanitizing-%d", registered.Add(1))
+	scan.Register(sanitizingRunner{fakeRunner{name}})
+	run := func(body string) (memPutter, error) {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(scan.OutputFile(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(scan.ExitFile(dir, name), []byte("0\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := memPutter{}
+		_, err := scan.Upload(t.Context(), p, &scan.UploadOptions{Dir: dir, RepoID: 7, SHA: "abc", Runners: []string{name}})
+		return p, err
+	}
+	p, err := run(`{"match":"SECRET"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(p["scan/7/abc/"+name+".json"]); got != `{"match":"x"}` {
+		t.Errorf("stored %q, want the sanitized output", got)
+	}
+	p, err = run(`{"match":"REFUSE"}`)
+	if err == nil || len(p) != 0 {
+		t.Errorf("Upload(refused) = %v, stored %v; want an error and nothing stored", err, p)
 	}
 }
