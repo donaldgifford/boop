@@ -717,8 +717,10 @@ Secrets are files, never values in this file and never environment
 variables:
 
 - Each `*_secret_ref` names a Kubernetes Secret and key. The chart mounts
-  it read-only at `<secrets_dir>/<name>/<key>`: the App key and Redis in
-  the worker only, the webhook secrets in the ingest pods only.
+  it read-only at `<secrets_dir>/<name>/<key>`: a renovate App's key and
+  Redis in the worker only, a scan App's key in the scan worker only,
+  the artifacts credential in the scan worker and the API, the webhook
+  secrets in the ingest pods only.
 - Each role reads its own once at start. A missing or empty file stops
   it, naming the path.
 - `boopd config validate` does not read them.
@@ -738,10 +740,13 @@ labelled blocks become maps keyed by label:
 | `order`, `default_profile`, `unknown_profile` | `boopd.order`, `boopd.defaultProfile`, `boopd.unknownProfile` |
 | `profile_rule` | `boopd.profileRules`, a list |
 | `ingest.*` | `boopd.ingest.*`: `path`, `settle`, `minInterval`, `auditEvery` |
-| `store` | rendered when top-level `store.enabled`: the four `*_dsn_secret_ref` blocks from `store.existingSecret` and `store.keys` (`owner`, `worker`, `ingest`, `ro`); `retention` from `boopd.store.retention` (`events`, `deliveryPayloads`, `offboarded`) |
+| `store` | rendered when top-level `store.enabled`: the four `*_dsn_secret_ref` blocks from `store.existingSecret` and `store.keys` (`owner`, `worker`, `ingest`, `ro`), plus `scan_dsn_secret_ref` (`store.keys.scan`) with `security.enabled`; `retention` from `boopd.store.retention` (`events`, `deliveryPayloads`, `offboarded`, `findingsResolved`, `scans`, `sbomObjects`, `scanObjects`); `artifacts` from `boopd.store.artifacts` with `security.enabled` (`bucket`, `endpoint`, `region`, `credentialsSecretRef.name`, `pathStyle`, `requestChecksum`, `responseChecksum`) |
+| `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version) |
+| `scans` | `boopd.scans.*`, rendered with `security.enabled`: `namespace` (empty: the release namespace), `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`, `minInterval`, `maxTarball`, `includeForks`, `exclude` (`owners`, `repos`) |
+| `runner "<name>"` | `boopd.runners.<name>`, rendered with `security.enabled`: `image`, `phase`, `format`, `scanners`, `db` (`checkEvery`, `maxAge`, `volumeSize`). The chart ships `syft`, `trivy` and `grype`; `trivy`'s empty image is `security.trivyImage` (boop-trivy) at the chart's version; a null value leaves a runner out |
 | `api` | rendered when top-level `api.enabled`: `auth` from `boopd.api.auth` (`issuer`, `audience`, `nameClaim`, `groupsClaim`), `status_public` from `boopd.api.statusPublic`; `authz_file` is always `/etc/boopd/authz.yaml`, mounted from `api.authz` |
 | `sandbox` | top-level `sandbox.*`, rendered when `sandbox.enabled`: `runtimeClass`, `serviceAccount.name`, `nodeSelector`, `tolerations` (the `toleration` blocks), `egressAllow`, `floorMode`, `floorAdd`, `tokenPermissions`, `pendingTimeout`, `checkRuntimeClass` |
-| `app "<name>"` | `boopd.apps.<name>`: `endpoint`, `appId`, `installations`, `cadence`, `privateKeySecretRef`, `discovery`, `budget`, `webhook` (`bot`, `secretRef`) |
+| `app "<name>"` | `boopd.apps.<name>`: `role` (a `scan` App's key is mounted in the scan worker only, a `renovate` App's in the worker only), `endpoint`, `appId`, `installations`, `cadence`, `privateKeySecretRef`, `discovery`, `budget`, `webhook` (`bot`, `secretRef`) |
 
 What the chart adds:
 

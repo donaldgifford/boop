@@ -165,6 +165,9 @@ func TestStoreSetup(t *testing.T) {
 			t.Errorf("state lacks %q", want)
 		}
 	}
+	if strings.Contains(state, storetest.RoleScan) || strings.Contains(state, storetest.RoleImport) {
+		t.Errorf("security is off, but the state has boopd-scan's roles:\n%s", state)
+	}
 
 	t.Run("a second run changes nothing", func(t *testing.T) {
 		runSetup(t, srv, env)
@@ -304,4 +307,47 @@ func TestStoreSetup_MissingPassword(t *testing.T) {
 	if state := setupState(t, srv); state != "" {
 		t.Errorf("the run changed the server:\n%s", state)
 	}
+}
+
+// With security on the setup also makes boopd-scan's roles, which log
+// in, and the migrations grant them their tables (IMPL-0007 9.10).
+func TestStoreSetup_Security(t *testing.T) {
+	srv := setupServer(t)
+	passwords := maps.Clone(setupPasswords)
+	passwords[storetest.RoleScan] = `sc'an "$x" \ --`
+	passwords[storetest.RoleImport] = `im;port %s $$`
+	env := setupEnv(passwords)
+	env["SETUP_SECURITY"] = "true"
+	env["SETUP_SCAN_USERNAME"], env["SETUP_SCAN_PASSWORD"] = storetest.RoleScan, passwords[storetest.RoleScan]
+	env["SETUP_IMPORT_USERNAME"], env["SETUP_IMPORT_PASSWORD"] = storetest.RoleImport, passwords[storetest.RoleImport]
+
+	runSetup(t, srv, env)
+	state := setupState(t, srv)
+	for _, role := range []string{storetest.RoleScan, storetest.RoleImport} {
+		if want := role + " super=f createrole=f createdb=f login=t"; !strings.Contains(state, want) {
+			t.Errorf("state lacks %q:\n%s", want, state)
+		}
+	}
+	runSetup(t, srv, env)
+	if again := setupState(t, srv); again != state {
+		t.Errorf("a second run changed the state:\n%s\nwas:\n%s", again, state)
+	}
+	if _, err := store.Migrate(t.Context(), srv.UserDSN(storetest.RoleOwner, passwords[storetest.RoleOwner], setupDatabase), quiet); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	conn := connect(t, srv.UserDSN(storetest.RoleScan, passwords[storetest.RoleScan], setupDatabase))
+	var insert bool
+	if err := conn.QueryRow(t.Context(), "SELECT has_table_privilege('scans', 'INSERT')").Scan(&insert); err != nil || !insert {
+		t.Errorf("boopd_scan INSERT on scans = %v, %v; want granted", insert, err)
+	}
+	connect(t, srv.UserDSN(storetest.RoleImport, passwords[storetest.RoleImport], setupDatabase))
+
+	t.Run("a Secret for another role is refused", func(t *testing.T) {
+		bad := maps.Clone(env)
+		bad["SETUP_SCAN_USERNAME"] = storetest.RoleImport
+		out, err := srv.RunSetup(t, bad)
+		if err == nil || !strings.Contains(out, "the scan role's Secret is for another username") {
+			t.Errorf("setup = %v\n%s; want the username refused", err, out)
+		}
+	})
 }

@@ -1,0 +1,54 @@
+{{- if .Values.security.enabled -}}
+{{- $ns := include "boopd.scan.namespace" . -}}
+{{- range $name, $r := .Values.boopd.runners }}
+{{- if and $r $r.db }}
+---
+# Runner {{ $name }}'s vulnerability database (DESIGN-0007 § Databases and
+# offline operation): the database Job updates it, match Jobs read it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: boopd-scan-{{ $name }}-db
+  namespace: {{ $ns }}
+  labels:
+    {{- include "boopd.role.labels" (list $ "scan") | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $.Values.security.vulnDB.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $r.db.volumeSize | default "5Gi" | quote }}
+{{- end }}
+{{- end }}
+{{- if .Values.security.networkPolicy.enabled }}
+{{- range $class := list "restricted" "vulndb" }}
+---
+# Scan pods labelled boopd.dev/scan-egress={{ $class }} (internal/jobspec):
+# no ingress; egress to DNS and security.networkPolicy.{{ $class }}.
+# Kubernetes has no per-container network: the runners share the pod
+# with fetch and upload, and hold no credential for what it reaches.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "boopd.role.fullname" (list $ (printf "scan-%s" $class)) }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "boopd.role.labels" (list $ "scan") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      boopd.dev/scan-egress: {{ $class }}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- with get $.Values.security.networkPolicy $class }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

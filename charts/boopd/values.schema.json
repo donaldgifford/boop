@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "boopd Helm chart values",
-  "description": "Subset of values.yaml that is enforced at `helm install`/`helm upgrade` time. Unknown keys are accepted (no additionalProperties: false) — removed knobs are caught by the validateRemovedValues template guard instead.",
+  "description": "Subset of values.yaml that is enforced at `helm install`/`helm upgrade` time. Unknown keys are accepted (no additionalProperties: false) \u2014 removed knobs are caught by the validateRemovedValues template guard instead.",
   "type": "object",
   "properties": {
     "replicaCount": {
@@ -266,7 +266,7 @@
             },
             "pendingTimeout": {
               "type": "string",
-              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "maxConcurrent": {
               "type": "integer",
@@ -442,7 +442,7 @@
               },
               "cadence": {
                 "type": "string",
-                "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
               },
               "privateKeySecretRef": {
                 "type": "object",
@@ -466,7 +466,7 @@
                 "properties": {
                   "every": {
                     "type": "string",
-                    "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                    "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
                   },
                   "probe": {
                     "type": "string",
@@ -535,6 +535,13 @@
                     }
                   }
                 }
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "renovate",
+                  "scan"
+                ]
               }
             }
           }
@@ -550,15 +557,15 @@
             },
             "settle": {
               "type": "string",
-              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "minInterval": {
               "type": "string",
-              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             },
             "auditEvery": {
               "type": "string",
-              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+              "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
             }
           }
         },
@@ -572,17 +579,36 @@
               "properties": {
                 "events": {
                   "type": "string",
-                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
                 },
                 "deliveryPayloads": {
                   "type": "string",
-                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
                 },
                 "offboarded": {
                   "type": "string",
-                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+                },
+                "findingsResolved": {
+                  "type": "string",
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+                },
+                "scans": {
+                  "type": "string",
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+                },
+                "sbomObjects": {
+                  "type": "string",
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+                },
+                "scanObjects": {
+                  "type": "string",
+                  "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
                 }
               }
+            },
+            "artifacts": {
+              "type": "object"
             }
           },
           "description": "The config's store block (DESIGN-0004), rendered with store.enabled."
@@ -622,6 +648,43 @@
             }
           },
           "description": "The config's api block (DESIGN-0004), rendered with api.enabled."
+        },
+        "scans": {
+          "type": "object"
+        },
+        "runners": {
+          "type": "object",
+          "additionalProperties": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "image": {
+                "type": "string"
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "tree",
+                  "match"
+                ]
+              },
+              "format": {
+                "type": "string"
+              },
+              "scanners": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "db": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },
@@ -752,6 +815,63 @@
       "properties": {
         "enabled": {
           "type": "boolean"
+        },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          }
+        },
+        "trivyImage": {
+          "type": "string",
+          "minLength": 1
+        },
+        "replicaCount": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "terminationGracePeriodSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "resources": {
+          "type": "object"
+        },
+        "vulnDB": {
+          "type": "object",
+          "properties": {
+            "storageClassName": {
+              "type": "string"
+            }
+          }
+        },
+        "networkPolicy": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "restricted": {
+              "type": "array"
+            },
+            "vulndb": {
+              "type": "array"
+            }
+          }
         }
       }
     },
@@ -838,7 +958,7 @@
         },
         "pendingTimeout": {
           "type": "string",
-          "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "overhead": {
           "type": "object",
@@ -1159,6 +1279,14 @@
             "ro": {
               "type": "string",
               "minLength": 1
+            },
+            "scan": {
+              "type": "string",
+              "minLength": 1
+            },
+            "import": {
+              "type": "string",
+              "minLength": 1
             }
           }
         },
@@ -1280,6 +1408,12 @@
                   "$ref": "#/$defs/storeSetupRole"
                 },
                 "ro": {
+                  "$ref": "#/$defs/storeSetupRole"
+                },
+                "scan": {
+                  "$ref": "#/$defs/storeSetupRole"
+                },
+                "import": {
                   "$ref": "#/$defs/storeSetupRole"
                 }
               }
@@ -1661,7 +1795,7 @@
         },
         "sessionTTL": {
           "type": "string",
-          "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$"
+          "pattern": "^$|^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "links": {
           "type": "array",

@@ -146,10 +146,41 @@ boopd:
   apps: {}
   # The store's retention (DESIGN-0004 § Retention), rendered into the
   # `store` block when store.enabled: `events`, `deliveryPayloads`,
-  # `offboarded` as durations. Empty keeps the config's defaults (400,
-  # 30 and 90 days).
+  # `offboarded` and, with security.enabled, `findingsResolved`, `scans`,
+  # `sbomObjects`, `scanObjects`, as durations. Empty keeps the config's
+  # defaults. `artifacts` is the object store (DESIGN-0006), rendered
+  # with security.enabled: `bucket` (required), `endpoint`, `region`,
+  # `credentialsSecretRef.name` (a Secret with `access_key_id` and
+  # `secret_access_key`), `pathStyle`, `requestChecksum`,
+  # `responseChecksum`.
   store:
     retention: {}
+    artifacts: {}
+  # boopd-scan's scan Jobs (DESIGN-0007), the `scans` block, rendered
+  # with security.enabled: `namespace` (empty: the release namespace),
+  # `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`,
+  # `minInterval`, `maxTarball`, `includeForks`, `exclude.owners`,
+  # `exclude.repos`.
+  scans: {}
+  # The scanners, `runner` blocks keyed by name, rendered with
+  # security.enabled: `image` (pinned by digest), `phase`, `format`,
+  # `scanners`, and for grype `db` (`checkEvery`, `maxAge`,
+  # `volumeSize`). An App with `role: scan` is boopd-scan's.
+  # @default -- syft, trivy (boop-trivy) and grype at the pinned images
+  runners:
+    syft:
+      image: ghcr.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+      format: cyclonedx-json
+    trivy:
+      # Empty: boop-trivy at the chart's version.
+      image: ""
+      scanners: [misconfig, secret, license]
+    grype:
+      image: ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+      db:
+        checkEvery: 1h
+        maxAge: 48h
+        volumeSize: 5Gi
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and
@@ -446,13 +477,16 @@ store:
   enabled: false
   # -- Secret with the four DSNs (keys below). Required with enabled.
   existingSecret: ""
-  # -- The Secret's key per Postgres role.
-  # @default -- owner-dsn, worker-dsn, ingest-dsn, ro-dsn
+  # -- The Secret's key per Postgres role; `scan` and `import` are
+  # boopd-scan's, read only with security.enabled.
+  # @default -- owner-dsn, worker-dsn, ingest-dsn, ro-dsn, scan-dsn, import-dsn
   keys:
     owner: owner-dsn
     worker: worker-dsn
     ingest: ingest-dsn
     ro: ro-dsn
+    scan: scan-dsn
+    import: import-dsn
   migrate:
     # -- `helm` (pre-install/pre-upgrade hooks), `argocd` (a PreSync
     # hook) or `argocd-sync` (a Sync hook at `syncWave`, which lets the
@@ -543,6 +577,22 @@ store:
         # -- Secret with boopd_ro's credentials. Required.
         existingSecret: ""
         # -- Key of the username, which must be `boopd_ro`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+      scan:
+        # -- Secret with boopd_scan's credentials. Required with
+        # security.enabled.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_scan`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+      import:
+        # -- Secret with boopd_import's credentials. Required with
+        # security.enabled.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_import`.
         usernameKey: username
         # -- Key of the password.
         passwordKey: password
@@ -851,8 +901,8 @@ secrets:
   existingSecret: ""
 
 serviceMonitor:
-  # -- Create Prometheus ServiceMonitors: the worker's, and ingest's and
-  # the API's when those roles are enabled. The UI serves no metrics.
+  # -- Create Prometheus ServiceMonitors: the worker's, and ingest's, the
+  # API's and the scan worker's when those roles are enabled. The UI serves no metrics.
   enabled: false
   # -- Scrape interval
   interval: 30s
@@ -881,10 +931,52 @@ prometheusRule:
   # `enabled`, `for`, `severity`, and `threshold`.
   alerts: {}
 
+# Security data and boopd-scan (ADR-0010, IMPL-0007 Phase 9), off by
+# default: with it off the chart renders exactly the Renovate service.
+# On, it renders the `security`, `scans` and `runner` blocks into
+# boopd.hcl, the boopd-scan worker, its Role in the scan namespace, the
+# scan Jobs' egress policies and the vulnerability database volumes.
+# Needs store.enabled with boopd.store.artifacts.
 security:
-  # -- Run the scanners (ADR-0010): SBOMs and findings by boopd-scan.
-  # Off by default.
+  # -- Turn the security data and the scanners on.
   enabled: false
+  image:
+    # -- The boopd-scan image; its tag follows the chart's version.
+    repository: ghcr.io/donaldgifford/boopd-scan
+    # -- Overrides the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # -- boop-trivy, the trivy runner's default image (tag: the chart's
+  # version) when boopd.runners.trivy.image is empty.
+  trivyImage: ghcr.io/donaldgifford/boop-trivy
+  # -- Scan worker replicas: a fixed small count, as the Renovate worker.
+  replicaCount: 2
+  # -- Above the scan activity's StartToClose (58m), so a draining pod
+  # finishes its scan.
+  terminationGracePeriodSeconds: 3600
+  # -- Scan worker container resources.
+  resources: {}
+  # -- The vulnerability database volumes, one per match runner with a
+  # `db` block (`boopd-scan-<runner>-db`), sized by its `volumeSize`.
+  vulnDB:
+    # -- StorageClass; empty uses the cluster default.
+    storageClassName: ""
+  networkPolicy:
+    # -- Render the scan Jobs' egress policies (DESIGN-0007 §
+    # Components): pods labelled boopd.dev/scan-egress=restricted (scan
+    # and match Jobs: GitHub and the object store) and =vulndb (the
+    # database Job: also the database host). Each denies ingress and
+    # allows DNS plus the rules below.
+    enabled: true
+    # -- Egress rules for scan and match Jobs. Narrow to GitHub's and
+    # the object store's addresses where the provider allows.
+    restricted:
+      - ports:
+          - {port: 443, protocol: TCP}
+    # -- Egress rules for the database Job.
+    vulndb:
+      - ports:
+          - {port: 443, protocol: TCP}
 
 # -- Extra manifests rendered with the release (passed through `tpl`),
 # e.g. the App key Secret in a dev cluster.

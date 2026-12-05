@@ -266,7 +266,19 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | secrets.create | bool | `true` | Create the Secret resource (false = use existingSecret) |
 | secrets.existingSecret | string | `""` | Name of an existing Secret for envFrom (when create=false) |
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret (stringData) and injected via envFrom. Same collision guard as configMap.data. |
-| security.enabled | bool | `false` | Run the scanners (ADR-0010): SBOMs and findings by boopd-scan. Off by default. |
+| security.enabled | bool | `false` | Turn the security data and the scanners on. |
+| security.image.pullPolicy | string | `"IfNotPresent"` |  |
+| security.image.repository | string | `"ghcr.io/donaldgifford/boopd-scan"` | The boopd-scan image; its tag follows the chart's version. |
+| security.image.tag | string | `""` | Overrides the chart's appVersion. |
+| security.networkPolicy.enabled | bool | `true` | Render the scan Jobs' egress policies (DESIGN-0007 § Components): pods labelled boopd.dev/scan-egress=restricted (scan and match Jobs: GitHub and the object store) and =vulndb (the database Job: also the database host). Each denies ingress and allows DNS plus the rules below. |
+| security.networkPolicy.restricted | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for scan and match Jobs. Narrow to GitHub's and the object store's addresses where the provider allows. |
+| security.networkPolicy.vulndb | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for the database Job. |
+| security.replicaCount | int | `2` | Scan worker replicas: a fixed small count, as the Renovate worker. |
+| security.resources | object | `{}` | Scan worker container resources. |
+| security.terminationGracePeriodSeconds | int | `3600` | Above the scan activity's StartToClose (58m), so a draining pod finishes its scan. |
+| security.trivyImage | string | `"ghcr.io/donaldgifford/boop-trivy"` | boop-trivy, the trivy runner's default image (tag: the chart's version) when boopd.runners.trivy.image is empty. |
+| security.vulnDB | object | `{"storageClassName":""}` | The vulnerability database volumes, one per match runner with a `db` block (`boopd-scan-<runner>-db`), sized by its `volumeSize`. |
+| security.vulnDB.storageClassName | string | `""` | StorageClass; empty uses the cluster default. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532}` | Container security context (65532 = distroless nonroot uid) |
 | service.httpPort | int | `80` | HTTP port |
 | service.metricsPort | int | `9090` | Metrics port |
@@ -274,12 +286,12 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | serviceAccount.annotations | object | `{}` | Annotations for the ServiceAccount |
 | serviceAccount.create | bool | `true` | Create a ServiceAccount |
 | serviceAccount.name | string | `""` | Override the ServiceAccount name |
-| serviceMonitor.enabled | bool | `false` | Create Prometheus ServiceMonitors: the worker's, and ingest's and the API's when those roles are enabled. The UI serves no metrics. |
+| serviceMonitor.enabled | bool | `false` | Create Prometheus ServiceMonitors: the worker's, and ingest's, the API's and the scan worker's when those roles are enabled. The UI serves no metrics. |
 | serviceMonitor.interval | string | `"30s"` | Scrape interval |
 | serviceMonitor.labels | object | `{}` | Additional labels for ServiceMonitor |
 | store.enabled | bool | `false` | Record events and projections from the worker and ingest; needed by the API. |
 | store.existingSecret | string | `""` | Secret with the four DSNs (keys below). Required with enabled. |
-| store.keys | object | owner-dsn, worker-dsn, ingest-dsn, ro-dsn | The Secret's key per Postgres role. |
+| store.keys | object | owner-dsn, worker-dsn, ingest-dsn, ro-dsn, scan-dsn, import-dsn | The Secret's key per Postgres role; `scan` and `import` are boopd-scan's, read only with security.enabled. |
 | store.migrate.activeDeadlineSeconds | int | `600` | Deadline of one migrate run, in seconds. |
 | store.migrate.backoffLimit | int | `2` | Retries of the migrate Job. |
 | store.migrate.hook | string | `"helm"` | `helm` (pre-install/pre-upgrade hooks), `argocd` (a PreSync hook) or `argocd-sync` (a Sync hook at `syncWave`, which lets the setup Job run first). Either way the migration finishes before the roles roll. |
@@ -303,6 +315,9 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | store.setup.networkPolicy.egress | list | `[]` | With `networkPolicies.enabled`, the egress rules (NetworkPolicyEgressRule list) of the setup pod, beside DNS. Empty allows TCP `store.setup.port` to anywhere. |
 | store.setup.port | int | `5432` | The instance's port. |
 | store.setup.resources | object | `{}` | Setup container resources. |
+| store.setup.roles.import.existingSecret | string | `""` | Secret with boopd_import's credentials. Required with security.enabled. |
+| store.setup.roles.import.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.import.usernameKey | string | `"username"` | Key of the username, which must be `boopd_import`. |
 | store.setup.roles.ingest.existingSecret | string | `""` | Secret with boopd_ingest's credentials. Required. |
 | store.setup.roles.ingest.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.ingest.usernameKey | string | `"username"` | Key of the username, which must be `boopd_ingest`. |
@@ -312,6 +327,9 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | store.setup.roles.ro.existingSecret | string | `""` | Secret with boopd_ro's credentials. Required. |
 | store.setup.roles.ro.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.ro.usernameKey | string | `"username"` | Key of the username, which must be `boopd_ro`. |
+| store.setup.roles.scan.existingSecret | string | `""` | Secret with boopd_scan's credentials. Required with security.enabled. |
+| store.setup.roles.scan.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.scan.usernameKey | string | `"username"` | Key of the username, which must be `boopd_scan`. |
 | store.setup.roles.worker.existingSecret | string | `""` | Secret with boopd_worker's credentials. Required. |
 | store.setup.roles.worker.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.worker.usernameKey | string | `"username"` | Key of the username, which must be `boopd_worker`. |

@@ -680,30 +680,34 @@ four is 21.1's e2e.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 9.1 `charts/boopd/templates/scan-worker.yaml`: the Deployment,
+- [x] 9.1 `charts/boopd/templates/scan-worker.yaml`: the Deployment,
   its ServiceAccount, and a Role for Jobs, Pods, logs and Secrets in
   the scan namespace.
-- [ ] 9.2 Credential mounts: the scan App's key and the `boopd_scan`
+- [x] 9.2 Credential mounts: the scan App's key and the `boopd_scan`
   DSN in the scan worker only; the artifacts credential in the scan
   worker and the API.
-- [ ] 9.3 NetworkPolicies: deny-all egress for runner containers; the
+- [x] 9.3 NetworkPolicies: deny-all egress for runner containers; the
   database-host-only policy for the match and check Jobs.
-- [ ] 9.4 The Grype database PVC.
-- [ ] 9.5 The second ingest secret and route.
-- [ ] 9.6 `values.yaml`, `values.schema.json` and `_config.tpl` render
+- [x] 9.4 The Grype database PVC.
+- [x] 9.5 The second ingest secret and route.
+  Note (2026-12-05): ingest already verifies and routes each App's
+  deliveries under its own secret on the one path (DESIGN-0003 as
+  built), so the chart's part is mounting the scan App's webhook
+  secret in ingest, which `scan_test.yaml` pins.
+- [x] 9.6 `values.yaml`, `values.schema.json` and `_config.tpl` render
   the new `boopd.hcl` blocks.
-- [ ] 9.7 helm-unittest suites: with `security.enabled` off the
+- [x] 9.7 helm-unittest suites: with `security.enabled` off the
   rendered manifests equal the chart's output before this work; the
   Renovate worker never mounts the scan App's key and the reverse; the
   collision check covers the new names.
-- [ ] 9.8 `just helm-docs`.
-- [ ] 9.9 `security.enabled`, false by default, gates every template
+- [x] 9.8 `just helm-docs`.
+- [x] 9.9 `security.enabled`, false by default, gates every template
   and every `boopd.hcl` block of phases 9, 11, 13 to 15 and 17, and
   is rendered into `boopd.hcl` so `/capabilities` (task 4.4) and
   `PlanRun` read it. `security.image` names the `boopd-scan` image,
   which follows the chart's version. Migrations run either way; the
   tables stay empty.
-- [ ] 9.10 The store setup Job (IMPL-0008, `charts/boopd/files/
+- [x] 9.10 The store setup Job (IMPL-0008, `charts/boopd/files/
   store-setup.sql`) also creates `boopd_scan` and `boopd_import` and
   sets their passwords when `security.enabled` is on, with their DSN
   keys in `store.existingSecret`; its helm-unittest suite and
@@ -719,6 +723,12 @@ four is 21.1's e2e.
   else: no scan worker, no second image pulled.
 - The chart e2e (`TestChart_*`) installs with it on, and a scan
   completes against the stubs.
+
+Note (2026-12-05): the first two hold: `just helm-test` validates
+`tests/values/security.yaml`'s rendered file, and every existing values
+file renders the same manifests as before this phase (ignoring the
+per-render Redis password). The third is the k3d run of 21.1, before
+the M2 pull request (22.1).
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

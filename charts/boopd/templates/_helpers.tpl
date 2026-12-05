@@ -99,7 +99,7 @@ entry would shadow the operator's attempt (explicit `env` beats
 Returns a space-separated string for has-element style checks.
 */}}
 {{- define "boopd.reservedEnvVars" -}}
-LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_TLS_DISABLED TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE
+LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME BOOPD_SCAN_IMAGE TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_TLS_DISABLED TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE
 {{- end }}
 
 {{/*
@@ -252,16 +252,18 @@ would refuse at startup (or silently misapply) fails here instead.
 {{- end }}
 
 {{/*
-The Secrets boopd.hcl names (each App's private key, the Redis URL or
-password),
+The Secrets the Renovate worker reads (each renovate App's private key,
+the Redis URL or password; never a scan App's key),
 as a dict of Secret name -> list of keys. Each is mounted at
 <secretsDir>/<name>/<key>, the path internal/config reads.
 */}}
 {{- define "boopd.configSecrets" -}}
 {{- $out := dict -}}
 {{- range $name, $a := .Values.boopd.apps -}}
+{{- if ne ($a.role | default "renovate") "scan" -}}
 {{- with $a.privateKeySecretRef -}}
 {{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- with include "boopd.redisSecretRef" . | fromJson -}}
@@ -807,6 +809,23 @@ template:
                 name: {{ $r.existingSecret | quote }}
                 key: {{ $r.passwordKey | quote }}
           {{- end }}
+          {{- if $.Values.security.enabled }}
+          - name: SETUP_SECURITY
+            value: "true"
+          {{- range $role := list "scan" "import" }}
+          {{- $r := index $s.roles $role }}
+          - name: SETUP_{{ upper $role }}_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.usernameKey | quote }}
+          - name: SETUP_{{ upper $role }}_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.passwordKey | quote }}
+          {{- end }}
+          {{- end }}
           {{- range $role := list "worker" "ingest" "ro" }}
           - name: SETUP_{{ upper $role }}_STATEMENT_TIMEOUT
             value: {{ index $s.statementTimeout $role | quote }}
@@ -897,7 +916,11 @@ the orderings that would run migrate before the roles exist.
 {{- if not $s.admin.existingSecret -}}
 {{- fail "store.setup.enabled needs store.setup.admin.existingSecret: the Secret with the admin's username and password" -}}
 {{- end -}}
-{{- range $role := list "owner" "worker" "ingest" "ro" -}}
+{{- $roles := list "owner" "worker" "ingest" "ro" -}}
+{{- if .Values.security.enabled -}}
+{{- $roles = concat $roles (list "scan" "import") -}}
+{{- end -}}
+{{- range $role := $roles -}}
 {{- if not (index $s.roles $role).existingSecret -}}
 {{- fail (printf "store.setup.enabled needs store.setup.roles.%s.existingSecret: the Secret with boopd_%s's username and password" $role $role) -}}
 {{- end -}}
@@ -905,6 +928,106 @@ the orderings that would run migrate before the roles exist.
 {{- $migrateConfigWave := sub (int .Values.store.migrate.syncWave) 1 -}}
 {{- if and (eq .Values.store.migrate.hook "argocd-sync") (ge (int $s.syncWave) (int $migrateConfigWave)) -}}
 {{- fail (printf "store.setup.syncWave (%d) must be below the migrate ConfigMap's wave (%d): store.migrate.syncWave minus one" (int $s.syncWave) $migrateConfigWave) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+boopd-scan (IMPL-0007 Phase 9): its namespace for scan Jobs, its image,
+a runner's image, and the Secrets it reads.
+*/}}
+{{- define "boopd.scan.namespace" -}}
+{{- (.Values.boopd.scans | default dict).namespace | default .Release.Namespace -}}
+{{- end }}
+
+{{- define "boopd.scan.image" -}}
+{{- printf "%s:%s" .Values.security.image.repository (.Values.security.image.tag | default (include "boopd.appVersion" .)) -}}
+{{- end }}
+
+{{/*
+A runner's image: (list <root> <name> <runner>). trivy's defaults to
+boop-trivy at the chart's version.
+*/}}
+{{- define "boopd.scan.runnerImage" -}}
+{{- $ := index . 0 -}}
+{{- $r := index . 2 -}}
+{{- if $r.image -}}
+{{- $r.image -}}
+{{- else if eq (index . 1) "trivy" -}}
+{{- printf "%s:%s" $.Values.security.trivyImage (include "boopd.appVersion" $) -}}
+{{- else -}}
+{{- fail (printf "boopd.runners.%s.image is required" (index . 1)) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The artifacts credential Secret, as a dict of name -> keys; empty
+without security or a credentialsSecretRef. The scan worker and the API
+mount it.
+*/}}
+{{- define "boopd.artifactsSecrets" -}}
+{{- $out := dict -}}
+{{- if .Values.security.enabled -}}
+{{- with (((.Values.boopd.store | default dict).artifacts | default dict).credentialsSecretRef | default dict).name -}}
+{{- $_ := set $out . (list "access_key_id" "secret_access_key") -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The Secrets the scan worker reads: each scan App's private key and the
+artifacts credential. Never a renovate App's key.
+*/}}
+{{- define "boopd.scan.configSecrets" -}}
+{{- $out := include "boopd.artifactsSecrets" . | fromJson -}}
+{{- range $name, $a := .Values.boopd.apps -}}
+{{- if eq ($a.role | default "renovate") "scan" -}}
+{{- with $a.privateKeySecretRef -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+Secret volumes and mounts for a dict of name -> keys:
+(list <root> <json dict>).
+*/}}
+{{- define "boopd.secretVolumes" -}}
+{{- range $name, $keys := index . 1 | fromJson }}
+- name: {{ include "boopd.secretVolumeName" $name }}
+  secret:
+    secretName: {{ $name }}
+    defaultMode: 0440
+    items:
+      {{- range $keys }}
+      - key: {{ . }}
+        path: {{ . }}
+      {{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "boopd.secretMounts" -}}
+{{- $dir := (index . 0).Values.boopd.secretsDir -}}
+{{- range $name, $_ := index . 1 | fromJson }}
+- name: {{ include "boopd.secretVolumeName" $name }}
+  mountPath: {{ printf "%s/%s" $dir $name }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{/*
+Render guards for security.enabled: the store and its object store.
+*/}}
+{{- define "boopd.scan.validate" -}}
+{{- if .Values.security.enabled -}}
+{{- if not .Values.store.enabled -}}
+{{- fail "security.enabled needs store.enabled: findings are recorded in the store" -}}
+{{- end -}}
+{{- if not ((.Values.boopd.store | default dict).artifacts | default dict).bucket -}}
+{{- fail "security.enabled needs boopd.store.artifacts.bucket: SBOMs and scanner output are kept in the object store" -}}
 {{- end -}}
 {{- end -}}
 {{- end }}
