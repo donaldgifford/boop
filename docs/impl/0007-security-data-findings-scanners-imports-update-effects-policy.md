@@ -319,7 +319,7 @@ DESIGN-0006's data model, with no producer.
   owner cannot create roles, so its grants are in `grant_scan_roles()`,
   which skips a missing role and which `boopd migrate` calls on every
   run.
-- [ ] 2.6 Event kinds in `internal/store/event.go`: `scan.started`,
+- [x] 2.6 Event kinds in `internal/store/event.go`: `scan.started`,
   `scan.finished`, `sbom.stored`, `findings.synced`,
   `advisory.updated`, with the idempotency keys of DESIGN-0006
   § Events.

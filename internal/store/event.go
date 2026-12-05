@@ -63,6 +63,13 @@ const (
 
 	KindDiscoveryFinished Kind = "discovery.finished"
 	KindActionRecheck     Kind = "action.recheck"
+
+	// The findings kinds (DESIGN-0006 § Events).
+	KindScanStarted     Kind = "scan.started"
+	KindScanFinished    Kind = "scan.finished"
+	KindSBOMStored      Kind = "sbom.stored"
+	KindFindingsSynced  Kind = "findings.synced"
+	KindAdvisoryUpdated Kind = "advisory.updated"
 )
 
 // Source is who wrote an event.
@@ -74,6 +81,8 @@ const (
 	SourceWorker  Source = "worker"
 	SourceAudit   Source = "audit"
 	SourceAPI     Source = "api"
+	// SourceImport is the importer of DESIGN-0008.
+	SourceImport Source = "import"
 )
 
 // Actor types.
@@ -162,6 +171,12 @@ var kinds = map[Kind]func() Data{
 
 	KindDiscoveryFinished: func() Data { return &DiscoveryFinished{} },
 	KindActionRecheck:     func() Data { return &Recheck{} },
+
+	KindScanStarted:     func() Data { return &Scan{} },
+	KindScanFinished:    func() Data { return &Scan{} },
+	KindSBOMStored:      func() Data { return &SBOMStored{} },
+	KindFindingsSynced:  func() Data { return &FindingsSynced{} },
+	KindAdvisoryUpdated: func() Data { return &AdvisoryUpdated{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.
