@@ -299,6 +299,13 @@ DESIGN-0006's data model, with no producer.
   `deb`, `rpm` and `apk`.
 - [ ] 2.2 A round-trip test over every case in `purl_test.go` proving
   no purl boopd already stores changes under the new canonical form.
+  Blocked (2026-12-05): two of the cases change. packageurl-go v0.1.7
+  re-encodes the `pkg:oci` digest purls `FromRenovate` writes:
+  `pkg:oci/golang@sha256%3A0123abcd?repository_url=docker.io/library/golang`
+  becomes `pkg:oci/golang@sha256:0123abcd?repository_url=docker.io%2Flibrary%2Fgolang`.
+  Outside `purl_test.go`, it also lower-cases `golang` purls
+  (`github.com/BurntSushi/toml` becomes `github.com/burntsushi/toml`),
+  which `FromRenovate` keeps as written. Needs a person's decision.
 - [ ] 2.3 `internal/findings`: the Go types (`Scan`, `SBOM`,
   `Component`, `Advisory`, `Finding`, `Result` with its full or partial
   mark), the five-level severity map and the fingerprint function.
