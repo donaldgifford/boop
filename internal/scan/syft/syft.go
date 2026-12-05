@@ -47,6 +47,9 @@ func (Runner) Name() string { return Name }
 // Phase is scan.PhaseTree.
 func (Runner) Phase() scan.Phase { return scan.PhaseTree }
 
+// Command is the syft image's entrypoint.
+func (Runner) Command() []string { return []string{"/syft"} }
+
 // Args scans the source directory and writes CycloneDX JSON to the
 // output path.
 func (Runner) Args(t *scan.Target) []string {

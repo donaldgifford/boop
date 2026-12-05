@@ -31,6 +31,7 @@ type fakeRunner struct{ name string }
 
 func (f fakeRunner) Name() string               { return f.name }
 func (fakeRunner) Phase() scan.Phase            { return scan.PhaseTree }
+func (fakeRunner) Command() []string            { return []string{"/fake"} }
 func (fakeRunner) Args(t *scan.Target) []string { return []string{t.SourceDir} }
 func (fakeRunner) Parse(io.Reader, *scan.Target) (*findings.Result, error) {
 	return &findings.Result{}, nil

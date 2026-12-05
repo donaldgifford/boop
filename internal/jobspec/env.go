@@ -61,6 +61,7 @@ const (
 	homeDir          = workDir + "/home"
 	reportTypeLog    = "logging"
 	valueFalse       = "false"
+	valueTrue        = "true"
 	binarySourceGlob = "global"
 
 	optExtends                 = "extends"
@@ -135,7 +136,7 @@ func BuildEnv(in *BuildInput) ([]corev1.EnvVar, error) {
 	}
 	out = append(out,
 		corev1.EnvVar{Name: envReportType, Value: reportTypeLog},
-		corev1.EnvVar{Name: envExitCodeForErrors, Value: "true"},
+		corev1.EnvVar{Name: envExitCodeForErrors, Value: valueTrue},
 	)
 	if in.App.GitAuthor != "" {
 		out = append(out, corev1.EnvVar{Name: envGitAuthor, Value: in.App.GitAuthor})

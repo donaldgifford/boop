@@ -53,6 +53,29 @@ func TestRun_Steps(t *testing.T) {
 	}
 }
 
+// exec records the runner's exit code and exits 0 whatever it was.
+func TestRun_Exec(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for name, tt := range map[string]struct {
+		argv []string
+		want string
+	}{
+		"fails":     {[]string{"false"}, "1\n"},
+		"succeeds":  {[]string{"true"}, "0\n"},
+		"not found": {[]string{filepath.Join(dir, "no-such-runner")}, "127\n"},
+	} {
+		file := filepath.Join(dir, strings.ReplaceAll(name, " ", "-")+".exit")
+		var out, errOut bytes.Buffer
+		if code := run(append([]string{"exec", "--exit-file", file, "--"}, tt.argv...), &out, &errOut); code != exitOK {
+			t.Errorf("%s: exec = %d (%s), want 0", name, code, errOut.String())
+		}
+		if b, err := os.ReadFile(file); err != nil || string(b) != tt.want {
+			t.Errorf("%s: exit file = %q, %v; want %q", name, b, err, tt.want)
+		}
+	}
+}
+
 // TestLoadScanConfig_ReadsOnlyScanKeys: the scan worker reads the scan
 // App's key and never the Renovate App's, whose file does not exist.
 func TestLoadScanConfig_ReadsOnlyScanKeys(t *testing.T) {

@@ -24,6 +24,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/donaldgifford/boop/internal/artifacts"
@@ -79,11 +80,49 @@ type UploadOptions struct {
 	MaxBytes int64
 }
 
+// ExitMissing is a runner's exit in a Report when it left no exit file:
+// it never ran.
+const ExitMissing = -1
+
+// Report is what the upload container reports in its termination
+// message: each runner's exit code and the objects written.
+type Report struct {
+	Exits   map[string]int `json:"exits"`
+	Objects []ReportObject `json:"objects,omitempty"`
+}
+
+// ReportObject is one stored output.
+type ReportObject struct {
+	Runner string `json:"runner"`
+	Key    string `json:"key"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// ExitFile is where a runner's wrapper records its exit code in dir
+// (jobspec.ExitFile in the pod).
+func ExitFile(dir, runner string) string { return filepath.Join(dir, runner+".exit") }
+
+// readExit is the runner's recorded exit code, or ExitMissing.
+func readExit(dir, runner string) int {
+	b, err := os.ReadFile(filepath.Clean(ExitFile(dir, runner)))
+	if err != nil {
+		return ExitMissing
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	if err != nil {
+		return ExitMissing
+	}
+	return code
+}
+
 // Upload validates each runner's output and writes it to its key. A
-// runner with no output failed in the Job and is skipped: the activity
-// records it as missing. An output that is not one JSON document or is
-// over the cap is an error, and nothing after it is written.
-func Upload(ctx context.Context, p Putter, o *UploadOptions) ([]artifacts.Object, error) {
+// runner that exited non-zero, or left no output, is skipped: its result
+// is missing and the others are kept (DESIGN-0007 § Failure handling).
+// An output that is not one JSON document or is over the cap is an
+// error, and nothing after it is written. The report holds every
+// runner's exit and what was written, even on error.
+func Upload(ctx context.Context, p Putter, o *UploadOptions) (*Report, error) {
 	limit := o.MaxBytes
 	if limit <= 0 {
 		limit = DefaultMaxOutput
@@ -92,35 +131,41 @@ func Upload(ctx context.Context, p Putter, o *UploadOptions) ([]artifacts.Object
 		fmt.Sprintf("%s%d/%s/", artifacts.PrefixSBOM, o.RepoID, o.SHA),
 		fmt.Sprintf("%s%d/%s/", artifacts.PrefixScan, o.RepoID, o.SHA),
 	}
-	var out []artifacts.Object
+	rep := &Report{Exits: make(map[string]int, len(o.Runners))}
 	for _, runner := range o.Runners {
+		rep.Exits[runner] = readExit(o.Dir, runner)
+	}
+	for _, runner := range o.Runners {
+		if rep.Exits[runner] != 0 {
+			continue
+		}
 		file := OutputFile(o.Dir, runner)
 		info, err := os.Stat(file)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return out, err
+			return rep, err
 		}
 		if info.Size() > limit {
-			return out, fmt.Errorf("%s: %w: %d bytes", runner, ErrOutputTooLarge, info.Size())
+			return rep, fmt.Errorf("%s: %w: %d bytes", runner, ErrOutputTooLarge, info.Size())
 		}
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return out, err
+			return rep, err
 		}
 		if !json.Valid(data) {
-			return out, fmt.Errorf("%s: %w", runner, ErrInvalidOutput)
+			return rep, fmt.Errorf("%s: %w", runner, ErrInvalidOutput)
 		}
 		key := ObjectKey(runner, o.RepoID, o.SHA)
 		if !strings.HasPrefix(key, prefixes[0]) && !strings.HasPrefix(key, prefixes[1]) {
-			return out, fmt.Errorf("%s: key %s is outside this scan's prefixes", runner, key)
+			return rep, fmt.Errorf("%s: key %s is outside this scan's prefixes", runner, key)
 		}
 		obj, err := p.Put(ctx, key, data)
 		if err != nil {
-			return out, fmt.Errorf("%s: %w", runner, err)
+			return rep, fmt.Errorf("%s: %w", runner, err)
 		}
-		out = append(out, obj)
+		rep.Objects = append(rep.Objects, ReportObject{Runner: runner, Key: obj.Key, SHA256: obj.SHA256, Size: obj.Size})
 	}
-	return out, nil
+	return rep, nil
 }

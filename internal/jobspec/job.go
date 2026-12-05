@@ -259,7 +259,7 @@ func Labels(in *BuildInput) map[string]string {
 	out[LabelInstallationID] = strconv.FormatInt(in.Repo.InstallationID, 10)
 	out[LabelProfile] = in.Profile.Name
 	if in.Sandbox != nil {
-		out[LabelSandbox] = "true"
+		out[LabelSandbox] = valueTrue
 	}
 	return out
 }

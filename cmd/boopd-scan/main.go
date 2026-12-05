@@ -46,7 +46,8 @@ const (
 const usage = `usage:
   boopd-scan [version]
   boopd-scan worker --config <file>
-  boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--max-bytes <n>]
+  boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--tools <dir>] [--max-bytes <n>]
+  boopd-scan exec --exit-file <file> -- <command...>
   boopd-scan upload --repo-id <id> --sha <sha> --runners <a,b> [--dir <dir>] [--max-bytes <n>]
 `
 
@@ -60,6 +61,7 @@ var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"worker": runWorker,
 	"fetch":  runFetch,
 	"upload": runUpload,
+	"exec":   runExec,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

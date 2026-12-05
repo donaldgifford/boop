@@ -18,11 +18,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -48,6 +50,7 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.SHA, "sha", "", "commit")
 	fs.StringVar(&o.Dest, "dest", "/src", "directory to unpack into")
 	fs.Int64Var(&o.MaxBytes, "max-bytes", 2<<30, "tarball cap")
+	tools := fs.String("tools", "", "directory to copy boopd-scan into for the runners' wrapper")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || o.Slug == "" || o.SHA == "" {
 		return exitUsage
 	}
@@ -57,6 +60,11 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 	o.Token = os.Getenv(jobspec.EnvScanToken)
 	if o.Token == "" {
 		return write(stderr, exitInvalid, "boopd-scan fetch: %s is not set\n", jobspec.EnvScanToken)
+	}
+	if *tools != "" {
+		if err := copySelf(*tools); err != nil {
+			return write(stderr, exitInvalid, "boopd-scan fetch: copy to %s: %v\n", *tools, err)
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -87,6 +95,7 @@ func runUpload(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.SHA, "sha", "", "commit")
 	fs.StringVar(&runners, "runners", "", "comma-separated tree runners, in order")
 	fs.Int64Var(&o.MaxBytes, "max-bytes", scan.DefaultMaxOutput, "cap per output")
+	termLog := fs.String("termination-log", "/dev/termination-log", "where the report is written")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || o.RepoID == 0 || o.SHA == "" || runners == "" {
 		return exitUsage
 	}
@@ -97,16 +106,32 @@ func runUpload(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return write(stderr, exitInvalid, "boopd-scan upload: %v\n", err)
 	}
-	objs, err := scan.Upload(ctx, client, o)
+	rep, err := scan.Upload(ctx, client, o)
+	writeReport(*termLog, rep, stderr)
 	if err != nil {
 		return write(stderr, exitInvalid, "boopd-scan upload: %v\n", err)
 	}
-	for _, obj := range objs {
+	for _, obj := range rep.Objects {
 		if code := write(stdout, exitOK, "uploaded %s %s\n", obj.Key, obj.SHA256); code != exitOK {
 			return code
 		}
 	}
 	return exitOK
+}
+
+// writeReport writes the upload's report as the container's
+// termination message, which the activity reads from the pod status.
+func writeReport(path string, rep *scan.Report, stderr io.Writer) {
+	if path == "" || rep == nil {
+		return
+	}
+	b, err := json.Marshal(rep)
+	if err == nil {
+		err = os.WriteFile(filepath.Clean(path), b, 0o600)
+	}
+	if err != nil {
+		_ = write(stderr, 0, "boopd-scan upload: termination message: %v\n", err)
+	}
 }
 
 // artifactsFromEnv is the object store the upload container is given.

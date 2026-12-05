@@ -527,11 +527,21 @@ The first producer: an SBOM for every scanned repository.
   and final containers. Fetch downloads the commit tarball and refuses
   one over `max_tarball`. Upload validates, enforces the size cap and
   writes objects under this scan's key prefix only.
-- [ ] 6.4 `internal/jobspec`: the scan Job. One init container, one
+- [x] 6.4 `internal/jobspec`: the scan Job. One init container, one
   container per tree runner, one upload container; no token, no
   service-account token and the deny-egress label on the runners;
   read-only root, non-root, dropped capabilities. Golden YAML in
   `internal/jobspec/testdata`.
+  Note (2026-12-05): Kubernetes has no per-container network, so the
+  egress label (`boopd.dev/scan-egress`) is on the pod, which `fetch`
+  and `upload` share with the runners. The chart's policy for it
+  (Phase 9) can allow only GitHub and the object store; the runners
+  hold no credential for either. DESIGN-0007's "no network" for the
+  runners needs a person to accept this or choose separate Jobs. The
+  runners are ordered init containers under `boopd-scan exec`, which
+  records each exit in `/out/<runner>.exit` so one failure loses only
+  its own output; `upload` reports the exits in its termination
+  message.
 - [ ] 6.5 `internal/kube`: the Runner drives a multi-container Job and
   reports each container's exit.
 - [ ] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`

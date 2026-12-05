@@ -1,0 +1,82 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+)
+
+// exitNotRun is recorded when the runner could not be started.
+const exitNotRun = 127
+
+// runExec is the runner containers' wrapper (jobspec's scan Job):
+//
+//	boopd-scan exec --exit-file /out/<runner>.exit -- <runner command...>
+//
+// It runs the runner, records its exit code in the exit file and exits
+// 0, so one failed runner loses only its own output; upload reads the
+// codes. The wrapper's own failure to record is its exit code.
+func runExec(args []string, _, stderr io.Writer) int {
+	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	exitFile := fs.String("exit-file", "", "where to record the runner's exit code")
+	if err := fs.Parse(args); err != nil || *exitFile == "" || fs.NArg() == 0 {
+		return exitUsage
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	argv := fs.Args()
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: the runner command is the Job's own
+	cmd.Stdout, cmd.Stderr = os.Stdout, stderr
+	code := 0
+	if err := cmd.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			code = exitErr.ExitCode()
+		} else {
+			code = exitNotRun
+			_ = write(stderr, 0, "boopd-scan exec: %v\n", err)
+		}
+	}
+	if err := os.WriteFile(filepath.Clean(*exitFile), []byte(strconv.Itoa(code)+"\n"), 0o600); err != nil {
+		return write(stderr, exitInvalid, "boopd-scan exec: %v\n", err)
+	}
+	return exitOK
+}
+
+// copySelf copies this binary to dir/boopd-scan, executable, for the
+// runner containers' wrapper.
+func copySelf(dir string) error {
+	self, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(self)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "boopd-scan"), data, 0o500) //nolint:gosec // G306: an executable
+}

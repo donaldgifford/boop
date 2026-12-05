@@ -63,6 +63,9 @@ type Runner interface {
 	// Phase is PhaseTree (runs in the scan Job) or PhaseMatch (runs over
 	// SBOMs).
 	Phase() Phase
+	// Command is the runner image's entrypoint. The scan Job runs it
+	// under boopd-scan's exec wrapper, which replaces the image's own.
+	Command() []string
 	// Args returns the container arguments for one target.
 	Args(t *Target) []string
 	// Parse reads one output object. It must tolerate fields it does not

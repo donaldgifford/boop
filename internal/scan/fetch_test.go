@@ -23,6 +23,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -167,13 +168,31 @@ func TestUpload(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	exit := func(dir, runner, code string) {
+		t.Helper()
+		if err := os.WriteFile(scan.ExitFile(dir, runner), []byte(code+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	dir := t.TempDir()
 	write(dir, "syft", `{"bomFormat":"CycloneDX"}`)
+	exit(dir, "syft", "0")
 	write(dir, "trivy", `{"Results":[]}`)
+	exit(dir, "trivy", "0")
+	write(dir, "failed", `{"partial":true}`)
+	exit(dir, "failed", "1")
 	p := memPutter{}
-	objs, err := scan.Upload(t.Context(), p, &scan.UploadOptions{Dir: dir, RepoID: 7, SHA: "abc", Runners: []string{"syft", "trivy", "missing"}})
-	if err != nil || len(objs) != 2 {
-		t.Fatalf("Upload = %v, %v", objs, err)
+	rep, err := scan.Upload(t.Context(), p, &scan.UploadOptions{
+		Dir: dir, RepoID: 7, SHA: "abc", Runners: []string{"syft", "trivy", "failed", "missing"},
+	})
+	if err != nil || len(rep.Objects) != 2 {
+		t.Fatalf("Upload = %+v, %v", rep, err)
+	}
+	if want := map[string]int{"syft": 0, "trivy": 0, "failed": 1, "missing": scan.ExitMissing}; !maps.Equal(rep.Exits, want) {
+		t.Errorf("exits = %v, want %v", rep.Exits, want)
+	}
+	if _, ok := p["scan/7/abc/failed.json"]; ok {
+		t.Error("a failed runner's output was stored")
 	}
 	for _, key := range []string{"sbom/7/abc/syft.cyclonedx-json.json", "scan/7/abc/trivy.json"} {
 		if _, ok := p[key]; !ok {
@@ -183,12 +202,14 @@ func TestUpload(t *testing.T) {
 
 	bad := t.TempDir()
 	write(bad, "syft", "not json")
+	exit(bad, "syft", "0")
 	_, err = scan.Upload(t.Context(), memPutter{}, &scan.UploadOptions{Dir: bad, RepoID: 7, SHA: "abc", Runners: []string{"syft"}})
 	if !errors.Is(err, scan.ErrInvalidOutput) {
 		t.Errorf("Upload(not json) = %v, want ErrInvalidOutput", err)
 	}
 	big := t.TempDir()
 	write(big, "syft", `{"a":"0123456789"}`)
+	exit(big, "syft", "0")
 	_, err = scan.Upload(t.Context(), memPutter{}, &scan.UploadOptions{Dir: big, RepoID: 7, SHA: "abc", Runners: []string{"syft"}, MaxBytes: 5})
 	if !errors.Is(err, scan.ErrOutputTooLarge) {
 		t.Errorf("Upload(over the cap) = %v, want ErrOutputTooLarge", err)
