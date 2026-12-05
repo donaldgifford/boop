@@ -506,6 +506,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scanners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * boopd's scanners, one row per configured runner.
+         * @description Each runner's image from the configuration, and from its scan
+         *     records its last successful run and, for a match runner, the
+         *     vulnerability database it last matched against (DESIGN-0007
+         *     § API). Empty with scans off.
+         */
+        get: operations["listScanners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/capabilities": {
         parameters: {
             query?: never;
@@ -1292,6 +1315,39 @@ export interface components {
             advisories: {
                 [key: string]: unknown;
             }[];
+        };
+        /** @description The configured scan runners, in configuration order. */
+        ScannerList: {
+            items: components["schemas"]["Scanner"][];
+        };
+        /** @description One configured scan runner and its health. */
+        Scanner: {
+            /**
+             * @description The runner's name, the source its findings carry.
+             * @example grype
+             */
+            name: string;
+            /** @description The image it runs. */
+            image: string;
+            /**
+             * @description Open enum: tree (reads the repository) or match (reads SBOMs).
+             * @example match
+             */
+            phase: string;
+            /**
+             * Format: date-time
+             * @description When its last successful run finished; absent when none has.
+             */
+            lastSuccessAt?: string;
+            /** @description A match runner's vulnerability database, as its last successful match recorded it. */
+            dbVersion?: string;
+            /**
+             * Format: int64
+             * @description That database's age, from its build time.
+             */
+            dbAgeSeconds?: number;
+            /** @description Set when the database is older than the runner's max_age. */
+            dbStale?: boolean;
         };
         /** @description The optional features this deployment runs; each off hides its UI. */
         Capabilities: {
@@ -2494,6 +2550,28 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listScanners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scanners. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScannerList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             default: components["responses"]["Error"];
         };
     };

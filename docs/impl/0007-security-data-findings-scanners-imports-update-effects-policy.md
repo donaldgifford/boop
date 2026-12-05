@@ -606,7 +606,7 @@ Vulnerability findings that follow the database, not the last push.
 - [x] 7.8 Metrics and alerts: database age, match duration, findings by
   kind and severity; `PrometheusRule` entries for a database older
   than 48 hours.
-- [ ] 7.9 `GET /scanners`: one row per runner with its image, the
+- [x] 7.9 `GET /scanners`: one row per runner with its image, the
   database version and age, and the last successful run.
 - [x] 7.10 Tests: a match pass against an older then a newer database
   fixture shows a finding appear with no new scan.

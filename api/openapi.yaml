@@ -971,6 +971,27 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /scanners:
+    get:
+      operationId: listScanners
+      summary: boopd's scanners, one row per configured runner.
+      description: |
+        Each runner's image from the configuration, and from its scan
+        records its last successful run and, for a match runner, the
+        vulnerability database it last matched against (DESIGN-0007
+        § API). Empty with scans off.
+      tags: [security]
+      responses:
+        "200":
+          description: The scanners.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScannerList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
   /capabilities:
     get:
       operationId: getCapabilities
@@ -2398,6 +2419,47 @@ components:
           items:
             type: object
             additionalProperties: true
+    ScannerList:
+      description: The configured scan runners, in configuration order.
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Scanner"
+    Scanner:
+      description: One configured scan runner and its health.
+      type: object
+      required: [name, image, phase]
+      properties:
+        name:
+          type: string
+          description: The runner's name, the source its findings carry.
+          examples: [grype]
+        image:
+          type: string
+          description: The image it runs.
+        phase:
+          type: string
+          description: "Open enum: tree (reads the repository) or match (reads SBOMs)."
+          examples: [match]
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: When its last successful run finished; absent when none has.
+        dbVersion:
+          type: string
+          description: A match runner's vulnerability database, as its last successful match recorded it.
+        dbAgeSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: That database's age, from its build time.
+        dbStale:
+          type: boolean
+          description: Set when the database is older than the runner's max_age.
     Capabilities:
       description: The optional features this deployment runs; each off hides its UI.
       type: object

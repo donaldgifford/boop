@@ -136,3 +136,15 @@ WHERE repo_id = @repo_id
   AND (sqlc.narg(format)::text IS NULL OR format = sqlc.narg(format)::text)
 ORDER BY source
 LIMIT 1;
+
+-- name: ScannerRuns :many
+-- Each source's last successful run and the newest database it
+-- matched against; db_version is a build time in RFC 3339, so the
+-- greatest is the newest.
+SELECT source,
+       max(finished_at)::timestamptz AS last_success,
+       coalesce(max(db_version) FILTER (WHERE db_version <> ''), '')::text AS db_version
+FROM scans
+WHERE outcome = 'Succeeded' AND finished_at IS NOT NULL
+GROUP BY source
+ORDER BY source;

@@ -144,6 +144,7 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 			StatusRequiresAuth: !cfg.API.StatusPublic,
 			Objects:            objects,
 			Capabilities:       caps,
+			Scanners:           apiScanners(cfg),
 			Logger:             log,
 			Metrics:            metrics,
 		},
@@ -177,6 +178,22 @@ func loadAPIConfig(path string, stderr io.Writer) (*config.Config, error) {
 		return nil, errNoAPIAuth
 	}
 	return cfg, nil
+}
+
+// apiScanners are the runners GET /scanners lists: none with scans off.
+func apiScanners(cfg *config.Config) []api.Scanner {
+	if !cfg.Capabilities().Scans {
+		return nil
+	}
+	out := make([]api.Scanner, 0, len(cfg.Runners))
+	for _, r := range cfg.Runners {
+		sc := api.Scanner{Name: r.Name, Image: r.Image, Phase: r.Phase}
+		if r.DB != nil {
+			sc.MaxAge = r.DB.MaxAge
+		}
+		out = append(out, sc)
+	}
+	return out
 }
 
 // apiSecurity is what the API reports at /capabilities and, when

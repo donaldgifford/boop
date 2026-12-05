@@ -176,6 +176,7 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | `/repositories/{id}/events`, `/runs`, `/dependencies` | Its timeline, runs and dependencies from the latest run. |
 | `POST /repositories/{id}/recheck` | Ask for a run now (operators). 202 with the request ID; a repeat within a minute is 202 without a second signal; 409 `workflow_missing`; 503 when Temporal is down. |
 | `POST /repositories/{id}/rescan` | Ask the repository's `ScanWorkflow` for a scan now (operators; DESIGN-0007). As recheck: the caller as actor, the request ID as the scan rows' cause, the same per-minute dedupe (kept apart from recheck's), 409 `workflow_missing` when no scan App reaches the repository or security is off, 503 when Temporal is down. |
+| `/scanners` | The configured scan runners (DESIGN-0007), not paged: image, phase, the last successful run and, for a match runner, the database version, its age and whether it is past `max_age`. Empty with scans off. |
 | `/pull-requests` | Renovate's PRs, oldest first: `state`, `manager`, `update_type`, `older_than` (days), `automerge`, `label`. |
 | `/pull-requests/{repo_id}/{number}` | One PR with its updates and timeline. |
 | `/dashboard-items` | Dependency Dashboard items waiting on a human, by section. |

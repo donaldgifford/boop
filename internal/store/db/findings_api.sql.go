@@ -546,3 +546,42 @@ func (q *Queries) ListScans(ctx context.Context, arg ListScansParams) ([]ListSca
 	}
 	return items, nil
 }
+
+const scannerRuns = `-- name: ScannerRuns :many
+SELECT source,
+       max(finished_at)::timestamptz AS last_success,
+       coalesce(max(db_version) FILTER (WHERE db_version <> ''), '')::text AS db_version
+FROM scans
+WHERE outcome = 'Succeeded' AND finished_at IS NOT NULL
+GROUP BY source
+ORDER BY source
+`
+
+type ScannerRunsRow struct {
+	Source      string
+	LastSuccess time.Time
+	DbVersion   string
+}
+
+// Each source's last successful run and the newest database it
+// matched against; db_version is a build time in RFC 3339, so the
+// greatest is the newest.
+func (q *Queries) ScannerRuns(ctx context.Context) ([]ScannerRunsRow, error) {
+	rows, err := q.db.Query(ctx, scannerRuns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScannerRunsRow
+	for rows.Next() {
+		var i ScannerRunsRow
+		if err := rows.Scan(&i.Source, &i.LastSuccess, &i.DbVersion); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

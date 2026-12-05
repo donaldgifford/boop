@@ -69,6 +69,8 @@ type Reader interface {
 	Components(ctx context.Context, p *db.ListComponentsParams) ([]db.Component, error)
 	Scans(ctx context.Context, p *db.ListScansParams) ([]db.ListScansRow, error)
 	SBOM(ctx context.Context, p *db.GetSBOMParams) (*db.Sbom, error)
+	// ScannerRuns is each scan source's last success, for /scanners.
+	ScannerRuns(ctx context.Context) ([]db.ScannerRunsRow, error)
 }
 
 // Options configures the API handler.
@@ -98,6 +100,9 @@ type Options struct {
 	// Capabilities is what /capabilities reports; the zero value is
 	// every feature off.
 	Capabilities gen.Capabilities
+	// Scanners are the configured scan runners /scanners lists; empty
+	// with scans off.
+	Scanners []Scanner
 
 	Logger *slog.Logger
 	// Metrics records the request and auth-failure metrics; nil records
@@ -105,6 +110,14 @@ type Options struct {
 	Metrics Metrics
 	// Now overrides the clock in tests.
 	Now func() time.Time
+}
+
+// Scanner is one configured scan runner, as /scanners reports it.
+type Scanner struct {
+	Name, Image, Phase string
+	// MaxAge is a match runner's database max_age; zero for a tree
+	// runner.
+	MaxAge time.Duration
 }
 
 // New returns the API handler, middleware outermost first (DESIGN-0004
