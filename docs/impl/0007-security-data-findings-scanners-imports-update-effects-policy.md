@@ -255,7 +255,7 @@ What has to be known and in place before any schema is written.
   OSV needs no boopd struct.
 - [x] 1.9 `internal/store/storetest` gains the roles `boopd_scan` and
   `boopd_import`.
-- [ ] 1.10 `internal/artifacts/artifactstest`: two throwaway object
+- [x] 1.10 `internal/artifacts/artifactstest`: two throwaway object
   stores for integration tests, started with `testcontainers-go`
   (OQ4). `Floci(t)` runs `floci/floci` and
   returns settings at the SDK's defaults. `Garage(t)` runs
