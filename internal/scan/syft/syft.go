@@ -75,3 +75,6 @@ func (Runner) Parse(r io.Reader, t *scan.Target) (*findings.Result, error) {
 	}
 	return &findings.Result{SBOM: sbom, Components: doc.Components}, nil
 }
+
+// SBOMFormat makes syft's output the SBOM (scan.SBOMWriter).
+func (Runner) SBOMFormat() string { return Format }

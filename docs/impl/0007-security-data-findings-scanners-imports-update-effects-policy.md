@@ -523,7 +523,7 @@ The first producer: an SBOM for every scanned repository.
   and a registry of runners by name.
 - [x] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
   through the decoder of task 10.2, with golden tests over the recordings of task 1.12.
-- [ ] 6.3 `boopd-scan fetch` and `boopd-scan upload` (OQ6): the init
+- [x] 6.3 `boopd-scan fetch` and `boopd-scan upload` (OQ6): the init
   and final containers. Fetch downloads the commit tarball and refuses
   one over `max_tarball`. Upload validates, enforces the size cap and
   writes objects under this scan's key prefix only.

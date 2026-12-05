@@ -1,0 +1,126 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package scan
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/donaldgifford/boop/internal/artifacts"
+)
+
+// DefaultMaxOutput caps one runner's output object.
+const DefaultMaxOutput = 512 << 20
+
+var (
+	// ErrInvalidOutput is an output that is not one JSON document.
+	ErrInvalidOutput = errors.New("runner output is not JSON")
+	// ErrOutputTooLarge is an output over the size cap.
+	ErrOutputTooLarge = errors.New("runner output over the size cap")
+)
+
+// SBOMWriter is a runner whose output is the SBOM, stored under the
+// sbom/ prefix in its format; any other runner's output is raw scanner
+// output under scan/.
+type SBOMWriter interface {
+	SBOMFormat() string
+}
+
+// OutputFile is where runner writes in the output directory dir.
+func OutputFile(dir, runner string) string { return filepath.Join(dir, runner+".json") }
+
+// ObjectKey is the key runner's output for one commit is stored at:
+// artifacts.SBOMKey for an SBOMWriter, else artifacts.ScanKey.
+func ObjectKey(runner string, repoID int64, sha string) string {
+	if r, err := Lookup(runner); err == nil {
+		if w, ok := r.(SBOMWriter); ok {
+			return artifacts.SBOMKey(repoID, sha, runner, w.SBOMFormat())
+		}
+	}
+	return artifacts.ScanKey(repoID, sha, runner)
+}
+
+// Putter writes one object; *artifacts.Client is one.
+type Putter interface {
+	Put(ctx context.Context, key string, data []byte) (artifacts.Object, error)
+}
+
+// UploadOptions are one scan's upload.
+type UploadOptions struct {
+	// Dir holds each runner's output as <runner>.json.
+	Dir string
+	// RepoID and SHA name the scanned commit; every key is under its
+	// sbom/<repo>/<sha>/ or scan/<repo>/<sha>/ prefix.
+	RepoID int64
+	SHA    string
+	// Runners are the tree runners that ran, in order.
+	Runners []string
+	// MaxBytes caps each output; DefaultMaxOutput when zero.
+	MaxBytes int64
+}
+
+// Upload validates each runner's output and writes it to its key. A
+// runner with no output failed in the Job and is skipped: the activity
+// records it as missing. An output that is not one JSON document or is
+// over the cap is an error, and nothing after it is written.
+func Upload(ctx context.Context, p Putter, o *UploadOptions) ([]artifacts.Object, error) {
+	limit := o.MaxBytes
+	if limit <= 0 {
+		limit = DefaultMaxOutput
+	}
+	prefixes := []string{
+		fmt.Sprintf("%s%d/%s/", artifacts.PrefixSBOM, o.RepoID, o.SHA),
+		fmt.Sprintf("%s%d/%s/", artifacts.PrefixScan, o.RepoID, o.SHA),
+	}
+	var out []artifacts.Object
+	for _, runner := range o.Runners {
+		file := OutputFile(o.Dir, runner)
+		info, err := os.Stat(file)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return out, err
+		}
+		if info.Size() > limit {
+			return out, fmt.Errorf("%s: %w: %d bytes", runner, ErrOutputTooLarge, info.Size())
+		}
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return out, err
+		}
+		if !json.Valid(data) {
+			return out, fmt.Errorf("%s: %w", runner, ErrInvalidOutput)
+		}
+		key := ObjectKey(runner, o.RepoID, o.SHA)
+		if !strings.HasPrefix(key, prefixes[0]) && !strings.HasPrefix(key, prefixes[1]) {
+			return out, fmt.Errorf("%s: key %s is outside this scan's prefixes", runner, key)
+		}
+		obj, err := p.Put(ctx, key, data)
+		if err != nil {
+			return out, fmt.Errorf("%s: %w", runner, err)
+		}
+		out = append(out, obj)
+	}
+	return out, nil
+}

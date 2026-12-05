@@ -46,6 +46,8 @@ const (
 const usage = `usage:
   boopd-scan [version]
   boopd-scan worker --config <file>
+  boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--max-bytes <n>]
+  boopd-scan upload --repo-id <id> --sha <sha> --runners <a,b> [--dir <dir>] [--max-bytes <n>]
 `
 
 func main() {
@@ -56,6 +58,8 @@ func main() {
 // roles are the subcommands that take their own flags.
 var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"worker": runWorker,
+	"fetch":  runFetch,
+	"upload": runUpload,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

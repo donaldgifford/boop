@@ -1,0 +1,127 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"github.com/donaldgifford/boop/internal/artifacts"
+	"github.com/donaldgifford/boop/internal/jobspec"
+	"github.com/donaldgifford/boop/internal/scan"
+	_ "github.com/donaldgifford/boop/internal/scan/syft"
+)
+
+// runFetch is the scan Job's init container (IMPL-0007 OQ6):
+//
+//	boopd-scan fetch --api <url> --repo <owner/name> --sha <sha> --dest /src --max-bytes <n>
+//
+// with the repository-scoped token in BOOPD_SCAN_TOKEN. A tarball over
+// the cap exits jobspec.ExitTooLarge.
+func runFetch(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	o := &scan.FetchOptions{}
+	fs.StringVar(&o.APIURL, "api", "https://api.github.com/", "GitHub API base URL")
+	fs.StringVar(&o.Slug, "repo", "", "owner/name")
+	fs.StringVar(&o.SHA, "sha", "", "commit")
+	fs.StringVar(&o.Dest, "dest", "/src", "directory to unpack into")
+	fs.Int64Var(&o.MaxBytes, "max-bytes", 2<<30, "tarball cap")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || o.Slug == "" || o.SHA == "" {
+		return exitUsage
+	}
+	if !strings.HasSuffix(o.APIURL, "/") {
+		o.APIURL += "/"
+	}
+	o.Token = os.Getenv(jobspec.EnvScanToken)
+	if o.Token == "" {
+		return write(stderr, exitInvalid, "boopd-scan fetch: %s is not set\n", jobspec.EnvScanToken)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	n, err := scan.Fetch(ctx, o)
+	if errors.Is(err, scan.ErrTooLarge) {
+		return write(stderr, jobspec.ExitTooLarge, "boopd-scan fetch: %v\n", err)
+	}
+	if err != nil {
+		return write(stderr, exitInvalid, "boopd-scan fetch: %v\n", err)
+	}
+	return write(stdout, exitOK, "fetched %s@%s: %d bytes\n", o.Slug, o.SHA, n)
+}
+
+// runUpload is the scan Job's final container. The runner packages
+// imported above register themselves, and upload keys each output by
+// its runner:
+//
+//	boopd-scan upload --dir /out --repo-id <id> --sha <sha> --runners syft,trivy
+//
+// with the object store in the BOOPD_ARTIFACTS_* variables.
+func runUpload(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("upload", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	o := &scan.UploadOptions{}
+	var runners string
+	fs.StringVar(&o.Dir, "dir", "/out", "runner output directory")
+	fs.Int64Var(&o.RepoID, "repo-id", 0, "repository id")
+	fs.StringVar(&o.SHA, "sha", "", "commit")
+	fs.StringVar(&runners, "runners", "", "comma-separated tree runners, in order")
+	fs.Int64Var(&o.MaxBytes, "max-bytes", scan.DefaultMaxOutput, "cap per output")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || o.RepoID == 0 || o.SHA == "" || runners == "" {
+		return exitUsage
+	}
+	o.Runners = strings.Split(runners, ",")
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	client, err := artifacts.New(ctx, artifactsFromEnv())
+	if err != nil {
+		return write(stderr, exitInvalid, "boopd-scan upload: %v\n", err)
+	}
+	objs, err := scan.Upload(ctx, client, o)
+	if err != nil {
+		return write(stderr, exitInvalid, "boopd-scan upload: %v\n", err)
+	}
+	for _, obj := range objs {
+		if code := write(stdout, exitOK, "uploaded %s %s\n", obj.Key, obj.SHA256); code != exitOK {
+			return code
+		}
+	}
+	return exitOK
+}
+
+// artifactsFromEnv is the object store the upload container is given.
+// The credential comes from the SDK's default chain.
+func artifactsFromEnv() *artifacts.Config {
+	pathStyle, err := strconv.ParseBool(os.Getenv(jobspec.EnvArtifactsPathStyle))
+	if err != nil {
+		pathStyle = false // unset or not a bool: the SDK's default
+	}
+	return &artifacts.Config{
+		Endpoint:         os.Getenv(jobspec.EnvArtifactsEndpoint),
+		Bucket:           os.Getenv(jobspec.EnvArtifactsBucket),
+		Region:           os.Getenv(jobspec.EnvArtifactsRegion),
+		PathStyle:        pathStyle,
+		RequestChecksum:  os.Getenv(jobspec.EnvArtifactsRequestChecksum),
+		ResponseChecksum: os.Getenv(jobspec.EnvArtifactsResponseChecksum),
+	}
+}

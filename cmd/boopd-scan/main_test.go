@@ -22,6 +22,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/donaldgifford/boop/internal/jobspec"
 )
 
 func TestRun_VersionAndUsage(t *testing.T) {
@@ -32,6 +34,22 @@ func TestRun_VersionAndUsage(t *testing.T) {
 	}
 	if code := run([]string{"nope"}, &out, &errOut); code != exitUsage || !strings.Contains(errOut.String(), "boopd-scan worker") {
 		t.Errorf("unknown command = %d %q", code, errOut.String())
+	}
+}
+
+// The Job steps refuse to run half-configured.
+func TestRun_Steps(t *testing.T) {
+	t.Setenv(jobspec.EnvScanToken, "")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"fetch"}, &out, &errOut); code != exitUsage {
+		t.Errorf("fetch without a repo = %d, want usage", code)
+	}
+	if code := run([]string{"fetch", "--repo", "a/b", "--sha", "s"}, &out, &errOut); code != exitInvalid ||
+		!strings.Contains(errOut.String(), jobspec.EnvScanToken) {
+		t.Errorf("fetch without a token = %d %q", code, errOut.String())
+	}
+	if code := run([]string{"upload", "--repo-id", "7", "--sha", "s"}, &out, &errOut); code != exitUsage {
+		t.Errorf("upload without runners = %d, want usage", code)
 	}
 }
 
