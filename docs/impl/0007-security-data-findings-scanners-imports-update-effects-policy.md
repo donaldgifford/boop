@@ -570,6 +570,12 @@ The first producer: an SBOM for every scanned repository.
   SBOM object, an `sbom.stored` event and rows in `components`.
 - The Job golden shows no credential in any runner container.
 - A tarball over the cap ends as `Skipped` with reason `too-large`.
+
+Note (2026-12-05): the second and third criteria pass in unit tests
+(`internal/jobspec` golden `scan.yaml`, `TestRunScan_Outcomes`). The
+first needs the scan worker in the chart (Phase 9) and the object store
+in k3d; it is verified by 21.1's `test/e2e/scan_test.go`, which runs
+the same push → Job → SBOM → `components` path.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

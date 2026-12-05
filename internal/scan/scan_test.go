@@ -18,8 +18,10 @@ package scan_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/donaldgifford/boop/internal/config"
@@ -37,13 +39,18 @@ func (fakeRunner) Parse(io.Reader, *scan.Target) (*findings.Result, error) {
 	return &findings.Result{}, nil
 }
 
+// registered numbers the fake runners, so the test registers a new name
+// on each -count run.
+var registered atomic.Int64
+
 func TestRegistry(t *testing.T) {
-	scan.Register(fakeRunner{"fake-a"})
-	r, err := scan.Lookup("fake-a")
-	if err != nil || r.Name() != "fake-a" {
+	name := fmt.Sprintf("fake-%d", registered.Add(1))
+	scan.Register(fakeRunner{name})
+	r, err := scan.Lookup(name)
+	if err != nil || r.Name() != name {
 		t.Fatalf("Lookup = %v, %v", r, err)
 	}
-	if !slices.Contains(scan.Names(), "fake-a") {
+	if !slices.Contains(scan.Names(), name) {
 		t.Errorf("Names = %v", scan.Names())
 	}
 	if _, err := scan.Lookup("nope"); !errors.Is(err, scan.ErrUnknownRunner) {
@@ -54,7 +61,7 @@ func TestRegistry(t *testing.T) {
 			t.Error("a second registration did not panic")
 		}
 	}()
-	scan.Register(fakeRunner{"fake-a"})
+	scan.Register(fakeRunner{name})
 }
 
 // The phases match the config's, so a runner block's phase names a

@@ -37,7 +37,8 @@ limitations under the License.
 // hold only the scan Apps, so the discovery, /rate_limit and PlanScan
 // calls use the scan Apps' keys. A scan discovery pass probes no config
 // and signals ScanWorkflow; PlanScan picks the installation with the
-// most budget left. Capacity with Kind LeaseScans is capacity/scans.
+// most budget left and carries the scans block's timings. RunScan and
+// RecordScan live in internal/scan/scanrun, which boopd never links. Capacity with Kind LeaseScans is capacity/scans.
 package activities
 
 import "go.temporal.io/sdk/activity"

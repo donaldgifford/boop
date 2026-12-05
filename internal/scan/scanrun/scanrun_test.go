@@ -138,6 +138,13 @@ func kubelet(t *testing.T, cs *fake.Clientset, phase corev1.PodPhase, inits []*c
 							p.Status.InitContainerStatuses = append(p.Status.InitContainerStatuses, *c)
 						}
 						_, _ = cs.CoreV1().Pods(ns).Create(t.Context(), p, metav1.CreateOptions{})
+						// The fake ignores a watch's resource version, so a
+						// pod created between the Runner's list and watch
+						// is missed: re-send it until the test ends.
+						for t.Context().Err() == nil {
+							time.Sleep(50 * time.Millisecond)
+							_, _ = cs.CoreV1().Pods(ns).Update(t.Context(), p, metav1.UpdateOptions{})
+						}
 						return
 					}
 				}
