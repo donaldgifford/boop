@@ -32,6 +32,12 @@ limitations under the License.
 // store, ListHookDeliveries also records failed, missed and redelivered
 // deliveries, and ReconcilePullRequests syncs each installation's bot
 // PRs after a discovery pass.
+//
+// RegisterScan is boopd-scan's set (IMPL-0007 Phase 5): its Activities
+// hold only the scan Apps, so the discovery, /rate_limit and PlanScan
+// calls use the scan Apps' keys. A scan discovery pass probes no config
+// and signals ScanWorkflow; PlanScan picks the installation with the
+// most budget left. Capacity with Kind LeaseScans is capacity/scans.
 package activities
 
 import "go.temporal.io/sdk/activity"

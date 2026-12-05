@@ -640,7 +640,7 @@ scans {
 | Setting | Type | Default | Description |
 | - | - | - | - |
 | `namespace` | string | required | Where scan Jobs run; a DNS label. |
-| `max_concurrent` | number | `10` | Scan Jobs at once across installations: a second cap in `CapacityWorkflow`, separate from `runs.max_concurrent`. At least 1. |
+| `max_concurrent` | number | `10` | Scan Jobs at once across installations: a second cap in `CapacityWorkflow` (`capacity/scans`, on the `boopd-scan` queue), separate from `runs.max_concurrent`. At least 1. |
 | `cadence` | duration | `168h` | How long a repository goes without a scan when nothing is pushed, so a new scanner version is picked up. |
 | `pending_timeout` | duration | `5m` | How long a scan Job's pod may stay unscheduled. |
 | `settle` | duration | `60s` | How long a push waits for more before the scan starts (DESIGN-0003). |

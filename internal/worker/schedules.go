@@ -18,6 +18,9 @@ limitations under the License.
 // Interface Changes): the discovery schedules, the clients, the
 // activities and workflows on one Temporal worker, and the health and
 // metrics endpoints. cmd/boopd calls it, and so does the e2e suite.
+// RunScan is boopd-scan's worker (IMPL-0007 Phase 5): the scan Apps'
+// discovery Schedules, budgets and capacity/scans on the boopd-scan
+// queue and worker deployment.
 package worker
 
 import (

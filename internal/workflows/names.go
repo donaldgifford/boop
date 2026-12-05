@@ -35,6 +35,10 @@ limitations under the License.
 // IMPL-0005 Phase 5). A recording discovery pass also records each
 // listed installation (installation.added or .suspended), so the store
 // knows the owners without webhooks. The store is never imported here.
+// On boopd-scan's queue the same DiscoveryWorkflow runs scan passes
+// that signal ScanWorkflow (scan.go), one per repository, which keeps
+// each scan installation that reaches it and the newest push event;
+// a CapacityWorkflow of kind LeaseScans caps scan Jobs (IMPL-0007).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
