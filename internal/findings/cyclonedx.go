@@ -47,7 +47,12 @@ func ComponentsFromCycloneDX(data []byte) ([]Component, error) {
 	if bom.BOMFormat != cdx.BOMFormat {
 		return nil, fmt.Errorf("%w: bomFormat %q", ErrNotCycloneDX, bom.BOMFormat)
 	}
+	return ComponentsFromBOM(&bom), nil
+}
 
+// ComponentsFromBOM is ComponentsFromCycloneDX over a decoded BOM, for
+// internal/imports/decode, which owns the decoding for boopd-scan.
+func ComponentsFromBOM(bom *cdx.BOM) []Component {
 	scopes := graphScopes(bom.Dependencies)
 	var out []Component
 	if bom.Components != nil {
@@ -64,7 +69,7 @@ func ComponentsFromCycloneDX(data []byte) ([]Component, error) {
 		}
 	}
 
-	return out, nil
+	return out
 }
 
 // graphScopes classifies every ref the dependency graph names.

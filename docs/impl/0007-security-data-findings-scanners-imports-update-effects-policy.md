@@ -521,7 +521,7 @@ The first producer: an SBOM for every scanned repository.
 
 - [x] 6.1 `internal/scan`: the `Runner` interface, `Phase`, `Target`
   and a registry of runners by name.
-- [ ] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
+- [x] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
   through the decoder of task 10.2, with golden tests over the recordings of task 1.12.
 - [ ] 6.3 `boopd-scan fetch` and `boopd-scan upload` (OQ6): the init
   and final containers. Fetch downloads the commit tarball and refuses

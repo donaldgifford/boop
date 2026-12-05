@@ -1,0 +1,31 @@
+{
+  "sbom": {
+    "repo_id": 7,
+    "commit_sha": "0123456789abcdef",
+    "source": "syft",
+    "format": "cyclonedx-json",
+    "object_key": "",
+    "sha256": "",
+    "component_count": 2,
+    "generated_at": "2026-12-05T18:56:52Z"
+  },
+  "components": [
+    {
+      "purl": "pkg:golang/github.com/gin-gonic/gin@v1.6.0",
+      "purl_base": "",
+      "scope": "unknown",
+      "locations": [
+        "/go.mod"
+      ]
+    },
+    {
+      "purl": "pkg:golang/golang.org/x/text@v0.3.5",
+      "purl_base": "",
+      "scope": "unknown",
+      "locations": [
+        "/go.mod"
+      ]
+    }
+  ],
+  "full": false
+}
