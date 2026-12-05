@@ -232,6 +232,29 @@ func TestHandler_Deadline(t *testing.T) {
 	}
 }
 
+// A scan App's delivery verifies under its own secret, and its
+// discovery starts on boopd-scan's queue (IMPL-0007 5.9).
+func TestHandler_ScanApp(t *testing.T) {
+	t.Parallel()
+	hs := newHarness(0)
+	if got := hs.deliver(t, "push", "5", testSecret, payload(t, "push-other-files")); got != http.StatusUnauthorized {
+		t.Errorf("push signed with boop-bot's secret = %d, want 401", got)
+	}
+	if got := hs.deliver(t, "push", "5", testScanSecret, payload(t, "push-other-files")); got != http.StatusAccepted {
+		t.Fatalf("push status = %d", got)
+	}
+	if got := hs.deliver(t, "installation", "5", testScanSecret, payload(t, "installation-created")); got != http.StatusAccepted {
+		t.Fatalf("installation status = %d", got)
+	}
+	want := []string{"signal scan/github/101", "startDiscovery discovery/boop-scan/installation/7"}
+	if strings.Join(hs.temporal.calls, ",") != strings.Join(want, ",") {
+		t.Errorf("calls = %v, want %v", hs.temporal.calls, want)
+	}
+	if o := hs.temporal.opts[0]; o.TaskQueue != workflows.ScanTaskQueue {
+		t.Errorf("scan discovery task queue = %q, want %s", o.TaskQueue, workflows.ScanTaskQueue)
+	}
+}
+
 func TestHandler_StartOptions(t *testing.T) {
 	t.Parallel()
 	hs := newHarness(0)

@@ -45,6 +45,11 @@ type ScanState struct {
 	Slug          string
 	DefaultBranch string
 	Installations []ScanInstallation
+	// EventAt and EventReason are the newest event signal not yet
+	// scanned for (a push to the default branch); zero when none is
+	// waiting. Later events merge into it.
+	EventAt     time.Time `json:",omitzero"`
+	EventReason string    `json:",omitempty"`
 	// Iterations counts signals handled since the last ContinueAsNew.
 	Iterations int
 }
@@ -66,4 +71,9 @@ func (s *ScanState) Reaches(d *ScanDiscovered, now time.Time) {
 		}
 	}
 	s.Installations = append(s.Installations, ScanInstallation{App: d.App, InstallationID: d.InstallationID, LastSeen: now})
+}
+
+// Event records an event signal at now: the newest wins.
+func (s *ScanState) Event(e *Event, now time.Time) {
+	s.EventAt, s.EventReason = now, e.Reason
 }

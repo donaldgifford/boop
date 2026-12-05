@@ -327,6 +327,9 @@ func TestScanWorkflow_KeepsInstallations(t *testing.T) {
 	send(time.Minute, ScanDiscovered{App: "scan-a", InstallationID: 10, Slug: "acme/api", DefaultBranch: "main"})
 	send(2*time.Minute, ScanDiscovered{App: "scan-b", InstallationID: 20, Slug: "acme/api"})
 	send(3*time.Minute, ScanDiscovered{App: "scan-a", InstallationID: 10, Slug: "acme/api-renamed"})
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow(EventSignal, Event{Reason: EventReasonPush, DeliveryID: "d-1"})
+	}, 3*time.Minute+30*time.Second)
 	var state ScanState
 	env.RegisterDelayedCallback(func() {
 		v, err := env.QueryWorkflow(StateQuery)
@@ -347,5 +350,8 @@ func TestScanWorkflow_KeepsInstallations(t *testing.T) {
 	}
 	if a := state.Installations[0]; a.App != "scan-a" || a.LastSeen.Sub(state.Installations[1].LastSeen) <= 0 {
 		t.Errorf("installations = %+v, want scan-a refreshed after scan-b", state.Installations)
+	}
+	if state.EventReason != EventReasonPush || state.EventAt.IsZero() {
+		t.Errorf("event = %q at %v, want the push kept", state.EventReason, state.EventAt)
 	}
 }

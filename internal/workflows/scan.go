@@ -27,7 +27,9 @@ const MaxScanIterations = 500
 // ScanWorkflow is the per-repository scan entity, ID
 // scan/github/<repository id>, on boopd-scan's queue (DESIGN-0007 §
 // Components). Discovery passes of the scan Apps signal it discovered;
-// it keeps every installation that reaches the repository. It answers
+// it keeps every installation that reaches the repository. Ingest
+// signals it event for a push to the default branch; it keeps the
+// newest for the scan to come (Phase 6). It answers
 // the state Query with its ScanState.
 func ScanWorkflow(ctx workflow.Context, state *ScanState) error {
 	s := *state
@@ -39,19 +41,28 @@ func ScanWorkflow(ctx workflow.Context, state *ScanState) error {
 	}
 
 	discovered := workflow.GetSignalChannel(ctx, DiscoveredSignal)
+	events := workflow.GetSignalChannel(ctx, EventSignal)
+	sel := workflow.NewSelector(ctx)
+	sel.AddReceive(discovered, func(c workflow.ReceiveChannel, _ bool) {
+		var d ScanDiscovered
+		c.Receive(ctx, &d)
+		s.Reaches(&d, workflow.Now(ctx))
+	})
+	sel.AddReceive(events, func(c workflow.ReceiveChannel, _ bool) {
+		var e Event
+		c.Receive(ctx, &e)
+		s.Event(&e, workflow.Now(ctx))
+	})
 	for {
 		if s.Iterations >= MaxScanIterations || workflow.GetInfo(ctx).GetContinueAsNewSuggested() {
-			var d ScanDiscovered
-			for discovered.ReceiveAsync(&d) {
-				s.Reaches(&d, workflow.Now(ctx))
+			for sel.HasPending() {
+				sel.Select(ctx)
 			}
 			next := s
 			next.Iterations = 0
 			return workflow.NewContinueAsNewError(ctx, ScanWorkflowName, &next)
 		}
-		var d ScanDiscovered
-		discovered.Receive(ctx, &d)
-		s.Reaches(&d, workflow.Now(ctx))
+		sel.Select(ctx)
 		s.Iterations++
 	}
 }

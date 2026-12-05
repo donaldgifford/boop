@@ -18,6 +18,9 @@ var testPaths = []string{"renovate.json5", ".github/renovate.json5"}
 
 // testConfig is one webhook App, boop-bot (app id 1), and an App with no
 // webhook (app id 2).
+// testScanSecret is the scan App's webhook secret.
+const testScanSecret = "scan-secret"
+
 func testConfig() *config.Config {
 	return &config.Config{
 		Ingest:   config.Ingest{Path: config.DefaultIngestPath},
@@ -29,6 +32,11 @@ func testConfig() *config.Config {
 				Webhook:   &config.Webhook{Bot: testBot, Secret: config.NewSecret([]byte(testSecret))},
 			},
 			{Name: "quiet", AppID: 2},
+			{
+				Name: "boop-scan", AppID: 5, Role: config.RoleScan,
+				Discovery: config.Discovery{Every: 6 * time.Hour},
+				Webhook:   &config.Webhook{Bot: "boop-scan[bot]", Secret: config.NewSecret([]byte(testScanSecret))},
+			},
 		},
 	}
 }

@@ -193,6 +193,9 @@ const (
 	EventReasonPRCheckbox = "pr-checkbox"
 	EventReasonPRClosed   = "pr-closed"
 	EventReasonChanged    = "changed"
+	// EventReasonPush is a push to the default branch, sent to a
+	// ScanWorkflow by a scan App's ingest route (IMPL-0007 5.9).
+	EventReasonPush = "push"
 )
 
 // Changed is the changed signal: the repository itself may have changed

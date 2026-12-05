@@ -482,7 +482,7 @@ nothing else yet.
   `scans.max_concurrent`, with its own lease kind. Replay tests.
 - [x] 5.8 Onboarding rules: skip archived repositories, forks unless
   `include_forks`, and the `exclude` lists.
-- [ ] 5.9 `internal/ingest`: the scan App's webhook secret and route;
+- [x] 5.9 `internal/ingest`: the scan App's webhook secret and route;
   `push` to the default branch becomes an `event` signal to
   `ScanWorkflow`.
 - [ ] 5.10 `test/fakegithub`: a second App, the tarball endpoint, and

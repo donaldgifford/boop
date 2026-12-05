@@ -241,7 +241,7 @@ func dashboardItems(snap *dashboard.Snapshot) []store.DashboardItem {
 
 // installationKinds maps an installation action to its kind.
 var installationKinds = map[string]store.Kind{
-	"created":       store.KindInstallationAdded,
+	actionCreated:   store.KindInstallationAdded,
 	actionDeleted:   store.KindInstallationRemove,
 	actionSuspend:   store.KindInstallationSusp,
 	actionUnsuspend: store.KindInstallationUnsusp,
