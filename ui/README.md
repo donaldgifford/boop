@@ -8,8 +8,11 @@ written here; the look and the components come from the package
 (INV-0005).
 
 Every page reads the API through the BFF with TanStack Query
-(`web/src/api/queries.ts`). Lists poll every 30 s, the event stream
-every 15 s, and a repository with a run in progress every 5 s. Filters
+(`web/src/api/queries.ts`). Lists poll every 30 s, findings every 60 s,
+the event stream every 15 s, and a repository with a run or a scan in
+progress every 5 s. The security pages (DESIGN-0013) show only what
+`GET /capabilities` reports on; with it all off the UI is the pages
+DESIGN-0004 describes. Filters
 live in the URL. The status page (`/status`) is public and sits outside
 the shell.
 
@@ -21,7 +24,8 @@ ui/
     src/api/            generated types (schema.gen.ts), the openapi-fetch client, queries
     src/shell/          the frame from the package's parts, nav, breadcrumbs, palette, errors
     src/views/          pages
-    src/components/     boop's own: badges, page controls, ListCard, update rows, waiting sections, run columns, events
+    src/components/     boop's own: badges, page controls, ListCard, chips, capability gates, untrusted text, update rows, waiting sections, run columns, events
+    src/components/proposed/  SeverityCounts, SlotMeter, ModelOutput: drafted here for the design system
     testing/            per-file DOM, the shell and app harnesses, sample payloads (data.ts)
   scripts/              gates: check-api, check-dist, check-tokens
   e2e/                  Playwright flows, axe and screenshots against a deployed stack (BOOP_UI_URL, BOOP_ISSUER_URL)
@@ -67,7 +71,7 @@ cd ui && OIDC_ISSUER=http://127.0.0.1:9400 OIDC_CLIENT_ID=boopd-ui \
 | `PORT` | `3000` | |
 
 The proxy forwards GET and HEAD, plus `POST /api/v1/repositories/{id}/recheck`
-from the UI's own origin. `/api/v1/status` and `/api/v1/openapi.yaml`
+and `POST /api/v1/repositories/{id}/rescan` from the UI's own origin. `/api/v1/status` and `/api/v1/openapi.yaml`
 go without a token; everything else needs the session (or the caller's
 own Bearer). The CSP is `'self'` only.
 
@@ -89,6 +93,9 @@ rows, filter bar, inline states, stacked bars over time, the app
 switcher) and the status page parts are in the package since 0.4.0. boop
 keeps no local copy. A generic component the package lacks is drafted
 here, seen working, and moved there (design-system RFC-0001).
+`SeverityCounts`, `SlotMeter` and `ModelOutput` (DESIGN-0013) are the
+current drafts, in `web/src/components/proposed/`; each is deleted when
+a release carries it and boop's pin moves.
 
 ## Gaps in the design system
 

@@ -1198,6 +1198,20 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
 - With every capability off, the UI is today's UI.
 - An operator's rescan reaches the API, and a non-operator sees no
   button.
+
+Note (2026-12-05): the first holds: `just ui-lint` (with
+`check:tokens`), `just ui-test` and `just ui-build` pass. The second is
+`ui/web/src/views/security.test.tsx` § "every capability off": with the
+capabilities seeded off and with them unanswered, the sidebar is
+exactly the nine entries of before, the repository page has today's
+tabs, figures and buttons, and no security endpoint is called; the nav
+test holds `navFor` to the same list, and a local run showed the page
+unchanged. The third is the same file's rescan tests (the operator's
+POST reaches the API client, a viewer has no button), the proxy test
+that forwards the rescan POST from the UI's origin only, a local run
+through the BFF to a stub API answering 202, and the Playwright flows
+(`ui/e2e/flows.spec.ts`), whose rescan flow runs once 21.4 seeds a stack
+with scans on (`BOOP_E2E_SCANS=1`).
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
