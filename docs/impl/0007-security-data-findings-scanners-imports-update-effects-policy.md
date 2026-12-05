@@ -424,7 +424,7 @@ They return empty lists until a producer exists.
 - [x] 4.2 `internal/store/api.go`: owner-scoped reads. Findings are
   grouped by repository, advisory, `purl_base` and version, with their
   sources listed.
-- [ ] 4.3 Handlers in `internal/api`. `/repositories/{id}/sbom` streams
+- [x] 4.3 Handlers in `internal/api`. `/repositories/{id}/sbom` streams
   the object (DESIGN-0013 OQ7). A finding with no repository is visible
   to operators only.
 - [ ] 4.4 `/capabilities` is computed from the config: `findings`,

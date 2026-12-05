@@ -23,6 +23,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
+	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/store/db"
 )
@@ -206,4 +207,122 @@ func delivery(d *db.ListDeliveriesRow) (gen.Delivery, error) {
 		GithubStatus: ptrInt(d.GithubStatus), Missed: d.Missed, InstallationId: d.InstallationID, RepoId: d.RepoID,
 		ReceivedAt: d.ReceivedAt, AuditedAt: d.AuditedAt,
 	}, nil
+}
+
+// severityOfRank is the store's severity rank as its name.
+func severityOfRank(rank int32) string {
+	switch rank {
+	case 4:
+		return string(findings.SeverityCritical)
+	case 3:
+		return string(findings.SeverityHigh)
+	case 2:
+		return string(findings.SeverityMedium)
+	case 1:
+		return string(findings.SeverityLow)
+	default:
+		return string(findings.SeverityUnknown)
+	}
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func finding(r *db.ListFindingsRow) gen.Finding {
+	return gen.Finding{
+		Id: r.ID, RepoId: r.RepoID, Owner: r.Owner, Slug: r.Slug, Kind: r.Kind,
+		AdvisoryId: ptrString(r.AdvisoryID), RuleId: ptrString(r.RuleID), Purl: ptrString(r.Purl),
+		PurlBase: ptrString(r.PurlBase), Version: ptrString(r.Version), Distro: ptrString(r.Distro),
+		Severity: severityOfRank(r.Rank), State: r.State, FixState: r.FixState, Title: r.Title, Kev: r.Kev,
+		Sources: orEmpty(r.Sources), FirstSeenAt: r.FirstSeenAt, LastSeenAt: r.LastSeenAt,
+	}
+}
+
+// findingDetail folds every source's report of one issue into the item
+// ListFindings would list, with the reports: the same rules as the
+// query's, in Go.
+func findingDetail(reports []db.ListFindingReportsRow) (*gen.FindingDetail, error) {
+	first := &reports[0]
+	out := &gen.FindingDetail{
+		Id: first.ID, RepoId: first.RepoID, Owner: first.Owner, Slug: first.Slug, Kind: first.Kind,
+		AdvisoryId: first.AdvisoryID, RuleId: first.RuleID, Purl: first.Purl, PurlBase: first.PurlBase,
+		Version: first.Version, Distro: first.Distro, FirstSeenAt: first.FirstSeenAt, LastSeenAt: first.LastSeenAt,
+		Reports: make([]gen.FindingReport, 0, len(reports)),
+	}
+	sev := findings.SeverityUnknown
+	states, fixes := map[string]bool{}, map[string]bool{}
+	sources := make([]string, 0, len(reports))
+	for i := range reports {
+		r := &reports[i]
+		out.Id = min(out.Id, r.ID)
+		if r.FirstSeenAt.Before(out.FirstSeenAt) {
+			out.FirstSeenAt = r.FirstSeenAt
+		}
+		if r.LastSeenAt.After(out.LastSeenAt) {
+			out.LastSeenAt = r.LastSeenAt
+		}
+		out.Title = max(out.Title, r.Title)
+		sev = findings.Max(sev, findings.Severity(r.Severity))
+		states[r.State], fixes[r.FixState] = true, true
+		sources = append(sources, r.Source)
+
+		var loc findings.Location
+		if len(r.Location) > 0 {
+			if err := json.Unmarshal(r.Location, &loc); err != nil {
+				return nil, fmt.Errorf("finding %d location: %w", r.ID, err)
+			}
+		}
+		out.Reports = append(out.Reports, gen.FindingReport{
+			Id: r.ID, Source: r.Source, Severity: r.Severity, State: r.State, FixState: r.FixState,
+			FixedVersions: orEmpty(r.FixedVersions), Location: location(&loc), ScanId: r.ScanID,
+			FirstSeenAt: r.FirstSeenAt, LastSeenAt: r.LastSeenAt, ResolvedAt: r.ResolvedAt,
+		})
+	}
+	out.Severity, out.Sources = string(sev), sources
+	out.State = firstOf(states, string(findings.StateOpen), string(findings.StateSuppressed), string(findings.StateResolved))
+	out.FixState = firstOf(fixes, string(findings.FixFixed), string(findings.FixNotFixed), string(findings.FixWontFix),
+		string(findings.FixUnknown))
+	return out, nil
+}
+
+// firstOf is the first of order in set, else the last of order.
+func firstOf(set map[string]bool, order ...string) string {
+	for _, o := range order {
+		if set[o] {
+			return o
+		}
+	}
+	return order[len(order)-1]
+}
+
+func location(l *findings.Location) gen.FindingLocation {
+	var out gen.FindingLocation
+	if l.File != "" {
+		out.File = &l.File
+	}
+	if l.StartLine != 0 {
+		out.StartLine = &l.StartLine
+	}
+	if l.EndLine != 0 {
+		out.EndLine = &l.EndLine
+	}
+	if l.Resource != "" {
+		out.Resource = &l.Resource
+	}
+	if len(l.Path) > 0 {
+		out.Path = &l.Path
+	}
+	return out
+}
+
+func advisory(a *db.GetAdvisoryRow) gen.Advisory {
+	return gen.Advisory{
+		Id: a.ID, Aliases: orEmpty(a.Aliases), Summary: a.Summary, Severity: a.Severity, Cvss: a.Cvss,
+		CvssVector: a.CvssVector, Epss: a.Epss, Kev: a.Kev, PublishedAt: a.PublishedAt, ModifiedAt: a.ModifiedAt,
+		Urls: orEmpty(a.Urls), RangeText: a.RangeText,
+	}
 }

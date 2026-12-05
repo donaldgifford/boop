@@ -59,6 +59,16 @@ type Reader interface {
 	Estate(ctx context.Context, scope store.Scope, now, rangeStart time.Time) (*store.Estate, error)
 	Series(ctx context.Context, scope store.Scope, metric string, origin, last time.Time, step time.Duration) ([]store.SeriesPoint, error)
 	Status(ctx context.Context, now time.Time) (*store.StatusNumbers, error)
+
+	// The security reads (DESIGN-0006). A finding with no repository is
+	// read only when operator is set. Components, Scans and SBOM read one
+	// repository the caller has checked is visible.
+	Findings(ctx context.Context, scope store.Scope, operator bool, p *db.ListFindingsParams) ([]db.ListFindingsRow, error)
+	FindingReports(ctx context.Context, scope store.Scope, operator bool, id int64) ([]db.ListFindingReportsRow, error)
+	Advisory(ctx context.Context, scope store.Scope, name string) (*store.AdvisoryDetail, error)
+	Components(ctx context.Context, p *db.ListComponentsParams) ([]db.Component, error)
+	Scans(ctx context.Context, p *db.ListScansParams) ([]db.ListScansRow, error)
+	SBOM(ctx context.Context, p *db.GetSBOMParams) (*db.Sbom, error)
 }
 
 // Options configures the API handler.
@@ -81,6 +91,13 @@ type Options struct {
 	// StatusRequiresAuth is api.status_public = false: /status then needs
 	// a valid token like every other route, though no visible owner.
 	StatusRequiresAuth bool
+
+	// Objects reads SBOMs from the object store for
+	// /repositories/{id}/sbom; nil answers it 404.
+	Objects store.Objects
+	// Capabilities is what /capabilities reports; the zero value is
+	// every feature off.
+	Capabilities gen.Capabilities
 
 	Logger *slog.Logger
 	// Metrics records the request and auth-failure metrics; nil records
@@ -192,7 +209,7 @@ func anonymous(next http.Handler) http.Handler {
 
 // ownerFree operations answer a caller who sees no owner: /me says so,
 // and the status page is aggregate-only.
-var ownerFree = map[string]bool{"GetMe": true, "GetStatus": true}
+var ownerFree = map[string]bool{"GetMe": true, "GetStatus": true, "GetCapabilities": true}
 
 // requireVisibleOwners refuses a principal that can see no owner on
 // every operation but the ownerFree ones; /me tells the UI to show "ask
