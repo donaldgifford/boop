@@ -421,7 +421,7 @@ They return empty lists until a producer exists.
   `/advisories/{id}`, `/repositories/{id}/components`,
   `/repositories/{id}/sbom`, `/repositories/{id}/scans` and
   `/capabilities`; regenerate `internal/api/gen`.
-- [ ] 4.2 `internal/store/api.go`: owner-scoped reads. Findings are
+- [x] 4.2 `internal/store/api.go`: owner-scoped reads. Findings are
   grouped by repository, advisory, `purl_base` and version, with their
   sources listed.
 - [ ] 4.3 Handlers in `internal/api`. `/repositories/{id}/sbom` streams
