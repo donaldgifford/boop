@@ -225,8 +225,17 @@ func (w *scanEntity) scanOnce(ctx workflow.Context, prio Priority, reason string
 	var res ScanRunResult
 	runErr := workflow.ExecuteActivity(scanRunOptions(ctx, prio, plan.InstallationID), RunScanActivity, in).Get(ctx, &res)
 	w.report(ctx, plan.InstallationID, l)
+	if runErr == nil && res.Outcome == ScanFailed && res.Reason == ScanReasonUpload {
+		// Nothing is recorded until the objects exist: the scan runs again
+		// after the backoff (DESIGN-0007 § Failure handling).
+		runErr = errors.New("the scan's upload failed")
+	}
 	if runErr != nil {
 		return w.failed(ctx, runErr)
+	}
+	if res.Outcome == ScanSkipped {
+		workflow.GetLogger(ctx).Warn("repository_event", "event", "scan-skipped", "repo_id", w.s.RepoID,
+			"slug", w.s.Slug, "reason", res.Reason)
 	}
 	w.s.Failures = 0
 	w.s.LastScan = &ScanSummary{

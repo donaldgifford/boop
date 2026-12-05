@@ -24,6 +24,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -353,6 +354,9 @@ func scanArtifacts(cfg *config.Config) jobspec.ScanArtifacts {
 	return out
 }
 
+// errUnparseable is a runner output its parser refused.
+var errUnparseable = errors.New("unparseable runner output")
+
 // RecordScan parses each stored output with its runner and appends the
 // scan's events: per runner a scan.finished, and sbom.stored,
 // findings.synced and advisory.updated as its result has them. A runner
@@ -375,7 +379,9 @@ func (a *Activities) RecordScan(ctx context.Context, in *workflows.RecordScanInp
 		outcome := runnerOutcome(res, name)
 		if obj, ok := objects[name]; ok {
 			evs, n, err := a.parsed(ctx, &base, in, obj, scanID)
-			if err != nil {
+			if errors.Is(err, errUnparseable) {
+				outcome = workflows.ScanFailed
+			} else if err != nil {
 				return nil, err
 			}
 			events = append(events, evs...)
@@ -433,8 +439,12 @@ func (a *Activities) parsed(ctx context.Context, base *store.Event, in *workflow
 		// Unparseable output is a runner failure; the object is kept for
 		// debugging (DESIGN-0007 § Failure handling).
 		a.d.Logger.WarnContext(ctx, "unparseable runner output", "runner", obj.Runner, "key", obj.Key, "error", err)
-		return nil, n, nil
+		return nil, n, errUnparseable
 	}
+	// Only a successful scan's full set resolves what it omits; a
+	// partial or failed scan's set is recorded as partial (DESIGN-0006 §
+	// Lifecycle).
+	full := r.Full && in.Result.Outcome == workflows.ScanSucceeded
 	var events []store.Event
 	if r.SBOM != nil {
 		r.SBOM.ObjectKey, r.SBOM.SHA256 = obj.Key, obj.SHA256
@@ -445,12 +455,12 @@ func (a *Activities) parsed(ctx context.Context, base *store.Event, in *workflow
 		events = append(events, e)
 		n.Components = len(r.Components)
 	}
-	if len(r.Findings) > 0 || r.Full {
+	if len(r.Findings) > 0 || full {
 		e := *base
 		e.Key, e.Kind = store.FindingsSyncedKey(in.RepoID, obj.Runner, scanID), store.KindFindingsSynced
 		e.Summary = fmt.Sprintf("%s: %d findings", obj.Runner, len(r.Findings))
 		e.Data = &store.FindingsSynced{
-			V: 1, ScanID: scanID, Source: obj.Runner, ObservedAt: in.Result.FinishedAt, Full: r.Full, Findings: r.Findings,
+			V: 1, ScanID: scanID, Source: obj.Runner, ObservedAt: in.Result.FinishedAt, Full: full, Findings: r.Findings,
 		}
 		events = append(events, e)
 		n.Findings = len(r.Findings)

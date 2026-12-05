@@ -53,6 +53,7 @@ type swProbe struct {
 	runs       []RunScanInput
 	runAt      []time.Time
 	runErr     error
+	result     *ScanRunResult // RunScan answers this when set
 	acquires   []AcquireRequest
 	capDenials int
 	reports    []Report
@@ -105,6 +106,10 @@ func newSW(t *testing.T) *swProbe {
 		p.runAt = append(p.runAt, env.Now())
 		if p.runErr != nil {
 			return nil, temporal.NewNonRetryableApplicationError("boom", "test", p.runErr)
+		}
+		if p.result != nil {
+			r := *p.result
+			return &r, nil
 		}
 		return &ScanRunResult{
 			ScanID: in.ScanID, CommitSHA: "abc", Outcome: ScanSucceeded,
@@ -366,4 +371,38 @@ func TestScanWorkflow_ContinueAsNew(t *testing.T) {
 	if next.Iterations != 0 || next.Scans != 3 || len(next.Installations) != 1 || !next.NextDue.Equal(st.NextDue) {
 		t.Errorf("next = %+v", next)
 	}
+}
+
+// An upload failure records nothing and backs off; a skipped scan is
+// recorded and waits for the cadence.
+func TestScanWorkflow_FailedOutcomes(t *testing.T) {
+	t.Parallel()
+	t.Run("upload failed", func(t *testing.T) {
+		t.Parallel()
+		p := newSW(t)
+		p.result = &ScanRunResult{ScanID: "s", Outcome: ScanFailed, Reason: ScanReasonUpload}
+		p.signal(time.Minute, RescanSignal, Recheck{})
+		p.run(reached(), time.Minute+backoffBase+time.Second)
+		if want := []time.Duration{time.Minute, time.Minute + backoffBase}; !slices.Equal(offsets(p.runAt), want) {
+			t.Errorf("scans at %v, want %v", offsets(p.runAt), want)
+		}
+		if len(p.recorded) != 0 {
+			t.Errorf("recorded %d scans whose upload failed", len(p.recorded))
+		}
+	})
+	t.Run("skipped", func(t *testing.T) {
+		t.Parallel()
+		p := newSW(t)
+		p.result = &ScanRunResult{ScanID: "s", Outcome: ScanSkipped, Reason: ScanReasonTooLarge}
+		p.signal(time.Minute, RescanSignal, Recheck{})
+		var st ScanState
+		p.at(time.Hour, func() { st = p.query() })
+		p.run(reached(), 2*time.Hour)
+		if len(p.runs) != 1 || len(p.recorded) != 1 || p.recorded[0].Result.Reason != ScanReasonTooLarge {
+			t.Errorf("runs %d, recorded %+v", len(p.runs), p.recorded)
+		}
+		if st.LastScan == nil || st.LastScan.Outcome != ScanSkipped || !st.NextDue.Equal(scanT0.Add(time.Minute+scanCadence)) {
+			t.Errorf("state = %+v", st)
+		}
+	})
 }

@@ -19,6 +19,8 @@ package scanrun_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"slices"
 	"sync"
@@ -34,6 +36,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/activities"
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/scan"
@@ -267,4 +270,76 @@ func TestRecordScan(t *testing.T) {
 		failed.events[0].Data.(*store.Scan).Outcome != workflows.ScanFailed {
 		t.Errorf("failed runner recorded %v", k)
 	}
+}
+
+// findingsRunner reports one finding in a full set, and refuses output
+// that is not "ok".
+type findingsRunner struct{}
+
+func (findingsRunner) Name() string               { return "fake-findings" }
+func (findingsRunner) Phase() scan.Phase          { return scan.PhaseTree }
+func (findingsRunner) Command() []string          { return []string{"/fake"} }
+func (findingsRunner) Args(*scan.Target) []string { return nil }
+func (findingsRunner) Parse(r io.Reader, _ *scan.Target) (*findings.Result, error) {
+	b, err := io.ReadAll(r)
+	if err != nil || string(b) != `"ok"` {
+		return nil, errors.New("not ok")
+	}
+	return &findings.Result{Full: true, Findings: []findings.Finding{{
+		Kind: findings.KindVulnerability, AdvisoryID: "CVE-1", PURL: "pkg:npm/a@1.0.0", Severity: findings.SeverityHigh,
+	}}}, nil
+}
+
+func init() { scan.Register(findingsRunner{}) }
+
+// A partial scan's full set is recorded as partial, so it resolves
+// nothing; unparseable output fails its runner and records no set
+// (IMPL-0007 6.10, DESIGN-0007 § Failure handling).
+func TestRecordScan_FailureHandling(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	record := func(t *testing.T, outcome, body string) *memStore {
+		t.Helper()
+		st := &memStore{}
+		a := scanrun.New(&scanrun.Deps{Config: &config.Config{}, Store: st, Objects: memObjects{"k": []byte(body)}})
+		_, err := a.RecordScan(t.Context(), &workflows.RecordScanInput{RepoID: 7, Result: workflows.ScanRunResult{
+			ScanID: "s", Outcome: outcome, StartedAt: now, FinishedAt: now,
+			Runners: []string{"fake-findings", "syft"}, Exits: map[string]int{"fake-findings": 0, "syft": 1},
+			Objects: []workflows.ScanObject{{Runner: "fake-findings", Key: "k", SHA256: "x"}},
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	t.Run("partial", func(t *testing.T) {
+		t.Parallel()
+		st := record(t, workflows.ScanPartial, `"ok"`)
+		if k := st.kinds(); !slices.Equal(k, []store.Kind{store.KindFindingsSynced, store.KindScanFinished, store.KindScanFinished}) {
+			t.Fatalf("kinds = %v", k)
+		}
+		if set := st.events[0].Data.(*store.FindingsSynced); set.Full {
+			t.Error("a partial scan's set is full: it would resolve findings")
+		}
+		if o := st.events[2].Data.(*store.Scan).Outcome; o != workflows.ScanFailed {
+			t.Errorf("syft row = %s, want Failed", o)
+		}
+	})
+	t.Run("succeeded", func(t *testing.T) {
+		t.Parallel()
+		st := record(t, workflows.ScanSucceeded, `"ok"`)
+		if set := st.events[0].Data.(*store.FindingsSynced); !set.Full {
+			t.Error("a successful scan's set is not full")
+		}
+	})
+	t.Run("unparseable", func(t *testing.T) {
+		t.Parallel()
+		st := record(t, workflows.ScanSucceeded, `{"other":1}`)
+		if k := st.kinds(); !slices.Equal(k, []store.Kind{store.KindScanFinished, store.KindScanFinished}) {
+			t.Fatalf("kinds = %v, want only the rows", k)
+		}
+		if o := st.events[0].Data.(*store.Scan).Outcome; o != workflows.ScanFailed {
+			t.Errorf("unparseable runner's row = %s, want Failed", o)
+		}
+	})
 }

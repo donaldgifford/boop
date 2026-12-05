@@ -555,7 +555,7 @@ The first producer: an SBOM for every scanned repository.
   `last_scan_id` and `last_scan_at` on `repositories`.
 - [x] 6.9 `POST /repositories/{id}/rescan` (operators), with the actor
   recorded as recheck does.
-- [ ] 6.10 Failure handling of DESIGN-0007 § Failure handling: a
+- [x] 6.10 Failure handling of DESIGN-0007 § Failure handling: a
   partial outcome is recorded and never resolves a finding.
 - [ ] 6.11 Metrics: scans by outcome and runner, duration, tarball
   size, components per SBOM.
