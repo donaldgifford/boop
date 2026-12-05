@@ -301,6 +301,15 @@ func TestAuthz_Matrix(t *testing.T) {
 			name: "operator recheck passes the gates", method: http.MethodPost, path: "/repositories/1/recheck", token: platform,
 			want: http.StatusServiceUnavailable,
 		},
+		{name: "non-operator rescan is 403", method: http.MethodPost, path: "/repositories/1/rescan", token: team, want: http.StatusForbidden},
+		{
+			name: "operator rescan of an unknown repository is 404", method: http.MethodPost, path: "/repositories/9/rescan",
+			token: platform, want: http.StatusNotFound,
+		},
+		{
+			name: "operator rescan passes the gates", method: http.MethodPost, path: "/repositories/1/rescan", token: platform,
+			want: http.StatusServiceUnavailable,
+		},
 	}
 	for _, tt := range tests {
 		var resp *apitest.Response

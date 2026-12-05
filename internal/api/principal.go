@@ -38,7 +38,8 @@ limitations under the License.
 //
 // GET /repositories/{id} adds the workflow's live state Query under a
 // 2 s deadline (live: false without it). POST
-// /repositories/{id}/recheck signals the RepoWorkflow, deduplicated per
+// /repositories/{id}/recheck signals the RepoWorkflow, and POST
+// /repositories/{id}/rescan the ScanWorkflow, each deduplicated per
 // replica to one a minute per repository. /estate and /estate/series are
 // computed on read and cached 60 s per (scope, range, metric). /status
 // is recomputed every 30 s by a StatusPage and is aggregate-only; it

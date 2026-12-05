@@ -175,6 +175,7 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | `/repositories/{id}` | One repository's state, schedule and counts. |
 | `/repositories/{id}/events`, `/runs`, `/dependencies` | Its timeline, runs and dependencies from the latest run. |
 | `POST /repositories/{id}/recheck` | Ask for a run now (operators). 202 with the request ID; a repeat within a minute is 202 without a second signal; 409 `workflow_missing`; 503 when Temporal is down. |
+| `POST /repositories/{id}/rescan` | Ask the repository's `ScanWorkflow` for a scan now (operators; DESIGN-0007). As recheck: the caller as actor, the request ID as the scan rows' cause, the same per-minute dedupe (kept apart from recheck's), 409 `workflow_missing` when no scan App reaches the repository or security is off, 503 when Temporal is down. |
 | `/pull-requests` | Renovate's PRs, oldest first: `state`, `manager`, `update_type`, `older_than` (days), `automerge`, `label`. |
 | `/pull-requests/{repo_id}/{number}` | One PR with its updates and timeline. |
 | `/dashboard-items` | Dependency Dashboard items waiting on a human, by section. |
@@ -220,8 +221,8 @@ the same ID.
 | 401 | No token, an ID token, the wrong audience or an expired token. |
 | 403 | An action without an operator group, or `/deliveries` without `"*"`. |
 | 404 | Unknown, or outside the caller's owners. |
-| 409 | A recheck for a repository with no running workflow. |
-| 503 | Temporal is unreachable (recheck), or the issuer has not been discovered yet. |
+| 409 | A recheck or rescan for a repository with no running workflow. |
+| 503 | Temporal is unreachable (recheck, rescan), or the issuer has not been discovered yet. |
 
 ## The correlator's entry points
 

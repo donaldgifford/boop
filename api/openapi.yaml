@@ -426,6 +426,50 @@ paths:
                 $ref: "#/components/schemas/Problem"
         default:
           $ref: "#/components/responses/Error"
+  /repositories/{id}/rescan:
+    post:
+      operationId: rescanRepository
+      summary: Ask the repository's scan workflow for a scan now.
+      description: |
+        Operators only. Signals `rescan` to the repository's
+        `ScanWorkflow` with the caller as actor and the request ID; the
+        scan runs at normal priority, past `min_interval`, and its scan
+        rows carry the request ID as their cause. A second request for
+        the same repository within a minute is answered 202 again
+        without a second signal. A repository no scan App reaches, or a
+        deployment with security off, has no scan workflow: 409.
+      tags: [repositories]
+      parameters:
+        - $ref: "#/components/parameters/RepositoryID"
+      responses:
+        "202":
+          description: The rescan was signalled, or one was already within the last minute.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RescanAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The repository has no running scan workflow (`type` ends in `workflow_missing`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Temporal is unreachable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Error"
   /pull-requests:
     get:
       operationId: listPullRequests
@@ -1457,6 +1501,20 @@ components:
         deduplicated:
           type: boolean
           description: True when a recheck was already signalled within the last minute.
+    RescanAccepted:
+      description: The rescan was accepted.
+      type: object
+      required: [repo_id, request_id, deduplicated]
+      properties:
+        repo_id:
+          type: integer
+          format: int64
+        request_id:
+          type: string
+          description: The cause key of the scan's rows.
+        deduplicated:
+          type: boolean
+          description: True when a rescan was already signalled within the last minute.
     Spend:
       description: One resource's remaining budget before and after a run.
       type: object

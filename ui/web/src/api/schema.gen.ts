@@ -250,6 +250,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repositories/{id}/rescan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the repository's scan workflow for a scan now.
+         * @description Operators only. Signals `rescan` to the repository's
+         *     `ScanWorkflow` with the caller as actor and the request ID; the
+         *     scan runs at normal priority, past `min_interval`, and its scan
+         *     rows carry the request ID as their cause. A second request for
+         *     the same repository within a minute is answered 202 again
+         *     without a second signal. A repository no scan App reaches, or a
+         *     deployment with security off, has no scan workflow: 409.
+         */
+        post: operations["rescanRepository"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pull-requests": {
         parameters: {
             query?: never;
@@ -771,6 +797,15 @@ export interface components {
             /** @description Carried into the action.recheck event. */
             request_id: string;
             /** @description True when a recheck was already signalled within the last minute. */
+            deduplicated: boolean;
+        };
+        /** @description The rescan was accepted. */
+        RescanAccepted: {
+            /** Format: int64 */
+            repo_id: number;
+            /** @description The cause key of the scan's rows. */
+            request_id: string;
+            /** @description True when a rescan was already signalled within the last minute. */
             deduplicated: boolean;
         };
         /** @description One resource's remaining budget before and after a run. */
@@ -1950,6 +1985,52 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description The repository has no running workflow (`type` ends in `workflow_missing`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Temporal is unreachable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    rescanRepository: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rescan was signalled, or one was already within the last minute. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RescanAccepted"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The repository has no running scan workflow (`type` ends in `workflow_missing`). */
             409: {
                 headers: {
                     [name: string]: unknown;

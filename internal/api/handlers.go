@@ -29,6 +29,7 @@ import (
 type server struct {
 	opts     Options
 	rechecks rechecks
+	rescans  rechecks
 	estate   estateCache
 }
 
