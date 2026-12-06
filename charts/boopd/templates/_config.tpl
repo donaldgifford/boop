@@ -285,6 +285,31 @@ default_security_policy = {{ include "boopd.hclValue" . }}
 
 assessment {
   enabled = true
+{{- include "boopd.hclAttrs" (list . (list "usePublic:use_public" "usePrivate:use_private" "shadow:shadow" "maxPerDay:max_per_day" "maxInputBytes:max_input_bytes") 2) }}
+{{- if kindIs "slice" .publicRegistries }}
+  public_registries = {{ include "boopd.hclValue" .publicRegistries }}
+{{- end }}
+{{- range $name, $cl := .classifiers }}
+
+  classifier {{ include "boopd.hclValue" $name }} {
+    provider = {{ include "boopd.hclValue" (required (printf "boopd.assessment.classifiers.%s.provider is required" $name) $cl.provider) }}
+    model    = {{ include "boopd.hclValue" (required (printf "boopd.assessment.classifiers.%s.model is required" $name) $cl.model) }}
+{{- include "boopd.hclAttrs" (list $cl (list "url:url" "local:local" "use:use") 4) }}
+{{- with $cl.apiKeySecretRef }}
+{{- include "boopd.hclSecretRef" (list "api_key_secret_ref" . 4) }}
+{{- end }}
+{{- range $e := $cl.endpoints }}
+
+    endpoint {{ include "boopd.hclValue" (required (printf "boopd.assessment.classifiers.%s.endpoints[].name is required" $name) $e.name) }} {
+      url = {{ include "boopd.hclValue" (required (printf "boopd.assessment.classifiers.%s.endpoints[].url is required" $name) $e.url) }}
+{{- include "boopd.hclAttrs" (list $e (list "model:model" "local:local") 6) }}
+{{- with $e.apiKeySecretRef }}
+{{- include "boopd.hclSecretRef" (list "api_key_secret_ref" . 6) }}
+{{- end }}
+    }
+{{- end }}
+  }
+{{- end }}
 }
 {{- end }}
 {{- end }}

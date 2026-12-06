@@ -67,6 +67,12 @@ helm-config-validate:
         -f {{ chart_dir }}/tests/values/effects.yaml -f {{ chart_dir }}/tests/values/images.yaml \
         --show-only templates/config.yaml | yq '.data["boopd.hcl"]' > "$out"
     go run ./cmd/boopd config validate "$out"
+    # values/classifier.yaml is layered on values/security.yaml.
+    out="{{ build_dir }}/classifier.hcl"
+    helm template {{ chart_name }} {{ chart_dir }} -f {{ chart_dir }}/tests/values/security.yaml \
+        -f {{ chart_dir }}/tests/values/classifier.yaml --show-only templates/config.yaml \
+        | yq '.data["boopd.hcl"]' > "$out"
+    go run ./cmd/boopd config validate "$out"
 
 # Render twice with an existing redis Secret and fail on any difference:
 # a GitOps tool renders with `helm template`, where lookup is empty, so

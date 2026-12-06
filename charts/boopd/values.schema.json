@@ -918,6 +918,150 @@
             "enabled": {
               "type": "boolean",
               "description": "Runs AssessWorkflow on boopd-scan and adds the assessment to the API."
+            },
+            "classifiers": {
+              "type": "object",
+              "description": "classifier blocks by name (IMPL-0007 Phase 17).",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "provider",
+                  "model"
+                ],
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "openai-compatible",
+                      "anthropic"
+                    ]
+                  },
+                  "model": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "local": {
+                    "type": "boolean"
+                  },
+                  "apiKeySecretRef": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "key"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "key": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "endpoints": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "name",
+                        "url"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "url": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "local": {
+                          "type": "boolean"
+                        },
+                        "apiKeySecretRef": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "name",
+                            "key"
+                          ],
+                          "properties": {
+                            "name": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "key": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "use": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            },
+            "usePublic": {
+              "type": "string",
+              "description": "The classifier shown for a public package; empty classifies none."
+            },
+            "usePrivate": {
+              "type": "string",
+              "description": "The classifier shown for any other package; it needs a local endpoint."
+            },
+            "shadow": {
+              "type": "array",
+              "description": "Classifiers run and stored, not shown.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "publicRegistries": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "description": "purl types a package may be public in; null keeps the default.",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "maxPerDay": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "maxInputBytes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 4096,
+              "maximum": 262144
             }
           }
         },
@@ -1212,6 +1356,21 @@
             },
             "images": {
               "type": "array"
+            },
+            "worker": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "egress": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
             }
           }
         }
