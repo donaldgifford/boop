@@ -28,8 +28,18 @@ limitations under the License.
 // known-exploited fix the previous set did not have and annotations are
 // on (Deps.Repos, IMPL-0007 13.5), RecordEffects signals the
 // repository's RepoWorkflow so its next run, which carries the rule, is
-// sooner. It sits under internal/scan so boopd never imports it;
-// cmd/boopd-scan registers it on the scan worker.
+// sooner.
+//
+// With image effects on (Phase 14, DESIGN-0012, images.go) the pass also
+// runs ResolveImages, which asks registries for both sides' platform
+// digests (tags cached for tag_ttl, a rate-limited host backed off until
+// its Retry-After) and returns the images with no SBOM and the referred
+// digests with no match at the database; RunImageScan and RecordImage,
+// the ImageScanWorkflow's activities, drive one image Job and record its
+// SBOM or why there is none; MatchImages matches image SBOMs in match
+// Jobs as image.matched. RecordEffects then reads both sides' matches
+// for each image update. It sits under internal/scan so boopd never
+// imports it; cmd/boopd-scan registers it on the scan worker.
 package scanrun
 
 import (

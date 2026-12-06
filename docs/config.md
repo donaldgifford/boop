@@ -943,11 +943,16 @@ configuration that runs it is present: `findings` with this block on;
 runner; `imports` with it and a `source` block; `effects` with scans
 and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
 updates' purls against that runner's database, and the boopd worker
-asks for a pass after a run that changed them); `images`, `policy` and
+asks for a pass after a run that changed them); `images` with
+`effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
+scans and matches the images the updates name); `policy` and
 `assessment` with their own blocks, which later phases of IMPL-0007
 add. The effect cache in `purl_matches` is pruned by the `effects`
 maintenance rule a day after its database is superseded, and the
-per-repository effect history after `store.retention.scans`.
+per-repository effect history after `store.retention.scans`. An image
+no update refers to goes `images.retention` after it was last referred
+to, with its matches and SBOM; an image's matches at an older database
+go a day after a newer one.
 
 ## Secrets
 
@@ -957,8 +962,10 @@ variables:
 - Each `*_secret_ref` names a Kubernetes Secret and key. The chart mounts
   it read-only at `<secrets_dir>/<name>/<key>`: a renovate App's key and
   Redis in the worker only, a scan App's key in the scan worker only,
-  the artifacts credential in the scan worker and the API, the webhook
-  secrets in the ingest pods only.
+  the artifacts credential in the scan worker and the API, a registry's
+  pull credential (`security.images`) in the scan worker only, which
+  copies it into a Secret each image Job owns for its `fetch` step, the
+  webhook secrets in the ingest pods only.
 - Each role reads its own once at start. A missing or empty file stops
   it, naming the path.
 - `boopd config validate` does not read them.

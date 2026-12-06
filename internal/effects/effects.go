@@ -22,6 +22,13 @@ limitations under the License.
 // boopd-scan over a file of purls) compares versions, and nothing here
 // does. A version is only ever compared for equality, to tie a finding
 // to the side of an update it is about.
+//
+// An image update (DESIGN-0012, images.go) is counted differently: its
+// effect is the keyed difference of the two images' matches, by
+// advisory and component, with no narrowing to findings. Its rows carry
+// counts per severity, how many of them are in OS packages and what
+// remains, and they set no rank and are never urgent. With no image
+// inputs the effects and their digest are as before.
 package effects
 
 import (

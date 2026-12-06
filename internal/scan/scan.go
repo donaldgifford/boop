@@ -22,7 +22,9 @@ limitations under the License.
 // (trivy) has its output stripped by the upload step before storage.
 // A PurlMatcher (grype) also matches a file of purls, one per line: the
 // effect pass's match Job (DESIGN-0009 § Computing V) fetches such files
-// from scan/purls/ and runs the wrapper with --ext .purls.
+// from scan/purls/ and runs the wrapper with --ext .purls. The image
+// Job's upload (--image) stores syft's SBOM of one image under
+// sbom/image/<digest>/.
 // boopd never imports this package (cmd/boopd's imports test).
 package scan
 
