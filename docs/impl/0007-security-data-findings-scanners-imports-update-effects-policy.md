@@ -833,6 +833,24 @@ Phase 10 task covers.
 - A GitHub Actions identity token from the mock issuer pushes a SARIF
   document for its own repository, and the findings appear.
 - The same token is refused for another owner's repository.
+
+Note (2026-12-06): both criteria pass against Postgres in
+`TestPush_SARIFForItsOwnRepository` (`internal/imports/api`, build tag
+integration). A token from the `oidctest` mock issuer with GitHub
+Actions' `repository_owner` claim pushes SARIF for its own repository
+through the handler, `ApplyImport` applies it, and `store.Findings`
+reads the findings. The same token is refused three ways for another
+owner: by `repo=owner/name` with 403 before anything is stored, and by
+a repository ID or a document that names the other repository with
+`import.rejected` at apply and no finding. `TestPush_Refused` covers
+another source, issuer, audience, format and a forged signature;
+`TestPush_Limits` and `TestPush_LimitAndSweep` cover max_document,
+per_hour (429 with `Retry-After`) and the sweep of imports left
+`received`. `TestImport_DependabotPull` pulls alerts through
+`test/fakegithub`. The chart's `importApi` is covered by helm-unittest
+(`import_api_test.yaml`) and `boopd config validate` on its rendered
+file. A push through the chart's Service and Temporal in k3d is
+deferred to 21.3's `test/e2e/import_test.go`.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

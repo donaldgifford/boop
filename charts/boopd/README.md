@@ -191,6 +191,29 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | image.repository | string | `"ghcr.io/donaldgifford/boopd"` | Container image repository |
 | image.tag | string | `""` | Overrides the image tag, used verbatim (default: appVersion without a leading v) |
 | imagePullSecrets | list | `[]` | Image pull secrets |
+| importApi.enabled | bool | `false` | Render the push API's Deployment, ServiceAccount, Service and PDB. |
+| importApi.httpRoute.annotations | object | `{}` | HTTPRoute annotations. |
+| importApi.httpRoute.enabled | bool | `false` | Render a Gateway API HTTPRoute for /api/v1/imports. |
+| importApi.httpRoute.hostnames | list | `[]` | HTTPRoute hostnames. |
+| importApi.httpRoute.parentRefs | list | `[]` | Gateways to attach to. |
+| importApi.ingress.annotations | object | `{}` | Ingress annotations. |
+| importApi.ingress.className | string | `""` | Ingress class. |
+| importApi.ingress.enabled | bool | `false` | Render an Ingress for the push API (pipelines outside the cluster). |
+| importApi.ingress.hosts | list | `[]` | Hosts: `[{host: boop-imports.example.com}]`; each routes /api/v1/imports only. |
+| importApi.ingress.tls | list | `[]` | Ingress TLS entries. |
+| importApi.networkPolicy.from | list | `[]` | Peers allowed to the listen port (an ingress controller). |
+| importApi.networkPolicy.https | list | TCP 443 to anywhere | Egress rules reaching the writers' issuers (discovery and JWKS) and the object store. |
+| importApi.networkPolicy.metricsFrom | list | `[]` | Peers allowed to the metrics port: Prometheus. |
+| importApi.networkPolicy.temporal | list | TCP 7233 to anywhere | Egress rules reaching Temporal. |
+| importApi.pdb.enabled | bool | `true` | Render a PodDisruptionBudget for the push API pods. |
+| importApi.pdb.maxUnavailable | int | `1` | PDB maxUnavailable. |
+| importApi.replicaCount | int | `2` | Push API replicas; stateless. |
+| importApi.resources | object | `{}` | Push API container resources. |
+| importApi.service.port | int | `8080` | Push API Service port, to the listen port. |
+| importApi.service.type | string | `"ClusterIP"` | Push API Service type. |
+| importApi.temporalOidc.clientId | string | `""` | OIDC client ID for the push API. |
+| importApi.temporalOidc.existingSecret | string | `""` | Secret with key `client-secret` for the push API's OIDC client. |
+| importApi.terminationGracePeriodSeconds | int | `45` | Above the push API's 30s drain of pushes in flight. |
 | ingest.enabled | bool | `false` | Render the ingest Deployment, ServiceAccount, Service and PDB. |
 | ingest.httpRoute.annotations | object | `{}` | HTTPRoute annotations. |
 | ingest.httpRoute.enabled | bool | `false` | Render a Gateway API HTTPRoute routing only `boopd.ingest.path`. |

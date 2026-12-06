@@ -22,6 +22,7 @@ authz file and how to call it.
 - [Paging](#paging)
 - [Errors](#errors)
 - [The correlator's entry points](#the-correlators-entry-points)
+- [The push API](#the-push-api)
 - [Rollback](#rollback)
 <!--toc:end-->
 
@@ -243,6 +244,96 @@ about it?", a client starts from a package URL
 
 Purls come from Renovate's datasource and package name, so the same
 package matches across repositories.
+
+## The push API
+
+`POST /api/v1/imports` is not part of `boopd api`. `boopd-scan
+import-api` serves it (DESIGN-0008 § The push API), a role of its own
+with its own Deployment, Service and route (`importApi.*` in the chart),
+so the read API never writes. It is outside `api/openapi.yaml`, and
+it answers with the same problem details and `X-Request-Id`.
+
+A pipeline pushes one document per request. The body is the document
+itself, as the source's format reads it. The query names the rest:
+
+| Parameter | Required | What |
+| - | - | - |
+| `source` | yes | A `source` with `mode = "push"` and at least one `writer`. Anything else is 404. |
+| `format` | no | The document's format; the source's adapter by default. It must be one of the writer's `formats`. |
+| `repo` | no | The repository, `owner/name` or its GitHub ID. It wins over anything the document says. |
+
+The bearer token is an OIDC token from one of the source's writers'
+issuers, such as a GitHub Actions identity token. The push API checks
+its signature against the issuer's keys and its `aud` against the
+writer's `audience`. The writer's `claim` (`repository_owner` for
+GitHub Actions) must name one of its `owners`. A token can write only
+for its own owners' repositories:
+
+- A `repo` named `owner/name` for another owner is refused with 403
+  before anything is stored.
+- A `repo` named by ID, or a subject the document names, is checked
+  when the scan worker applies the document. One for another owner is
+  recorded as `import.rejected` and changes no finding.
+
+On success the document is stored in the object store, `import.received`
+is appended to the store as `boopd_import`, and the source's
+`ImportPushWorkflow` (`import/<source>/push`) is signalled to apply it.
+The answer is `202` with the import's `id`, `source`, `format`,
+`outcome` (`received`), `sha256` and `size`. `Location` points at
+`/api/v1/imports/{id}` on the read API, where the outcome shows once
+the document is applied. A lost signal is not lost work: the source's
+Schedule applies any import still `received` after ten minutes.
+
+| Status | When |
+| - | - |
+| 202 | Stored and queued for apply. |
+| 400 | No `source`, an empty body, or a `repo` that is neither `owner/name` nor an ID. |
+| 401 | No token, a bad signature, the wrong audience, an expired token, or an issuer no writer of the source names. |
+| 403 | The claim names no writer's owner, the format is not one the writer allows, or `repo` belongs to another owner. |
+| 404 | No push source by that name, or one with no writer. |
+| 413 | The body is over the source's `max_document`. |
+| 429 | The source took `per_hour` documents in the last hour. `Retry-After` is in seconds. |
+| 503 | The store or the object store could not record the document, or the issuer has not been discovered yet. Retry. |
+
+A GitHub Actions job that pushes Grype's SARIF for its own repository:
+
+```yaml
+permissions:
+  id-token: write
+steps:
+  - run: grype . -o sarif > grype.sarif
+  - name: Push to boop
+    run: |
+      token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+        "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=boopd" | jq -r .value)
+      curl -sSf -X POST -H "Authorization: Bearer $token" \
+        --data-binary @grype.sarif \
+        "https://boop-imports.example.com/api/v1/imports?source=ci-grype&format=sarif&repo=$GITHUB_REPOSITORY"
+```
+
+with the source in `boopd.hcl` ([config.md](config.md#source)):
+
+```hcl
+source "ci-grype" {
+  adapter = "sarif"
+  mode    = "push"
+
+  writer {
+    issuer   = "https://token.actions.githubusercontent.com"
+    audience = "boopd"
+    claim    = "repository_owner"
+    owners   = ["acme"]
+  }
+}
+```
+
+In the chart, set `security.enabled`, add the source under
+`boopd.sources` (`writers` as a list), turn on `importApi.enabled`, and
+expose it with `importApi.ingress` or `importApi.httpRoute`. Either
+routes `/api/v1/imports` only. The pods mount the `store.keys.import`
+key of `store.existingSecret` and the object store's credential, and
+no App key. Set `importApi.enabled: false` to stop taking pushes. What
+was received stays, and the sweep applies anything left `received`.
 
 ## Rollback
 

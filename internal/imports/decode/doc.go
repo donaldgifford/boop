@@ -15,12 +15,14 @@ limitations under the License.
 */
 
 // Package decode holds boopd's document decoders (IMPL-0007 OQ7, 10.2):
-// cyclonedx, spdx, sarif, osv and boopd. Each is a boopd type that
-// embeds the upstream library's document (cyclonedx-go, tools-golang,
-// go-sarif, the OSV schema's bindings) and has one method, Document,
-// that returns an imports.Document. Library types stop here: no other
-// package imports those libraries, which a test checks. Lookup returns
-// the built-in adapter of a format, which decodes and pulls nothing.
+// cyclonedx, spdx, sarif, osv, github-dependabot and boopd. Each is a
+// boopd type that embeds the upstream library's document (cyclonedx-go,
+// tools-golang, go-sarif, the OSV schema's bindings; github-dependabot
+// is GitHub's alert JSON, read with encoding/json) and has one method,
+// Document, that returns an imports.Document. Library types stop here:
+// no other package imports those libraries, which a test checks. Lookup
+// returns the built-in adapter of a format, which decodes and pulls
+// nothing.
 //
 // A decoder refuses what is not its format, including documents the
 // library reads but boopd must not take: a CycloneDX BOM without
