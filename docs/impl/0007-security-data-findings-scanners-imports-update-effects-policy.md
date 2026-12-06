@@ -896,6 +896,32 @@ What each proposed update fixes, shown in boopd only.
   version shows `fixes: 1`, and its finding is in `fixed-by-open-pr`.
 - A new database build changes an effect with no Renovate run.
 - No code in boopd compares version ranges.
+
+Note (2026-12-06): the three hold in tests. The k3d run, with a real
+grype database over the fixture repository, is deferred to 21.x. The
+first is `TestEffects_BucketMoves` (`internal/store`, build tag
+integration): the update across the fixed version records `fixes` for
+the advisory. Its finding moves from `fixed-by-waiting-update` to
+`fixed-by-open-pr` when the PR opens, to `fix-not-proposed` when the
+PR closes unmerged, and out of every bucket when a rescan resolves it.
+`TestAPI_Effects` (`internal/api`, integration) reads the same answer
+through the API: the PR's `fixes.critical` is 1 and its finding is
+listed under `bucket=fixed-by-open-pr` with `fixed_by`. Table tests
+in `internal/effects` cover the set arithmetic and one fixture per
+bucket.
+
+The second is `TestEffects_NewDatabaseNoRun`: the same proposed
+updates gain a fix when the purl cache answers at a newer database,
+with no new `run.finished`. In `TestEffects_Notify`
+(`internal/scan/scanrun`), a match pass against a new database asks
+for a pass over every repository. `TestMatchPurls` caches the purl
+matches per database. In `TestEffects_SameBumpMatchedOnce`, the same
+bump in two repositories is one purl in the cache.
+
+The third: `internal/effects` compares versions only for equality, to
+tie a finding to the side of an update it is about. grype answers V
+for each purl, and nothing in boopd parses a version range; the only
+`semver` import is `internal/temporal`'s server and build checks.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

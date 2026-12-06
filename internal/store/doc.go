@@ -42,6 +42,17 @@ limitations under the License.
 // object. FindingsMaintenanceRules are the findings retention, which
 // boopd-scan runs.
 //
+// effects.computed (DESIGN-0009, IMPL-0007 Phase 12) replaces a
+// repository's update_effects, effect_updates and finding buckets and
+// keeps its history in effect_sets; an event older than the newest set
+// adds only to the history, so replay order does not matter.
+// purl_matches is the fleet-wide match cache keyed (purl, db_version),
+// written directly by the effect pass, not from events, and kept through
+// Rebuild; the effects rule prunes it and the history. EffectInput is a
+// repository's input to effects.Compute, BranchUpdatesChanged tells
+// RecordRun whether to ask for a pass, and BranchEffects, BucketCounts
+// and EffectSet serve the API.
+//
 // Rebuild truncates the projections and replays the log through the same
 // applies; it equals the incremental result. Two reads serve the worker:
 // ReceivedDeliveries for the delivery audit's missed classification, and

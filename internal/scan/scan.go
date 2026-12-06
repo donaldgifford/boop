@@ -20,6 +20,9 @@ limitations under the License.
 // block in boopd.hcl gives. Each scanner is a subpackage that registers
 // itself (internal/scan/syft, grype and trivy). A Sanitizer runner
 // (trivy) has its output stripped by the upload step before storage.
+// A PurlMatcher (grype) also matches a file of purls, one per line: the
+// effect pass's match Job (DESIGN-0009 § Computing V) fetches such files
+// from scan/purls/ and runs the wrapper with --ext .purls.
 // boopd never imports this package (cmd/boopd's imports test).
 package scan
 

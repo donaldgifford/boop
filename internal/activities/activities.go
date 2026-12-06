@@ -31,7 +31,10 @@ limitations under the License.
 // (DESIGN-0004); both are no-ops when store.enabled is false. With the
 // store, ListHookDeliveries also records failed, missed and redelivered
 // deliveries, and ReconcilePullRequests syncs each installation's bot
-// PRs after a discovery pass.
+// PRs after a discovery pass. With the effects capability (Deps.Effects,
+// IMPL-0007 12.5), RecordRun asks EffectWorkflow for a pass when the
+// run's report changed the repository's proposed updates; Effects is the
+// signal-start both boopd and boopd-scan use.
 //
 // RegisterScan is boopd-scan's set (IMPL-0007 Phase 5): its Activities
 // hold only the scan Apps, so the discovery, /rate_limit and PlanScan

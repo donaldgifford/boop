@@ -52,6 +52,14 @@ limitations under the License.
 // (Options.Objects) after checking its SHA-256. GET /capabilities
 // answers Options.Capabilities, computed from the config at start.
 //
+// With the effects capability (DESIGN-0009, effects.go) a page of
+// updates, pull requests or dashboard items reads its branches' effects
+// in one more query and attaches each update's effect and each branch's
+// fixes and introduces; /pull-requests sorts by the most severe fix,
+// findings carry their bucket, and /repositories/{id}/security and the
+// estate count open findings by bucket. With it off nothing is attached
+// and the security tab is 404.
+//
 // problem.go, cursor.go, middleware.go, authn.go, server.go, apitest and
 // oidctest are copied from repo-guardian at a72faf9 (each file says what
 // changed); boop does not import repo-guardian.
