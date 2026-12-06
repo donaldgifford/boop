@@ -114,7 +114,7 @@ func (a *Activities) annotationRules(ctx context.Context, in *workflows.PlanRunI
 		log.Warn("read update effects failed; running without package rules", "repo_id", in.RepoID, "error", err)
 		return nil
 	}
-	if !slices.ContainsFunc(updates, func(u effects.Proposed) bool { return len(u.Fixes) > 0 }) {
+	if !slices.ContainsFunc(updates, func(u effects.Proposed) bool { return u.FixesSomething() }) {
 		return nil
 	}
 	private, err := a.repoPrivate(ctx, in)

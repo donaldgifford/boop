@@ -17,6 +17,8 @@ limitations under the License.
 package effects
 
 import (
+	"fmt"
+
 	"github.com/donaldgifford/boop/internal/findings"
 )
 
@@ -52,6 +54,20 @@ type ImageFixes struct {
 	Base    int
 	Remains int
 }
+
+// ImageSummary is an image update's fixes in words (DESIGN-0012 §
+// Surfaces): "412 fixes, 380 in the base image".
+func ImageSummary(fixes, base int) string {
+	noun := "fixes"
+	if fixes == 1 {
+		noun = "fix"
+	}
+	return fmt.Sprintf("%d %s, %d in the base image", fixes, noun, base)
+}
+
+// FixesSomething reports whether the update fixes anything: an advisory,
+// or a match in its image.
+func (p *Proposed) FixesSomething() bool { return len(p.Fixes) > 0 || p.Image != nil }
 
 // Fix is one advisory an update fixes.
 type Fix struct {

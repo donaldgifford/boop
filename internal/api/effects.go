@@ -52,12 +52,25 @@ type (
 		branches map[branchRef]*effectTally
 		// detail is each branch's advisories, in the store's order.
 		detail map[branchRef][]gen.AdvisoryEffect
+		// images is each branch's image updates, for a pull request's
+		// detail.
+		images map[branchRef][]*imageUpdate
+	}
+	// imageUpdate is one image update's state and tally.
+	imageUpdate struct {
+		state db.EffectUpdate
+		tally *effectTally
 	}
 	// effectTally gathers one update's or branch's effects; known is
 	// false when one of its updates is unknown or was never computed.
 	effectTally struct {
 		fixes, introduces map[string]findings.Severity
 		known             bool
+		// image is set when an image update is counted (DESIGN-0012):
+		// its rows are counts, kept apart from the advisories.
+		image  bool
+		reason string
+		img    effects.ImageTally
 	}
 )
 
@@ -66,6 +79,20 @@ func newTally() *effectTally {
 }
 
 func (t *effectTally) add(e *db.BranchEffectsRow) {
+	if effects.Subject(e.Subject) == effects.SubjectImage {
+		t.image = true
+		sev := findings.ParseSeverity(e.Severity)
+		switch effects.Kind(e.Effect) {
+		case effects.Fixes:
+			t.img.Fixes.AddN(sev, int(e.Count))
+			t.img.Remains.AddN(sev, int(e.Remains))
+			t.img.FixesBase += int(e.BaseCount)
+		case effects.Introduces:
+			t.img.Introduces.AddN(sev, int(e.Count))
+		case effects.FixesUnreported, effects.Remains:
+		}
+		return
+	}
 	switch effects.Kind(e.Effect) {
 	case effects.Fixes:
 		t.fixes[e.AdvisoryID] = findings.ParseSeverity(e.Severity)
@@ -76,10 +103,7 @@ func (t *effectTally) add(e *db.BranchEffectsRow) {
 }
 
 func counts(m map[string]findings.Severity) gen.EffectCounts {
-	var c effects.SeverityCounts
-	for _, s := range m {
-		c.Add(s)
-	}
+	c := countsOf(m)
 	return effectCounts(&c)
 }
 
@@ -100,7 +124,41 @@ func (t *effectTally) effect() *gen.UpdateEffect {
 	if !t.known {
 		state = string(effects.Unknown)
 	}
-	return &gen.UpdateEffect{State: state, Fixes: counts(t.fixes), Introduces: counts(t.introduces)}
+	out := &gen.UpdateEffect{State: state, Fixes: counts(t.fixes), Introduces: counts(t.introduces)}
+	if !t.image {
+		return out
+	}
+	// An image update's counts add to the branch's advisories.
+	fixes, intro := countsOf(t.fixes), countsOf(t.introduces)
+	fixes = addCounts(fixes, &t.img.Fixes)
+	intro = addCounts(intro, &t.img.Introduces)
+	subject, base := string(effects.SubjectImage), t.img.FixesBase
+	summary := effects.ImageSummary(t.img.Fixes.Total(), base)
+	out.Fixes, out.Introduces = effectCounts(&fixes), effectCounts(&intro)
+	out.Subject, out.FixesBase, out.Summary = &subject, &base, &summary
+	remains := effectCounts(&t.img.Remains)
+	out.Remains = &remains
+	if t.reason != "" {
+		out.UnknownReason = &t.reason
+	}
+	return out
+}
+
+func countsOf(m map[string]findings.Severity) effects.SeverityCounts {
+	var c effects.SeverityCounts
+	for _, s := range m {
+		c.Add(s)
+	}
+	return c
+}
+
+func addCounts(c effects.SeverityCounts, o *effects.SeverityCounts) effects.SeverityCounts {
+	c.Critical += o.Critical
+	c.High += o.High
+	c.Medium += o.Medium
+	c.Low += o.Low
+	c.Unknown += o.Unknown
+	return c
 }
 
 // effectsOf reads the effects of the updates on refs' branches; nil with
@@ -119,6 +177,7 @@ func (s *server) effectsOf(ctx context.Context, refs []branchRef) (*branchEffect
 	}
 	out := &branchEffects{
 		updates: map[updateRef]*effectTally{}, branches: map[branchRef]*effectTally{}, detail: map[branchRef][]gen.AdvisoryEffect{},
+		images: map[branchRef][]*imageUpdate{},
 	}
 	tally := func(u updateRef) (*effectTally, *effectTally) {
 		ut, ok := out.updates[u]
@@ -139,6 +198,17 @@ func (s *server) effectsOf(ctx context.Context, refs []branchRef) (*branchEffect
 		if st.State != string(effects.Known) {
 			ut.known, bt.known = false, false
 		}
+		if effects.Subject(st.Subject) == effects.SubjectImage {
+			ut.image, bt.image = true, true
+			if st.UnknownReason != "" {
+				ut.reason = st.UnknownReason
+				if bt.reason == "" {
+					bt.reason = st.UnknownReason
+				}
+			}
+			b := branchRef{st.RepoID, st.Branch}
+			out.images[b] = append(out.images[b], &imageUpdate{state: *st, tally: ut})
+		}
 	}
 	for i := range be.Effects {
 		e := &be.Effects[i]
@@ -146,6 +216,9 @@ func (s *server) effectsOf(ctx context.Context, refs []branchRef) (*branchEffect
 		ut, bt := tally(updateRef{b, e.PackageFile, e.PackageName})
 		ut.add(e)
 		bt.add(e)
+		if effects.Subject(e.Subject) == effects.SubjectImage {
+			continue
+		}
 		out.detail[b] = append(out.detail[b], gen.AdvisoryEffect{
 			PackageFile: e.PackageFile, PackageName: e.PackageName, AdvisoryId: e.AdvisoryID, Effect: e.Effect,
 			Severity: string(findings.ParseSeverity(e.Severity)), Kev: e.Kev, Epss: e.Epss,

@@ -177,7 +177,9 @@ func cloneTolerations(in []corev1.Toleration) []corev1.Toleration {
 //   - matchFileNames only when another update of the repository has the
 //     same matchers and must not get the same annotation;
 //   - addLabels (the generic label; with full, a severity label too) and,
-//     with full, a prBodyNotes line naming the advisories.
+//     with full, a prBodyNotes line naming the advisories. An image
+//     update gets the generic label alone and, with full, a note of its
+//     counts: "N fixes, M in the base image" (DESIGN-0012).
 //
 // An update without the values its matchers need (recorded before
 // boopd kept them) gets no rule until its next run. Rules are ordered
@@ -227,7 +229,7 @@ func annotationCandidates(updates []effects.Proposed, d Disclosure, label string
 			continue
 		}
 		cand := candidate{u: u}
-		if len(u.Fixes) > 0 {
+		if u.FixesSomething() {
 			cand.rule = annotation(u, d, label)
 			cand.annotation = strings.Join(cand.rule.AddLabels, ",") + "\x00" + strings.Join(cand.rule.PRBodyNotes, "\x00")
 		}
@@ -243,7 +245,7 @@ func annotationCandidates(updates []effects.Proposed, d Disclosure, label string
 		split := slices.ContainsFunc(idx[1:], func(i int) bool { return cands[i].annotation != cands[idx[0]].annotation })
 		for n, i := range idx {
 			cand := cands[i]
-			if len(cand.u.Fixes) == 0 || (!split && n > 0) {
+			if !cand.u.FixesSomething() || (!split && n > 0) {
 				continue
 			}
 			setMatchers(&cand.rule, cand.u, split)
@@ -328,6 +330,13 @@ func annotation(u *effects.Proposed, d Disclosure, label string) workflows.Packa
 	if d != AnnotateFull {
 		return r
 	}
+	if len(u.Fixes) == 0 && u.Image != nil {
+		// An image update's fixes are counts, not advisories: the note
+		// says how many and how many in the base image, and no severity
+		// label is added (DESIGN-0012 § Image effects and policy tiers).
+		r.PRBodyNotes = []string{imageNote(u.Image)}
+		return r
+	}
 	fixes := slices.Clone(u.Fixes)
 	slices.SortFunc(fixes, func(a, b effects.Fix) int {
 		if c := cmp.Compare(b.Severity.Rank(), a.Severity.Rank()); c != 0 {
@@ -386,6 +395,16 @@ func fixNote(fixes []effects.Fix) string {
 	note := fmt.Sprintf("**boop:** this update fixes %s %s in this repository: %s.", joinAnd(parts), noun, named)
 	if len(kev) > 0 {
 		note += " Known exploited: " + strings.Join(kev, ", ") + "."
+	}
+	return note
+}
+
+// imageNote is the full annotation's note for an image update.
+func imageNote(im *effects.ImageFixes) string {
+	note := fmt.Sprintf("**boop:** this image update removes %s from the image.",
+		effects.ImageSummary(im.Fixes.Total(), im.Base))
+	if im.Remains > 0 {
+		note += fmt.Sprintf(" %d remain.", im.Remains)
 	}
 	return note
 }

@@ -1112,11 +1112,33 @@ The tasks below follow the amended design.
   a fixes row (count, base count, what remains) and an introduces row
   when something is introduced. Image rows set no rank (`sort=severity`,
   `fixes_rank`) and are never urgent.
-- [ ] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
+- [x] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
   fields; `/images/{digest}` and its SBOM.
-- [ ] 14.10 The effect summary by package type: "N fixes, M in the
+  Note (2026-12-06): `UpdateEffect` gains optional `subject`,
+  `remains`, `fixes_base`, `unknown_reason` and `summary`, and an image
+  update's counts add to its pull request's `fixes` and `introduces`.
+  `PullRequestDetail.image_effects` lists each image update with its
+  digests, database build and matches by component (fixes, introduces,
+  remains, each marked base or not); the advisory list stays the
+  packages'. `GET /images/{digest}` shows an image a repository in the
+  caller's scope refers to, with its references and its newest match's
+  counts; `GET /images/{digest}/sbom` streams the SBOM, checked against
+  its SHA-256, rather than redirecting, since the artifacts client has
+  no presigning. Both are 404 with image effects off. The event kinds
+  `image.resolved`, `image.scanned` and `image.matched` are in the
+  contract. `TestAPI_Images`, `TestAPI_ImagesOff`; the UI's
+  `schema.gen.ts` is regenerated (the pages are 19.8).
+- [x] 14.10 The effect summary by package type: "N fixes, M in the
   base image" in the API and the pull-request note. Image effects set
   no tier; a test proves `PlanRun` ignores them.
+  Note (2026-12-06): `effects.ImageSummary`; the API sets `summary` on
+  an image update's effect and on each `image_effects` entry. Under
+  `annotate = "full"` an image-only update's note reads "this image
+  update removes N fixes, M in the base image from the image", with
+  what remains, and carries no severity label. Phase 15's tiers do not
+  exist yet, so `TestPlanRun_ImageEffectsSetNoPriority` proves image
+  effects add no severity label and no urgency, and leave the plan as
+  with no effects apart from the note.
 - [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets
   (private registries and Docker Hub) mounted in the fetch container
   only, the ephemeral-storage limit.
