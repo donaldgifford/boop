@@ -67,6 +67,10 @@ type Deps struct {
 	Now func() time.Time
 	// Store records runs and decisions; nil when store.enabled is false.
 	Store Recorder
+	// Effects asks EffectWorkflow for a pass after a run changes a
+	// repository's proposed updates; nil with effects off
+	// (Capabilities.Effects).
+	Effects EffectNotifier
 }
 
 // Activities holds every boopd activity (DESIGN-0001 § Topology and
@@ -84,6 +88,7 @@ type Activities struct {
 	timings   RunTimings
 	now       func() time.Time
 	store     Recorder
+	effects   EffectNotifier
 
 	mu       sync.Mutex
 	appOf    map[int64]string // installation id -> app name, learned from listings
@@ -106,6 +111,7 @@ func New(deps *Deps) *Activities {
 		timings:   deps.Timings.withDefaults(),
 		now:       deps.Now,
 		store:     deps.Store,
+		effects:   deps.Effects,
 		appOf:     make(map[int64]string),
 		presetID:  make(map[string]int64),
 	}

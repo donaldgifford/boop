@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -171,4 +172,37 @@ func orEmptyStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// BranchUpdatesChanged reports whether updates, a run.finished's, differ
+// from the repository's recorded proposed updates: by key, pull request
+// or versions. The boopd worker asks it before appending, so only a run
+// that changes them asks for an effect pass (IMPL-0007 12.5).
+func (s *Store) BranchUpdatesChanged(ctx context.Context, repoID int64, updates []BranchUpdate) (bool, error) {
+	rows, err := db.New(s.pool).EffectBranchUpdates(ctx, repoID)
+	if err != nil {
+		return false, fmt.Errorf("branch updates of %d: %w", repoID, err)
+	}
+	type row struct {
+		branch, file, name, from, to string
+		pr                           int
+	}
+	have := make(map[row]bool, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		pr := 0
+		if r.PrNumber != nil {
+			pr = int(*r.PrNumber)
+		}
+		have[row{r.Branch, r.PackageFile, r.PackageName, deref(r.PurlFrom), deref(r.PurlTo), pr}] = true
+	}
+	want := make(map[row]bool, len(updates))
+	for i := range updates {
+		u := &updates[i]
+		want[row{
+			u.Branch, u.PackageFile, u.PackageName,
+			deref(purlOf(u.Datasource, u.PackageName, u.FromVersion)), deref(purlOf(u.Datasource, u.PackageName, u.ToVersion)), u.PRNumber,
+		}] = true
+	}
+	return !maps.Equal(have, want), nil
 }

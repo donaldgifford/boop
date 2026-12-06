@@ -460,6 +460,56 @@ func TestRecordImportPushHistories(t *testing.T) {
 	}
 }
 
+// TestRecordEffectHistories writes the EffectWorkflow baseline: two
+// requests merged over EffectSettle into one pass (collect, match,
+// record), then the idle wait, during which it is recorded. It takes
+// EffectSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordEffectHistories ./internal/workflows/
+func TestRecordEffectHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*workflows.EffectSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.EffectWorkflow, workflow.RegisterOptions{Name: workflows.EffectWorkflowName})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.CollectPurlsInput) (*workflows.CollectPurlsResult, error) {
+		return &workflows.CollectPurlsResult{
+			Runner: "grype", DBVersion: "2026-12-05T06:20:24Z", Purls: 2,
+			Batches: []workflows.PurlBatch{{Key: "scan/purls/" + in.Pass + "/0.purls", SHA256: "00", Count: 2}},
+		}, nil
+	}, activity.RegisterOptions{Name: workflows.CollectPurlsActivity})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.MatchPurlsInput) (*workflows.MatchPurlsResult, error) {
+		return &workflows.MatchPurlsResult{Matched: 2}, nil
+	}, activity.RegisterOptions{Name: workflows.MatchPurlsActivity})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.RecordEffectsInput) (*workflows.RecordEffectsResult, error) {
+		return &workflows.RecordEffectsResult{Repositories: len(in.RepoIDs), Changed: 1}, nil
+	}, activity.RegisterOptions{Name: workflows.RecordEffectsActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	opts := client.StartWorkflowOptions{ID: workflows.EffectWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	for _, id := range []int64{11, 12} {
+		if _, err := srv.Client.SignalWithStartWorkflow(ctx, workflows.EffectWorkflowID, workflows.EffectsSignal,
+			&workflows.EffectRequest{RepoIDs: []int64{id}}, opts, workflows.EffectWorkflowName, &workflows.EffectWorkflowInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := srv.Client.GetWorkflow(ctx, workflows.EffectWorkflowID, "")
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 3 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "effects.json")
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.EffectWorkflowID, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // completedActivities counts the activities run has completed so far.
 func completedActivities(ctx context.Context, t *testing.T, c client.Client, run client.WorkflowRun) int {
 	t.Helper()

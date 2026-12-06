@@ -28,7 +28,8 @@ import (
 // RecordRun appends a run's run.started and run.finished (DESIGN-0004 §
 // Append and apply). The keys are run:<run id>:started and
 // run:<run id>:finished, so a retry is a no-op. With the store disabled
-// it does nothing.
+// it does nothing. With effects on, a run whose report changed the
+// repository's proposed updates asks EffectWorkflow for a pass.
 func (a *Activities) RecordRun(ctx context.Context, in *workflows.RecordRunInput) error {
 	if a.store == nil {
 		return nil
@@ -46,9 +47,14 @@ func (a *Activities) RecordRun(ctx context.Context, in *workflows.RecordRunInput
 	finished := base
 	finished.Key, finished.OccurredAt, finished.Kind = "run:"+in.RunID+":finished", in.FinishedAt, store.KindRunFinished
 	finished.Summary = "run " + strings.ToLower(string(in.Outcome))
-	finished.Data = runFinished(in, owner)
+	d := runFinished(in, owner)
+	finished.Data = d
+	changed := a.updatesChanged(ctx, in.RepoID, d)
 	if err := a.store.Append(ctx, started, finished); err != nil {
 		return fmt.Errorf("record run %s: %w", in.RunID, err)
+	}
+	if changed {
+		a.notifyEffects(ctx, in.RepoID)
 	}
 	return nil
 }

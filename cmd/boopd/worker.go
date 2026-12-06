@@ -78,7 +78,9 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		return fmt.Errorf("%s: invalid config", path)
 	}
 	// The worker runs Renovate with Apps of role renovate only, and never
-	// reads a scan App's key (DESIGN-0007 § Components).
+	// reads a scan App's key (DESIGN-0007 § Components). The effects
+	// capability needs the scan Apps, so it is read first.
+	effects := cfg.Capabilities().Effects
 	cfg = cfg.ForRole(config.RoleRenovate)
 	if err := cfg.ReadSecrets(); err != nil {
 		return err
@@ -143,6 +145,7 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		MetricsAddr:    envOr("METRICS_ADDR", defaultMetricsAddr),
 		MetricsHandler: metricsHandler,
 		Store:          rec,
+		Effects:        effects,
 	})
 }
 

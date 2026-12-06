@@ -167,7 +167,9 @@ type Capabilities struct {
 	Scans bool
 	// Imports is DESIGN-0008, external finding sources.
 	Imports bool
-	// Effects is DESIGN-0009, which findings an update fixes.
+	// Effects is DESIGN-0009, which findings an update fixes: on with
+	// scans and a match runner, whose database the purls are matched
+	// against.
 	Effects bool
 	// Images is DESIGN-0012, image update effects.
 	Images bool
@@ -181,10 +183,12 @@ type Capabilities struct {
 // features after findings turn on as their configuration lands.
 func (c *Config) Capabilities() Capabilities {
 	findings := c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil
+	scans := findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner()
 	return Capabilities{
 		Findings: findings,
-		Scans:    findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner(),
+		Scans:    scans,
 		Imports:  findings && len(c.Sources) > 0,
+		Effects:  scans && c.hasMatchRunner(),
 	}
 }
 

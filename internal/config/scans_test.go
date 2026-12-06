@@ -93,8 +93,13 @@ func TestScans_Defaults(t *testing.T) {
 	if scan.Role != config.RoleScan || !maps.Equal(scan.Permissions, config.DefaultScanPermissions()) {
 		t.Errorf("boop-scan = role %q permissions %v", scan.Role, scan.Permissions)
 	}
-	if caps := cfg.Capabilities(); !caps.Findings || !caps.Scans {
-		t.Errorf("capabilities = %+v, want findings and scans", caps)
+	if caps := cfg.Capabilities(); !caps.Findings || !caps.Scans || !caps.Effects {
+		t.Errorf("capabilities = %+v, want findings, scans and effects", caps)
+	}
+	// Without a match runner there is no database to match purls against.
+	treeOnly := strings.Replace(scanning, "runner \"grype\" {\n  image = \"ghcr.io/anchore/grype:v0@sha256:00\"\n}\n", "", 1)
+	if caps := parseOK(t, minimalApp+securedStore+treeOnly+storeApp).Capabilities(); !caps.Scans || caps.Effects {
+		t.Errorf("capabilities without a match runner = %+v, want scans and no effects", caps)
 	}
 }
 

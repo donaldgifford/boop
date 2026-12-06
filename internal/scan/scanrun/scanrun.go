@@ -19,7 +19,12 @@ limitations under the License.
 // outputs into the store's events; CheckVulnDB updates and reads a
 // match runner's database in a Job, and MatchSBOMs matches batches of
 // stored SBOMs in match Jobs, recording one findings set per
-// repository. It sits under internal/scan so boopd never imports it;
+// repository. The effect pass (Phase 12, DESIGN-0009) is CollectPurls,
+// MatchPurls and RecordEffects: the proposed updates' purls are matched
+// in match Jobs as purl files, cached per database, and each
+// repository's update effects and buckets recorded as effects.computed.
+// RecordScan and MatchSBOMs ask EffectWorkflow for a pass after a
+// findings set or a new database. It sits under internal/scan so boopd never imports it;
 // cmd/boopd-scan registers it on the scan worker.
 package scanrun
 
@@ -84,6 +89,11 @@ type Deps struct {
 	Objects store.Objects
 	// Matches finds the SBOMs a match pass reads; nil disables matching.
 	Matches MatchStore
+	// Effects is the effect pass's store (IMPL-0007 12.4); nil disables
+	// it. Notify asks EffectWorkflow for a pass after a findings set or
+	// a new database (12.5); nil asks nothing.
+	Effects EffectStore
+	Notify  activities.EffectNotifier
 	// HTTP resolves the default branch's commit; http.DefaultClient
 	// when nil.
 	HTTP   *http.Client
@@ -146,12 +156,16 @@ func New(d *Deps) *Activities {
 	return a
 }
 
-// Register registers RunScan and RecordScan under their workflows names.
+// Register registers the scan, match and effect activities under their
+// workflows names.
 func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.RunScan, activity.RegisterOptions{Name: workflows.RunScanActivity})
 	r.RegisterActivityWithOptions(a.RecordScan, activity.RegisterOptions{Name: workflows.RecordScanActivity})
 	r.RegisterActivityWithOptions(a.CheckVulnDB, activity.RegisterOptions{Name: workflows.CheckVulnDBActivity})
 	r.RegisterActivityWithOptions(a.MatchSBOMs, activity.RegisterOptions{Name: workflows.MatchSBOMsActivity})
+	r.RegisterActivityWithOptions(a.CollectPurls, activity.RegisterOptions{Name: workflows.CollectPurlsActivity})
+	r.RegisterActivityWithOptions(a.MatchPurls, activity.RegisterOptions{Name: workflows.MatchPurlsActivity})
+	r.RegisterActivityWithOptions(a.RecordEffects, activity.RegisterOptions{Name: workflows.RecordEffectsActivity})
 }
 
 // treeRunners are the configured tree runners with their registered
@@ -472,6 +486,7 @@ func (a *Activities) RecordScan(ctx context.Context, in *workflows.RecordScanInp
 	if err := a.d.Store.Append(ctx, events...); err != nil {
 		return nil, fmt.Errorf("record scan %s: %w", res.ScanID, err)
 	}
+	a.notifyEffects(ctx, &workflows.EffectRequest{RepoIDs: syncedRepos(events)})
 	return out, nil
 }
 

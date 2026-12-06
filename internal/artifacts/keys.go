@@ -27,6 +27,9 @@ const (
 	PrefixSBOM   = "sbom/"
 	PrefixScan   = "scan/"
 	PrefixImport = "import/"
+	// PrefixPurls is the effect pass's purl files, under scan/ so they
+	// are kept as long as raw scanner output.
+	PrefixPurls = PrefixScan + "purls/"
 )
 
 // SBOMKey is sbom/<repo_id>/<commit_sha>/<source>.<format>.json.
@@ -45,6 +48,12 @@ func ScanKey(repoID int64, commitSHA, source string) string {
 // scan/, so it is kept as long as raw scanner output.
 func FindingsKey(repoID int64, scanID, source string) string {
 	return fmt.Sprintf("%s%d/%s/%s.findings.json", PrefixScan, repoID, seg(scanID), seg(source))
+}
+
+// PurlsKey is scan/purls/<pass>/<n>.purls: batch n of an effect pass's
+// purls, one per line (DESIGN-0009 § Computing V).
+func PurlsKey(pass string, n int) string {
+	return fmt.Sprintf("%s%s/%d.purls", PrefixPurls, seg(pass), n)
 }
 
 // ImportKey is import/<source>/<yyyy>/<mm>/<dd>/<id>.json, dated in UTC.

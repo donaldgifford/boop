@@ -872,19 +872,19 @@ What each proposed update fixes, shown in boopd only.
   Pure code with table tests.
 - [x] 12.3 `internal/renovate/report.go`: read the upgrades of a
   pending branch, if the spike of task 1.6 shows the report has them.
-- [ ] 12.4 Activities `CollectPurls`, `MatchPurls` (a match Job running
+- [x] 12.4 Activities `CollectPurls`, `MatchPurls` (a match Job running
   `grype purl:<file>`) and `RecordEffects`.
-- [ ] 12.5 `EffectWorkflow` on the `boopd-scan` queue, signalled by a
+- [x] 12.5 `EffectWorkflow` on the `boopd-scan` queue, signalled by a
   `run.finished` that changed `branch_updates`, by `findings.synced`
   and by `MatchWorkflow` on a new database.
-- [ ] 12.6 The fleet-wide cache keyed `(purl, db_version)`, and its
+- [x] 12.6 The fleet-wide cache keyed `(purl, db_version)`, and its
   retention.
 - [x] 12.7 The event `effects.computed`, its apply and rebuild.
 - [ ] 12.8 API: `fixes` and `introduces` on `/pull-requests`,
   `/updates` and `/dashboard-items`; `bucket` and `fixed_by` on
   `/findings`; `/repositories/{id}/security`; counts on `/estate` and
   a series on `/estate/series`; `sort=severity`.
-- [ ] 12.9 Tests: one fixture per bucket; a finding that moves between
+- [x] 12.9 Tests: one fixture per bucket; a finding that moves between
   buckets as a pull request opens, merges and closes unmerged; the same
   bump in two repositories is matched once.
 <!--docz:tasks:end-->

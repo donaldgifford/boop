@@ -149,7 +149,7 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	if st != nil {
 		rec = st
 	}
-	extra := scanExtras(cfg, st, objects, cs, log, metrics)
+	extra := scanExtras(cfg, st, objects, cs, c, log, metrics)
 
 	return worker.RunScan(ctx, &worker.ScanOptions{
 		Config:         cfg,
@@ -169,22 +169,32 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 
 // scanExtras are the activities the worker package cannot import: the
 // scan activities with a scan App, the import activities with a source;
-// none without the store.
-func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface,
+// none without the store. With the effects capability the scan
+// activities run the effect pass, and both ask EffectWorkflow for one
+// after a findings set (IMPL-0007 12.4, 12.5).
+func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c activities.Starter,
 	log *slog.Logger, metrics *observability.Metrics,
 ) []worker.Registrar {
 	if st == nil {
 		return nil
 	}
+	var (
+		notify  activities.EffectNotifier
+		effects scanrun.EffectStore
+	)
+	if cfg.Capabilities().Effects {
+		notify, effects = &activities.Effects{Temporal: c}, st
+	}
 	var extra []worker.Registrar
 	if len(cfg.Sources) > 0 {
-		extra = append(extra, importrun.New(&importrun.Deps{Config: cfg, Store: st, Objects: objects, Logger: log}))
+		extra = append(extra, importrun.New(&importrun.Deps{Config: cfg, Store: st, Objects: objects, Effects: notify, Logger: log}))
 	}
 	if len(cfg.Apps) > 0 {
 		extra = append(extra, scanrun.New(&scanrun.Deps{
 			Config: cfg, GitHub: activities.NewGitHub(),
 			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
-			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Matches: st, Logger: log, Metrics: metrics,
+			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Matches: st,
+			Effects: effects, Notify: notify, Logger: log, Metrics: metrics,
 		}))
 	}
 	return extra

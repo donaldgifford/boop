@@ -87,7 +87,10 @@ type AdapterDeps struct {
 	// Dependabot builds the github-dependabot source's GitHub over its
 	// scan App; dependabot.NewGitHub when nil.
 	Dependabot func(app *config.App) dependabot.GitHub
-	Logger     *slog.Logger
+	// Effects asks EffectWorkflow for a pass over the repositories an
+	// import synced findings for (IMPL-0007 12.5); nil asks nothing.
+	Effects activities.EffectNotifier
+	Logger  *slog.Logger
 }
 
 // Adapter is a source block's adapter: osv pulls through d.HTTP and the
@@ -129,7 +132,10 @@ type Deps struct {
 	HTTP *http.Client
 	// Dependabot overrides the github-dependabot source's GitHub (tests).
 	Dependabot func(app *config.App) dependabot.GitHub
-	Logger     *slog.Logger
+	// Effects asks EffectWorkflow for a pass over the repositories an
+	// import synced findings for (IMPL-0007 12.5); nil asks nothing.
+	Effects activities.EffectNotifier
+	Logger  *slog.Logger
 }
 
 // Activities are the import activities.
@@ -198,6 +204,8 @@ func (a *Activities) PullSource(ctx context.Context, in *workflows.PullSourceInp
 	}
 	src, im := Source(cs), a.Importer()
 	res := &workflows.PullSourceResult{Cursor: cursor}
+	synced := &workflows.EffectRequest{}
+	defer a.notifyEffects(ctx, synced)
 	for i := range docs {
 		raw := &docs[i]
 		if raw.ReceivedAt.IsZero() {
@@ -217,6 +225,9 @@ func (a *Activities) PullSource(ctx context.Context, in *workflows.PullSourceInp
 			continue
 		}
 		res.Applied++
+		if out.RepoID != 0 {
+			synced.Merge(&workflows.EffectRequest{RepoIDs: []int64{out.RepoID}})
+		}
 		if raw.Cursor != "" {
 			res.Cursor = raw.Cursor
 		}
@@ -347,6 +358,19 @@ func (a *Activities) applyReceived(ctx context.Context, cs *config.Source, id st
 	}
 	if out.Outcome == store.ImportRejectedOutcome {
 		a.d.Logger.Warn("push rejected", "source", cs.Name, "import", id, "reason", out.Reason)
+	} else if out.RepoID != 0 {
+		a.notifyEffects(ctx, &workflows.EffectRequest{RepoIDs: []int64{out.RepoID}})
 	}
 	return out.Outcome, false, nil
+}
+
+// notifyEffects asks EffectWorkflow for a pass over req; a failure is
+// logged, as the next request or database recomputes.
+func (a *Activities) notifyEffects(ctx context.Context, req *workflows.EffectRequest) {
+	if a.d.Effects == nil || req.Empty() {
+		return
+	}
+	if err := a.d.Effects.NotifyEffects(ctx, req); err != nil {
+		a.d.Logger.WarnContext(ctx, "ask for effects", "repositories", len(req.RepoIDs), "error", err)
+	}
 }
