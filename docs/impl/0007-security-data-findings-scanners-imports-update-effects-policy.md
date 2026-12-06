@@ -1487,8 +1487,26 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
 - [x] 19.6 `views/estate.tsx`: three KPIs, the bucket list and the
   `fix-not-proposed` trend, each linking to `/findings`.
 - [x] 19.7 `views/packages.tsx`: the Findings card.
-- [ ] 19.8 Image effects: the image mark, `remains`, the reason for
+- [x] 19.8 Image effects: the image mark, `remains`, the reason for
   `unknown`, and the Image card (after Phase 14).
+  Note (2026-12-06): an image update's counts carry the image mark and
+  what remains wherever Fixes shows (pull requests, waiting, an update
+  row with its summary). The reason for `unknown` is the API's
+  `unknown_reason` where it gives one, in words; the derivation from the
+  updates stays as the fallback for package updates and for images with
+  image effects off. The Security tab gains a card per image update
+  (fixes, the base-image share, introduces, remains, the database, both
+  images from `GET /images/{digest}`, the matches by component). The
+  package page's Image card is partial: the API has no read from a purl
+  to its digests, so it shows the images of the first pending update
+  with a pull request, read from that pull request's `image_effects`,
+  and says so for an image no pull request updates. Tests in
+  `views/effects.test.tsx` ("image effects (19.8)"); axe passed on the
+  pull requests list and panel, the Overview and Security tabs (known
+  and unknown image effects), waiting and an image package, against the
+  BFF and a stub API over the fixtures. `just e2e-ui` passed on the
+  local k3d stack, which runs no image effects, so it saw their off
+  state. The pinned screenshots did not run.
 - [x] 19.9 Tests, screenshots and axe for each.
   Note (2026-12-06): `views/effects.test.tsx` covers 19.1 to 19.7, each
   with its capability on and off. `/imports`, `/sources` and the seeded
