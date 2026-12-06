@@ -27,6 +27,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ func (p *parseCounter) DashboardParse(o string) { p.outcomes = append(p.outcomes
 type storeHarness struct {
 	h      *Handler
 	owner  *pgxpool.Pool
+	scan   *store.Store
 	parses *parseCounter
 	n      int
 	clock  time.Time
@@ -67,7 +69,10 @@ func newStoreHarness(t *testing.T) *storeHarness {
 		t.Cleanup(p.Close)
 		return p
 	}
-	sh := &storeHarness{owner: open(srv.OwnerDSN()), parses: &parseCounter{}, clock: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)}
+	sh := &storeHarness{
+		owner: open(srv.OwnerDSN()), scan: store.New(open(srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil),
+		parses: &parseCounter{}, clock: time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC),
+	}
 	sink := &StoreSink{Store: store.New(open(srv.RoleDSN(storetest.RoleIngest)), storetest.RoleIngest, nil), Logger: quietLog, Metrics: sh.parses}
 	sh.h = NewHandler(&Options{
 		Config: testConfig(), Temporal: &fakeTemporal{errs: map[Kind]error{}}, TaskQueue: "boopd", Sink: sink,
@@ -183,6 +188,30 @@ func TestStoreSink_EachDerivedKind(t *testing.T) {
 	}
 	if len(sh.parses.outcomes) == 0 {
 		t.Error("no dashboard parse was counted")
+	}
+}
+
+// A bot pull request's delivery keeps its size and release notes in the
+// payload subset, and the pull request its size and author; boopd-scan
+// reads the notes back (IMPL-0007 16.1).
+func TestStoreSink_PullRequestSubset(t *testing.T) {
+	sh := newStoreHarness(t)
+	code, guid := sh.deliver(t, "pull_request", "pull-request-opened")
+	if code != http.StatusAccepted {
+		t.Fatalf("status = %d, want 202", code)
+	}
+	if n := sh.count(t, `SELECT count(*) FROM webhook_deliveries WHERE delivery_id = $1
+		AND (payload->>'additions')::int = 12 AND (payload->>'deletions')::int = 4 AND (payload->>'changed_files')::int = 2
+		AND payload->>'release_notes' LIKE '<details>%Fixes command injection%</details>'`, guid); n != 1 {
+		t.Error("the delivery's subset lacks the size or the release notes")
+	}
+	if n := sh.count(t, `SELECT count(*) FROM pull_requests WHERE repo_id = 101 AND number = 5
+		AND additions = 12 AND deletions = 4 AND changed_files = 2 AND author = 'boop-bot[bot]' AND checks IS NULL`); n != 1 {
+		t.Error("the pull request lacks its size or author")
+	}
+	notes, err := sh.scan.ReleaseNotes(t.Context(), 101, 5)
+	if err != nil || !strings.Contains(notes, "Fixes command injection") || strings.Contains(notes, "Schedule") {
+		t.Errorf("ReleaseNotes as boopd_scan = %q, %v", notes, err)
 	}
 }
 

@@ -423,10 +423,12 @@ func (q *Queries) UpsertInstallation(ctx context.Context, arg UpsertInstallation
 
 const upsertPullRequest = `-- name: UpsertPullRequest :exec
 INSERT INTO pull_requests
-    (repo_id, number, branch, state, title, labels, automerge, url, opened_at, merged_at, closed_at, gh_updated_at)
+    (repo_id, number, branch, state, title, labels, automerge, url, opened_at, merged_at, closed_at, gh_updated_at,
+     additions, deletions, changed_files, checks, author)
 VALUES
     ($1, $2, $3, $4, $5, $6::text[], $7, $8,
-     $9, $10, $11, $12)
+     $9, $10, $11, $12,
+     $13, $14, $15, $16, $17)
 ON CONFLICT (repo_id, number) DO UPDATE SET
     branch = excluded.branch,
     state = excluded.state,
@@ -437,25 +439,38 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
     opened_at = excluded.opened_at,
     merged_at = excluded.merged_at,
     closed_at = excluded.closed_at,
-    gh_updated_at = excluded.gh_updated_at
+    gh_updated_at = excluded.gh_updated_at,
+    additions = coalesce(excluded.additions, pull_requests.additions),
+    deletions = coalesce(excluded.deletions, pull_requests.deletions),
+    changed_files = coalesce(excluded.changed_files, pull_requests.changed_files),
+    checks = coalesce(excluded.checks, pull_requests.checks),
+    author = coalesce(excluded.author, pull_requests.author)
 WHERE pull_requests.gh_updated_at <= excluded.gh_updated_at
 `
 
 type UpsertPullRequestParams struct {
-	RepoID      int64
-	Number      int32
-	Branch      string
-	State       string
-	Title       string
-	Labels      []string
-	Automerge   bool
-	Url         string
-	OpenedAt    *time.Time
-	MergedAt    *time.Time
-	ClosedAt    *time.Time
-	GhUpdatedAt time.Time
+	RepoID       int64
+	Number       int32
+	Branch       string
+	State        string
+	Title        string
+	Labels       []string
+	Automerge    bool
+	Url          string
+	OpenedAt     *time.Time
+	MergedAt     *time.Time
+	ClosedAt     *time.Time
+	GhUpdatedAt  time.Time
+	Additions    *int32
+	Deletions    *int32
+	ChangedFiles *int32
+	Checks       *string
+	Author       *string
 }
 
+// The size, checks and author keep their last value when an event does
+// not carry them: the webhook has no checks, events from before them
+// have none of the three.
 func (q *Queries) UpsertPullRequest(ctx context.Context, arg UpsertPullRequestParams) error {
 	_, err := q.db.Exec(ctx, upsertPullRequest,
 		arg.RepoID,
@@ -470,6 +485,11 @@ func (q *Queries) UpsertPullRequest(ctx context.Context, arg UpsertPullRequestPa
 		arg.MergedAt,
 		arg.ClosedAt,
 		arg.GhUpdatedAt,
+		arg.Additions,
+		arg.Deletions,
+		arg.ChangedFiles,
+		arg.Checks,
+		arg.Author,
 	)
 	return err
 }

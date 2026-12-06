@@ -16,7 +16,11 @@
     "user": {
       "login": "boop-bot[bot]",
       "type": "Bot"
-    }
+    },
+    "additions": 12,
+    "deletions": 4,
+    "changed_files": 2,
+    "body": "This PR contains the following updates:\n\n---\n\n### Release Notes\n\n<details>\n<summary>lodash/lodash (lodash)</summary>\n\nFixes command injection in template.\n\n</details>\n\n---\n\n### Configuration\n\nSchedule: at any time.\n"
   },
   "repository": {
     "archived": false,

@@ -43,18 +43,23 @@ func applyPullRequest(ctx context.Context, q *db.Queries, e *Event) error {
 		number = e.PRNumber
 	}
 	err = q.UpsertPullRequest(ctx, db.UpsertPullRequestParams{
-		RepoID:      e.RepoID,
-		Number:      i32(number),
-		Branch:      d.Branch,
-		State:       d.State,
-		Title:       d.Title,
-		Labels:      labels,
-		Automerge:   d.Automerge,
-		Url:         d.URL,
-		OpenedAt:    d.OpenedAt,
-		MergedAt:    d.MergedAt,
-		ClosedAt:    d.ClosedAt,
-		GhUpdatedAt: updated,
+		RepoID:       e.RepoID,
+		Number:       i32(number),
+		Branch:       d.Branch,
+		State:        d.State,
+		Title:        d.Title,
+		Labels:       labels,
+		Automerge:    d.Automerge,
+		Url:          d.URL,
+		OpenedAt:     d.OpenedAt,
+		MergedAt:     d.MergedAt,
+		ClosedAt:     d.ClosedAt,
+		GhUpdatedAt:  updated,
+		Additions:    i32p(d.Additions),
+		Deletions:    i32p(d.Deletions),
+		ChangedFiles: i32p(d.ChangedFiles),
+		Checks:       nonEmptyText(d.Checks),
+		Author:       nonEmptyText(d.Author),
 	})
 	if err != nil {
 		return err
@@ -64,4 +69,21 @@ func applyPullRequest(ctx context.Context, q *db.Queries, e *Event) error {
 		opened = *d.OpenedAt
 	}
 	return setPullRequestRelease(ctx, q, e.RepoID, number, d.Branch, opened)
+}
+
+// i32p is n as the store's integer, nil for nil.
+func i32p(n *int) *int32 {
+	if n == nil {
+		return nil
+	}
+	v := i32(*n)
+	return &v
+}
+
+// nonEmptyText is s, nil when empty.
+func nonEmptyText(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

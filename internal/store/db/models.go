@@ -284,21 +284,51 @@ type PolicyPlan struct {
 	Unplanned      json.RawMessage
 }
 
+type PrSignal struct {
+	RepoID         int64
+	Number         int32
+	Branch         string
+	UpdateType     string
+	Majors         *int32
+	Minors         *int32
+	Patches        *int32
+	Additions      *int32
+	Deletions      *int32
+	ChangedFiles   *int32
+	DiffShape      string
+	Ci             string
+	FleetMerged    int32
+	FleetReverted  int32
+	FleetClosed    int32
+	FleetOpen      int32
+	FleetOpenSince *time.Time
+	Fixes          *int32
+	Introduces     *int32
+	Updates        json.RawMessage
+	Digest         string
+	ComputedAt     time.Time
+}
+
 type PullRequest struct {
-	RepoID      int64
-	Number      int32
-	Branch      string
-	State       string
-	Title       string
-	Labels      []string
-	Automerge   bool
-	Url         string
-	OpenedAt    *time.Time
-	MergedAt    *time.Time
-	ClosedAt    *time.Time
-	GhUpdatedAt time.Time
-	Tier        *string
-	ReleasedBy  *string
+	RepoID       int64
+	Number       int32
+	Branch       string
+	State        string
+	Title        string
+	Labels       []string
+	Automerge    bool
+	Url          string
+	OpenedAt     *time.Time
+	MergedAt     *time.Time
+	ClosedAt     *time.Time
+	GhUpdatedAt  time.Time
+	Tier         *string
+	ReleasedBy   *string
+	Additions    *int32
+	Deletions    *int32
+	ChangedFiles *int32
+	Checks       *string
+	Author       *string
 }
 
 type PurlMatch struct {
@@ -387,6 +417,22 @@ type StoreMetum struct {
 	SchemaVersion int32
 }
 
+type UpdateClassification struct {
+	PurlFrom        string
+	PurlTo          string
+	Classifier      string
+	PromptVersion   string
+	BreakingRisk    string
+	Confidence      float32
+	BreakingChanges []string
+	RequiresAction  []string
+	NotesQuality    string
+	InputSha256     string
+	Endpoint        string
+	Usage           json.RawMessage
+	CreatedAt       time.Time
+}
+
 type UpdateEffect struct {
 	RepoID      int64
 	Branch      string
@@ -401,6 +447,17 @@ type UpdateEffect struct {
 	Count       int32
 	BaseCount   int32
 	Remains     int32
+}
+
+type UpdateOutcome struct {
+	RepoID       int64
+	Number       int32
+	Outcome      string
+	DecidedAt    time.Time
+	Final        bool
+	HumanCommits int32
+	Evidence     []string
+	RecordedAt   time.Time
 }
 
 type WebhookDelivery struct {

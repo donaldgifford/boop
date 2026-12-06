@@ -53,6 +53,13 @@ type PullRequest struct {
 	UpdatedAt time.Time
 	MergedAt  *time.Time
 	ClosedAt  *time.Time
+	// Additions, Deletions and ChangedFiles are the diff's size; nil
+	// when GitHub did not give them.
+	Additions, Deletions, ChangedFiles *int
+	// CheckState is the head commit's statusCheckRollup state (SUCCESS,
+	// FAILURE, ERROR, PENDING, EXPECTED), empty when it has no checks;
+	// nil when it was not read, as for a single pull request.
+	CheckState *string
 }
 
 // PRSearch is SearchOpenBotPRs' answer.
@@ -72,7 +79,9 @@ const searchQuery = `query($q: String!, $first: Int!, $after: String) {
     nodes {
       ... on PullRequest {
         number title url state headRefName createdAt updatedAt mergedAt closedAt
+        additions deletions changedFiles
         autoMergeRequest { enabledAt }
+        commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
         labels(first: 50) { nodes { name } }
         repository { databaseId }
       }
@@ -110,11 +119,23 @@ type searchNode struct {
 	MergedAt         *time.Time `json:"mergedAt"`
 	ClosedAt         *time.Time `json:"closedAt"`
 	AutoMergeRequest *struct{}  `json:"autoMergeRequest"`
+	Additions        *int       `json:"additions"`
+	Deletions        *int       `json:"deletions"`
+	ChangedFiles     *int       `json:"changedFiles"`
 	Labels           struct {
 		Nodes []struct {
 			Name string `json:"name"`
 		} `json:"nodes"`
 	} `json:"labels"`
+	Commits *struct {
+		Nodes []struct {
+			Commit struct {
+				StatusCheckRollup *struct {
+					State string `json:"state"`
+				} `json:"statusCheckRollup"`
+			} `json:"commit"`
+		} `json:"nodes"`
+	} `json:"commits"`
 	Repository struct {
 		DatabaseID int64 `json:"databaseId"`
 	} `json:"repository"`
@@ -254,7 +275,23 @@ func (n *searchNode) pullRequest() PullRequest {
 		RepoID: n.Repository.DatabaseID, Number: n.Number, Title: n.Title, URL: n.URL, Branch: n.HeadRefName,
 		State: strings.ToLower(n.State), Labels: labels, Automerge: n.AutoMergeRequest != nil,
 		CreatedAt: n.CreatedAt, UpdatedAt: n.UpdatedAt, MergedAt: n.MergedAt, ClosedAt: n.ClosedAt,
+		Additions: n.Additions, Deletions: n.Deletions, ChangedFiles: n.ChangedFiles, CheckState: n.checkState(),
 	}
+}
+
+// checkState is the head commit's rollup state, empty for none; nil when
+// the node has no commits, as an issue's has not.
+func (n *searchNode) checkState() *string {
+	if n.Commits == nil {
+		return nil
+	}
+	state := ""
+	if len(n.Commits.Nodes) > 0 {
+		if r := n.Commits.Nodes[0].Commit.StatusCheckRollup; r != nil {
+			state = r.State
+		}
+	}
+	return &state
 }
 
 // GetPullRequest reads one pull request by repository id and number,
@@ -293,6 +330,7 @@ func fromREST(repoID int64, pr *gogithub.PullRequest) *PullRequest {
 		State: state, Labels: labels, Automerge: pr.AutoMerge != nil,
 		CreatedAt: pr.GetCreatedAt().Time, UpdatedAt: pr.GetUpdatedAt().Time,
 		MergedAt: timeOf(pr.MergedAt), ClosedAt: timeOf(pr.ClosedAt),
+		Additions: pr.Additions, Deletions: pr.Deletions, ChangedFiles: pr.ChangedFiles,
 	}
 }
 
