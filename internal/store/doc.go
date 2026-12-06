@@ -61,6 +61,14 @@ limitations under the License.
 // decide whether to bring the repository's run forward. effects.capped
 // records the updates a run's rule cap left out; it is timeline-only.
 //
+// Phase 15's security policy (DESIGN-0010, migration 15): policy.planned
+// keeps one policy_plans row per plan, deleting a repository's plans
+// more than 30 days older than the newest; a pull request takes its tier
+// and released_by from the plan in force when it opened, and a plan
+// applied late recomputes those opened since it, so a rebuild matches.
+// PolicyFacts is what the worker's PlanRun decides from; LatestPolicyPlan,
+// PolicyRepositories and RepositorySlugs serve the API.
+//
 // Rebuild truncates the projections and replays the log through the same
 // applies; it equals the incremental result. Two reads serve the worker:
 // ReceivedDeliveries for the delivery audit's missed classification, and

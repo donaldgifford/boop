@@ -60,6 +60,9 @@ limitations under the License.
 // the purls not matched at the database (CollectPurls), matches them in
 // a match Job (MatchPurls) and records each repository's update effects
 // and finding buckets (RecordEffects; IMPL-0007 Phase 12).
+// RepoWorkflow asks PlanRun for a security policy behind the
+// security-policy version gate and carries the plan's RunPolicy to
+// RunRenovate (IMPL-0007 Phase 15).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 

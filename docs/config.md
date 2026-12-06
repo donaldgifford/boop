@@ -850,6 +850,42 @@ tie. `boopd config validate` refuses `reserved_routine` at or above
 name, a rule with neither list, and a rule or default that names a
 missing policy.
 
+**What a run gets.** Each run's `PlanRun` resolves the repository's
+policy and records the plan as `policy.planned`. Under `gate` the run's
+global config gains `dependencyDashboardApproval: true` and, for every
+upgrade of each released branch, a package rule with
+`dependencyDashboardApproval: false` and the tier's `prPriority`; only
+`prConcurrentLimit` (`slots` plus `overflow`) and, with
+`renovate_alerts = "disable"`, `vulnerabilityAlerts` and
+`osvVulnerabilityAlerts` go in `force`, so the repository's own package
+rules still apply and its own `prConcurrentLimit` cannot block a
+release (INV-0007). `prioritize` sends `prPriority` rules only. The
+release rules come before the annotation rules and share
+`security.effects.max_rules` with them.
+
+**Not enforced.** A repository whose own config sets
+`dependencyDashboardApproval`, at the top level or in a package rule,
+would escape the gate, since its config applies after the global one.
+Discovery and the config check report it, and the run takes the policy
+as `prioritize`, recorded as `not_enforced` (`top-level` or
+`package-rule`) and counted in `boopd_policy_not_enforced_total`.
+
+**Failing open.** The run falls back to `annotate`, with no gate, no
+forced option and no policy rule, and the reason recorded and counted
+in `boopd_policy_fallback_total{policy,reason}`, when the store is
+unreachable (`store-unreachable`), no scan or import succeeded within
+`max_findings_age` (`findings-stale`), the effects were not computed
+against a database within `max_db_age` (`db-stale`), or the release
+rules alone would exceed `max_rules` (`rule-cap`).
+
+**Metrics.** `boopd_policy_releases_total{policy,tier}` (branches newly
+released), `boopd_policy_held_updates{policy,tier}` and
+`boopd_policy_slots_in_use{policy}` (per gate plan),
+`boopd_policy_unplanned_total{policy}` (pull requests opened since a
+gate plan that nothing released), and
+`boopd_policy_finding_to_pr_seconds{tier,stage}` (from the oldest open
+finding a branch fixes to its pull request `opened` or `merged`).
+
 ## scans
 
 The `scans` block configures `boopd-scan`'s scan Jobs and which
@@ -1033,6 +1069,7 @@ labelled blocks become maps keyed by label:
 | `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version); `effects`, `annotate` and `images` from `boopd.security` (`images`: `enabled`, `platforms`, `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and the `registry` blocks as `registries` keyed by host, each with `mirror` and `credentialsSecretRef`; a null value leaves a registry out). With `images.enabled` the scan worker mounts each registry's Secret, and the chart renders the image Jobs' egress policy from `security.networkPolicy.images` (443 to public addresses by default) |
 | `scans` | `boopd.scans.*`, rendered with `security.enabled`: `namespace` (empty: the release namespace), `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`, `minInterval`, `maxTarball`, `includeForks`, `exclude` (`owners`, `repos`) |
 | `runner "<name>"` | `boopd.runners.<name>`, rendered with `security.enabled`: `image`, `phase`, `format`, `scanners`, `db` (`checkEvery`, `maxAge`, `volumeSize`). The chart ships `syft`, `trivy` and `grype`; `trivy`'s empty image is `security.trivyImage` (boop-trivy) at the chart's version; a null value leaves a runner out |
+| `security_policy "<name>"`, `policy_rule`, `default_security_policy` | `boopd.securityPolicies.<name>` (`mode`, `slots`, `reservedRoutine`, `overflow`, `minTier`, `epssPromote`, `introducesDemote`, `renovateAlerts`, `maxFindingsAge`, `maxDBAge`; a null value leaves a policy out), `boopd.policyRules` (a list of `owners`, `repos`, `policy`) and `boopd.defaultSecurityPolicy`, rendered with `security.enabled` |
 | `source "<name>"` | `boopd.sources.<name>`, rendered with `security.enabled`: `adapter`, `mode`, `every`, `staleAfter`, `endpoint`, `app`, `writers` (a list of `issuer`, `audience`, `claim`, `owners`, `formats`), `limits` (`maxDocument`, `maxComponents`, `maxFindings`, `perHour`). A null value leaves a source out. Top-level `importApi.enabled` runs the push API, `boopd-scan import-api` ([api.md](api.md#the-push-api)) |
 | `api` | rendered when top-level `api.enabled`: `auth` from `boopd.api.auth` (`issuer`, `audience`, `nameClaim`, `groupsClaim`), `status_public` from `boopd.api.statusPublic`; `authz_file` is always `/etc/boopd/authz.yaml`, mounted from `api.authz` |
 | `sandbox` | top-level `sandbox.*`, rendered when `sandbox.enabled`: `runtimeClass`, `serviceAccount.name`, `nodeSelector`, `tolerations` (the `toleration` blocks), `egressAllow`, `floorMode`, `floorAdd`, `tokenPermissions`, `pendingTimeout`, `checkRuntimeClass` |
