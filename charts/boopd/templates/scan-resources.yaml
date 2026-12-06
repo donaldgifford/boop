@@ -23,12 +23,18 @@ spec:
 {{- end }}
 {{- end }}
 {{- if .Values.security.networkPolicy.enabled }}
-{{- range $class := list "restricted" "vulndb" }}
+{{- $classes := list "restricted" "vulndb" }}
+{{- if include "boopd.scan.imagesEnabled" . }}
+{{- $classes = append $classes "images" }}
+{{- end }}
+{{- range $class := $classes }}
 ---
 # Scan pods labelled boopd.dev/scan-egress={{ $class }} (internal/jobspec):
 # no ingress; egress to DNS and security.networkPolicy.{{ $class }}.
 # Kubernetes has no per-container network: the runners share the pod
 # with fetch and upload, and hold no credential for what it reaches.
+# The images class is the image Job's: its fetch pulls from public
+# registries, so the default allows 443 to public addresses only.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

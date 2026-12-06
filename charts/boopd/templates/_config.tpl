@@ -197,6 +197,23 @@ security {
 {{- include "boopd.hclAttrs" (list . (list "private:private" "public:public" "label:label") 4) }}
   }
 {{- end }}
+{{- with $sec.images }}
+
+  images {
+{{- include "boopd.hclAttrs" (list . (list "enabled:enabled" "platforms:platforms" "maxImageSize:max_image_size" "maxConcurrent:max_concurrent" "tagTTL:tag_ttl" "retention:retention" "allow:allow") 4) }}
+{{- range $host, $r := .registries }}
+{{- if $r }}
+
+    registry {{ include "boopd.hclValue" $host }} {
+{{- include "boopd.hclAttrs" (list $r (list "mirror:mirror") 6) }}
+{{- with $r.credentialsSecretRef }}
+{{- include "boopd.hclSecretRef" (list "credentials_secret_ref" (dict "name" (required (printf "boopd.security.images.registries.%s.credentialsSecretRef.name is required" $host) .name) "key" (required (printf "boopd.security.images.registries.%s.credentialsSecretRef.key is required" $host) .key)) 6) }}
+{{- end }}
+    }
+{{- end }}
+{{- end }}
+  }
+{{- end }}
 }
 {{- $sc := $c.scans | default dict }}
 
