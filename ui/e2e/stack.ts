@@ -16,6 +16,14 @@ export const stack = {
   // scans is whether the stack runs boopd's scanners, so an operator gets
   // Rescan (BOOP_E2E_SCANS=1).
   scans: process.env.BOOP_E2E_SCANS === "1",
+  // pull is a seeded pull request as "<repo id>/<number>"; unset, its
+  // page is not visited.
+  pull: process.env.BOOP_E2E_PULL ?? "",
+  // effects is whether the seeded store has update effects and finding
+  // buckets (IMPL-0007 21.4, BOOP_E2E_EFFECTS=1), so the flows from a
+  // pull request to its advisory and from a finding to its pull request
+  // have something to follow.
+  effects: process.env.BOOP_E2E_EFFECTS === "1",
 };
 
 // Who signs in: the mock issuer's users (server/testing/mock-issuer.ts),
@@ -45,6 +53,12 @@ export const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   // the empty state naming the setting with them off (DESIGN-0013).
   { path: "/findings", heading: "Findings" },
   ...(stack.advisory ? [{ path: `/advisories/${encodeURIComponent(stack.advisory)}`, heading: new RegExp(stack.advisory) }] : []),
+  // The pull request page (IMPL-0007 19.3) and the Phase 19 pages, which
+  // render their header either way: the page with their feature on, the
+  // empty state naming the setting with it off.
+  ...(stack.pull ? [{ path: `/pulls/${stack.pull}`, heading: new RegExp(`#${stack.pull.split("/")[1] ?? ""}`) }] : []),
+  { path: "/imports", heading: "Imports" },
+  { path: "/sources", heading: "Sources" },
 ];
 
 export async function expectHeading(page: Page, heading: string | RegExp): Promise<void> {

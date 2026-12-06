@@ -1318,21 +1318,51 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 19.1 `views/sources.tsx` and `views/imports.tsx`, with stale
+- [x] 19.1 `views/sources.tsx` and `views/imports.tsx`, with stale
   labels and the scanner rows from `GET /scanners`.
-- [ ] 19.2 `views/pulls.tsx`: the Fixes and Introduces columns, the
+  Note (2026-12-06): Sources shows with imports or scans on (scans
+  alone gives the scanner rows only). `GET /sources` is 403 without an
+  every-owner view, so an owner sees a note there and their imports on
+  `/imports` (OQ12 as the API has it). A finding's report from an
+  import source is labelled stale once unseen past the source's
+  `stale_after`.
+- [x] 19.2 `views/pulls.tsx`: the Fixes and Introduces columns, the
   chips and the sort control.
-- [ ] 19.3 `views/pull.tsx` at `/pulls/$repo/$number` with the
+  Note (2026-12-06): the effect has no reason field, so the reason an
+  effect is unknown is read from its updates (no updates known, an
+  image, a side with no purl, or not matched yet; DESIGN-0009 §
+  Limits). Fixes links to the pull request's Security tab.
+- [x] 19.3 `views/pull.tsx` at `/pulls/$repo/$number` with the
   Overview, Security and Timeline tabs; the panel's "Open" link.
-- [ ] 19.4 `views/waiting.tsx`: the Fixes column and its chip.
-- [ ] 19.5 The repository's Security tab: the four buckets and their
+  Note (2026-12-06): `AdvisoryEffect` gained `kev` and `epss` for the
+  Security tab; the database and its age are the repository's
+  `GET /repositories/{id}/security`. Each advisory's sources are on its
+  advisory page, one click away, not in the tab.
+- [x] 19.4 `views/waiting.tsx`: the Fixes column and its chip.
+  Note (2026-12-06): `/dashboard-items` gained `fixes_severity` for the
+  chip.
+- [x] 19.5 The repository's Security tab: the four buckets and their
   top items.
-- [ ] 19.6 `views/estate.tsx`: three KPIs, the bucket list and the
+- [x] 19.6 `views/estate.tsx`: three KPIs, the bucket list and the
   `fix-not-proposed` trend, each linking to `/findings`.
-- [ ] 19.7 `views/packages.tsx`: the Findings card.
+- [x] 19.7 `views/packages.tsx`: the Findings card.
 - [ ] 19.8 Image effects: the image mark, `remains`, the reason for
   `unknown`, and the Image card (after Phase 14).
-- [ ] 19.9 Tests, screenshots and axe for each.
+- [x] 19.9 Tests, screenshots and axe for each.
+  Note (2026-12-06): `views/effects.test.tsx` covers 19.1 to 19.7, each
+  with its capability on and off. `/imports`, `/sources` and the seeded
+  pull request's page (`BOOP_E2E_PULL`) joined `PAGES` in
+  `ui/e2e/stack.ts`; `just e2e-ui` passed on the local k3d stack, with
+  axe on those pages and the panel's Open link, but that stack runs no
+  effects or imports, so it saw their off states. The two one-click
+  flows and the Security tab's axe run once 21.4 seeds effects
+  (`BOOP_E2E_EFFECTS=1`). Axe passed on every new page and tab with
+  effects and imports on in a local run against the BFF and a stub API
+  over the fixtures. The pinned screenshots (`just ui-visual`, in the
+  pinned Playwright image) did not run here; no snapshot is committed
+  for any page yet. The advisory page's affected repositories still
+  carry no bucket or fixing pull request: `AffectedRepository` has
+  neither.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->

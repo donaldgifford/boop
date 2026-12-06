@@ -87,6 +87,7 @@ func TestUI_Playwright(t *testing.T) {
 		"BOOP_E2E_REPO_ID="+strconv.FormatInt(h.repoID, 10),
 		"BOOP_E2E_HIDDEN_REPO_ID="+strconv.FormatInt(hidden, 10),
 		"BOOP_E2E_PURL="+purl,
+		fmt.Sprintf("BOOP_E2E_PULL=%d/%d", h.repoID, uiPullNumber),
 		"BOOP_E2E_HOST_RULES=MAP "+issuerHost+" 127.0.0.1",
 		"BOOP_E2E_IGNORE_HTTPS=1",
 	)
@@ -131,7 +132,7 @@ func (h *storeHarness) seedUI(ctx context.Context, t *testing.T) int64 {
 	})
 
 	repo := h.repos[0]
-	h.deliver(t, http.StatusAccepted, "pull_request", fakegithub.PullRequest("opened", &repo, 1, 12, e2eBot, e2eBot))
+	h.deliver(t, http.StatusAccepted, "pull_request", fakegithub.PullRequest("opened", &repo, 1, uiPullNumber, e2eBot, e2eBot))
 	box := dashboardBody("- [ ] <!-- approve-branch=renovate/react-19.x -->chore(deps): update react to v19 (`react`)")
 	h.deliver(t, http.StatusAccepted, "issues", dashboardEdit(&repo, box, "", e2eBot))
 	eventually(t, time.Minute, "the pull request and the waiting item", func() bool {
@@ -140,6 +141,10 @@ func (h *storeHarness) seedUI(ctx context.Context, t *testing.T) int64 {
 	})
 	return hidden
 }
+
+// uiPullNumber is the bot pull request seedUI opens; the UI suite visits
+// its page (BOOP_E2E_PULL).
+const uiPullNumber = 12
 
 // ownerOf is a slug's owner.
 func ownerOf(slug string) string {
