@@ -44,6 +44,7 @@ import { CapabilityOff } from "../components/capability";
 import { bucketLabel, BUCKETS, FixedBy, severityTally } from "../components/effects";
 import { EventTimeline } from "../components/events";
 import { ListCard } from "../components/ListCard";
+import { PolicyCard } from "../components/policy";
 import { Endpoint, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { repositoryRunColumns } from "../components/runs";
 import { SeverityCounts, tally } from "../components/proposed/SeverityCounts";
@@ -145,7 +146,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
         <TabsContent value="timeline">
           <TimelineTab id={repo.id} live={live} />
         </TabsContent>
-        {tab === "security" ? <TabsContent value="security">{caps.effects ? <SecurityTab id={repo.id} /> : <CapabilityOff capability="effects" />}</TabsContent> : null}
+        {tab === "security" ? <TabsContent value="security">{caps.effects ? <SecurityTab id={repo.id} policy={caps.policy} /> : <CapabilityOff capability="effects" />}</TabsContent> : null}
         <TabsContent value="runs">
           <RunsTab id={repo.id} live={live} />
         </TabsContent>
@@ -153,7 +154,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
           <PullsTab id={repo.id} />
         </TabsContent>
         <TabsContent value="waiting">
-          <WaitingTab id={repo.id} effects={caps.effects} />
+          <WaitingTab id={repo.id} effects={caps.effects} policy={caps.policy} />
         </TabsContent>
         <TabsContent value="dependencies">{caps.findings ? <SecureDependenciesTab id={repo.id} /> : <DependenciesTab id={repo.id} />}</TabsContent>
         {tab === "scans" ? <TabsContent value="scans">{showScans(caps) ? <ScansTab list={scans} /> : <CapabilityOff capability="scans" />}</TabsContent> : null}
@@ -301,14 +302,24 @@ function PullsTab({ id }: { id: number }) {
   );
 }
 
-function WaitingTab({ id, effects }: { id: number; effects: boolean }) {
-  return <WaitingSections list={useDashboardItems({ repo: id })} showRepo={false} effects={effects} />;
+function WaitingTab({ id, effects, policy }: { id: number; effects: boolean; policy: boolean }) {
+  return <WaitingSections list={useDashboardItems({ repo: id })} showRepo={false} effects={effects} policy={policy} />;
 }
 
 // SecurityTab is the repository's open findings in the four buckets
 // (DESIGN-0013 § Repository): their counts as a bar list and each
 // bucket's most severe items, every one linking to the findings list.
-function SecurityTab({ id }: { id: number }) {
+// With a security policy, its card comes first.
+function SecurityTab({ id, policy }: { id: number; policy: boolean }) {
+  return (
+    <div className="grid gap-3">
+      {policy ? <PolicyCard id={id} /> : null}
+      <Buckets id={id} />
+    </div>
+  );
+}
+
+function Buckets({ id }: { id: number }) {
   const sec = useRepositorySecurity(id);
   if (sec.isError) return <ErrorState error={sec.error} onRetry={() => void sec.refetch()} />;
   if (!sec.data) return <InlineLoading />;

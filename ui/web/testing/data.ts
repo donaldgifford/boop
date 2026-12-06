@@ -642,3 +642,89 @@ export const imageDetail: Schemas["ImageDetail"] = {
   base_counts: counts({ critical: 1, high: 6, medium: 10 }),
   references: [{ repository: "docker.io/library/node", reference: "20", platform: "linux/amd64" }],
 };
+
+// --- security policy (IMPL-0007 Phase 20, DESIGN-0010) ---
+
+export const policyCapabilities: Schemas["Capabilities"] = { ...effectsCapabilities, policy: true };
+
+const policyDefaults = {
+  renovate_alerts: "disable",
+  min_tier: "low",
+  epss_promote: 0.5,
+  introduces_demote: true,
+  max_findings_age_seconds: 604_800,
+  max_db_age_seconds: 259_200,
+} as const;
+
+export const gatePolicy: Schemas["Policy"] = { ...policyDefaults, name: "gated", mode: "gate", slots: 2, reserved_routine: 1, overflow: 1 };
+
+// gatePlan holds the site's branches: two released (an open routine pull
+// request and a critical fix in the free slot), three held of which two
+// are listed, and one pull request opened that nothing released.
+export const gatePlan: Schemas["PolicyPlan"] = {
+  planned_at: at,
+  run_id: "run-site",
+  policy: "gated",
+  mode: "gate",
+  effective_mode: "gate",
+  slots: 2,
+  reserved: 1,
+  overflow: 1,
+  open: 1,
+  open_security: 0,
+  free: 0,
+  released: [
+    { branch: "renovate/react-19.x", tier: "routine", via: "open" },
+    { branch: "renovate/lodash-4.x", tier: "critical", advisories: ["CVE-2024-1234"], via: "slot" },
+  ],
+  held: [
+    { branch: "renovate/net-2.x", tier: "high", advisories: ["CVE-2025-0001"], reason: "no-slot", ahead: 0 },
+    { branch: "renovate/yaml-3.x", tier: "high", reason: "no-slot", ahead: 1 },
+  ],
+  held_total: 3,
+  unplanned: ["renovate/surprise-1.x"],
+};
+
+export const repositoryPolicy: Schemas["RepositoryPolicy"] = { repo_id: 7, slug: "acme-web/site", policy: gatePolicy, plan: gatePlan };
+
+export const fallbackPolicy: Schemas["RepositoryPolicy"] = {
+  ...repositoryPolicy,
+  plan: { ...gatePlan, effective_mode: "annotate", fallback_reason: "findings-stale", released: [], held: [], held_total: 0, unplanned: [] },
+};
+
+export const notEnforcedPolicy: Schemas["RepositoryPolicy"] = {
+  ...repositoryPolicy,
+  plan: { ...gatePlan, effective_mode: "prioritize", not_enforced: "package-rule", released: [{ branch: "renovate/lodash-4.x", tier: "critical", via: "priority" }], held: [], held_total: 0, unplanned: [] },
+};
+
+export const noPolicy: Schemas["RepositoryPolicy"] = { repo_id: 7, slug: "acme-web/site", policy: null, plan: null };
+
+export const policyList: Schemas["PolicyList"] = {
+  policies: [
+    { ...policyDefaults, name: "default", mode: "prioritize", renovate_alerts: "keep", slots: 5, reserved_routine: 1, overflow: 2, repositories: 1 },
+    { ...gatePolicy, repositories: 2 },
+  ],
+  default_policy: "default",
+  items: [
+    { repo_id: 9, owner: "acme-web", slug: "acme-web/ledger", policy: "gated", planned_at: at, planned_policy: "gated", mode: "gate", effective_mode: "annotate", fallback_reason: "findings-stale" },
+    { repo_id: 8, owner: "acme-web", slug: "acme-web/cdn", policy: "default" },
+    { repo_id: 7, owner: "acme-web", slug: "acme-web/site", policy: "gated", planned_at: at, planned_policy: "gated", mode: "gate", effective_mode: "gate", slots: 2, slots_in_use: 3, held: 3 },
+  ],
+  next_cursor: null,
+};
+
+// heldPositionItem is a branch a gate plan holds: three ahead of it in
+// its tier and no slot free.
+export const heldPositionItem: Schemas["DashboardItem"] = {
+  ...item,
+  marker: "approve-branch-net",
+  branch: "renovate/net-2.x",
+  title: "Update net to v2",
+  deps: ["net"],
+  held: { tier: "high", reason: "no-slot", ahead: 3, free: 0, advisories: ["CVE-2025-0001"], planned_at: at },
+};
+
+export const tieredPull: Schemas["PullRequest"] = { ...fixingPull, tier: "critical", released_by: "policy" };
+export const tickedPull: Schemas["PullRequest"] = { ...pull, number: 45, tier: "high", released_by: "tick" };
+export const alertPull: Schemas["PullRequest"] = { ...pull, number: 46, branch: "renovate/npm-lodash-vulnerability", released_by: "renovate-alert" };
+export const tickedPullDetail: Schemas["PullRequestDetail"] = { ...tickedPull, timeline: [] };

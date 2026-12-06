@@ -75,6 +75,10 @@ export interface PullRequestFilters {
   fixes_severity?: string | undefined;
   introduces?: boolean | undefined;
   sort?: "opened" | "severity" | undefined;
+  // With a security policy (DESIGN-0010): the tier the plan gave the
+  // branch, and what released it.
+  tier?: string | undefined;
+  released_by?: string | undefined;
 }
 
 export interface DashboardItemFilters {
@@ -130,6 +134,10 @@ export interface ComponentFilters {
   q?: string | undefined;
 }
 
+export interface PolicyFilters {
+  owner?: string | undefined;
+}
+
 export interface DeliveryFilters {
   event?: string | undefined;
   outcome?: string | undefined;
@@ -169,6 +177,8 @@ export const keys = {
   imports: (f: ImportFilters) => ["imports", clean(f)] as const,
   import: (id: string) => ["import", id] as const,
   image: (digest: string) => ["image", digest] as const,
+  policies: (f: PolicyFilters) => ["policies", clean(f)] as const,
+  repositoryPolicy: (id: number) => ["repository-policy", id] as const,
 };
 
 function clean<T extends object>(f: T): Partial<T> {
@@ -192,8 +202,9 @@ interface ListOptions {
   enabled?: boolean | undefined;
 }
 
-// useList pages a list by cursor ("Load more") and flattens it.
-export function useList<T>(queryKey: QueryKey, fetchPage: (cursor: string | undefined) => Promise<Page<T>>, opts: ListOptions = {}) {
+// useList pages a list by cursor ("Load more") and flattens it. P is the
+// page's own type, for an envelope that carries more than the items.
+export function useList<P extends Page<unknown>>(queryKey: QueryKey, fetchPage: (cursor: string | undefined) => Promise<P>, opts: ListOptions = {}) {
   const query = useInfiniteQuery({
     queryKey,
     queryFn: ({ pageParam }) => fetchPage(pageParam),
@@ -202,7 +213,7 @@ export function useList<T>(queryKey: QueryKey, fetchPage: (cursor: string | unde
     refetchInterval: opts.refetchInterval ?? listPollMs,
     enabled: opts.enabled ?? true,
   });
-  const items = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
+  const items = useMemo((): P["items"] => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   return { ...query, items };
 }
 
@@ -414,6 +425,26 @@ export function useImport(id: string | undefined) {
     queryKey: keys.import(id ?? ""),
     queryFn: () => unwrap(api.GET("/imports/{id}", { params: { path: { id: id ?? "" } } })),
     enabled: id !== undefined,
+    refetchInterval: findingsPollMs,
+  });
+}
+
+// --- security policy (DESIGN-0010) ---
+
+// usePolicies is the configured policies, with how many repositories in
+// scope each covers, and a page of repositories with their newest plan.
+// The policies ride on every page; the first page's are the ones shown.
+export function usePolicies(f: PolicyFilters, enabled = true) {
+  return useList(keys.policies(f), (cursor) => unwrap(api.GET("/policies", { params: { query: q({ ...f, cursor }) } })), { refetchInterval: findingsPollMs, enabled });
+}
+
+// useRepositoryPolicy is the policy a repository resolves to and its
+// newest plan: the release set, the held queue and any fallback reason.
+export function useRepositoryPolicy(id: number, enabled = true) {
+  return useQuery({
+    queryKey: keys.repositoryPolicy(id),
+    queryFn: () => unwrap(api.GET("/repositories/{id}/policy", { params: { path: { id } } })),
+    enabled,
     refetchInterval: findingsPollMs,
   });
 }

@@ -20,6 +20,7 @@ import { ImageCard } from "../components/images";
 import { SeverityCounts } from "../components/proposed/SeverityCounts";
 import { EventTimeline } from "../components/events";
 import { parseScopeSearch, type ScopeSearch } from "../components/PageControls";
+import { ReleaseInfo } from "../components/policy";
 import { oneOf, useSearchPatch } from "../components/search";
 import { clip, httpsURL } from "../components/untrusted";
 import { UpdateRow } from "../components/updates";
@@ -94,7 +95,7 @@ export function PullView() {
 function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
   const search = useSearch({ strict: false }) as PullSearch;
   const patch = useSearchPatch<PullSearch>();
-  const { effects } = useCapabilities();
+  const { effects, policy } = useCapabilities();
   const tab = search.tab ?? "overview";
   return (
     <>
@@ -117,7 +118,7 @@ function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
-          <Overview pr={pr} effects={effects} />
+          <Overview pr={pr} effects={effects} policy={policy} />
         </TabsContent>
         {tab === "security" ? <TabsContent value="security">{effects ? <SecurityTab pr={pr} /> : <CapabilityOff capability="effects" />}</TabsContent> : null}
         <TabsContent value="timeline">
@@ -130,7 +131,7 @@ function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
   );
 }
 
-function Overview({ pr, effects }: { pr: Schemas["PullRequestDetail"]; effects: boolean }) {
+function Overview({ pr, effects, policy }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean }) {
   const age = daysSince(pr.opened_at);
   const e = prEffect(pr);
   return (
@@ -162,6 +163,9 @@ function Overview({ pr, effects }: { pr: Schemas["PullRequestDetail"]; effects: 
                     { label: "Introduces", value: (e.introduces?.total ?? 0) > 0 ? <Introduces introduces={e.introduces} /> : <span className="text-muted-foreground">nothing known</span> },
                   ]
                 : []),
+              // The tier and what released it, with a security policy
+              // (DESIGN-0013 § Pull request page).
+              ...(policy && (pr.tier || pr.released_by) ? [{ label: "Tier", value: <ReleaseInfo pr={pr} /> }] : []),
             ]}
           />
         </CardContent>

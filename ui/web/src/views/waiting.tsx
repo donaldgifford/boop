@@ -45,7 +45,7 @@ const PRESETS: readonly Preset<Partial<WaitingSearch>>[] = [
 export function WaitingView() {
   const search = useSearch({ strict: false }) as WaitingSearch;
   const patch = useSearchPatch<WaitingSearch>();
-  const { effects } = useCapabilities();
+  const { effects, policy } = useCapabilities();
   const fixes = effects ? search.fixes_severity : undefined;
   const list = useDashboardItems({ owner: search.owner, waiting_longer_than: search.waiting, fixes_severity: fixes });
   return (
@@ -65,7 +65,7 @@ export function WaitingView() {
           </FilterBar>
         ) : null}
       </div>
-      <WaitingSections list={list} showRepo effects={effects} />
+      <WaitingSections list={list} showRepo effects={effects} policy={policy} />
     </>
   );
 }

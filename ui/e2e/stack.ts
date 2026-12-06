@@ -59,6 +59,8 @@ export const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   ...(stack.pull ? [{ path: `/pulls/${stack.pull}`, heading: new RegExp(`#${stack.pull.split("/")[1] ?? ""}`) }] : []),
   { path: "/imports", heading: "Imports" },
   { path: "/sources", heading: "Sources" },
+  // Policy (IMPL-0007 20.1) renders its header either way, as above.
+  { path: "/policy", heading: "Policy" },
 ];
 
 export async function expectHeading(page: Page, heading: string | RegExp): Promise<void> {
