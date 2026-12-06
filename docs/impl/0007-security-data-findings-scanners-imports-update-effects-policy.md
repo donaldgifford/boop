@@ -2130,7 +2130,7 @@ The tasks marked (human) are done by a person on the homelab.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 22.1 Pull requests, one per milestone, each `minor` (OQ2):
+- [x] 22.1 Pull requests, one per milestone, each `minor` (OQ2):
   - A: M1 (phases 1 to 4);
   - B: M2 (phases 5 to 9) with Phase 18;
   - C: M3 (phases 10 and 11);
@@ -2138,6 +2138,9 @@ The tasks marked (human) are done by a person on the homelab.
   - E: image effects (Phase 14);
   - F: M5 (Phase 15) with its part of Phase 20;
   - G: M6 (phases 16 and 17) with the rest of Phase 20.
+  Note (2026-12-06): opened as a stack, each based on the one before:
+  A #65, B #66, C #67, D #68, E #69, F #70, G #71. G also carries
+  Phase 21. `just e2e` and `just e2e-ui` passed locally on G's tree.
 - [ ] 22.2 (human) The bucket on Garage and its credential; the
   database roles `boopd_scan` and `boopd_import`, by hand or with the
   setup Job of task 9.10.
