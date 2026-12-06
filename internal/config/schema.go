@@ -91,6 +91,7 @@ type securityBlock struct {
 	Enabled  *bool          `hcl:"enabled,optional"`
 	Effects  *effectsBlock  `hcl:"effects,block"`
 	Annotate *annotateBlock `hcl:"annotate,block"`
+	Images   *imagesBlock   `hcl:"images,block"`
 	DefRange hcl.Range      `hcl:",def_range"`
 }
 

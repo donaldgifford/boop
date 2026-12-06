@@ -50,7 +50,9 @@ func TestEffects_Defaults(t *testing.T) {
 		Effects:  config.Effects{MaxRules: config.DefaultEffectsMaxRules},
 		Annotate: config.Annotate{Private: config.AnnotateOff, Public: config.AnnotateOff, Label: config.DefaultAnnotateLabel},
 	}
-	if cfg.Security != want {
+	got := cfg.Security
+	got.Images = config.Images{} // TestImages_Defaults covers it.
+	if got.Enabled != want.Enabled || got.Effects != want.Effects || got.Annotate != want.Annotate || got.Images.Enabled {
 		t.Errorf("security = %+v, want %+v", cfg.Security, want)
 	}
 	if cfg.Security.Annotate.On() {

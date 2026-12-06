@@ -651,6 +651,10 @@ security {
     public  = "labels"
     label   = "security"
   }
+
+  images {
+    enabled = true
+  }
 }
 ```
 
@@ -659,6 +663,7 @@ security {
 | `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. |
 | `effects` | block | off | Which findings each proposed update fixes (DESIGN-0009). |
 | `annotate` | block | off | What the pull request says about it. |
+| `images` | block | off | What each image update fixes inside the image (DESIGN-0012). |
 
 ### effects
 
@@ -692,6 +697,78 @@ identifier, no note. `full` adds `<label>:<severity>` for the highest
 severity fixed and a note naming the advisories (up to ten) and which
 are known to be exploited. `off` sends no rule. Without the block both
 are `off` and the run's config is unchanged.
+
+An image update's rule (`images` on) adds the generic label and no
+severity label, under either disclosure; `full` adds a note with the
+counts: "this image update removes 3 critical and 12 high known
+vulnerabilities from the image (14 in the base image); 143 remain".
+Image effects never ask for a sooner run.
+
+### images
+
+`security.images` computes the effect of every update of Renovate's
+`docker` datasource (DESIGN-0012): `boopd-scan` resolves both sides to
+a platform digest, makes an SBOM of each image once for the fleet in an
+image Job (a `fetch` step pulls it to an OCI layout, Syft reads that
+with no network and no credential), matches both with the match runner
+and counts the difference by advisory and component. Needs `effects`
+on.
+
+```hcl
+images {
+  enabled        = true
+  platforms      = ["linux/amd64"]
+  max_image_size = "4Gi"
+  max_concurrent = 2
+  tag_ttl        = "24h"
+  retention      = "720h"
+
+  allow = [
+    "docker.io", "ghcr.io", "quay.io", "gcr.io",
+    "registry.k8s.io", "mcr.microsoft.com", "public.ecr.aws",
+  ]
+
+  registry "registry.example.internal" {
+    credentials_secret_ref {
+      name = "boopd-image-pull"
+      key  = "registry.example.internal"
+    }
+  }
+
+  # A public host: a credential, a mirror, or both.
+  registry "docker.io" {
+    mirror = "registry.example.internal/dockerhub"
+    credentials_secret_ref {
+      name = "boopd-image-pull"
+      key  = "docker.io"
+    }
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Image effects. Off, every image update's effect is `unknown` as before. |
+| `platforms` | list of strings | `["linux/amd64"]` | `os/arch` platforms each image is resolved and scanned for; the effect is the first one's. |
+| `max_image_size` | string | `4Gi` | The compressed size cap. A larger image is `unknown`, reason `too-large`, and is never pulled; the image Job's ephemeral storage is limited from it. |
+| `max_concurrent` | number | `2` | Image Jobs at once; each also takes a `capacity/scans` lease. |
+| `tag_ttl` | duration | `24h` | How long a tag's resolution is kept before it is asked again; a failed scan is retried after it too. |
+| `retention` | duration | `720h` | How long an image, its SBOM and its matches are kept after no update refers to it. |
+| `allow` | list of strings | the seven public registries above | Registry hosts `boopd-scan` may fetch from. A `registry` block's host is allowed too. Anything else is `unknown`, reason `registry-denied`, with no connection attempted. |
+| `registry` | block | none | A host's pull credential, a `mirror` fetched from in its place, or both. Labelled with the host. |
+
+In a `registry` block:
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `mirror` | string | none | `host[/path]` of a pull-through cache, fetched from in place of the host. |
+| `credentials_secret_ref` | block | none | `name` and `key` of a Secret holding the pull credential: `username:password`, or a Docker config JSON whose `auths` name the host. Mounted in the scan worker, which resolves tags, and in the image Job's `fetch` container only. |
+
+`boopd config validate` rejects a host or mirror that is an IP address
+or a cluster-local name (`.svc`, `.cluster.local`, `.local`), and a
+platform that is not `os/arch`. It warns when `docker.io` is allowed
+with neither a credential nor a mirror: one pass over a small estate
+ran out of anonymous Docker Hub pulls (INV-0006).
 
 ## scans
 

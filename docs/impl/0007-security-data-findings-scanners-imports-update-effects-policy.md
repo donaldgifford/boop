@@ -1035,11 +1035,17 @@ The tasks below follow the amended design.
   from, which `/images/{digest}` scopes by and retention keeps. The
   three image tables are projections of `image.resolved`,
   `image.scanned` and `image.matched`, rebuilt with the rest.
-- [ ] 14.3 `internal/config`: `security.images` (platforms,
+- [x] 14.3 `internal/config`: `security.images` (platforms,
   `max_image_size`, `max_concurrent`, `tag_ttl`, `retention`, `allow`,
   `registry` blocks with a credential, a `mirror` or both, for private
   and public hosts) with its validation, and a warning when
   `docker.io` is allowed with neither.
+  Note (2026-12-06): `images` capability is effects plus
+  `images { enabled = true }`. A host or mirror that is an IP address
+  or a cluster-local name, a duplicate registry and a platform that is
+  not `os/arch` are errors. The credential is `username:password` or a
+  Docker config JSON, read by `ReadImageSecrets`, which only boopd-scan
+  calls.
 - [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
   `HEAD` on `<repository>:<value>`; then the platform manifest, always;
   the allowlist; equal digests as "no change"; and every `unknown`

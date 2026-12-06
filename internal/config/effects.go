@@ -98,8 +98,10 @@ func (b *builder) security(in *securityBlock) Security {
 		Annotate: Annotate{Private: AnnotateOff, Public: AnnotateOff, Label: DefaultAnnotateLabel},
 	}
 	if in == nil {
+		out.Images = b.images(nil)
 		return out
 	}
+	out.Images = b.images(in.Images)
 	out.Enabled = derefOr(in.Enabled, false)
 	if e := in.Effects; e != nil {
 		out.Effects.Enabled = derefOr(e.Enabled, false)
@@ -123,6 +125,7 @@ func (b *builder) validateEffects(cfg *Config, raw *fileSchema) {
 	if in == nil {
 		return
 	}
+	b.validateImages(cfg, in.Images)
 	if e := in.Effects; e != nil {
 		if e.MaxRules != nil && (*e.MaxRules < 1 || *e.MaxRules > MaxEffectsMaxRules) {
 			b.errorf(e.MaxRulesRange, "Invalid max_rules",
