@@ -22,7 +22,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/donaldgifford/boop/internal/artifacts"
@@ -140,23 +142,76 @@ func (im *Importer) Import(ctx context.Context, src *Source, a Adapter, raw *Raw
 		rd.ObjectKey, out.ObjectKey = key, key
 	}
 
+	return im.finish(ctx, src, a, raw, out, &received, at, nil)
+}
+
+// ApplyReceived decodes and applies a document whose import.received is
+// already recorded with its object: the push API's (IMPL-0007 11.1),
+// which stores and records a document and parses nothing. It runs in the
+// scan worker as boopd_scan. The subject must belong to one of the
+// owners the pushing token may write for, rec.Owners; a document whose
+// subject does not, or that names none, is rejected whole.
+func (im *Importer) ApplyReceived(ctx context.Context, src *Source, a Adapter, rec *store.ImportReceived, body []byte) (*Outcome, error) {
+	at := rec.ReceivedAt.UTC()
+	out := &Outcome{ID: rec.ID, Source: src.Name, SHA256: rec.SHA256, ObjectKey: rec.ObjectKey}
+	raw := &Raw{Body: body, Repo: rec.Repo, ReceivedAt: at}
+	owners := rec.Owners
+	if owners == nil {
+		owners = []string{}
+	}
+	return im.finish(ctx, src, a, raw, out, nil, at, owners)
+}
+
+// finish decodes, checks and resolves the document, holds its subject to
+// owners when they are not nil, and appends its outcome, after received
+// when that is not yet recorded.
+func (im *Importer) finish(ctx context.Context, src *Source, a Adapter, raw *Raw, out *Outcome, received *store.Event,
+	at time.Time, owners []string,
+) (*Outcome, error) {
+	lim := src.Limits
+	if lim == (Limits{}) {
+		lim = DefaultLimits()
+	}
 	doc, err := decodeChecked(a, raw.Body, &lim)
 	if err != nil {
-		return im.reject(ctx, src, a, out, &received, at, err)
+		return im.reject(ctx, src, a, out, received, at, err)
 	}
 
 	sub, err := Resolve(ctx, im.Repos, raw, doc)
 	if err != nil {
-		return nil, fmt.Errorf("resolve the subject of import %s: %w", id, err)
+		return nil, fmt.Errorf("resolve the subject of import %s: %w", out.ID, err)
+	}
+	if owners != nil {
+		if err := CheckOwner(sub, owners); err != nil {
+			return im.reject(ctx, src, a, out, received, at, err)
+		}
 	}
 	events, err := im.applied(ctx, src, a, raw, doc, sub, out, at)
 	if err != nil {
 		return nil, err
 	}
-	if err := im.Store.Append(ctx, append([]store.Event{received}, events...)...); err != nil {
-		return nil, fmt.Errorf("record import %s: %w", id, err)
+	if received != nil {
+		events = append([]store.Event{*received}, events...)
+	}
+	if err := im.Store.Append(ctx, events...); err != nil {
+		return nil, fmt.Errorf("record import %s: %w", out.ID, err)
 	}
 	return out, nil
+}
+
+// CheckOwner holds a pushed document's subject to the owners its token
+// may write for (DESIGN-0008 § Authentication for push): the subject
+// must name a repository, known or not, of one of them.
+func CheckOwner(sub Subject, owners []string) error {
+	owner := sub.Owner()
+	switch {
+	case owner == "":
+		return rejectf("the document names no repository; a pushed document must be about a repository of %s",
+			strings.Join(owners, ", "))
+	case !slices.Contains(owners, owner):
+		return rejectf("%s is not a repository of the owners the token writes for (%s)", sub.Slug, strings.Join(owners, ", "))
+	}
+	return nil
 }
 
 // decodeChecked is the document decoded, checked and sanitized; every
@@ -181,12 +236,16 @@ func (im *Importer) reject(ctx context.Context, src *Source, a Adapter, out *Out
 	out.Outcome, out.Reason = store.ImportRejectedOutcome, Text(cause.Error(), MaxReason)
 	rejected := store.Event{
 		Key: store.ImportRejectedKey(out.ID), OccurredAt: at, Kind: store.KindImportRejected, Source: store.SourceImport,
-		CauseKey: received.Key, Summary: fmt.Sprintf("%s: document rejected", src.Name),
+		CauseKey: store.ImportReceivedKey(out.ID), Summary: fmt.Sprintf("%s: document rejected", src.Name),
 		Data: &store.ImportRejected{
 			V: 1, ID: out.ID, Source: src.Name, Adapter: a.Name(), Mode: src.Mode, Reason: out.Reason, RejectedAt: at,
 		},
 	}
-	if err := im.Store.Append(ctx, *received, rejected); err != nil {
+	events := []store.Event{rejected}
+	if received != nil {
+		events = []store.Event{*received, rejected}
+	}
+	if err := im.Store.Append(ctx, events...); err != nil {
 		return nil, fmt.Errorf("record import %s: %w", out.ID, err)
 	}
 	return out, nil

@@ -810,19 +810,19 @@ Phase 10 task covers.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 11.1 `cmd/boopd-scan/import_api.go` and `internal/imports/api`:
+- [x] 11.1 `cmd/boopd-scan/import_api.go` and `internal/imports/api`:
   `POST /imports`. The handler stores the document, appends
   `import.received` and signals the workflow; it parses nothing.
-- [ ] 11.2 OIDC validation as `boopd api` does it, and the `writer`
+- [x] 11.2 OIDC validation as `boopd api` does it, and the `writer`
   mapping from issuer and claim to a source and its owners.
-- [ ] 11.3 Per-source limits: document size, documents per hour.
-- [ ] 11.4 The `github-dependabot` pull source through the scan App,
+- [x] 11.3 Per-source limits: document size, documents per hour.
+- [x] 11.4 The `github-dependabot` pull source through the scan App,
   which needs `Dependabot alerts: read`; `config validate` checks the
   App's role.
-- [ ] 11.5 `test/fakegithub`: the Dependabot alerts endpoint.
+- [x] 11.5 `test/fakegithub`: the Dependabot alerts endpoint.
 - [ ] 11.6 Chart: the `importApi` Deployment, its Service and its
   Ingress or HTTPRoute, separate from the read API; its DSN mount.
-- [ ] 11.7 Tests: a token for one owner cannot write for another; a
+- [x] 11.7 Tests: a token for one owner cannot write for another; a
   token for source A cannot write as source B; an over-limit push is
   refused.
 <!--docz:tasks:end-->

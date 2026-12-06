@@ -204,7 +204,10 @@ type Store struct {
 	RODSNSecretRef *SecretRef
 	// ScanDSNSecretRef is boopd-scan's, as boopd_scan.
 	ScanDSNSecretRef *SecretRef
-	Retention        Retention
+	// ImportDSNSecretRef is the push API's (boopd-scan import-api), as
+	// boopd_import.
+	ImportDSNSecretRef *SecretRef
+	Retention          Retention
 	// Artifacts is store.artifacts; nil when the file has none.
 	Artifacts *Artifacts
 }
@@ -668,6 +671,7 @@ func (b *builder) store(in *storeBlock) Store {
 		IngestDSNSecretRef: secretRef(in.IngestDSNSecretRef),
 		RODSNSecretRef:     secretRef(in.RODSNSecretRef),
 		ScanDSNSecretRef:   secretRef(in.ScanDSNSecretRef),
+		ImportDSNSecretRef: secretRef(in.ImportDSNSecretRef),
 		Retention: Retention{
 			Events:           b.duration(r.Events, DefaultRetainEvents),
 			DeliveryPayloads: b.duration(r.DeliveryPayloads, DefaultRetainDeliveryPayloads),

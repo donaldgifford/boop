@@ -46,6 +46,7 @@ import (
 	"github.com/donaldgifford/boop/internal/store/db"
 	"github.com/donaldgifford/boop/internal/store/storetest"
 	"github.com/donaldgifford/boop/internal/workflows"
+	"github.com/donaldgifford/boop/test/fakegithub"
 )
 
 // The repositories boopd knows: acme/site, and acme/api, renamed from
@@ -71,6 +72,16 @@ func (m *memObjects) Put(_ context.Context, key string, data []byte) (artifacts.
 	}
 	m.objs[key] = bytes.Clone(data)
 	return artifacts.Object{Key: key}, nil
+}
+
+func (m *memObjects) Get(_ context.Context, key, _ string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	b, ok := m.objs[key]
+	if !ok {
+		return nil, fmt.Errorf("%s: %w", key, artifacts.ErrNotFound)
+	}
+	return bytes.Clone(b), nil
 }
 
 // fixture is a migrated store with the two repositories, the importer
@@ -567,5 +578,62 @@ func TestImport_OwnSBOMRoundTrip(t *testing.T) {
 	own, imported := components("syft"), components("ci-syft")
 	if len(own) == 0 || !slices.Equal(own, imported) {
 		t.Errorf("components:\n syft    %v\n ci-syft %v", own, imported)
+	}
+}
+
+// The github-dependabot source, through PullSource and the scan App
+// against the fake GitHub: an open alert becomes a finding on its
+// repository, and since each document is every open alert, the alert
+// Dependabot closes resolves its finding on the next pull (IMPL-0007
+// 11.4).
+func TestImport_DependabotPull(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	gh := fakegithub.New(t)
+	gh.SetRepos(fakegithub.Repo{ID: repoAPI, NodeID: "R_702", Slug: "acme/api", DefaultBranch: "main"})
+	lodash := fakegithub.DependabotAlert{
+		Number: 1, Ecosystem: "npm", Package: "lodash", Manifest: "package-lock.json", GHSA: "GHSA-35jh-r3h4-6jhm",
+		CVE: "CVE-2021-23337", Summary: "Command Injection in lodash", Severity: "high", Range: "< 4.17.21", Patched: "4.17.21",
+	}
+	gh.SetDependabotAlerts("acme/api", lodash)
+	cfg := &config.Config{
+		Apps: []*config.App{{
+			Name: "boop-scan", AppID: 2, Role: config.RoleScan, Endpoint: gh.BaseURL(), PrivateKey: config.NewSecret(gh.PEM),
+			Permissions: map[string]string{config.PermissionDependabotAlerts: config.PermissionRead},
+		}},
+		Sources: []*config.Source{{
+			Name: "dependabot", Adapter: config.AdapterDependabot, Mode: config.SourcePull, App: "boop-scan",
+			StaleAfter: 14 * 24 * time.Hour, MaxDocument: 50 << 20, MaxComponents: 50000, MaxFindings: 20000,
+		}},
+	}
+	acts := importrun.New(&importrun.Deps{Config: cfg, Store: f.scan, Objects: f.objects, Logger: slog.New(slog.DiscardHandler)})
+	open := func() []db.ListFindingsRow {
+		t.Helper()
+		repo, src, state := int64(repoAPI), "dependabot", "open"
+		rows, err := f.ro.Findings(ctx, store.Scope{All: true}, true, &db.ListFindingsParams{RepoID: &repo, Source: &src, State: &state, Lim: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+
+	pulled, err := acts.PullSource(ctx, &workflows.PullSourceInput{Source: "dependabot", At: t0})
+	if err != nil {
+		t.Fatalf("PullSource: %v", err)
+	}
+	if pulled.Documents != 1 || pulled.Applied != 1 {
+		t.Errorf("pull = %+v", pulled)
+	}
+	if rows := open(); len(rows) != 1 || rows[0].AdvisoryID != "CVE-2021-23337" {
+		t.Fatalf("open findings = %+v, want lodash's", rows)
+	}
+
+	lodash.State = "fixed"
+	gh.SetDependabotAlerts("acme/api", lodash)
+	if _, err := acts.PullSource(ctx, &workflows.PullSourceInput{Source: "dependabot", At: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if rows := open(); len(rows) != 0 {
+		t.Errorf("open findings after the fix = %+v, want none", rows)
 	}
 }

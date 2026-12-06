@@ -68,6 +68,10 @@ type Claims struct {
 	Client string
 	Name   string
 	Groups []string
+	// Issuer is the token's iss; All is every verified claim, which the
+	// push API maps a writer's claim from (IMPL-0007 11.2).
+	Issuer string
+	All    map[string]any
 }
 
 // Principal is an authenticated, authorised caller.

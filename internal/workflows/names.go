@@ -50,7 +50,11 @@ limitations under the License.
 // resolves none (IMPL-0007 Phase 7). ImportWorkflow (import.go), on an
 // import/<source> Schedule, pulls a pull source (PullSource) and then
 // checks the source for stale findings (CheckSourceStale), the check
-// running even when the pull failed (IMPL-0007 Phase 10).
+// running even when the pull failed (IMPL-0007 Phase 10); for a push
+// source it first applies documents a lost signal left received
+// (ApplyPendingImports). ImportPushWorkflow (import_push.go), one per
+// push source, applies each document the push API records, in order,
+// on the signal the API sends (ApplyImport; IMPL-0007 Phase 11).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -79,6 +83,9 @@ const (
 	// ImportWorkflowName pulls a source and checks it for stale
 	// findings, on boopd-scan's queue (DESIGN-0008 § The three ways in).
 	ImportWorkflowName = "ImportWorkflow"
+	// ImportPushWorkflowName applies a push source's documents, one at a
+	// time, as the push API signals them (IMPL-0007 Phase 11).
+	ImportPushWorkflowName = "ImportPushWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -130,6 +137,13 @@ const (
 	// CheckSourceStaleActivity labels a source's findings stale, then
 	// resolves them, after stale_after unseen (IMPL-0007 10.10).
 	CheckSourceStaleActivity = "CheckSourceStale"
+	// ApplyImportActivity decodes and applies one pushed document the
+	// push API recorded as received (IMPL-0007 11.1).
+	ApplyImportActivity = "ApplyImport"
+	// ApplyPendingImportsActivity applies a push source's documents
+	// still only received after a while: a signal the push API could
+	// not send.
+	ApplyPendingImportsActivity = "ApplyPendingImports"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
@@ -145,6 +159,9 @@ const (
 	// RescanSignal asks a ScanWorkflow for a scan now, from the API's
 	// rescan with its actor (IMPL-0007 6.9).
 	RescanSignal = "rescan"
+	// ImportReceivedSignal hands ImportPushWorkflow the ID of a document
+	// the push API recorded (IMPL-0007 11.1).
+	ImportReceivedSignal = "import-received"
 )
 
 // InstallationWorkflow's handlers: acquire is an Update, so the caller
@@ -254,6 +271,10 @@ func MatchRunnerScheduleID(runner string) string { return MatchScheduleID + "/" 
 // ImportScheduleID is import/<source>: a source's Schedule, which
 // starts ImportWorkflow on boopd-scan's queue.
 func ImportScheduleID(source string) string { return "import/" + source }
+
+// ImportPushWorkflowID is import/<source>/push: the push source's
+// ImportPushWorkflow, which the push API signal-starts.
+func ImportPushWorkflowID(source string) string { return "import/" + source + "/push" }
 
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"

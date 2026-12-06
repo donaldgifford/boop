@@ -393,7 +393,7 @@ The label names the App in logs, metrics and the discovery Schedule
 | `budget` | block | defaults | How runs are admitted against the installation's rate limits. |
 | `webhook` | block | none | The App delivers webhooks to `boopd ingest` (DESIGN-0003). Without it, ingest rejects the App's deliveries and no delivery audit runs for it. |
 | `role` | string | `renovate` | `renovate`: the `boopd` worker runs Renovate with it. `scan`: a read-only App `boopd-scan` discovers and scans with (DESIGN-0007 § The scan App); it needs `security` on and a `scans` block. Each binary reads only its own role's keys. Any number of Apps of either role. |
-| `permissions` | map of strings | `{contents = "read", metadata = "read"}` | For `role = "scan"` only: what its installation tokens ask for. Every value must be `read`; a scan App never asks for write access. Add `dependabot_alerts = "read"` for a `github-dependabot` source. |
+| `permissions` | map of strings | `{contents = "read", metadata = "read"}` | For `role = "scan"` only: what its installation tokens ask for. Every value must be `read`; a scan App never asks for write access. Add `vulnerability_alerts = "read"` (GitHub's name for "Dependabot alerts: read") for a `github-dependabot` source. |
 
 ### private_key_secret_ref
 
@@ -494,6 +494,14 @@ store {
     name = "boopd-store"
     key  = "ro-dsn"
   }
+  scan_dsn_secret_ref {  # boopd-scan worker
+    name = "boopd-store"
+    key  = "scan-dsn"
+  }
+  import_dsn_secret_ref {  # boopd-scan import-api
+    name = "boopd-store"
+    key  = "import-dsn"
+  }
 
   retention {
     events            = "9600h" # 400 days
@@ -527,6 +535,7 @@ store {
 | `ingest_dsn_secret_ref` | block | none | Ingest's DSN, as `boopd_ingest`. |
 | `ro_dsn_secret_ref` | block | none | The API's read-only DSN, as `boopd_ro`. |
 | `scan_dsn_secret_ref` | block | none | `boopd-scan`'s DSN, as `boopd_scan`. Required by `boopd-scan worker` when it has a scan App. |
+| `import_dsn_secret_ref` | block | none | The push API's DSN, as `boopd_import`, which may only append `import.received` and count a source's recent imports. Required by `boopd-scan import-api`. |
 | `retention` | block | see below | How long the store keeps what. |
 | `artifacts` | block | none | The object store for SBOMs, raw scanner output and imported documents (DESIGN-0006). `boopd-scan` writes it; `boopd api` reads SBOMs from it for downloads. |
 
@@ -712,22 +721,58 @@ source "ci-grype" {
   mode        = "push"
   stale_after = "336h"
 
+  writer {
+    issuer   = "https://token.actions.githubusercontent.com"
+    audience = "boopd"
+    claim    = "repository_owner"
+    owners   = ["acme"]
+    formats  = ["cyclonedx", "sarif"]
+  }
+
   limits {
     max_document   = "20Mi"
     max_components = 20000
     max_findings   = 5000
+    per_hour       = 600
   }
+}
+
+source "dependabot" {
+  adapter = "github-dependabot"
+  mode    = "pull"
+  app     = "boop-scan"
+  every   = "6h"
 }
 ```
 
 | Setting | Type | Default | Description |
 | - | - | - | - |
-| `adapter` | string | required | The document reader: `cyclonedx`, `spdx`, `sarif`, `boopd` (the native format) or `osv`. Only `osv` can pull. |
-| `mode` | string | required | `pull` (boopd-scan polls the adapter's API on the Schedule) or `push` (a pipeline pushes documents, through `boopd-scan import` today). `drop` is designed and not built; it fails validation. |
+| `adapter` | string | required | The document reader: `cyclonedx`, `spdx`, `sarif`, `boopd` (the native format), `osv` or `github-dependabot`. Only `osv` and `github-dependabot` can pull. |
+| `mode` | string | required | `pull` (boopd-scan polls the adapter's API on the Schedule) or `push` (a pipeline posts documents to the push API, `boopd-scan import-api`, or runs `boopd-scan import`). `drop` is designed and not built; it fails validation. |
+| `app` | string | required for `github-dependabot` | The scan App whose installations the `github-dependabot` adapter reads alerts through, one complete document per repository. It must have `role = "scan"` and `permissions` with `vulnerability_alerts = "read"`. Not allowed on any other adapter. |
+| `writer` | block, repeated | none | Who may push to a push source through the push API (DESIGN-0008 § Who may push). Without one, the API refuses the source. See below. |
 | `every` | duration | `1h` | The Schedule's interval: a pull, then the stale check. |
 | `stale_after` | duration | `336h` (14 days) | How long a finding from this source goes unseen before it is labelled stale; the next check after that resolves it. Only a full document (one that says it carries every finding for its repository) resolves what it omits; partial ones drain this way. |
 | `endpoint` | string | the adapter's | A pull adapter's API, http or https (osv: `https://api.osv.dev`). |
-| `limits` | block | defaults | One document's caps: `max_document` (`50Mi`, a quantity), `max_components` (`50000`) and `max_findings` (`20000`). A document over a cap is rejected whole and recorded as `import.rejected`. |
+| `limits` | block | defaults | One document's caps: `max_document` (`50Mi`, a quantity), `max_components` (`50000`) and `max_findings` (`20000`). A document over a cap is rejected whole and recorded as `import.rejected`. `per_hour` (`600`) caps the push API's accepted documents per source per rolling hour; past it the API answers 429 with `Retry-After`. |
+
+### writer
+
+A `writer` names an OIDC issuer whose tokens may push to the source,
+and the owners each token may write for. The push API verifies the
+bearer token against the issuer's discovery document and keys, checks
+`aud` against `audience`, and reads the token's `claim`: its value must
+be one of `owners`. The document's repository must then belong to that
+owner. A pipeline's token can write findings for its own owner's
+repositories and nothing else.
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `issuer` | string | required | The token issuer's URL, https (http only on a loopback host, for tests). GitHub Actions: `https://token.actions.githubusercontent.com`. |
+| `audience` | string | required | The `aud` the token must carry. A GitHub Actions job asks for it with `core.getIDToken("<audience>")`. |
+| `claim` | string | required | The token claim that names the owner, such as `repository_owner`. |
+| `owners` | list of strings | required | The owners the claim may name. Compared case-insensitively. |
+| `formats` | list of strings | `[<adapter>]` | The document formats this writer may push. Each must be a known adapter. |
 
 ## security
 
@@ -1123,5 +1168,12 @@ Load fails, listing every problem, when:
   - `adapter` is unknown, `mode = "pull"` names an adapter that cannot
     pull, or `mode = "drop"`;
   - `endpoint` is not an http or https URL;
-  - `max_document` is not a positive quantity, or `max_components` or
-    `max_findings` is below 1.
+  - `max_document` is not a positive quantity, or `max_components`,
+    `max_findings` or `per_hour` is below 1;
+  - a `writer` is on a source that is not pushed, its `issuer` is not
+    https (or http on loopback), its `audience`, `claim` or `owners` is
+    empty, or a `formats` entry is not a known adapter;
+  - `app` is on an adapter other than `github-dependabot`, or a
+    `github-dependabot` source has none, or names an App that is not
+    declared, is not `role = "scan"` or lacks `vulnerability_alerts =
+    "read"`.

@@ -15,11 +15,14 @@ limitations under the License.
 */
 
 // Package importrun holds boopd-scan's import activities (IMPL-0007
-// 10.8 to 10.10): PullSource pulls a pull source and imports each
-// document, CheckSourceStale labels and resolves a source's findings
-// past stale_after. It maps boopd.hcl's source blocks to the importer's
-// sources and adapters, for the activities and the import CLI. boopd
-// never imports it; cmd/boopd-scan registers it on the scan worker.
+// 10.8 to 10.10, 11.1): PullSource pulls a pull source (osv or
+// github-dependabot) and imports each document, CheckSourceStale labels
+// and resolves a source's findings past stale_after, ApplyImport applies
+// one document the push API recorded, and ApplyPendingImports applies a
+// push source's documents a lost signal left received. It maps
+// boopd.hcl's source blocks to the importer's sources and adapters, for
+// the activities and the import CLI. boopd never imports it;
+// cmd/boopd-scan registers it on the scan worker.
 package importrun
 
 import (
@@ -37,6 +40,7 @@ import (
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/imports"
 	"github.com/donaldgifford/boop/internal/imports/decode"
+	"github.com/donaldgifford/boop/internal/imports/dependabot"
 	"github.com/donaldgifford/boop/internal/imports/osv"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
@@ -50,7 +54,18 @@ type Store interface {
 	osv.PURLs
 	SourceCursor(ctx context.Context, name string) (string, error)
 	SourceStaleCheck(ctx context.Context, source string, at time.Time, staleAfter time.Duration) (store.StaleCheck, error)
+	ReceivedImport(ctx context.Context, id string) (*store.ImportReceived, string, error)
+	PendingImports(ctx context.Context, source string, before time.Time, limit int) ([]string, error)
 }
+
+// Objects reads and writes the object store; *artifacts.Client is one.
+type Objects interface {
+	imports.Objects
+	Get(ctx context.Context, key, want string) ([]byte, error)
+}
+
+// MaxPending is the most documents one ApplyPendingImports applies.
+const MaxPending = 500
 
 // ErrUnknownSource is a source the file does not have.
 var ErrUnknownSource = errors.New("unknown source")
@@ -63,12 +78,40 @@ func Source(s *config.Source) *imports.Source {
 	return &imports.Source{Name: s.Name, Adapter: s.Adapter, Mode: s.Mode, Limits: lim}
 }
 
-// Adapter is a source block's adapter: osv pulls through hc (a default
-// client when nil) and the store's purls; every other adapter decodes
-// its format only.
-func Adapter(s *config.Source, purls osv.PURLs, hc *http.Client) (imports.Adapter, error) {
-	if s.Adapter == osv.Name {
-		return osv.New(s.Endpoint, hc, purls), nil
+// AdapterDeps are what a pull adapter reads through.
+type AdapterDeps struct {
+	// PURLs are the store's purls, for osv.
+	PURLs osv.PURLs
+	// HTTP is osv's client; a default one when nil.
+	HTTP *http.Client
+	// Dependabot builds the github-dependabot source's GitHub over its
+	// scan App; dependabot.NewGitHub when nil.
+	Dependabot func(app *config.App) dependabot.GitHub
+	Logger     *slog.Logger
+}
+
+// Adapter is a source block's adapter: osv pulls through d.HTTP and the
+// store's purls, github-dependabot through its scan App in cfg; every
+// other adapter decodes its format only.
+func Adapter(cfg *config.Config, s *config.Source, d *AdapterDeps) (imports.Adapter, error) {
+	switch s.Adapter {
+	case osv.Name:
+		return osv.New(s.Endpoint, d.HTTP, d.PURLs), nil
+	case dependabot.Name:
+		var app *config.App
+		for _, a := range cfg.Apps {
+			if a.Name == s.App {
+				app = a
+			}
+		}
+		if app == nil {
+			return nil, fmt.Errorf("source %s: no scan app %q", s.Name, s.App)
+		}
+		gh := dependabot.NewGitHub
+		if d.Dependabot != nil {
+			gh = d.Dependabot
+		}
+		return dependabot.New(gh(app), d.Logger), nil
 	}
 	a, ok := decode.Lookup(s.Adapter)
 	if !ok {
@@ -81,10 +124,12 @@ func Adapter(s *config.Source, purls osv.PURLs, hc *http.Client) (imports.Adapte
 type Deps struct {
 	Config  *config.Config
 	Store   Store
-	Objects imports.Objects
+	Objects Objects
 	// HTTP is the pull adapters' client; a default one when nil.
-	HTTP   *http.Client
-	Logger *slog.Logger
+	HTTP *http.Client
+	// Dependabot overrides the github-dependabot source's GitHub (tests).
+	Dependabot func(app *config.App) dependabot.GitHub
+	Logger     *slog.Logger
 }
 
 // Activities are the import activities.
@@ -100,11 +145,17 @@ func New(d *Deps) *Activities {
 	return &Activities{d: d}
 }
 
-// Register registers PullSource and CheckSourceStale under their
-// workflows names.
+// Register registers the import activities under their workflows
+// names.
 func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.PullSource, activity.RegisterOptions{Name: workflows.PullSourceActivity})
 	r.RegisterActivityWithOptions(a.CheckSourceStale, activity.RegisterOptions{Name: workflows.CheckSourceStaleActivity})
+	r.RegisterActivityWithOptions(a.ApplyImport, activity.RegisterOptions{Name: workflows.ApplyImportActivity})
+	r.RegisterActivityWithOptions(a.ApplyPendingImports, activity.RegisterOptions{Name: workflows.ApplyPendingImportsActivity})
+}
+
+func (a *Activities) adapterDeps() *AdapterDeps {
+	return &AdapterDeps{PURLs: a.d.Store, HTTP: a.d.HTTP, Dependabot: a.d.Dependabot, Logger: a.d.Logger}
 }
 
 // Importer is the importer over the activities' store and objects.
@@ -129,7 +180,7 @@ func (a *Activities) PullSource(ctx context.Context, in *workflows.PullSourceInp
 	if err != nil {
 		return nil, err
 	}
-	ad, err := Adapter(cs, a.d.Store, a.d.HTTP)
+	ad, err := Adapter(a.d.Config, cs, a.adapterDeps())
 	if err != nil {
 		return nil, temporal.NewNonRetryableApplicationError(err.Error(), workflows.ErrTypeUnknownSource, err)
 	}
@@ -207,4 +258,95 @@ func (a *Activities) CheckSourceStale(ctx context.Context, in *workflows.CheckSo
 	}
 	res.Recorded = true
 	return res, nil
+}
+
+// ApplyImport decodes and applies one document the push API recorded as
+// received (IMPL-0007 11.1): it reads the import.received the API
+// appended, fetches the document by its object key and checksum, and
+// applies it with the format the push named, holding its subject to the
+// owners the pushing token may write for. An import already applied or
+// rejected is left as it is, so a retried or repeated signal records
+// nothing twice.
+func (a *Activities) ApplyImport(ctx context.Context, in *workflows.ApplyImportInput) (*workflows.ApplyImportResult, error) {
+	cs, err := a.source(in.Source)
+	if err != nil {
+		return nil, err
+	}
+	out, already, err := a.applyReceived(ctx, cs, in.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &workflows.ApplyImportResult{Outcome: out, Already: already}, nil
+}
+
+// ApplyPendingImports applies, oldest first, up to MaxPending of a push
+// source's documents received before in.Before and never applied: the
+// ones whose signal the push API could not send, or whose apply failed
+// past its retries.
+func (a *Activities) ApplyPendingImports(ctx context.Context, in *workflows.ApplyPendingInput) (*workflows.ApplyPendingResult, error) {
+	cs, err := a.source(in.Source)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := a.d.Store.PendingImports(ctx, cs.Name, in.Before, MaxPending)
+	if err != nil {
+		return nil, err
+	}
+	res := &workflows.ApplyPendingResult{}
+	for i, id := range ids {
+		out, already, err := a.applyReceived(ctx, cs, id)
+		if err != nil {
+			return nil, err
+		}
+		if activity.IsActivity(ctx) {
+			activity.RecordHeartbeat(ctx, i+1)
+		}
+		switch {
+		case already:
+		case out == store.ImportRejectedOutcome:
+			res.Rejected++
+		default:
+			res.Applied++
+		}
+	}
+	if len(ids) > 0 {
+		a.d.Logger.Info("pending pushes applied", "source", cs.Name, "applied", res.Applied, "rejected", res.Rejected)
+	}
+	return res, nil
+}
+
+// applyReceived applies one received import of cs; already reports an
+// import some earlier apply decided.
+func (a *Activities) applyReceived(ctx context.Context, cs *config.Source, id string) (outcome string, already bool, err error) {
+	rec, state, err := a.d.Store.ReceivedImport(ctx, id)
+	if errors.Is(err, store.ErrImportNotFound) {
+		return "", false, temporal.NewNonRetryableApplicationError(err.Error(), workflows.ErrTypeUnknownSource, err)
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if state != store.ImportReceivedOutcome {
+		return state, true, nil
+	}
+	if rec.Source != cs.Name {
+		err := fmt.Errorf("import %s is %s's, not %s's", id, rec.Source, cs.Name)
+		return "", false, temporal.NewNonRetryableApplicationError(err.Error(), workflows.ErrTypeUnknownSource, err)
+	}
+	ad, ok := decode.Lookup(rec.Format)
+	if !ok {
+		err := fmt.Errorf("import %s: no decoder for format %q", id, rec.Format)
+		return "", false, temporal.NewNonRetryableApplicationError(err.Error(), workflows.ErrTypeUnknownSource, err)
+	}
+	body, err := a.d.Objects.Get(ctx, rec.ObjectKey, rec.SHA256)
+	if err != nil {
+		return "", false, fmt.Errorf("read import %s: %w", id, err)
+	}
+	out, err := a.Importer().ApplyReceived(ctx, Source(cs), ad, rec, body)
+	if err != nil {
+		return "", false, err
+	}
+	if out.Outcome == store.ImportRejectedOutcome {
+		a.d.Logger.Warn("push rejected", "source", cs.Name, "import", id, "reason", out.Reason)
+	}
+	return out.Outcome, false, nil
 }

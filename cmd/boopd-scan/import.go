@@ -100,7 +100,7 @@ func importFile(ctx context.Context, path, source, file, repo string, stderr io.
 	}
 	defer closeStore()
 
-	a, err := importrun.Adapter(cs, st, nil)
+	a, err := importrun.Adapter(cfg, cs, &importrun.AdapterDeps{PURLs: st})
 	if err != nil {
 		return nil, err
 	}

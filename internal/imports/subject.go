@@ -45,9 +45,19 @@ type Subject struct {
 	// Name is how the subject was named: owner/name, a URL, an image or
 	// an ID. Empty when nothing named it.
 	Name string
+	// Slug is the subject's owner/name, lower-cased: the repository's
+	// when boopd knows it, else as the naming step gave it; empty when
+	// nothing named one (an ID boopd does not know, an image, nothing).
+	Slug string
 	// Step is the step of DESIGN-0008 § Resolving the subject that named
 	// it, 1 to 4.
 	Step int
+}
+
+// Owner is the owner of Slug, lower-cased; empty when there is none.
+func (s Subject) Owner() string {
+	owner, _, _ := strings.Cut(s.Slug, "/")
+	return owner
 }
 
 // Matched reports whether the subject is a repository boopd knows.
@@ -80,7 +90,7 @@ func Resolve(ctx context.Context, repos Repos, raw *Raw, doc *Document) (Subject
 		if s.id == 0 && s.slug == "" && s.name == "" {
 			continue
 		}
-		sub := Subject{Name: s.name, Step: i + 1}
+		sub := Subject{Name: s.name, Slug: s.slug, Step: i + 1}
 		if sub.Name == "" && s.id != 0 {
 			sub.Name = strconv.FormatInt(s.id, 10)
 		}
@@ -90,6 +100,9 @@ func Resolve(ctx context.Context, repos Repos, raw *Raw, doc *Document) (Subject
 		}
 		if ok {
 			sub.RepoID = r.ID
+			if slug := normalizeSlug(r.Slug); slug != "" {
+				sub.Slug = slug
+			}
 		}
 		return sub, nil
 	}

@@ -160,6 +160,7 @@ func (b *builder) validateStore(s *storeBlock) {
 		{"store.ingest_dsn_secret_ref", s.IngestDSNSecretRef},
 		{"store.ro_dsn_secret_ref", s.RODSNSecretRef},
 		{"store.scan_dsn_secret_ref", s.ScanDSNSecretRef},
+		{"store.import_dsn_secret_ref", s.ImportDSNSecretRef},
 	}
 	for _, r := range refs {
 		if r.ref != nil {

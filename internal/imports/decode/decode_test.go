@@ -55,6 +55,7 @@ var goldens = []struct {
 	{"osv-scanner", imports.FormatOSV, "testdata/hand/osv-scanner.json"},
 	{"osv-record", imports.FormatOSV, "testdata/hand/osv-record.json"},
 	{"boopd", imports.FormatBoopd, "testdata/hand/boopd.json"},
+	{"dependabot", imports.FormatDependabot, "testdata/hand/dependabot.json"},
 }
 
 // decoded is a golden's document as the importer stores it: decoded and
@@ -189,6 +190,45 @@ func TestDecode_Shapes(t *testing.T) {
 	})
 }
 
+// TestDecode_Dependabot: open alerts only, withdrawn advisories left
+// out, the package without a version, the fix, and full only for a
+// complete list of a named repository.
+func TestDecode_Dependabot(t *testing.T) {
+	t.Parallel()
+	doc := decoded(t, imports.FormatDependabot, "testdata/hand/dependabot.json")
+	if !doc.Full || doc.SubjectRepoID != 702 || doc.SubjectRepo != "acme/api" || len(doc.Findings) != 2 || len(doc.Advisories) != 2 {
+		t.Fatalf("full %v, subject %d %q, %d findings, %d advisories", doc.Full, doc.SubjectRepoID, doc.SubjectRepo,
+			len(doc.Findings), len(doc.Advisories))
+	}
+	lodash, django := doc.Findings[0], doc.Findings[1]
+	if lodash.AdvisoryID != "CVE-2021-23337" || lodash.PURL != "pkg:npm/lodash" || lodash.Version != "" ||
+		lodash.FixState != findings.FixFixed || !slices.Equal(lodash.FixedVersions, []string{"4.17.21"}) ||
+		lodash.Severity != findings.SeverityHigh || lodash.Location.File != "package-lock.json" {
+		t.Errorf("lodash finding %+v", lodash)
+	}
+	if django.PURL != "pkg:pypi/django" || django.FixState != findings.FixNotFixed || strings.Contains(django.Title, "\n") {
+		t.Errorf("django finding %+v", django)
+	}
+	adv := doc.Advisories[0]
+	if adv.CVSS == nil || *adv.CVSS != 7.2 || adv.EPSS != nil || !slices.Equal(adv.Aliases, []string{"GHSA-35jh-r3h4-6jhm"}) ||
+		!slices.Equal(adv.URLs, []string{"https://nvd.nist.gov/vuln/detail/CVE-2021-23337"}) {
+		t.Errorf("lodash advisory %+v", adv)
+	}
+
+	t.Run("a bare array is partial and names no repository", func(t *testing.T) {
+		t.Parallel()
+		a, _ := decode.Lookup(imports.FormatDependabot)
+		bare, err := a.Decode([]byte(`[{"number":1,"state":"open","security_advisory":{"ghsa_id":"GHSA-35jh-r3h4-6jhm"},` +
+			`"security_vulnerability":{"package":{"ecosystem":"npm","name":"lodash"}}}]`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bare.Full || bare.SubjectRepo != "" || len(bare.Findings) != 1 {
+			t.Errorf("bare: full %v, subject %q, %d findings", bare.Full, bare.SubjectRepo, len(bare.Findings))
+		}
+	})
+}
+
 func purls(cs []findings.Component) string {
 	out := make([]string, 0, len(cs))
 	for _, c := range cs {
@@ -212,6 +252,8 @@ func TestDecode_Refused(t *testing.T) {
 		{"osv-no-id.json", imports.FormatOSV, decode.ErrNotOSV},
 		{"boopd-unknown-field.json", imports.FormatBoopd, decode.ErrNotBoopd},
 		{"boopd-version.json", imports.FormatBoopd, decode.ErrNotBoopd},
+		{"dependabot-no-ghsa.json", imports.FormatDependabot, decode.ErrNotDependabot},
+		{"dependabot-no-alerts.json", imports.FormatDependabot, decode.ErrNotDependabot},
 	} {
 		t.Run(c.file, func(t *testing.T) {
 			t.Parallel()

@@ -199,3 +199,22 @@ func TestRun_Import(t *testing.T) {
 		t.Errorf("import with a bad file = %d %q", code, errOut.String())
 	}
 }
+
+// import-api refuses extra arguments, and a file with no push source
+// that has a writer: there is nothing to take pushes for.
+func TestRun_ImportAPI(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	if code := run([]string{"import-api", "extra"}, &out, &errOut); code != exitUsage {
+		t.Errorf("import-api with an argument = %d, want usage", code)
+	}
+	cfg := filepath.Join(t.TempDir(), "boopd.hcl")
+	if err := os.WriteFile(cfg, []byte(strings.ReplaceAll(scanConfigFile, "SECRETS", t.TempDir())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if code := run([]string{"import-api", "--config", cfg}, &out, &errOut); code != exitInvalid ||
+		!strings.Contains(errOut.String(), "no push source has a writer block") {
+		t.Errorf("import-api without a writer = %d %q", code, errOut.String())
+	}
+}

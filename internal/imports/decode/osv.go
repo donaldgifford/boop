@@ -178,9 +178,20 @@ func (d *OSV) Document() *imports.Document {
 // osvEcosystems maps OSV ecosystems to the Renovate datasources
 // internal/purl builds purls for.
 var osvEcosystems = map[string]string{
-	"Go": "go", "npm": "npm", "PyPI": "pypi", "Maven": "maven", "crates.io": "crate",
-	"RubyGems": "rubygems", "NuGet": "nuget",
+	"Go": dsGo, "npm": dsNPM, "PyPI": dsPyPI, "Maven": dsMaven, "crates.io": dsCrate,
+	"RubyGems": dsRubyGems, "NuGet": dsNuGet,
 }
+
+// The Renovate datasources the OSV and Dependabot ecosystems map to.
+const (
+	dsGo       = "go"
+	dsNPM      = "npm"
+	dsPyPI     = "pypi"
+	dsMaven    = "maven"
+	dsCrate    = "crate"
+	dsRubyGems = "rubygems"
+	dsNuGet    = "nuget"
+)
 
 // purl is the package's purl at its version: as given, or built from
 // its ecosystem and name.

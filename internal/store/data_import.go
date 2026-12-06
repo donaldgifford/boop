@@ -42,6 +42,13 @@ type ImportReceived struct {
 	SHA256     string    `json:"sha256,omitempty"`
 	Size       int64     `json:"size,omitempty"`
 	ReceivedAt time.Time `json:"received_at"`
+	// The push API's (IMPL-0007 Phase 11): Repo is the subject the
+	// caller named, owner/name or an ID; Owners are the owners the
+	// caller's token may write for, which the apply holds the resolved
+	// subject to; Writer names the token, its issuer and subject.
+	Repo   string   `json:"repo,omitempty"`
+	Owners []string `json:"owners,omitempty"`
+	Writer string   `json:"writer,omitempty"`
 }
 
 // ImportApplied is import.applied: the document was decoded and applied

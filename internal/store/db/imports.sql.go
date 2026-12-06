@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -84,6 +85,68 @@ func (q *Queries) ComponentPURLs(ctx context.Context) ([]ComponentPURLsRow, erro
 		return nil, err
 	}
 	return items, nil
+}
+
+const countRecentImports = `-- name: CountRecentImports :one
+SELECT count(*) FROM imports WHERE source = $1 AND received_at > $2
+`
+
+type CountRecentImportsParams struct {
+	Source string
+	Since  time.Time
+}
+
+// CountRecentImports is how many documents a source received after
+// since: the push API's per_hour cap, read as boopd_import.
+func (q *Queries) CountRecentImports(ctx context.Context, arg CountRecentImportsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentImports, arg.Source, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getImportReceivedData = `-- name: GetImportReceivedData :one
+SELECT data FROM events
+WHERE kind = 'import.received' AND occurred_at = $1 AND key = $2
+LIMIT 1
+`
+
+type GetImportReceivedDataParams struct {
+	OccurredAt time.Time
+	Key        string
+}
+
+// GetImportReceivedData is the payload of an import's import.received,
+// found by its kind and time through events_kind_occurred_idx.
+func (q *Queries) GetImportReceivedData(ctx context.Context, arg GetImportReceivedDataParams) (json.RawMessage, error) {
+	row := q.db.QueryRow(ctx, getImportReceivedData, arg.OccurredAt, arg.Key)
+	var data json.RawMessage
+	err := row.Scan(&data)
+	return data, err
+}
+
+const getImportState = `-- name: GetImportState :one
+SELECT id, source, outcome, received_at FROM imports WHERE id = $1
+`
+
+type GetImportStateRow struct {
+	ID         string
+	Source     string
+	Outcome    string
+	ReceivedAt time.Time
+}
+
+// GetImportState is an import's source, outcome and arrival.
+func (q *Queries) GetImportState(ctx context.Context, id string) (GetImportStateRow, error) {
+	row := q.db.QueryRow(ctx, getImportState, id)
+	var i GetImportStateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Source,
+		&i.Outcome,
+		&i.ReceivedAt,
+	)
+	return i, err
 }
 
 const getSourceCheckedAt = `-- name: GetSourceCheckedAt :one
@@ -311,6 +374,41 @@ func (q *Queries) ListImports(ctx context.Context, arg ListImportsParams) ([]Lis
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPendingImports = `-- name: ListPendingImports :many
+SELECT id FROM imports
+WHERE source = $1 AND outcome = 'received' AND received_at < $2
+ORDER BY received_at, id
+LIMIT $3
+`
+
+type ListPendingImportsParams struct {
+	Source  string
+	Before  time.Time
+	MaxRows int32
+}
+
+// ListPendingImports is a source's documents still only received before
+// before, oldest first: pushed documents whose apply has not run.
+func (q *Queries) ListPendingImports(ctx context.Context, arg ListPendingImportsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPendingImports, arg.Source, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

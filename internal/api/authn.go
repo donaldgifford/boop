@@ -48,7 +48,11 @@ const (
 var supportedAlgs = []string{oidc.RS256, oidc.ES256}
 
 // Auth failure reasons, the boopd_api_auth_failures_total label.
+// ReasonIssuer is exported for the push API, which refuses an issuer no
+// writer takes before verifying.
 const (
+	ReasonIssuer = reasonIssuer
+
 	reasonMissing     = "missing"
 	reasonMalformed   = "malformed"
 	reasonAlgorithm   = "algorithm"
@@ -139,35 +143,85 @@ func refuse(reason string) error { return &authError{reason: reason} }
 // Middleware authenticates every request it wraps.
 func (a *Authenticator) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		claims, err := a.authenticate(r)
+		claims, err := a.Authenticate(r)
 		if err != nil {
-			reason := reasonMalformed
-
-			var ae *authError
-			if errors.As(err, &ae) {
-				reason = ae.reason
-			}
-
-			a.metrics.APIAuthFailure(reason)
-
-			if reason == reasonUnavailable {
-				writeProblem(w, r, http.StatusServiceUnavailable, "authentication is not ready")
-
-				return
-			}
-
-			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
-			if reason == reasonMissing {
-				w.Header().Set("WWW-Authenticate", "Bearer")
-			}
-
-			writeProblem(w, r, http.StatusUnauthorized, "invalid bearer token: "+reason)
+			WriteAuthError(w, r, err)
 
 			return
 		}
 
 		next.ServeHTTP(w, r.WithContext(withClaims(r.Context(), claims)))
 	})
+}
+
+// Authenticate verifies r's bearer token as Middleware does, counting a
+// refusal by its reason. The push API (boopd-scan import-api) calls it
+// with one Authenticator per writer issuer and audience (IMPL-0007
+// 11.2); WriteAuthError answers its error.
+func (a *Authenticator) Authenticate(r *http.Request) (*Claims, error) {
+	claims, err := a.authenticate(r)
+	if err != nil {
+		a.metrics.APIAuthFailure(RefusalReason(err))
+
+		return nil, err
+	}
+
+	return claims, nil
+}
+
+// RefusalReason is the reason Authenticate refused a token, the
+// boopd_api_auth_failures_total label.
+func RefusalReason(err error) string {
+	var ae *authError
+	if errors.As(err, &ae) {
+		return ae.reason
+	}
+
+	return reasonMalformed
+}
+
+// Refuse is an Authenticate-style refusal for reason, for a caller that
+// refuses a token before any Authenticator sees it (an issuer no writer
+// takes).
+func Refuse(reason string) error { return refuse(reason) }
+
+// WriteAuthError answers a refused token: 503 while discovery has not
+// finished, else 401 with the reason and a WWW-Authenticate challenge.
+func WriteAuthError(w http.ResponseWriter, r *http.Request, err error) {
+	reason := RefusalReason(err)
+	if reason == reasonUnavailable {
+		writeProblem(w, r, http.StatusServiceUnavailable, "authentication is not ready")
+
+		return
+	}
+
+	w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+	if reason == reasonMissing {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+
+	writeProblem(w, r, http.StatusUnauthorized, "invalid bearer token: "+reason)
+}
+
+// TokenIssuer is the iss of r's bearer token, unverified: the push API
+// picks the Authenticator by it. Empty for a missing or malformed token.
+func TokenIssuer(r *http.Request) string {
+	raw, ok := bearer(r)
+	if !ok {
+		return ""
+	}
+
+	_, payload, err := splitJWT(raw)
+	if err != nil {
+		return ""
+	}
+
+	var tc tokenClaims
+	if json.Unmarshal(payload, &tc) != nil {
+		return ""
+	}
+
+	return tc.Issuer
 }
 
 // tokenClaims are the claims read before and after verification.
@@ -251,6 +305,8 @@ func (a *Authenticator) authenticate(r *http.Request) (*Claims, error) {
 		Client:  tc.AZP,
 		Name:    stringClaim(all[a.cfg.NameClaim]),
 		Groups:  stringsClaim(all[a.cfg.GroupsClaim]),
+		Issuer:  tc.Issuer,
+		All:     all,
 	}, nil
 }
 

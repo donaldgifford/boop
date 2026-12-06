@@ -82,15 +82,18 @@ func MatchSchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
 // ImportSchedules is one Schedule per source: import/<source> every
 // source's every, starting ImportWorkflow on boopd-scan's queue, overlap
 // skip (DESIGN-0008 § The three ways in). A pull source pulls, then is
-// checked for stale findings; a push source is only checked.
+// checked for stale findings; a push source has the documents a lost
+// signal left received applied, then is checked.
 func ImportSchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
 	out := make([]*temporal.Schedule, 0, len(cfg.Sources))
 	for _, s := range cfg.Sources {
 		out = append(out, &temporal.Schedule{
-			ID:        workflows.ImportScheduleID(s.Name),
-			Every:     s.Every,
-			Workflow:  workflows.ImportWorkflowName,
-			Args:      []any{&workflows.ImportWorkflowInput{Source: s.Name, Pull: s.Mode == config.SourcePull}},
+			ID:       workflows.ImportScheduleID(s.Name),
+			Every:    s.Every,
+			Workflow: workflows.ImportWorkflowName,
+			Args: []any{&workflows.ImportWorkflowInput{
+				Source: s.Name, Pull: s.Mode == config.SourcePull, Push: s.Mode == config.SourcePush,
+			}},
 			TaskQueue: taskQueue,
 			Priority:  workflows.TaskPriority(workflows.PriorityLow, 0),
 		})

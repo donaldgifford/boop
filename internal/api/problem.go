@@ -60,3 +60,9 @@ func writeTypedProblem(w http.ResponseWriter, r *http.Request, status int, typ, 
 		return
 	}
 }
+
+// WriteProblem writes an RFC 9457 problem response of type about:blank;
+// the push API answers in the API's error shape with it.
+func WriteProblem(w http.ResponseWriter, r *http.Request, status int, detail string) {
+	writeProblem(w, r, status, detail)
+}

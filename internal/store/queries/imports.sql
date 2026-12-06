@@ -159,3 +159,27 @@ SELECT s.name, s.adapter, s.mode, s.last_ok_at, s.last_error, s.last_error_at, s
        (SELECT count(*) FROM findings f WHERE f.source = s.name AND f.state = 'open' AND f.stale)::int AS stale_findings
 FROM sources s
 ORDER BY s.name;
+
+-- name: CountRecentImports :one
+-- CountRecentImports is how many documents a source received after
+-- since: the push API's per_hour cap, read as boopd_import.
+SELECT count(*) FROM imports WHERE source = @source AND received_at > @since;
+
+-- name: GetImportState :one
+-- GetImportState is an import's source, outcome and arrival.
+SELECT id, source, outcome, received_at FROM imports WHERE id = @id;
+
+-- name: GetImportReceivedData :one
+-- GetImportReceivedData is the payload of an import's import.received,
+-- found by its kind and time through events_kind_occurred_idx.
+SELECT data FROM events
+WHERE kind = 'import.received' AND occurred_at = @occurred_at AND key = @key
+LIMIT 1;
+
+-- name: ListPendingImports :many
+-- ListPendingImports is a source's documents still only received before
+-- before, oldest first: pushed documents whose apply has not run.
+SELECT id FROM imports
+WHERE source = @source AND outcome = 'received' AND received_at < @before
+ORDER BY received_at, id
+LIMIT @max_rows;

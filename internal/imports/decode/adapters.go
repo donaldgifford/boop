@@ -73,6 +73,13 @@ var adapters = map[string]Adapter{
 		}
 		return d.Document(), nil
 	}},
+	imports.FormatDependabot: {imports.FormatDependabot, func(b []byte) (*imports.Document, error) {
+		d, err := DecodeDependabot(bytes.NewReader(b))
+		if err != nil {
+			return nil, err
+		}
+		return d.Document(), nil
+	}},
 	imports.FormatBoopd: {imports.FormatBoopd, func(b []byte) (*imports.Document, error) {
 		d, err := DecodeBoopd(bytes.NewReader(b))
 		if err != nil {

@@ -6,7 +6,8 @@
 --
 -- boopd_import is the push endpoint's role (Phase 11): it appends
 -- import.received and inserts the imports row, and nothing else, so it
--- can never write a finding. Like boopd_scan it exists only with
+-- can never write a finding. It reads three columns of imports, to
+-- count a source's recent documents. Like boopd_scan it exists only with
 -- security enabled, so its grants are in grant_scan_roles(), redefined
 -- here.
 
@@ -88,8 +89,10 @@ BEGIN
         GRANT INSERT ON events TO boopd_import;
         -- Append records the key first and reads it back.
         GRANT SELECT, INSERT ON event_keys TO boopd_import;
-        -- ON CONFLICT (id) needs to read the conflict column.
-        GRANT SELECT (id), INSERT ON imports TO boopd_import;
+        -- ON CONFLICT (id) needs to read the conflict column; source
+        -- and received_at count a source's documents in the last hour
+        -- for the push API's per_hour cap.
+        GRANT SELECT (id, source, received_at), INSERT ON imports TO boopd_import;
         granted := granted || 'boopd_import'::text;
     END IF;
     RETURN granted;

@@ -71,7 +71,8 @@ func TestMatchSchedules(t *testing.T) {
 }
 
 // Each source gets import/<source> every source.every on boopd-scan's
-// queue; only a pull source pulls (IMPL-0007 10.8).
+// queue; only a pull source pulls (IMPL-0007 10.8), and only a push
+// source sweeps its pending documents (11.1).
 func TestImportSchedules(t *testing.T) {
 	t.Parallel()
 	cfg := &config.Config{Sources: []*config.Source{
@@ -88,7 +89,7 @@ func TestImportSchedules(t *testing.T) {
 		in    workflows.ImportWorkflowInput
 	}{
 		{"import/osv", 6 * time.Hour, workflows.ImportWorkflowInput{Source: "osv", Pull: true}},
-		{"import/ci-grype", time.Hour, workflows.ImportWorkflowInput{Source: "ci-grype"}},
+		{"import/ci-grype", time.Hour, workflows.ImportWorkflowInput{Source: "ci-grype", Push: true}},
 	} {
 		s := got[i]
 		in, ok := s.Args[0].(*workflows.ImportWorkflowInput)

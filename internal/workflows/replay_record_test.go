@@ -416,3 +416,63 @@ func TestRecordImportHistories(t *testing.T) {
 	waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 	write(ctx, t, srv.Client, run, "import-pull.json")
 }
+
+// TestRecordImportPushHistories writes the ImportPushWorkflow baseline:
+// two documents signalled by the push API, each applied, then the idle
+// wait, during which it is recorded.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordImportPushHistories ./internal/workflows/
+func TestRecordImportPushHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*workflows.ImportPushIdle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.ImportPushWorkflow, workflow.RegisterOptions{Name: workflows.ImportPushWorkflowName})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.ApplyImportInput) (*workflows.ApplyImportResult, error) {
+		return &workflows.ApplyImportResult{Outcome: "applied"}, nil
+	}, activity.RegisterOptions{Name: workflows.ApplyImportActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	id := workflows.ImportPushWorkflowID("ci")
+	opts := client.StartWorkflowOptions{ID: id, TaskQueue: srv.Config.TaskQueue}
+	for _, imp := range []string{"0123456789abcdef01234567", "89abcdef0123456789abcdef"} {
+		if _, err := srv.Client.SignalWithStartWorkflow(ctx, id, workflows.ImportReceivedSignal, imp, opts,
+			workflows.ImportPushWorkflowName, &workflows.ImportPushInput{Source: "ci"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Both applied, the workflow waits out ImportPushIdle; the history is
+	// recorded there, and the run terminated.
+	run := srv.Client.GetWorkflow(ctx, id, "")
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 2 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "import-push.json")
+	if err := srv.Client.TerminateWorkflow(ctx, id, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// completedActivities counts the activities run has completed so far.
+func completedActivities(ctx context.Context, t *testing.T, c client.Client, run client.WorkflowRun) int {
+	t.Helper()
+	n := 0
+	it := c.GetWorkflowHistory(ctx, run.GetID(), run.GetRunID(), false, 0)
+	for it.HasNext() {
+		e, err := it.Next()
+		if err != nil {
+			t.Fatalf("history of %s: %v", run.GetID(), err)
+		}
+		if e.GetEventType() == enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED {
+			n++
+		}
+	}
+	return n
+}

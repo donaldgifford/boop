@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -119,4 +120,61 @@ func (s *Store) Sources(ctx context.Context, since time.Time) ([]db.ListSourcesR
 		return nil, fmt.Errorf("list sources: %w", err)
 	}
 	return rows, nil
+}
+
+// The push API's reads and the apply of a pushed document (IMPL-0007
+// Phase 11).
+
+// RecentImports is how many documents source received after since; the
+// push API reads it as boopd_import for the source's per_hour cap.
+func (s *Store) RecentImports(ctx context.Context, source string, since time.Time) (int, error) {
+	n, err := db.New(s.pool).CountRecentImports(ctx, db.CountRecentImportsParams{Source: source, Since: since})
+	if err != nil {
+		return 0, fmt.Errorf("count the imports of %s: %w", source, err)
+	}
+	return int(n), nil
+}
+
+// ErrImportNotFound is an import the store has no row for.
+var ErrImportNotFound = errors.New("import not found")
+
+// ReceivedImport is an import's import.received payload and its outcome
+// now; ErrImportNotFound when there is no such import.
+func (s *Store) ReceivedImport(ctx context.Context, id string) (*ImportReceived, string, error) {
+	q := db.New(s.pool)
+	row, err := q.GetImportState(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", fmt.Errorf("import %s: %w", id, ErrImportNotFound)
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("read import %s: %w", id, err)
+	}
+	raw, err := q.GetImportReceivedData(ctx, db.GetImportReceivedDataParams{OccurredAt: row.ReceivedAt, Key: ImportReceivedKey(id)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", fmt.Errorf("import %s: no import.received at %s: %w", id, row.ReceivedAt, ErrImportNotFound)
+	}
+	if err != nil {
+		return nil, "", fmt.Errorf("read the import.received of %s: %w", id, err)
+	}
+	d, err := DecodeData(KindImportReceived, raw)
+	if err != nil {
+		return nil, "", fmt.Errorf("decode the import.received of %s: %w", id, err)
+	}
+	rec, ok := d.(*ImportReceived)
+	if !ok {
+		return nil, "", fmt.Errorf("import %s: import.received decodes to %T", id, d)
+	}
+	return rec, row.Outcome, nil
+}
+
+// PendingImports is up to limit of source's imports still only received
+// before before, oldest first.
+func (s *Store) PendingImports(ctx context.Context, source string, before time.Time, limit int) ([]string, error) {
+	ids, err := db.New(s.pool).ListPendingImports(ctx, db.ListPendingImportsParams{
+		Source: source, Before: before, MaxRows: int32(min(max(limit, 0), math.MaxInt32)),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list the pending imports of %s: %w", source, err)
+	}
+	return ids, nil
 }

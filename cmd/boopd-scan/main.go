@@ -19,9 +19,11 @@ limitations under the License.
 // repositories with the read-only scan Apps. It ships in this
 // repository's release as its own image, off by default behind the
 // chart's security.enabled. It also runs the import sources
-// (DESIGN-0008): their Schedules, the pulls and the import command. It
-// holds the scan Apps' keys and the boopd_scan role and never a
-// Renovate App's key; boopd never imports its packages.
+// (DESIGN-0008): their Schedules, the pulls and the import command, and
+// serves the push API (import-api), a role of its own that holds no App
+// key and connects as boopd_import. The worker holds the scan Apps' keys
+// and the boopd_scan role and never a Renovate App's key; boopd never
+// imports its packages.
 package main
 
 import (
@@ -48,6 +50,7 @@ const usage = `usage:
   boopd-scan [version]
   boopd-scan worker --config <file>
   boopd-scan import --config <file> --source <name> --file <path|-> [--repo <owner/name|id>]
+  boopd-scan import-api --config <file>
   boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--tools <dir>] [--max-bytes <n>]
   boopd-scan exec --exit-file <file> [--stdout <file>] -- <command...>
   boopd-scan tools [--dest <dir>]
@@ -74,8 +77,9 @@ var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"match-upload": runMatchUpload,
 	// The database Job's.
 	"tools": runTools,
-	// The importer from a shell (DESIGN-0008).
-	"import": runImport,
+	// The importer from a shell, and the push API (DESIGN-0008).
+	"import":     runImport,
+	"import-api": runImportAPI,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

@@ -298,10 +298,12 @@ type MatchWorkflowInput struct {
 func (v *VulnDB) Version() string { return v.Built.UTC().Format(time.RFC3339) }
 
 // ImportWorkflowInput is ImportWorkflow's input: the source, and whether
-// it pulls (mode pull) or only has its stale check (mode push).
+// it pulls (mode pull) or is pushed to (mode push), whose documents a
+// lost signal left received are applied before the stale check.
 type ImportWorkflowInput struct {
 	Source string
 	Pull   bool
+	Push   bool `json:",omitempty"`
 }
 
 // PullSourceInput is PullSource's input: the source and the pass's time,
@@ -337,6 +339,43 @@ type SourceStaleResult struct {
 // ImportResult is ImportWorkflow's answer: the pull, nil when the source
 // does not pull, and the stale check.
 type ImportResult struct {
-	Pull  *PullSourceResult
-	Stale SourceStaleResult
+	Pull *PullSourceResult
+	// Pending is the push source's sweep; nil for a source that is not
+	// pushed to.
+	Pending *ApplyPendingResult `json:",omitempty"`
+	Stale   SourceStaleResult
+}
+
+// ImportPushInput is ImportPushWorkflow's input: the source, and the
+// import IDs a ContinueAsNew carried over.
+type ImportPushInput struct {
+	Source  string
+	Pending []string `json:",omitempty"`
+}
+
+// ApplyImportInput is ApplyImport's input: the source and the import
+// the push API recorded.
+type ApplyImportInput struct {
+	Source string
+	ID     string
+}
+
+// ApplyImportResult is what ApplyImport did: the outcome, applied or
+// rejected, and whether an earlier apply had already decided it.
+type ApplyImportResult struct {
+	Outcome string
+	Already bool
+}
+
+// ApplyPendingInput is ApplyPendingImports' input: the source, and the
+// time before which a document still only received is applied.
+type ApplyPendingInput struct {
+	Source string
+	Before time.Time
+}
+
+// ApplyPendingResult is what a sweep applied and rejected.
+type ApplyPendingResult struct {
+	Applied  int
+	Rejected int
 }

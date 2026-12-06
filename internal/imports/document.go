@@ -50,6 +50,9 @@ const (
 	FormatSARIF     = "sarif"
 	FormatOSV       = "osv"
 	FormatBoopd     = "boopd"
+	// FormatDependabot is GitHub's Dependabot alerts, as the
+	// github-dependabot pull source writes them.
+	FormatDependabot = "github-dependabot"
 )
 
 // Document is one decoded document in boopd's terms.
