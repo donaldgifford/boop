@@ -13,6 +13,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/stub-scanner /usr/local/bin/stub-scanner
+# The commands boopd's runners name (internal/scan/{syft,grype,trivy}).
+COPY --from=build /out/stub-scanner /syft
+COPY --from=build /out/stub-scanner /grype
+COPY --from=build /out/stub-scanner /usr/local/bin/trivy
 COPY internal/scan/testdata/syft/ /fixtures/syft/
 COPY internal/scan/testdata/grype/ /fixtures/grype/
 COPY internal/scan/testdata/trivy/ /fixtures/trivy/
