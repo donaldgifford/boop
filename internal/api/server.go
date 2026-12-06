@@ -64,6 +64,13 @@ type Reader interface {
 	// read only when operator is set. Components, Scans and SBOM read one
 	// repository the caller has checked is visible.
 	Findings(ctx context.Context, scope store.Scope, operator bool, p *db.ListFindingsParams) ([]db.ListFindingsRow, error)
+
+	// The effect reads (DESIGN-0009): a page's branch effects, the open
+	// findings by bucket and severity, and a repository's newest effect
+	// set (store.ErrNotFound for none).
+	BranchEffects(ctx context.Context, repoIDs []int64, branches []string) (*store.BranchEffects, error)
+	BucketCounts(ctx context.Context, scope store.Scope, repoID *int64) ([]db.BucketCountsRow, error)
+	EffectSet(ctx context.Context, repoID int64) (*db.LatestEffectSetRow, error)
 	FindingReports(ctx context.Context, scope store.Scope, operator bool, id int64) ([]db.ListFindingReportsRow, error)
 	Advisory(ctx context.Context, scope store.Scope, name string) (*store.AdvisoryDetail, error)
 	Components(ctx context.Context, p *db.ListComponentsParams) ([]db.Component, error)

@@ -880,7 +880,7 @@ What each proposed update fixes, shown in boopd only.
 - [x] 12.6 The fleet-wide cache keyed `(purl, db_version)`, and its
   retention.
 - [x] 12.7 The event `effects.computed`, its apply and rebuild.
-- [ ] 12.8 API: `fixes` and `introduces` on `/pull-requests`,
+- [x] 12.8 API: `fixes` and `introduces` on `/pull-requests`,
   `/updates` and `/dashboard-items`; `bucket` and `fixed_by` on
   `/findings`; `/repositories/{id}/security`; counts on `/estate` and
   a series on `/estate/series`; `sort=severity`.

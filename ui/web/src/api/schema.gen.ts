@@ -54,7 +54,8 @@ export interface paths {
         /**
          * One metric over time, in daily or hourly buckets.
          * @description `1d` is hourly; longer ranges are daily. `runs` carries the count
-         *     per outcome in `by`; the other metrics carry only `value`.
+         *     per outcome in `by`, `findings_by_bucket` the open findings per
+         *     bucket (DESIGN-0009); the other metrics carry only `value`.
          */
         get: operations["getEstateSeries"];
         put?: never;
@@ -219,6 +220,29 @@ export interface paths {
         };
         /** The repository's scans and imports, newest first. */
         get: operations["listRepositoryScans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repositories/{id}/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository's open findings in the four buckets, with the top items of each.
+         * @description Each open vulnerability finding with a purl is in one bucket
+         *     (DESIGN-0009 § Buckets for a finding): fixed-by-open-pr,
+         *     fixed-by-waiting-update, fix-not-proposed or no-fix. Empty until
+         *     the effects are first computed; 404 with effects off.
+         */
+        get: operations["getRepositorySecurity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -730,6 +754,7 @@ export interface components {
          *     - sbom.stored: SBOMStoredData
          *     - findings.synced: FindingsSyncedData
          *     - advisory.updated: AdvisoryUpdatedData
+         *     - effects.computed: EffectsComputedData
          * @example run.finished
          */
         EventKind: string;
@@ -779,6 +804,8 @@ export interface components {
             top_packages: components["schemas"]["Package"][];
             /** @description Open pull requests by Renovate manager, most first. */
             ecosystems: components["schemas"]["Bucket"][];
+            /** @description Open findings by FindingBucket and severity, in bucket order; absent with effects off (DESIGN-0009). */
+            findings_by_bucket?: components["schemas"]["BucketCounts"][];
         };
         /** @description A labelled count. */
         Bucket: {
@@ -980,6 +1007,7 @@ export interface components {
             purl_from?: string | null;
             purl_to?: string | null;
             run_id?: string;
+            effect?: components["schemas"]["UpdateEffect"];
         };
         /** @description A page of update items. */
         UpdateList: {
@@ -1012,11 +1040,15 @@ export interface components {
             updated_at: string;
             /** @description The updates on the pull request's branch. */
             updates: components["schemas"]["Update"][];
+            fixes?: components["schemas"]["EffectCounts"];
+            introduces?: components["schemas"]["EffectCounts"];
         };
-        /** @description A pull request with its timeline. */
+        /** @description A pull request with its timeline and, with effects on, the advisories its updates fix and introduce. */
         PullRequestDetail: components["schemas"]["PullRequest"] & {
             /** @description The pull request's events, oldest first. */
             timeline: components["schemas"]["Event"][];
+            /** @description Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place. */
+            effects?: components["schemas"]["AdvisoryEffect"][];
         };
         /** @description A page of pull request items. */
         PullRequestList: {
@@ -1044,6 +1076,7 @@ export interface components {
             /** Format: date-time */
             ticked_at?: string | null;
             ticked_by?: string | null;
+            effect?: components["schemas"]["UpdateEffect"];
         };
         /** @description A page of dashboard item items. */
         DashboardItemList: {
@@ -1384,6 +1417,29 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** @description A repository's update effects and finding buckets at a database (effects.computed). */
+        EffectsComputedData: {
+            v: number;
+            db_version: string;
+            /** Format: date-time */
+            computed_at: string;
+            /** @description The digest of the answer; a pass that computes the same appends nothing. */
+            digest: string;
+            /** @description Each update's effect state. */
+            updates?: {
+                [key: string]: unknown;
+            }[];
+            effects?: {
+                [key: string]: unknown;
+            }[];
+            buckets?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Open findings per bucket. */
+            counts?: {
+                [key: string]: number;
+            };
+        };
         /**
          * @description Open enum: applied, rejected.
          * @example applied
@@ -1564,6 +1620,78 @@ export interface components {
          */
         FixState: string;
         /**
+         * @description Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding).
+         * @example fixed-by-open-pr
+         */
+        FindingBucket: string;
+        /**
+         * @description Open enum: fixes, fixes-unreported, introduces, remains.
+         * @example fixes
+         */
+        Effect: string;
+        /** @description Distinct advisories by severity. */
+        EffectCounts: {
+            critical: number;
+            high: number;
+            medium: number;
+            low: number;
+            unknown: number;
+            total: number;
+        };
+        /**
+         * @description What an update, or the updates on a dashboard item's branch, fix
+         *     and introduce. `state` is unknown when a side's purl could not be
+         *     matched yet, or the branch's updates are not known; the counts are
+         *     then what is known.
+         */
+        UpdateEffect: {
+            /**
+             * @description Open enum: known, unknown.
+             * @example known
+             */
+            state: string;
+            fixes: components["schemas"]["EffectCounts"];
+            introduces: components["schemas"]["EffectCounts"];
+        };
+        /** @description One advisory's effect of one update. */
+        AdvisoryEffect: {
+            package_file: string;
+            package_name: string;
+            advisory_id: string;
+            effect: components["schemas"]["Effect"];
+            severity: components["schemas"]["Severity"];
+        };
+        /** @description The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets. */
+        FixedBy: {
+            branch: string;
+            pr_number?: number | null;
+        };
+        /** @description One bucket's open findings by severity. */
+        BucketCounts: {
+            bucket: components["schemas"]["FindingBucket"];
+            counts: components["schemas"]["EffectCounts"];
+        };
+        /** @description A repository's open findings by bucket (DESIGN-0009). */
+        RepositorySecurity: {
+            /** Format: int64 */
+            repo_id: number;
+            /**
+             * Format: date-time
+             * @description When its effects were last computed; null for never.
+             */
+            computed_at?: string | null;
+            /** @description The vulnerability database they were computed against. */
+            db_version?: string | null;
+            /** @description The four buckets in order, each with its counts and its most severe open findings, at most 5. */
+            buckets: components["schemas"]["SecurityBucket"][];
+        };
+        /** @description One bucket of a repository's findings. */
+        SecurityBucket: {
+            bucket: components["schemas"]["FindingBucket"];
+            counts: components["schemas"]["EffectCounts"];
+            top: components["schemas"]["Finding"][];
+        };
+        /**
          * @description Open enum: direct, transitive, unknown.
          * @example direct
          */
@@ -1606,6 +1734,9 @@ export interface components {
             first_seen_at: string;
             /** Format: date-time */
             last_seen_at: string;
+            /** @description The open finding's FindingBucket; null until effects are computed, or for a finding without a purl. */
+            bucket?: string | null;
+            fixed_by?: components["schemas"]["FixedBy"];
         };
         /** @description A page of finding items. */
         FindingList: {
@@ -1864,7 +1995,7 @@ export interface operations {
     getEstateSeries: {
         parameters: {
             query: {
-                /** @description Open enum: open_prs, runs, waiting, merged. */
+                /** @description Open enum: open_prs, runs, waiting, merged, findings_by_bucket. */
                 metric: string;
                 /** @description Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404. */
                 owner?: components["parameters"]["Owner"];
@@ -2192,6 +2323,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getRepositorySecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The buckets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySecurity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
     recheckRepository: {
         parameters: {
             query?: never;
@@ -2305,6 +2463,12 @@ export interface operations {
                 label?: string;
                 /** @description A package URL; with a version it matches exactly, without one every version. */
                 purl?: components["parameters"]["Purl"];
+                /** @description Only pull requests that fix a finding of this Severity or worse (DESIGN-0009). */
+                fixes_severity?: components["schemas"]["Severity"];
+                /** @description Only pull requests that do (true) or do not (false) introduce an advisory. */
+                introduces?: boolean;
+                /** @description opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened. */
+                sort?: "opened" | "severity";
                 /** @description The next_cursor of the previous page. */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. */
@@ -2648,6 +2812,8 @@ export interface operations {
                 kev?: boolean;
                 /** @description Only findings in this FixState. */
                 fix_state?: components["schemas"]["FixState"];
+                /** @description Only open findings in this FindingBucket (DESIGN-0009). */
+                bucket?: components["schemas"]["FindingBucket"];
                 /** @description Only findings tied to no repository. Operators only; anyone else gets an empty list. */
                 unattached?: boolean;
                 /** @description The next_cursor of the previous page. */

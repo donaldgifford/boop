@@ -796,9 +796,14 @@ security {
 `/api/v1/capabilities` reports each feature on only when the
 configuration that runs it is present: `findings` with this block on;
 `scans` with it, an App of role `scan`, the `scans` block and a tree
-runner; `imports` with it and a `source` block; `effects`, `images`,
-`policy` and `assessment` with their own blocks, which later phases of
-IMPL-0007 add.
+runner; `imports` with it and a `source` block; `effects` with scans
+and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
+updates' purls against that runner's database, and the boopd worker
+asks for a pass after a run that changed them); `images`, `policy` and
+`assessment` with their own blocks, which later phases of IMPL-0007
+add. The effect cache in `purl_matches` is pruned by the `effects`
+maintenance rule a day after its database is superseded, and the
+per-repository effect history after `store.retention.scans`.
 
 ## Secrets
 

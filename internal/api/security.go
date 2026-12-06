@@ -70,7 +70,7 @@ func (s *server) ListFindings(ctx context.Context, req gen.ListFindingsRequestOb
 
 	q := &db.ListFindingsParams{
 		RepoID: p.Repo, Kind: nonEmpty(p.Kind), State: nonEmpty(p.State), Source: nonEmpty(p.Source),
-		Advisory: nonEmpty(p.Advisory), Kev: p.Kev, FixState: nonEmpty(p.FixState),
+		Advisory: nonEmpty(p.Advisory), Kev: p.Kev, FixState: nonEmpty(p.FixState), Bucket: nonEmpty(p.Bucket),
 		Unattached: p.Unattached != nil && *p.Unattached, Lim: limit + 1,
 	}
 	if p.Severity != nil && *p.Severity != "" {

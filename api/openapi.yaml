@@ -93,13 +93,14 @@ paths:
       summary: One metric over time, in daily or hourly buckets.
       description: |
         `1d` is hourly; longer ranges are daily. `runs` carries the count
-        per outcome in `by`; the other metrics carry only `value`.
+        per outcome in `by`, `findings_by_bucket` the open findings per
+        bucket (DESIGN-0009); the other metrics carry only `value`.
       tags: [estate]
       parameters:
         - name: metric
           in: query
           required: true
-          description: "Open enum: open_prs, runs, waiting, merged."
+          description: "Open enum: open_prs, runs, waiting, merged, findings_by_bucket."
           schema:
             type: string
             examples: [open_prs]
@@ -385,6 +386,33 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /repositories/{id}/security:
+    get:
+      operationId: getRepositorySecurity
+      summary: The repository's open findings in the four buckets, with the top items of each.
+      description: |
+        Each open vulnerability finding with a purl is in one bucket
+        (DESIGN-0009 § Buckets for a finding): fixed-by-open-pr,
+        fixed-by-waiting-update, fix-not-proposed or no-fix. Empty until
+        the effects are first computed; 404 with effects off.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/RepositoryID"
+      responses:
+        "200":
+          description: The buckets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositorySecurity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /repositories/{id}/recheck:
     post:
       operationId: recheckRepository
@@ -511,6 +539,22 @@ paths:
           schema:
             type: string
         - $ref: "#/components/parameters/Purl"
+        - name: fixes_severity
+          in: query
+          description: Only pull requests that fix a finding of this Severity or worse (DESIGN-0009).
+          schema:
+            $ref: "#/components/schemas/Severity"
+        - name: introduces
+          in: query
+          description: Only pull requests that do (true) or do not (false) introduce an advisory.
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: "opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened."
+          schema:
+            type: string
+            enum: [opened, severity]
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -884,6 +928,11 @@ paths:
           description: Only findings in this FixState.
           schema:
             $ref: "#/components/schemas/FixState"
+        - name: bucket
+          in: query
+          description: Only open findings in this FindingBucket (DESIGN-0009).
+          schema:
+            $ref: "#/components/schemas/FindingBucket"
         - name: unattached
           in: query
           description: Only findings tied to no repository. Operators only; anyone else gets an empty list.
@@ -1340,6 +1389,7 @@ components:
         - sbom.stored: SBOMStoredData
         - findings.synced: FindingsSyncedData
         - advisory.updated: AdvisoryUpdatedData
+        - effects.computed: EffectsComputedData
       type: string
       examples: [run.finished]
     ComponentState:
@@ -1434,6 +1484,11 @@ components:
           description: Open pull requests by Renovate manager, most first.
           items:
             $ref: "#/components/schemas/Bucket"
+        findings_by_bucket:
+          type: array
+          description: Open findings by FindingBucket and severity, in bucket order; absent with effects off (DESIGN-0009).
+          items:
+            $ref: "#/components/schemas/BucketCounts"
     Bucket:
       description: A labelled count.
       type: object
@@ -1780,6 +1835,8 @@ components:
           type: [string, "null"]
         run_id:
           type: string
+        effect:
+          $ref: "#/components/schemas/UpdateEffect"
     UpdateList:
       description: A page of update items.
       type: object
@@ -1837,8 +1894,12 @@ components:
           description: The updates on the pull request's branch.
           items:
             $ref: "#/components/schemas/Update"
+        fixes:
+          $ref: "#/components/schemas/EffectCounts"
+        introduces:
+          $ref: "#/components/schemas/EffectCounts"
     PullRequestDetail:
-      description: A pull request with its timeline.
+      description: A pull request with its timeline and, with effects on, the advisories its updates fix and introduce.
       allOf:
         - $ref: "#/components/schemas/PullRequest"
         - type: object
@@ -1849,6 +1910,11 @@ components:
               description: The pull request's events, oldest first.
               items:
                 $ref: "#/components/schemas/Event"
+            effects:
+              type: array
+              description: Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place.
+              items:
+                $ref: "#/components/schemas/AdvisoryEffect"
     PullRequestList:
       description: A page of pull request items.
       type: object
@@ -1898,6 +1964,8 @@ components:
           format: date-time
         ticked_by:
           type: [string, "null"]
+        effect:
+          $ref: "#/components/schemas/UpdateEffect"
     DashboardItemList:
       description: A page of dashboard item items.
       type: object
@@ -2514,6 +2582,42 @@ components:
           items:
             type: object
             additionalProperties: true
+    EffectsComputedData:
+      description: A repository's update effects and finding buckets at a database (effects.computed).
+      type: object
+      required: [v, db_version, computed_at, digest]
+      properties:
+        v:
+          type: integer
+        db_version:
+          type: string
+        computed_at:
+          type: string
+          format: date-time
+        digest:
+          type: string
+          description: The digest of the answer; a pass that computes the same appends nothing.
+        updates:
+          type: array
+          description: Each update's effect state.
+          items:
+            type: object
+            additionalProperties: true
+        effects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        buckets:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        counts:
+          type: object
+          description: Open findings per bucket.
+          additionalProperties:
+            type: integer
     ImportOutcome:
       description: "Open enum: applied, rejected."
       type: string
@@ -2748,6 +2852,114 @@ components:
       description: "Open enum: fixed, not-fixed, wont-fix, unknown."
       type: string
       examples: [fixed]
+    FindingBucket:
+      description: "Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding)."
+      type: string
+      examples: [fixed-by-open-pr]
+    Effect:
+      description: "Open enum: fixes, fixes-unreported, introduces, remains."
+      type: string
+      examples: [fixes]
+    EffectCounts:
+      description: Distinct advisories by severity.
+      type: object
+      required: [critical, high, medium, low, unknown, total]
+      properties:
+        critical:
+          type: integer
+        high:
+          type: integer
+        medium:
+          type: integer
+        low:
+          type: integer
+        unknown:
+          type: integer
+        total:
+          type: integer
+    UpdateEffect:
+      description: |
+        What an update, or the updates on a dashboard item's branch, fix
+        and introduce. `state` is unknown when a side's purl could not be
+        matched yet, or the branch's updates are not known; the counts are
+        then what is known.
+      type: object
+      required: [state, fixes, introduces]
+      properties:
+        state:
+          description: "Open enum: known, unknown."
+          type: string
+          examples: [known]
+        fixes:
+          $ref: "#/components/schemas/EffectCounts"
+        introduces:
+          $ref: "#/components/schemas/EffectCounts"
+    AdvisoryEffect:
+      description: One advisory's effect of one update.
+      type: object
+      required: [package_file, package_name, advisory_id, effect, severity]
+      properties:
+        package_file:
+          type: string
+        package_name:
+          type: string
+        advisory_id:
+          type: string
+        effect:
+          $ref: "#/components/schemas/Effect"
+        severity:
+          $ref: "#/components/schemas/Severity"
+    FixedBy:
+      description: The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets.
+      type: object
+      required: [branch]
+      properties:
+        branch:
+          type: string
+        pr_number:
+          type: [integer, "null"]
+    BucketCounts:
+      description: One bucket's open findings by severity.
+      type: object
+      required: [bucket, counts]
+      properties:
+        bucket:
+          $ref: "#/components/schemas/FindingBucket"
+        counts:
+          $ref: "#/components/schemas/EffectCounts"
+    RepositorySecurity:
+      description: A repository's open findings by bucket (DESIGN-0009).
+      type: object
+      required: [repo_id, buckets]
+      properties:
+        repo_id:
+          type: integer
+          format: int64
+        computed_at:
+          type: [string, "null"]
+          format: date-time
+          description: When its effects were last computed; null for never.
+        db_version:
+          type: [string, "null"]
+          description: The vulnerability database they were computed against.
+        buckets:
+          type: array
+          description: The four buckets in order, each with its counts and its most severe open findings, at most 5.
+          items:
+            $ref: "#/components/schemas/SecurityBucket"
+    SecurityBucket:
+      description: One bucket of a repository's findings.
+      type: object
+      required: [bucket, counts, top]
+      properties:
+        bucket:
+          $ref: "#/components/schemas/FindingBucket"
+        counts:
+          $ref: "#/components/schemas/EffectCounts"
+        top:
+          type: array
+          items:
+            $ref: "#/components/schemas/Finding"
     ComponentScope:
       description: "Open enum: direct, transitive, unknown."
       type: string
@@ -2810,6 +3022,11 @@ components:
         last_seen_at:
           type: string
           format: date-time
+        bucket:
+          type: [string, "null"]
+          description: The open finding's FindingBucket; null until effects are computed, or for a finding without a purl.
+        fixed_by:
+          $ref: "#/components/schemas/FixedBy"
     FindingList:
       description: A page of finding items.
       type: object
