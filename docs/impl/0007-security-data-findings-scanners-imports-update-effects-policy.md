@@ -1325,6 +1325,26 @@ the homelab.
   `prConcurrentLimit: 1` does not block a release, a repository's own
   package rule still applies, and a repository that sets approval
   itself is reported as not enforced).
+  Note (2026-12-06): done but for the run against GitHub. Replay
+  history `repo-security-policy.json`;
+  golden rules in `internal/config/testdata/policy`.
+  `TestRenovate_PolicyGateDryRun` (`just e2e-renovate`) runs the pinned
+  Renovate in dry run on its local platform with three candidates and
+  two slots: the two released branches resolve without approval and the
+  held one needs it, the forced limit (3) beats the repository's own
+  `prConcurrentLimit: 1`, and the repository's own package rule labels
+  every branch. The local platform opens no pull requests and has no
+  dashboard, so pull requests for the release set, Pending Approval and
+  a tick are shown on boopd's side instead: `released_by = tick` in
+  `TestPolicy_FactsPlansAndReleases` (store, integration), and not
+  enforced in `TestPlanRun_PolicyNotEnforced` and the probe's
+  `TestParseConfig_OwnApproval`.
+  Blocked: the run against GitHub (pull requests for exactly the
+  release set, the rest under Pending Approval, a tick releasing one)
+  needs a real App and a scratch repository: Renovate's local platform
+  has neither pull requests nor a dashboard, and `test/fakegithub` does
+  not serve what Renovate needs to run against it. It belongs with a
+  person's check like 7.9.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1335,6 +1355,20 @@ the homelab.
   recorded reason.
 - A policy set to `off` produces a run config byte-identical to
   today's.
+
+Note (2026-12-06): the second and third hold; the first holds as far
+as Renovate's local platform goes. `TestRenovate_PolicyGateDryRun`
+shows Renovate resolving exactly the release set without approval and
+the rest needing it; that Renovate then opens pull requests only for
+those is its documented approval behaviour, not exercised against
+GitHub here (15.11, Blocked). `TestPlanRun_PolicyFallbacks` runs each
+of the four fallbacks (and a missing database version) as annotate with
+no gate, no forced option and no policy rule, and records and counts
+the reason; `TestRunRenovate_PolicyConfig` shows a fallback's run
+config byte-identical to one without a policy. `TestPlanRun_PolicyOff`
+shows `off` and `annotate` asking for nothing and planning nothing, and
+`TestRunRenovate_PolicyConfig` and `TestBuildEnv_Policy` that a run
+without a policy builds today's config byte for byte.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

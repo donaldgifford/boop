@@ -147,10 +147,12 @@ e2e-ui: k3d-up ui-docker-build
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" BOOPD_E2E_UI=1 \
         go test -v -count=1 -timeout 25m -tags e2e -run TestUI_Playwright ./test/e2e/...
 
-# TestRenovate_GeneratedRuleDryRun (IMPL-0007 13.7): the chart's pinned
-# Renovate, in dry run on its local platform, proves a generated package
-# rule labels exactly its update. Needs Docker and the npm registry; no
-# cluster, and nothing is written to GitHub.
+# TestRenovate_GeneratedRuleDryRun (IMPL-0007 13.7) and
+# TestRenovate_PolicyGateDryRun (15.11): the chart's pinned Renovate, in
+# dry run on its local platform, proves a generated package rule labels
+# exactly its update, and a gate policy's config releases exactly its
+# release set past the repository's own limit. Needs Docker and the npm
+# registry; no cluster, and nothing is written to GitHub.
 # Run the pinned Renovate over a fixture with boopd's generated rules
 [group('test')]
 e2e-renovate:
@@ -158,7 +160,7 @@ e2e-renovate:
     set -euo pipefail
     image="$(sed -n 's/^    image: \(ghcr.io\/renovatebot\/renovate:.*\)$/\1/p' charts/boopd/values.yaml)"
     docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
-    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run TestRenovate_GeneratedRuleDryRun ./test/e2e/...
+    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate)DryRun' ./test/e2e/...
 
 # Delete the k3d cluster the e2e suite runs in
 [group('test')]
