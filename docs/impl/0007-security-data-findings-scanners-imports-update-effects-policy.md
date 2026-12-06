@@ -2083,8 +2083,23 @@ state. The pinned screenshots (`just ui-visual`) did not run.
   pods or the runs'. `scanning.md` says to add them to
   `resourceQuota.extraPods` or split the namespaces; the chart should
   count them.
-- [ ] 21.9 `CLAUDE.md`: the layout table, the roles and the
+- [x] 21.9 `CLAUDE.md`: the layout table, the roles and the
   configuration contract.
+  Note (2026-12-06): the layout gains `internal/artifacts`,
+  `internal/findings`, `internal/scan` (and its runners, `scanrun`,
+  `registry`), `internal/imports` (and `decode`, `osv`, `dependabot`,
+  `importrun`, `api`), `internal/effects`, `internal/images`,
+  `internal/policy`, `internal/assess` (and `assessrun`),
+  `internal/classify`, `images/boop-trivy`, `test/stub-scanner`,
+  `docs/scanning.md` and `docs/policy.md`, each checked with `ls`, and
+  the boopd-scan subcommands and workflows. The contract gains the scan
+  worker (its queue, `BOOPD_SCAN_IMAGE`, `scan-dsn`, the scan Apps'
+  keys, the artifacts credential and its copy in the scan namespace,
+  the pull credentials, the classifier keys), the push API and
+  `security.trivyImage`; Releases the two images and the archives'
+  second binary; Workflows `just e2e-renovate` and `just
+  test-scanners`. In "Decisions already made", only "not built yet"
+  became built through Phase 21, with Phase 22's rollouts a person's.
 - [ ] 21.10 Design statuses moved to Implemented as each milestone's
   rollout completes.
 <!--docz:tasks:end-->
