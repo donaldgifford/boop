@@ -26,6 +26,7 @@ jobs:
       renovate: ${{ steps.filter.outputs.renovate }}
       ui: ${{ steps.filter.outputs.ui }}
       api: ${{ steps.filter.outputs.api }}
+      scanners: ${{ steps.filter.outputs.scanners }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
@@ -55,6 +56,11 @@ jobs:
               - 'api/**'
               - 'internal/api/**'
               - 'internal/store/**'
+            scanners:
+              - 'internal/scan/**'
+              - 'internal/findings/**'
+              - 'images/boop-trivy/**'
+              - 'examples/boopd.hcl'
 
   labeler:
     name: Label PR
@@ -290,15 +296,18 @@ jobs:
       # charts/boopd with the boopd image and the stubs (IMPL-0001 7.8);
       # the store e2e adds Postgres and the mock issuer (IMPL-0005 14.1).
       # The store setup e2e (IMPL-0008) runs postgres:18.4, the chart's
-      # store.setup.image, as the server and in the setup Job.
+      # store.setup.image, as the server and in the setup Job. The
+      # security e2e (IMPL-0007 21.1 to 21.3) adds boopd-scan, the stub
+      # scanner as every runner, and Garage, which the node pulls.
       # One image per import: a batch import has left stale images.
       - name: Build and import the boopd and stub images
         run: |
-          docker buildx bake --load boopd stub-renovate stub-github stub-oidc
+          docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner
           docker pull --quiet postgres:17.12-alpine
           docker pull --quiet postgres:18.4
           for image in ghcr.io/donaldgifford/boopd-stub-renovate:dev ghcr.io/donaldgifford/boopd-stub-github:dev \
-            ghcr.io/donaldgifford/boopd-stub-oidc:dev postgres:17.12-alpine postgres:18.4 ghcr.io/donaldgifford/boopd:dev; do
+            ghcr.io/donaldgifford/boopd-stub-oidc:dev postgres:17.12-alpine postgres:18.4 ghcr.io/donaldgifford/boopd:dev \
+            ghcr.io/donaldgifford/boopd-scan:dev ghcr.io/donaldgifford/boopd-stub-scanner:dev; do
             k3d image import "$image" --cluster boop
           done
 
@@ -362,13 +371,17 @@ jobs:
           bun install --frozen-lockfile
           bunx playwright install --with-deps chromium
 
+      # The seeded store runs a scan, effects, a policy plan and an
+      # assessment (IMPL-0007 21.4), so boopd-scan and the stub scanner
+      # join the stack.
       - name: Build and import the images
         run: |
-          docker buildx bake --load boopd stub-renovate stub-github stub-oidc ui-dev
+          docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner ui-dev
           docker pull --quiet postgres:17.12-alpine
           for image in ghcr.io/donaldgifford/boopd-stub-renovate:dev ghcr.io/donaldgifford/boopd-stub-github:dev \
             ghcr.io/donaldgifford/boopd-stub-oidc:dev postgres:17.12-alpine ghcr.io/donaldgifford/boopd:dev \
-            ghcr.io/donaldgifford/boopd-ui:dev; do
+            ghcr.io/donaldgifford/boopd-ui:dev ghcr.io/donaldgifford/boopd-scan:dev \
+            ghcr.io/donaldgifford/boopd-stub-scanner:dev; do
             k3d image import "$image" --cluster boop
           done
 
@@ -389,6 +402,34 @@ jobs:
             ui/playwright-report
             ui/test-results
           retention-days: 7
+
+  # The real scanner images against the fixture trees (IMPL-0007 21.5,
+  # OQ5): the runners examples/boopd.hcl pins, with boop-trivy built
+  # here, run as boopd runs them and parsed by boopd's parsers. Grype
+  # matches against the database of the day, so this job does not gate
+  # merges; the e2e jobs above run the stub scanner and do.
+  real-scanners:
+    name: Real Scanners (non-gating)
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.scanners == 'true' || needs.changes.outputs.workflows == 'true'
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build boop-trivy
+        run: docker buildx bake --load boop-trivy
+
+      - name: Run the real scanners over the fixture trees
+        run: go test -v -count=1 -timeout 20m -tags scanners -run TestRealScanners ./internal/scan/
 
   security:
     name: Security Scan
