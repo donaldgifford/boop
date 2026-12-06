@@ -2126,6 +2126,41 @@ components:
           type: [string, "null"]
         effect:
           $ref: "#/components/schemas/UpdateEffect"
+        held:
+          $ref: "#/components/schemas/HeldPosition"
+    HeldPosition:
+      description: >-
+        Where a gate policy holds a dashboard item's branch: its entry in
+        the held queue of the repository's newest plan, which ran under gate
+        (DESIGN-0010 § Explaining a decision, DESIGN-0013 § Waiting).
+        Absent with the policy capability off, when the newest plan did not
+        run under gate, or when the branch is not among the held entries it
+        lists.
+      type: object
+      required: [tier, reason, ahead, free, planned_at]
+      properties:
+        tier:
+          $ref: "#/components/schemas/PolicyTier"
+        reason:
+          type: string
+          description: "Why the branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher."
+        ahead:
+          type: integer
+          minimum: 0
+          description: How many wait ahead of it in its tier.
+        free:
+          type: integer
+          minimum: 0
+          description: Slots the plan left free.
+        advisories:
+          type: array
+          description: The advisories that set the tier, most severe first.
+          items:
+            type: string
+        planned_at:
+          type: string
+          format: date-time
+          description: When the plan was recorded.
     DashboardItemList:
       description: A page of dashboard item items.
       type: object

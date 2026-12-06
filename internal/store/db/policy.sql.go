@@ -47,6 +47,53 @@ func (q *Queries) DeleteOldPolicyPlans(ctx context.Context, arg DeleteOldPolicyP
 	return err
 }
 
+const latestGatePlans = `-- name: LatestGatePlans :many
+SELECT p.repo_id, p.planned_at, p.free, p.held
+FROM (
+    SELECT DISTINCT ON (x.repo_id) x.repo_id, x.planned_at, x.effective_mode, x.free, x.held
+    FROM policy_plans x
+    WHERE x.repo_id = ANY($1::bigint[])
+    ORDER BY x.repo_id, x.planned_at DESC
+) p
+WHERE p.effective_mode = 'gate'
+ORDER BY p.repo_id
+`
+
+type LatestGatePlansRow struct {
+	RepoID    int64
+	PlannedAt time.Time
+	Free      int32
+	Held      json.RawMessage
+}
+
+// The newest plan of each of @repo_ids that ran under gate, with its
+// held queue, for the held positions on /dashboard-items. A repository
+// whose newest plan ran under another mode has no row.
+func (q *Queries) LatestGatePlans(ctx context.Context, repoIds []int64) ([]LatestGatePlansRow, error) {
+	rows, err := q.db.Query(ctx, latestGatePlans, repoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestGatePlansRow
+	for rows.Next() {
+		var i LatestGatePlansRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.PlannedAt,
+			&i.Free,
+			&i.Held,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const latestPolicyPlan = `-- name: LatestPolicyPlan :one
 SELECT repo_id, planned_at, run_id, policy, mode, effective_mode, fallback_reason, not_enforced,
        slots, reserved, overflow, open, open_security, free, released, held, held_total, unplanned

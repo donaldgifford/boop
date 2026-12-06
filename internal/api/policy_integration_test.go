@@ -66,6 +66,20 @@ func policyEvents() []store.Event {
 				URL: "https://github.com/x/y/pull/9", OpenedAt: &opened, UpdatedAt: opened,
 			},
 		},
+		{
+			Key: "dash:1:policy", OccurredAt: ago(50 * time.Minute), Kind: store.KindDashboardUpdated, Source: store.SourceWebhook,
+			InstallationID: 10, RepoID: 1, Summary: "dashboard updated",
+			Data: &store.DashboardUpdated{V: 1, Items: []store.DashboardItem{
+				{
+					Marker: "approve-branch", Branch: "renovate/react-18.x", Section: "pending-approval",
+					Title: "Update react to v18", Deps: []string{"react"},
+				},
+				{
+					Marker: "approve-branch", Branch: "renovate/net2", Section: "pending-approval",
+					Title: "Update net2", Deps: []string{"net2"},
+				},
+			}},
+		},
 		planned(3, 20, "run-ledger", ago(time.Hour), &store.PolicyPlanned{
 			V: 1, RunID: "run-ledger", Policy: "gated", Mode: "gate", EffectiveMode: "annotate",
 			FallbackReason: policy.FallbackFindingsStale,
@@ -196,6 +210,22 @@ func TestAPI_Policy(t *testing.T) {
 		}
 	})
 
+	t.Run("held positions on dashboard items", func(t *testing.T) {
+		got := get[gen.DashboardItemList](t, a, "/dashboard-items?repo=1", a.platform)
+		held := map[string]*gen.HeldPosition{}
+		for i := range got.Items {
+			held[got.Items[i].Branch] = got.Items[i].Held
+		}
+		h, ok := held["renovate/net2"]
+		if !ok || h == nil || h.Tier != "high" || h.Reason != "no-slot" || h.Ahead != 1 || h.Free != 0 || h.PlannedAt.IsZero() {
+			t.Fatalf("net2 held = %+v", h)
+		}
+		// Not in the held queue: no position.
+		if h, ok := held["renovate/react-18.x"]; !ok || h != nil {
+			t.Errorf("react held = %+v (listed %v), want none", h, ok)
+		}
+	})
+
 	t.Run("tier and released_by on pull requests", func(t *testing.T) {
 		got := get[gen.PullRequestList](t, a, "/pull-requests?released_by=policy", a.platform)
 		if len(got.Items) != 1 || got.Items[0].Number != 9 || got.Items[0].Tier == nil || *got.Items[0].Tier != "critical" ||
@@ -226,5 +256,20 @@ func TestAPI_PolicyNone(t *testing.T) {
 	}
 	if rp := get[gen.RepositoryPolicy](t, a, "/repositories/1/policy", a.platform); rp.Policy != nil || rp.Plan != nil {
 		t.Errorf("repository policy = %+v", rp)
+	}
+}
+
+// With the policy capability off a held branch's dashboard item carries
+// no position, though a gate plan holds it.
+func TestAPI_PolicyHeldCapabilityOff(t *testing.T) {
+	a := newSeededAPI(t, policySeeded(t), func(o *boopapi.Options) {
+		o.Policies = testPolicies()
+		o.Capabilities = gen.Capabilities{Findings: true, Scans: true, Effects: true}
+	})
+	got := get[gen.DashboardItemList](t, a, "/dashboard-items?repo=1", a.platform)
+	for _, it := range got.Items {
+		if it.Held != nil {
+			t.Errorf("%s held = %+v, want none", it.Branch, it.Held)
+		}
 	}
 }

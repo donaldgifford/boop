@@ -696,6 +696,10 @@ func (s *server) ListDashboardItems(
 	if err != nil {
 		return nil, err
 	}
+	plans, err := s.gatePlansOf(ctx, refs)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]gen.DashboardItem, 0, len(rows))
 	for i := range rows {
 		it, err := dashboardItem(&rows[i])
@@ -704,6 +708,7 @@ func (s *server) ListDashboardItems(
 		}
 		if it.Branch != "" {
 			it.Effect = fx.branch(it.RepoId, it.Branch)
+			it.Held = heldPosition(plans[it.RepoId], it.Branch)
 		}
 		items = append(items, it)
 	}

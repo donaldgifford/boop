@@ -1185,6 +1185,24 @@ export interface components {
             ticked_at?: string | null;
             ticked_by?: string | null;
             effect?: components["schemas"]["UpdateEffect"];
+            held?: components["schemas"]["HeldPosition"];
+        };
+        /** @description Where a gate policy holds a dashboard item's branch: its entry in the held queue of the repository's newest plan, which ran under gate (DESIGN-0010 § Explaining a decision, DESIGN-0013 § Waiting). Absent with the policy capability off, when the newest plan did not run under gate, or when the branch is not among the held entries it lists. */
+        HeldPosition: {
+            tier: components["schemas"]["PolicyTier"];
+            /** @description Why the branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher. */
+            reason: string;
+            /** @description How many wait ahead of it in its tier. */
+            ahead: number;
+            /** @description Slots the plan left free. */
+            free: number;
+            /** @description The advisories that set the tier, most severe first. */
+            advisories?: string[];
+            /**
+             * Format: date-time
+             * @description When the plan was recorded.
+             */
+            planned_at: string;
         };
         /** @description A page of dashboard item items. */
         DashboardItemList: {

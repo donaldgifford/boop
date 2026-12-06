@@ -18,6 +18,7 @@ package api
 
 import (
 	"context"
+	"slices"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
 	"github.com/donaldgifford/boop/internal/policy"
@@ -193,4 +194,38 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// gatePlansOf are the newest gate plans of the repositories refs name;
+// nil with the policy capability off.
+func (s *server) gatePlansOf(ctx context.Context, refs []branchRef) (map[int64]*store.GatePlan, error) {
+	if !s.opts.Capabilities.Policy || len(refs) == 0 {
+		return nil, nil //nolint:nilnil // nil is "attach nothing", not an error
+	}
+	ids := make([]int64, 0, len(refs))
+	for _, r := range refs {
+		if !slices.Contains(ids, r.repo) {
+			ids = append(ids, r.repo)
+		}
+	}
+	return s.opts.Reader.LatestGatePlans(ctx, ids)
+}
+
+// heldPosition is branch's place in plan's held queue; nil when plan is
+// nil or does not list it.
+func heldPosition(plan *store.GatePlan, branch string) *gen.HeldPosition {
+	if plan == nil {
+		return nil
+	}
+	e, ok := plan.Held[branch]
+	if !ok {
+		return nil
+	}
+	out := &gen.HeldPosition{
+		Tier: e.Tier.String(), Reason: e.Reason, Ahead: e.Ahead, Free: plan.Free, PlannedAt: plan.PlannedAt,
+	}
+	if len(e.Advisories) > 0 {
+		out.Advisories = &e.Advisories
+	}
+	return out
 }

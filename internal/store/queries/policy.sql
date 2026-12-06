@@ -145,3 +145,17 @@ SELECT number, branch, coalesce(opened_at, gh_updated_at)::timestamptz AS opened
 FROM pull_requests
 WHERE repo_id = @repo_id AND coalesce(opened_at, gh_updated_at) >= @at::timestamptz
 ORDER BY number;
+
+-- name: LatestGatePlans :many
+-- The newest plan of each of @repo_ids that ran under gate, with its
+-- held queue, for the held positions on /dashboard-items. A repository
+-- whose newest plan ran under another mode has no row.
+SELECT p.repo_id, p.planned_at, p.free, p.held
+FROM (
+    SELECT DISTINCT ON (x.repo_id) x.repo_id, x.planned_at, x.effective_mode, x.free, x.held
+    FROM policy_plans x
+    WHERE x.repo_id = ANY(@repo_ids::bigint[])
+    ORDER BY x.repo_id, x.planned_at DESC
+) p
+WHERE p.effective_mode = 'gate'
+ORDER BY p.repo_id;

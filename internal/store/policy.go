@@ -382,3 +382,39 @@ func (s *Store) RepositorySlugs(ctx context.Context, scope Scope) ([]string, err
 	}
 	return slugs, nil
 }
+
+// GatePlan is the held queue of a repository's newest plan, which ran
+// under gate.
+type GatePlan struct {
+	PlannedAt time.Time
+	Free      int
+	// Held is keyed by branch.
+	Held map[string]policy.Entry
+}
+
+// LatestGatePlans are the newest plans of repoIDs that ran under gate,
+// by repository; a repository whose newest plan ran under another mode,
+// or that has none, is absent.
+func (s *Store) LatestGatePlans(ctx context.Context, repoIDs []int64) (map[int64]*GatePlan, error) {
+	out := map[int64]*GatePlan{}
+	if len(repoIDs) == 0 {
+		return out, nil
+	}
+	rows, err := db.New(s.pool).LatestGatePlans(ctx, repoIDs)
+	if err != nil {
+		return nil, fmt.Errorf("latest gate plans: %w", err)
+	}
+	for i := range rows {
+		r := &rows[i]
+		var held []policy.Entry
+		if err := json.Unmarshal(r.Held, &held); err != nil {
+			return nil, fmt.Errorf("decode plan of %d: %w", r.RepoID, err)
+		}
+		gp := &GatePlan{PlannedAt: r.PlannedAt, Free: int(r.Free), Held: make(map[string]policy.Entry, len(held))}
+		for _, e := range held {
+			gp.Held[e.Branch] = e
+		}
+		out[r.RepoID] = gp
+	}
+	return out, nil
+}

@@ -96,6 +96,9 @@ type Reader interface {
 	LatestPolicyPlan(ctx context.Context, repoID int64) (*store.PlanRecord, error)
 	PolicyRepositories(ctx context.Context, scope store.Scope, p *db.PolicyRepositoriesParams) ([]db.PolicyRepositoriesRow, error)
 	RepositorySlugs(ctx context.Context, scope store.Scope) ([]string, error)
+	// LatestGatePlans are the newest plans of repoIDs that ran under
+	// gate, for the held positions on /dashboard-items.
+	LatestGatePlans(ctx context.Context, repoIDs []int64) (map[int64]*store.GatePlan, error)
 }
 
 // Options configures the API handler.
