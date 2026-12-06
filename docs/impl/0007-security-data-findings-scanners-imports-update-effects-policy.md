@@ -1372,6 +1372,20 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
   request fixes; from a finding, one click reaches its fixing pull
   request.
 - An `unknown` effect shows its reason and never a zero.
+
+Note (2026-12-06): the first holds in `views/effects.test.tsx`. From the
+list, one click on a pull request's Fixes reaches its Security tab, where
+each advisory it fixes is named, with severity, KEV and EPSS; the
+advisory's own page is the second click (the row's panel lists the same
+advisories). From a finding, **fixed by #N** in the Bucket column or the
+panel reaches the fixing pull request in one click; the repository's
+Security tab and the package's Findings card carry the same link. The
+Playwright flows for both (`ui/e2e/flows.spec.ts`) run once 21.4 seeds
+effects. The second is the same file's "an update's effect" and pull
+request tests: an unknown effect is "?" with its reason as a title and
+to a screen reader, an empty count beside it is never rendered, the
+Security tab says why it is unknown instead of "nothing known", and a
+waiting item without a known effect shows "?" with its reason.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

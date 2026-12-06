@@ -186,13 +186,21 @@ it on.
 
 | Page or control | Where | Needs | What |
 | - | - | - | - |
-| Findings | `/findings`, under **Security** in the sidebar | `findings` | Known issues by repository, most severe first. One row per repository and issue, whatever the number of sources that reported it. **Kind** picks Vulnerabilities, Misconfiguration, Secrets or Licences. Filters are chips in the URL: `repo`, `severity`, `state`, `source`, `kev`, `fix_state`, `advisory`, `purl`, and `unattached` for operators. A row opens a panel with the advisory summary, each source's report and the location. A secret shows its rule, file and lines; its match is never stored. Refreshes every 60 s. |
+| Findings | `/findings`, under **Security** in the sidebar | `findings` | Known issues by repository, most severe first. One row per repository and issue, whatever the number of sources that reported it. **Kind** picks Vulnerabilities, Misconfiguration, Secrets or Licences. Filters are chips in the URL: `repo`, `severity`, `state`, `source`, `kev`, `fix_state`, `bucket`, `advisory`, `purl`, and `unattached` for operators. A row opens a panel with the advisory summary, each source's report and the location. A report from an import source unseen past the source's `stale_after` is labelled stale. A secret shows its rule, file and lines; its match is never stored. With `effects` on, a **Bucket** column and the panel say where the fix stands, and **fixed by #N** opens the fixing pull request's Security tab. Refreshes every 60 s. |
 | Advisory | `/advisories/<id>` | `findings` | One advisory by identifier or alias: severity, CVSS, EPSS, KEV, dates, the affected range, its https references and the repositories it affects that you can see. A row opens that finding. |
 | Scan state | repository header | `scans` | The newest scan's state beside the run state, and **Last scan** in the figures. Refreshes every 5 s while a scan runs. |
 | **Rescan** | repository header | `scans`, operators | Asks the repository's scan workflow for a scan now, past `min_interval`. A second press within a minute is not signalled again. |
 | Scans tab | `/repositories/<id>?tab=scans` | `scans` or `imports` | The repository's scans and imports: source and version, commit, database, outcome and duration. |
 | All components | Dependencies tab, `view=components` | `findings` | Every component of the current SBOM, filtered by `scope` and by text in the purl, beside Renovate's declared dependencies. |
 | **Download SBOM** | Dependencies tab | `findings` | The current SBOM as the scanner wrote it, streamed by the API through the UI's own origin. |
+| Package findings | `/packages/<purl>` | `findings` | A **Findings** card: the repositories with an open vulnerability in the package, the version each has, the advisory, and with `effects` on the update that fixes each. |
+| Sources | `/sources`, under **System** | `imports` or `scans` | Each import source's last import, its documents, findings and rejects over the last day, its open and stale findings, its last error and a **stale** badge when no document was applied within `stale_after`; a row links to its imports. Below, boopd's scanners: phase, image, the database a match runner last used, its age and a **stale** badge past `max_age`. The source rows need a view of every owner (`"*"`); anyone else sees a note there. |
+| Imports | `/imports`, under **Activity** | `imports` | Every document an import source received, newest first: source, format, repository or "unattached", outcome and counts. **Outcome** and a `source` chip filter it. A row opens a panel with the reject reason and the subject the document named, as text. An owner sees the imports of their repositories; an import tied to none is for operators. |
+| Fixes and Introduces | `/pulls` | `effects` | What each pull request fixes, as counts by severity (`1C 2H`), and a warning mark when it would introduce an advisory. Fixes links to the pull request's Security tab. An effect boopd cannot know yet is **?**, with the reason on hover (an image, no package URL, not matched yet), and never a zero; counts known beside an unknown are a floor, marked **+?**. Chips `fixes_severity` and `introduces`; **Sort** puts the most severe fix first. |
+| Pull request | `/pulls/<repo id>/<number>` | none | A pull request as a page: **Overview** (state, branch, updates with what each fixes), **Security** with `effects` on (each advisory it fixes, introduces or leaves in place, with severity, KEV, EPSS, both versions, and the database it was matched at), and **Timeline**. The list's panel lists the advisories and has **Open**. |
+| Waiting fixes | `/waiting`, a repository's Waiting tab | `effects` | What each held branch fixes, as on pull requests, and a `fixes_severity` chip: "waiting criticals" is one click. |
+| Security tab | `/repositories/<id>?tab=security` | `effects` | The repository's open vulnerabilities in four buckets (fixed by an open pull request, fixed by a waiting update, fix not proposed, no fix) as a bar list, and each bucket's most severe items with where their fix is. Each links to `/findings`. |
+| Estate security | `/` | `effects` | Open criticals, open highs and fix-not-proposed after waiting; criticals and highs by bucket; the fix-not-proposed trend. Each links to `/findings` with its chips set. |
 
 The command palette (⌘K) also looks up an advisory when you type its
 identifier (`CVE-2024-1234`, `GHSA-…`) and a package when you type a
@@ -229,7 +237,9 @@ the page then works only for signed-in users.
   **Rescan** from non-operators as a courtesy; the API is what refuses
   them.
 - **Text boopd did not write stays text.** Advisory summaries, finding
-  titles and references come from scanners and advisory databases. They
+  titles and references come from scanners and advisory databases;
+  an import's subject and reject reason and a source's last error from
+  the documents sources send. They
   are rendered as plain text and cut at a length cap, never as Markdown
   or HTML; ESLint bans Markdown and HTML renderers and
   `dangerouslySetInnerHTML` in the SPA. A URL becomes a link only when
