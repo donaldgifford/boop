@@ -208,6 +208,20 @@ boopd:
   # `maxComponents`, `maxFindings`, `perHour`). A null value leaves a
   # source out.
   sources: {}
+  # Security policies (DESIGN-0010), rendered with security.enabled:
+  # `securityPolicies` are `security_policy` blocks keyed by name, each
+  # with `mode` (`off`, `annotate`, `prioritize`, `gate`), `slots`,
+  # `reservedRoutine`, `overflow`, `minTier`, `epssPromote`,
+  # `introducesDemote`, `renovateAlerts` (`keep`, `disable`),
+  # `maxFindingsAge` and `maxDBAge`; a null value leaves a policy out.
+  # `policyRules` are `policy_rule` blocks in order, each with `owners`,
+  # `repos` (globs) and `policy`; `defaultSecurityPolicy` names the
+  # policy for every other repository. A policy other than `off` needs
+  # `security.effects.enabled`. Empty renders none, and the run config
+  # is unchanged.
+  securityPolicies: {}
+  policyRules: []
+  defaultSecurityPolicy: ""
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and

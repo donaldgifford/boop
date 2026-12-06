@@ -262,6 +262,24 @@ source {{ include "boopd.hclValue" $name }} {
 }
 {{- end }}
 {{- end }}
+{{- range $name, $p := $c.securityPolicies }}
+{{- if $p }}
+
+security_policy {{ include "boopd.hclValue" $name }} {
+{{- include "boopd.hclAttrs" (list $p (list "mode:mode" "slots:slots" "reservedRoutine:reserved_routine" "overflow:overflow" "minTier:min_tier" "epssPromote:epss_promote" "introducesDemote:introduces_demote" "renovateAlerts:renovate_alerts" "maxFindingsAge:max_findings_age" "maxDBAge:max_db_age") 2) }}
+}
+{{- end }}
+{{- end }}
+{{- range $c.policyRules }}
+
+policy_rule {
+{{- include "boopd.hclAttrs" (list . (list "owners:owners" "repos:repos" "policy:policy") 2) }}
+}
+{{- end }}
+{{- with $c.defaultSecurityPolicy }}
+
+default_security_policy = {{ include "boopd.hclValue" . }}
+{{- end }}
 {{- end }}
 {{- with .Values.sandbox }}
 {{- if .enabled }}

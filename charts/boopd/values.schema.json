@@ -811,6 +811,105 @@
             }
           }
         },
+        "securityPolicies": {
+          "type": "object",
+          "description": "Security policies (DESIGN-0010), security_policy blocks keyed by name, rendered with security.enabled.",
+          "additionalProperties": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "annotate",
+                  "prioritize",
+                  "gate"
+                ]
+              },
+              "slots": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "reservedRoutine": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "overflow": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "minTier": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "critical",
+                  "kev"
+                ]
+              },
+              "epssPromote": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "introducesDemote": {
+                "type": "boolean"
+              },
+              "renovateAlerts": {
+                "type": "string",
+                "enum": [
+                  "keep",
+                  "disable"
+                ]
+              },
+              "maxFindingsAge": {
+                "type": "string"
+              },
+              "maxDBAge": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "policyRules": {
+          "type": "array",
+          "description": "policy_rule blocks in order: the most specific match picks a repository's policy.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "policy"
+            ],
+            "properties": {
+              "owners": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "repos": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "policy": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "defaultSecurityPolicy": {
+          "type": "string",
+          "description": "default_security_policy: the policy for a repository no rule matches; empty for none."
+        },
         "sources": {
           "type": "object",
           "description": "Import sources (DESIGN-0008), rendered with security.enabled.",
