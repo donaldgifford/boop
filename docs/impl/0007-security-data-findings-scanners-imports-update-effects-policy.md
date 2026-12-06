@@ -1656,18 +1656,40 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 20.1 `views/policy.tsx`.
-- [ ] 20.2 The policy card on the repository's Security tab:
+- [x] 20.1 `views/policy.tsx`.
+  Note (2026-12-06): the policies with their settings and what each
+  covers, and the repositories in scope with mode, slots in use
+  (`SlotMeter`), held and any fallback or not-enforced reason; a row
+  opens the repository's Security tab. The route's `policy` and `mode`
+  search parameters (DESIGN-0013 § Routes) are not built: `/policies`
+  filters by `owner` only, and a policy is resolved in Go, not SQL, so
+  a server-side `policy` filter needs more than a query change.
+- [x] 20.2 The policy card on the repository's Security tab:
   `SlotMeter`, the release set, the held queue and any fallback
   reason.
-- [ ] 20.3 Tier and `released_by` on pull requests; held positions on
+  Note (2026-12-06): `components/policy.tsx`; also the not-enforced
+  reason, the branches opened without a release (`unplanned`) and a
+  count of held entries past the plan's first 100.
+- [x] 20.3 Tier and `released_by` on pull requests; held positions on
   waiting items.
+  Note (2026-12-06): a Tier column, `tier` and `released_by` chips, and
+  the tier in words on the panel and the Overview. Held positions
+  needed the API: `DashboardItem.held` (tier, reason, `ahead`, the
+  plan's `free`, advisories, `planned_at`) from the repository's newest
+  plan under gate, read for a page in one query (`LatestGatePlans`),
+  with the policy capability on only (`TestAPI_Policy`,
+  `TestAPI_PolicyHeldCapabilityOff`). An item past the plan's first 100
+  held entries has no position.
 - [ ] 20.4 The Assessment column on the pull requests list, and the
   Assessment tab on the pull request page with `ModelOutput`, the
   conflict notice and the outcome.
 - [ ] 20.5 `views/assessment.tsx`, operators only.
 - [ ] 20.6 Tests: the injection fixtures render inert; model output
   appears only inside `ModelOutput`.
+  Note (2026-12-06): the policy half is done: `views/policy.test.tsx`
+  covers 20.1 to 20.3 with the policy capability on and off, and
+  `/policy` joined `PAGES` in `ui/e2e/stack.ts`. The injection and
+  `ModelOutput` tests wait for 20.4 and 20.5 (M6).
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1675,6 +1697,20 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 
 - A held update shows why it waits and how many are ahead of it.
 - Model text never appears in a table cell, a tooltip or a page title.
+
+Note (2026-12-06): the first holds. In `views/policy.test.tsx` a held
+waiting item reads "held · waits for a free slot · 3 ahead in tier
+high, 0 slots free", on `/waiting` and the repository's Waiting tab,
+and the policy card lists each held entry in rank order with its reason
+and position; `TestAPI_Policy` shows the API giving the position from
+the newest gate plan. Axe passed on `/policy`, the Security tab (gate,
+fallback), the Waiting tab, `/waiting`, `/pulls`, its panel and a pull
+request page, light and dark, in a local run of the built UI against a
+stub API over the fixtures. `just e2e-ui` passed on the local k3d stack
+(`/policy` with axe), which runs no policy, so it saw the off state; a
+first run failed once on the unrelated recheck flow and passed on the
+rerun. The pinned screenshots (`just ui-visual`) did not run. The
+second criterion is M6's (20.4 to 20.6).
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
