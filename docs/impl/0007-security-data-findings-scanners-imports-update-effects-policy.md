@@ -1382,26 +1382,78 @@ DESIGN-0011 without a model.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 16.1 `internal/ingest/payload.go`: `pull_request` keeps
+- [x] 16.1 `internal/ingest/payload.go`: `pull_request` keeps
   `additions`, `deletions`, `changed_files` and the release-notes
   section of the body in its decoded subset.
-- [ ] 16.2 The pull-request reconcile reads the combined check
+  Note (2026-12-06): the subset is built in `store_sink.go`, beside
+  the other kinds' subsets, not in `payload.go`. `ReleaseNotes`
+  (`notes.go`) cuts the body from the "Release Notes" heading to the
+  "Configuration" one, capped at 32 KiB on a UTF-8 boundary. The sizes
+  and the author also go into `pull_requests`; boopd_scan reads the
+  notes through a column-level grant on `webhook_deliveries`
+  (`store.ReleaseNotes`, for Phase 17).
+- [x] 16.2 The pull-request reconcile reads the combined check
   conclusion (DESIGN-0011 OQ3).
-- [ ] 16.3 Migration `0015_assessment.sql`: `pr_signals`,
+  Note (2026-12-06): the search asks for
+  `commits(last: 1) { statusCheckRollup { state } }` and the sizes;
+  `pr.synced` carries `checks` (success, failure, pending, none) and the
+  dedupe key includes it, so a change of state is a new event. The
+  reconcile then asks `AssessWorkflow` for a pass over the repositories
+  it synced.
+- [x] 16.3 Migration `0015_assessment.sql`: `pr_signals`,
   `update_outcomes`, `update_classifications`.
-- [ ] 16.4 `internal/assess`: `version_distance` per ecosystem,
+  Note (2026-12-06): `0016_assessment.sql`; 0015 is Phase 15's policy.
+  `pull_requests` gains `additions`, `deletions`, `changed_files`,
+  `checks` and `author`. `pr_signals` stores `fleet_open_since` (the
+  median opened_at) rather than `fleet_open_days`, so signals do not
+  change every day; readers turn it into days. `update_classifications`
+  has the design's columns and is not a projection: a rebuild keeps it.
+  `grant_scan_roles()` is redefined for the three tables.
+- [x] 16.4 `internal/assess`: `version_distance` per ecosystem,
   `diff_shape`, and the fleet signals (`fleet_merged`,
   `fleet_reverted`, `fleet_closed`, `fleet_open_days`).
-- [ ] 16.5 Outcomes from events: `clean`, `fixed-up`, `reverted` and
+  Note (2026-12-06): `VersionDistance` handles `v` prefixes, PEP 440
+  epochs (an epoch change has no distance), four-part and qualified
+  versions; a difference past the numbers sets `other`. `DiffShape`
+  adds `manifest-only` and `unknown` to the design's shapes and is a
+  count, since webhooks name no files. An update's fleet identity is
+  (datasource, package, from, to), as purls may be missing. Fleet counts
+  of a pull request assessed before its siblings settle on the next
+  pass.
+- [x] 16.5 Outcomes from events: `clean`, `fixed-up`, `reverted` and
   `abandoned`; a human commit is a `synchronize` whose pusher is not
   the bot.
-- [ ] 16.6 `AssessWorkflow` on the `boopd-scan` queue with
+  Note (2026-12-06): `assess.DecideOutcome`. A revert is a run started
+  after the merge, within 14 days, that finds the dependency at the old
+  version (or older than the new) or proposes the same update again.
+  Outcomes inside the 14 days, and `abandoned` for a pull request open
+  past 60 days, are recorded with `final = false` and decided again.
+- [x] 16.6 `AssessWorkflow` on the `boopd-scan` queue with
   `ComputeSignals` and `RecordAssessment`; the events `update.assessed`
   and `update.outcome`.
-- [ ] 16.7 API: the compact assessment on `/pull-requests` and
+  Note (2026-12-06): one execution, `assess`, built like
+  `EffectWorkflow` (settle a minute, merge requests, continue as new);
+  ingest asks after a bot pull request's delivery, the reconcile after
+  it synced, both best effort. A sweep over every pull request every 6
+  hours decides the outcomes no event announces. Registered through
+  `worker.ScanOptions.Extra` (`internal/assess/assessrun`, in the
+  `scanOnly` list); on with the `assessment { enabled }` block and the
+  scans capability. Replay history `assess.json`.
+- [x] 16.7 API: the compact assessment on `/pull-requests` and
   `/updates`; the detail on a pull request.
-- [ ] 16.8 Tests: table tests for distance and shape; fixtures for each
+  Note (2026-12-06): `assessment` (AssessmentCompact) on `PullRequest`
+  and `Update` (an update's own distance and fleet with its pull
+  request's size, shape, CI and outcome), and `assessment_detail` on
+  `PullRequestDetail` with each update and the outcome's evidence;
+  `classification` stays absent until Phase 17. Only with the
+  `assessment` capability.
+- [x] 16.8 Tests: table tests for distance and shape; fixtures for each
   outcome, with a revert and a human fix-up commit.
+  Note (2026-12-06): `internal/assess` table tests;
+  `TestAssess_SeededStore` and `TestAssess_ProvisionalThenReverted`
+  (`assessrun`) run both activities against Postgres with a revert, a
+  human push and each outcome; the every-kind apply test and the
+  rebuild log cover both events.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1410,6 +1462,16 @@ DESIGN-0011 without a model.
 - Every open pull request in the seeded store has signals, and every
   closed one an outcome.
 - No request leaves the cluster in this phase.
+
+Note (2026-12-06): both hold. `TestAssess_SeededStore` seeds open,
+merged (clean and fixed-up), reverted and closed pull requests across
+four repositories, runs a sweep, and checks that every open one has a
+`pr_signals` row and every merged or closed one an `update_outcomes`
+row (and the provisional `abandoned` for one open 70 days); a second
+pass records nothing and a rebuild matches. `ComputeSignals` and
+`RecordAssessment` read and write the store only: `assessrun.Deps`
+holds no GitHub client, HTTP client or Temporal client, and the CI
+state comes from the boopd worker's existing reconcile.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

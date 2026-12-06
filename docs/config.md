@@ -130,6 +130,7 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `security_policy` | block, labelled | none | A security policy: which updates become pull requests (DESIGN-0010). |
 | `policy_rule` | block | none | Selects a `security_policy` by owner and repository. |
 | `default_security_policy` | string | none | The policy for a repository no `policy_rule` matches. |
+| `assessment` | block | off | Update assessment: each proposed update's signals and outcome (DESIGN-0011). |
 
 ## renovate
 
@@ -681,8 +682,8 @@ asks for a pass after a run that changed them); `images` with
 `effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
 scans and matches the images the updates name); `policy` and
 `policy` with `effects` and a `security_policy` in mode `prioritize`
-or `gate` (DESIGN-0010); `assessment` with its own block, which a
-later phase of IMPL-0007 adds. The effect cache in `purl_matches` is pruned by the `effects`
+or `gate` (DESIGN-0010); `assessment` with scans and the top-level
+`assessment` block on (DESIGN-0011, below). The effect cache in `purl_matches` is pruned by the `effects`
 maintenance rule a day after its database is superseded, and the
 per-repository effect history after `store.retention.scans`. An image
 no update refers to goes `images.retention` after it was last referred
@@ -885,6 +886,48 @@ released), `boopd_policy_held_updates{policy,tier}` and
 gate plan that nothing released), and
 `boopd_policy_finding_to_pr_seconds{tier,stage}` (from the oldest open
 finding a branch fixes to its pull request `opened` or `merged`).
+
+### Assessment
+
+Update assessment (DESIGN-0011) records, for each pull request boopd
+opened, the signals a reviewer weighs and, once it is decided, what
+became of it. The block sits at the top level of the file but needs
+`security` on and boopd-scan running (an App of role `scan`, the
+`scans` block and a tree runner), since `AssessWorkflow` runs on the
+`boopd-scan` queue and reads only the store. Nothing leaves the
+cluster: no model is called and GitHub is not asked.
+
+```hcl
+assessment {
+  enabled = true
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Runs `AssessWorkflow` on boopd-scan and adds the assessment to the API's pull requests and updates. |
+
+**Signals.** For each open pull request: the update type, the version
+distance (majors, minors and patches between the versions, per
+ecosystem's versioning), the size (additions, deletions and changed
+files, from the webhook and the reconcile), the diff shape
+(`lockfile-only`, `manifest-only`, `manifest-and-lockfile`, `other` or
+`unknown`), CI (the head commit's combined check state, read by the
+reconcile), the fleet (how many other repositories merged, reverted
+or closed the same update, and how long it has been open elsewhere)
+and, with `security.effects` on, the findings it fixes and introduces.
+
+**Outcomes.** A merged pull request is `clean`, or `fixed-up` when a
+person pushed to its branch; `reverted` when a run within 14 days of
+the merge found the dependency back at the old version or proposed
+the update again; a closed one, or one open for 60 days, is
+`abandoned`. An outcome within its 14-day window, and an open
+pull request's `abandoned`, are provisional until decided.
+
+`AssessWorkflow` passes over a repository's pull requests a minute
+after a delivery or reconcile names it, and over every one every six
+hours. The classifiers that read the release notes are a later phase
+of IMPL-0007; until then `classification` is empty.
 
 ## scans
 
