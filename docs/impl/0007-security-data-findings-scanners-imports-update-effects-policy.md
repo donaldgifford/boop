@@ -1222,14 +1222,29 @@ the homelab.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 15.1 `internal/config`: `security_policy`, `policy_rule` and
+- [x] 15.1 `internal/config`: `security_policy`, `policy_rule` and
   `default_security_policy`; validation (`reserved_routine` below
   `slots`, known tiers, rules naming a policy); the most specific rule
   wins.
-- [ ] 15.2 `internal/policy`: tiers from effects, `epss_promote`,
+  Note (2026-12-06): a rule matches on `owners` and `repos` (globs);
+  every list it sets must match, and an exact repository beats a glob,
+  which beats an owner alone, the first rule winning a tie. Selection by
+  repository custom property (DESIGN-0010 § Policy scope) is not built:
+  boopd reads no custom properties today. A policy without a mode is
+  `off`; one in any other mode needs `security.effects`. The `policy`
+  capability is effects with a policy in `prioritize` or `gate`.
+- [x] 15.2 `internal/policy`: tiers from effects, `epss_promote`,
   `introduces_demote`, order inside a tier, and the slot arithmetic
   (slots, reserve, overflow, `min_tier`, cascade). Pure code with
   table tests for every combination.
+  Note (2026-12-06): `policy.Decide` and `policy.Prioritize`.
+  `TestDecide` names the cases (cascade, starvation, overflow and its
+  bound, `min_tier`, open pull requests and Renovate's alert pull
+  requests counted as security); `TestDecide_Combinations` checks the
+  invariants over 153,600 combinations of slots, reserve, overflow,
+  `min_tier`, open pull requests and candidate tiers.
+  `introduces_demote` applies to security tiers only: a routine update
+  fixes no tier to compare with.
 - [ ] 15.3 `PlanRun` computes the release set from effects and open
   pull requests, as a set of branches, and returns it in `RunPlan`,
   behind a version gate.

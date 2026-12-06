@@ -43,6 +43,42 @@ type fileSchema struct {
 	Runners         []runnerBlock      `hcl:"runner,block"`
 	Sources         []sourceBlock      `hcl:"source,block"`
 	Apps            []appBlock         `hcl:"app,block"`
+
+	SecurityPolicies      []securityPolicyBlock `hcl:"security_policy,block"`
+	PolicyRules           []policyRuleBlock     `hcl:"policy_rule,block"`
+	DefaultSecurityPolicy *string               `hcl:"default_security_policy,optional"`
+	DefaultPolicyRange    hcl.Range             `hcl:"default_security_policy,attr_value_range"`
+}
+
+// securityPolicyBlock is one named policy (DESIGN-0010 § boopd.hcl):
+// which updates become pull requests, and how many.
+type securityPolicyBlock struct {
+	Name                 string         `hcl:"name,label"`
+	Mode                 hcl.Expression `hcl:"mode,optional"`
+	Slots                *int           `hcl:"slots,optional"`
+	SlotsRange           hcl.Range      `hcl:"slots,attr_value_range"`
+	ReservedRoutine      *int           `hcl:"reserved_routine,optional"`
+	ReservedRoutineRange hcl.Range      `hcl:"reserved_routine,attr_value_range"`
+	Overflow             *int           `hcl:"overflow,optional"`
+	OverflowRange        hcl.Range      `hcl:"overflow,attr_value_range"`
+	MinTier              hcl.Expression `hcl:"min_tier,optional"`
+	EPSSPromote          *float64       `hcl:"epss_promote,optional"`
+	EPSSPromoteRange     hcl.Range      `hcl:"epss_promote,attr_value_range"`
+	IntroducesDemote     *bool          `hcl:"introduces_demote,optional"`
+	RenovateAlerts       hcl.Expression `hcl:"renovate_alerts,optional"`
+	MaxFindingsAge       hcl.Expression `hcl:"max_findings_age,optional"`
+	MaxDBAge             hcl.Expression `hcl:"max_db_age,optional"`
+	DefRange             hcl.Range      `hcl:",def_range"`
+}
+
+// policyRuleBlock selects a policy by owner and repository.
+type policyRuleBlock struct {
+	Owners      []string  `hcl:"owners,optional"`
+	Repos       []string  `hcl:"repos,optional"`
+	ReposRange  hcl.Range `hcl:"repos,attr_value_range"`
+	Policy      string    `hcl:"policy"`
+	PolicyRange hcl.Range `hcl:"policy,attr_value_range"`
+	DefRange    hcl.Range `hcl:",def_range"`
 }
 
 // storeBlock is the Postgres product store (DESIGN-0004 § boopd.hcl).

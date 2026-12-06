@@ -276,6 +276,36 @@ security {
   }
 }
 
+# Security policy (DESIGN-0010): which proposed updates become pull
+# requests. Every repository is prioritized by tier; the two named here
+# are gated to five open pull requests, one kept for routine updates.
+security_policy "default" {
+  mode            = "prioritize"
+  renovate_alerts = "keep"
+}
+
+security_policy "gated" {
+  mode              = "gate"
+  slots             = 5
+  reserved_routine  = 1
+  overflow          = 2
+  min_tier          = "high"
+  epss_promote      = 0.5
+  introduces_demote = true
+  renovate_alerts   = "disable"
+
+  max_findings_age = "168h"
+  max_db_age       = "72h"
+}
+
+policy_rule {
+  owners = ["donaldgifford"]
+  repos  = ["donaldgifford/boop", "donaldgifford/repo-guardian"]
+  policy = "gated"
+}
+
+default_security_policy = "default"
+
 app "boop-scan" {
   role   = "scan"
   app_id = 654321

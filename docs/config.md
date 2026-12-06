@@ -127,6 +127,9 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `runner` | block, labelled | none | A scanner: `syft`, `trivy` or `grype`. |
 | `source` | block, labelled | none | An import source: findings and SBOMs from outside boopd (DESIGN-0008). |
 | `app` | block, labelled | at least one | A GitHub App whose installations are discovered. |
+| `security_policy` | block, labelled | none | A security policy: which updates become pull requests (DESIGN-0010). |
+| `policy_rule` | block | none | Selects a `security_policy` by owner and repository. |
+| `default_security_policy` | string | none | The policy for a repository no `policy_rule` matches. |
 
 ## renovate
 
@@ -677,8 +680,9 @@ updates' purls against that runner's database, and the boopd worker
 asks for a pass after a run that changed them); `images` with
 `effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
 scans and matches the images the updates name); `policy` and
-`assessment` with their own blocks, which later phases of IMPL-0007
-add. The effect cache in `purl_matches` is pruned by the `effects`
+`policy` with `effects` and a `security_policy` in mode `prioritize`
+or `gate` (DESIGN-0010); `assessment` with its own block, which a
+later phase of IMPL-0007 adds. The effect cache in `purl_matches` is pruned by the `effects`
 maintenance rule a day after its database is superseded, and the
 per-repository effect history after `store.retention.scans`. An image
 no update refers to goes `images.retention` after it was last referred
@@ -789,6 +793,62 @@ or a cluster-local name (`.svc`, `.cluster.local`, `.local`), and a
 platform that is not `os/arch`. It warns when `docker.io` is allowed
 with neither a credential nor a mirror: one pass over a small estate
 ran out of anonymous Docker Hub pulls (INV-0006).
+
+### Security policy
+
+A policy decides which proposed updates become pull requests
+(DESIGN-0010). Policies are top-level `security_policy` blocks;
+`policy_rule` blocks select one by owner and repository, and
+`default_security_policy` names the one for every other repository.
+A repository no rule matches and no default names has no policy, which
+is mode `off`. The blocks sit at the top level of the file but need
+`security.effects` on, since a policy reads what the effect pass
+computes.
+
+```hcl
+security_policy "default" {
+  mode = "prioritize"
+}
+
+security_policy "gated" {
+  mode             = "gate"
+  slots            = 5
+  reserved_routine = 1
+  overflow         = 2
+  min_tier         = "high"
+}
+
+policy_rule {
+  owners = ["donaldgifford"]
+  repos  = ["donaldgifford/boop"]
+  policy = "gated"
+}
+
+default_security_policy = "default"
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `mode` | string | `off` | `off`, `annotate`, `prioritize` or `gate`. |
+| `slots` | number | `5` | Gate mode: the open pull requests the policy plans for, 1 to 100. |
+| `reserved_routine` | number | `1` | Slots kept for routine updates; below `slots`. |
+| `overflow` | number | `2` | How far `kev` and `critical` fixes may go past `slots`, 0 to 100. |
+| `min_tier` | string | `low` | The lowest tier released as security: `low`, `medium`, `high`, `critical` or `kev`. Below it a fix competes as routine. |
+| `epss_promote` | number | `0.5` | An update fixing an advisory with an EPSS score at or above this is promoted one tier; `0` turns promotion off. |
+| `introduces_demote` | bool | `true` | An update that would introduce a finding at or above the tier it fixes is held for a person instead of released. |
+| `renovate_alerts` | string | `keep`, `disable` in `gate` | `keep` leaves Renovate's `vulnerabilityAlerts` and `osvVulnerabilityAlerts` as the repository set them and counts their pull requests against the slots; `disable` forces both off. |
+| `max_findings_age` | duration | `168h` | A repository with no successful scan or import this recent runs as `annotate`. |
+| `max_db_age` | duration | `72h` | A repository whose effects were not computed against a database this recent runs as `annotate`. |
+
+`policy_rule` takes `owners` (account logins), `repos` (`owner/name`,
+with `*`, `?` and `[ ]` as a glob) and `policy`, the name of a declared
+`security_policy`. A repository matches a rule when it matches every
+list the rule sets; the most specific match wins: an exact repository,
+then a glob, then an owner alone, and the first rule in the file on a
+tie. `boopd config validate` refuses `reserved_routine` at or above
+`slots`, an unknown tier, mode or alert setting, two policies with one
+name, a rule with neither list, and a rule or default that names a
+missing policy.
 
 ## scans
 

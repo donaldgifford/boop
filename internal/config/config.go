@@ -151,6 +151,13 @@ type Config struct {
 	// Sources are the source blocks, in file order (DESIGN-0008).
 	Sources []*Source
 	Apps    []*App
+	// Policies are the security_policy blocks, in file order, and
+	// PolicyRules the policy_rule blocks (DESIGN-0010). DefaultPolicy
+	// is default_security_policy; empty leaves unmatched repositories
+	// without a policy.
+	Policies      []*SecurityPolicy
+	PolicyRules   []PolicyRule
+	DefaultPolicy string
 }
 
 // Security is the security block (ADR-0010): off by default, behind the
@@ -204,6 +211,7 @@ func (c *Config) Capabilities() Capabilities {
 		Imports:  findings && len(c.Sources) > 0,
 		Effects:  scans && c.Security.Effects.Enabled && c.hasMatchRunner(),
 		Images:   scans && c.Security.Effects.Enabled && c.hasMatchRunner() && c.Security.Images.Enabled,
+		Policy:   scans && c.Security.Effects.Enabled && c.hasMatchRunner() && c.policiesAct(),
 	}
 }
 
@@ -577,6 +585,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 	for i := range raw.Apps {
 		cfg.Apps = append(cfg.Apps, b.app(&raw.Apps[i]))
 	}
+	b.policies(cfg, raw)
 	return cfg
 }
 
