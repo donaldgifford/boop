@@ -857,6 +857,8 @@ export interface components {
          *     - image.resolved: ImageResolvedData
          *     - image.scanned: ImageScannedData
          *     - image.matched: ImageMatchedData
+         *     - update.assessed: UpdateAssessedData
+         *     - update.outcome: UpdateOutcomeData
          * @example run.finished
          */
         EventKind: string;
@@ -1110,6 +1112,8 @@ export interface components {
             purl_to?: string | null;
             run_id?: string;
             effect?: components["schemas"]["UpdateEffect"];
+            /** @description With assessment on, this update's compact assessment on its pull request; absent before the first pass or without a pull request. */
+            assessment?: components["schemas"]["AssessmentCompact"];
         };
         /** @description A page of update items. */
         UpdateList: {
@@ -1148,6 +1152,8 @@ export interface components {
             tier?: components["schemas"]["PolicyTier"];
             /** @description What released it under the plan in force when it opened; absent when no plan covered it. */
             released_by?: components["schemas"]["ReleasedBy"];
+            /** @description With assessment on, the compact assessment; absent before the first pass. */
+            assessment?: components["schemas"]["AssessmentCompact"];
         };
         /** @description A pull request with its timeline and, with effects on, the advisories its updates fix and introduce. */
         PullRequestDetail: components["schemas"]["PullRequest"] & {
@@ -1157,6 +1163,8 @@ export interface components {
             effects?: components["schemas"]["AdvisoryEffect"][];
             /** @description With image effects on, each image update on the branch, with its digests and matches by component. */
             image_effects?: components["schemas"]["ImageEffect"][];
+            /** @description With assessment on, every signal, each update's own, and the outcome with its evidence; absent before the first pass. */
+            assessment_detail?: components["schemas"]["AssessmentDetail"];
         };
         /** @description A page of pull request items. */
         PullRequestList: {
@@ -1357,6 +1365,12 @@ export interface components {
             closed_at?: string;
             /** Format: date-time */
             updated_at: string;
+            additions?: number;
+            deletions?: number;
+            changed_files?: number;
+            /** @description pr.synced only: the head commit's combined check state. Open enum: success, failure, pending, none, unknown. */
+            checks?: string;
+            author?: string;
         };
         /** @description pr.checkbox. */
         PRCheckboxData: {
@@ -1618,6 +1632,129 @@ export interface components {
             dropped?: {
                 [key: string]: unknown;
             }[];
+        };
+        /** @description A pull request's signals (update.assessed, DESIGN-0011); `signals` has the fields of AssessmentDetail's. */
+        UpdateAssessedData: {
+            v: number;
+            number: number;
+            branch: string;
+            /** Format: date-time */
+            computed_at: string;
+            digest: string;
+            signals: {
+                [key: string]: unknown;
+            };
+            /** @description The classification the assessment points to; absent until a classifier ran. */
+            classification?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description A pull request's outcome (update.outcome, DESIGN-0011 § Measuring it). */
+        UpdateOutcomeData: {
+            v: number;
+            number: number;
+            outcome: components["schemas"]["Outcome"];
+            /** Format: date-time */
+            decided_at: string;
+            final: boolean;
+            human_commits?: number;
+            evidence?: string[];
+            /** Format: date-time */
+            recorded_at: string;
+        };
+        /**
+         * @description Open enum: clean, fixed-up, reverted, abandoned.
+         * @example clean
+         */
+        Outcome: string;
+        /** @description How far an update moves, per its ecosystem's versioning; `other` when the versions differ past the numbers (a suffix, a pre-release). */
+        Distance: {
+            majors: number;
+            minors: number;
+            patches: number;
+            other?: boolean;
+        };
+        /** @description What became of the same update (datasource, package, versions) in the other repositories. */
+        Fleet: {
+            /** @description Repositories where it merged. */
+            merged: number;
+            /** @description Of those, where it was reverted or re-pinned within 14 days. */
+            reverted: number;
+            /** @description Repositories where its pull request closed unmerged. */
+            closed: number;
+            /** @description Its other open pull requests. */
+            open: number;
+            /**
+             * Format: double
+             * @description The median age in days of its other open pull requests.
+             */
+            open_days?: number | null;
+        };
+        /** @description What became of a pull request; provisional until `final`. */
+        AssessmentOutcome: {
+            outcome: components["schemas"]["Outcome"];
+            /** Format: date-time */
+            decided_at: string;
+            /** @description False while it can still change, inside a merge's 14 days or for an open pull request. */
+            final: boolean;
+            /** @description Pushes to the branch by someone other than the bot. */
+            human_commits?: number;
+            /** @description Detail only. The keys of the events it was decided from. */
+            evidence?: string[];
+        };
+        /**
+         * @description An update's or pull request's assessment without a model
+         *     (DESIGN-0011): the lead update's type and distance, the size,
+         *     shape and CI of the pull request, the fleet history, and the
+         *     outcome once decided. A field is absent when it is not known.
+         */
+        AssessmentCompact: {
+            update_type?: string;
+            distance?: components["schemas"]["Distance"];
+            additions?: number | null;
+            deletions?: number | null;
+            changed_files?: number | null;
+            /**
+             * @description Open enum: lockfile-only, manifest-only, manifest-and-lockfile, other, unknown.
+             * @example lockfile-only
+             */
+            diff_shape: string;
+            /**
+             * @description Open enum: success, failure, pending, none, unknown.
+             * @example success
+             */
+            ci: string;
+            fleet: components["schemas"]["Fleet"];
+            /** @description With effects on, the advisories the branch fixes. */
+            fixes?: number | null;
+            /** @description With effects on, the advisories the branch introduces. */
+            introduces?: number | null;
+            outcome?: components["schemas"]["AssessmentOutcome"];
+            /** Format: date-time */
+            computed_at?: string | null;
+        };
+        /** @description One update on a pull request's branch with its own distance and fleet history. */
+        AssessedUpdate: {
+            package_file: string;
+            package_name: string;
+            dep_name?: string;
+            manager: string;
+            datasource: string;
+            update_type?: string;
+            from_version: string;
+            to_version: string;
+            purl_from?: string;
+            purl_to?: string;
+            distance?: components["schemas"]["Distance"];
+            fleet: components["schemas"]["Fleet"];
+        };
+        /** @description A pull request's full assessment. */
+        AssessmentDetail: components["schemas"]["AssessmentCompact"] & {
+            updates: components["schemas"]["AssessedUpdate"][];
+            /** @description The model's reading of the release notes (DESIGN-0011 § Classification); absent until a classifier runs. */
+            classification?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * @description Open enum: applied, rejected.

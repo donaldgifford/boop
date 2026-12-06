@@ -99,6 +99,9 @@ type Reader interface {
 	// LatestGatePlans are the newest plans of repoIDs that ran under
 	// gate, for the held positions on /dashboard-items.
 	LatestGatePlans(ctx context.Context, repoIDs []int64) (map[int64]*store.GatePlan, error)
+	// PullRequestAssessments are the signals and outcomes of refs, for
+	// the assessment on pull requests and updates (IMPL-0007 16.7).
+	PullRequestAssessments(ctx context.Context, refs []store.PRRef) (map[store.PRRef]*store.Assessment, error)
 }
 
 // Options configures the API handler.
