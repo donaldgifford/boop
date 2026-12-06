@@ -1850,16 +1850,44 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
   with the policy capability on only (`TestAPI_Policy`,
   `TestAPI_PolicyHeldCapabilityOff`). An item past the plan's first 100
   held entries has no position.
-- [ ] 20.4 The Assessment column on the pull requests list, and the
+- [x] 20.4 The Assessment column on the pull requests list, and the
   Assessment tab on the pull request page with `ModelOutput`, the
   conflict notice and the outcome.
-- [ ] 20.5 `views/assessment.tsx`, operators only.
-- [ ] 20.6 Tests: the injection fixtures render inert; model output
+  Note (2026-12-06): `components/assessment.tsx`. The column shows the
+  size, the fleet line and the classification as schema values only:
+  the risk badge from its enum (anything else reads `other`), a
+  confidence in [0, 1], or the state; the conflict is a mark whose
+  tooltip is boopd's fixed words, and its own text is on the tab. The
+  panel and the Overview carry the same summary. A `risk` chip with
+  presets; `filtersOf` checks the enum again, since the router keeps a
+  value `parsePullsSearch` dropped. The tab lists every signal with its
+  source, the outcome with its evidence, the classification (state or
+  skip reason, risk, confidence, classifier, endpoint) with its two
+  statement lists in `ModelOutput`, and each update's own signals.
+  `ModelOutput` now wraps an unbroken statement (`wrap-anywhere`). No
+  `classifier` capability was added: the UI reads a classification's
+  presence from the data, and the `risk` chip and the eval say plainly
+  when no classifier is shown.
+- [x] 20.5 `views/assessment.tsx`, operators only.
+  Note (2026-12-06): per classifier, endpoint and prompt version,
+  shown or shadow, outcomes and not clean, high and the `major`
+  baseline as precision and recall, beats baseline, unknown rate and
+  failed; a `BarBuckets` per row of the observed rate by stated
+  confidence, with its table. `NavItem.operator` keeps the entry from
+  a viewer (`navFor(caps, operator)`, the sidebar and the palette), and
+  a viewer who follows a link gets "Operators only" with no request.
+- [x] 20.6 Tests: the injection fixtures render inert; model output
   appears only inside `ModelOutput`.
   Note (2026-12-06): the policy half is done: `views/policy.test.tsx`
   covers 20.1 to 20.3 with the policy capability on and off, and
-  `/policy` joined `PAGES` in `ui/e2e/stack.ts`. The injection and
-  `ModelOutput` tests wait for 20.4 and 20.5 (M6).
+  `/policy` joined `PAGES` in `ui/e2e/stack.ts`. The assessment half:
+  `views/assessment.test.tsx` over fixtures in `testing/data.ts` that
+  mirror `internal/classify/testdata/injection.json` (markup, a
+  `javascript:` link in Markdown, a direct instruction, a bidi
+  override, a layout of newlines, an over-long statement) plus a
+  homoglyph risk and a confidence of 100. `/assessment` joined `PAGES`,
+  and a viewer flow checks for no eval. The seeded e2e store has no
+  assessment, so the k3d run sees assessment off.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1881,6 +1909,23 @@ stub API over the fixtures. `just e2e-ui` passed on the local k3d stack
 first run failed once on the unrelated recheck flow and passed on the
 rerun. The pinned screenshots (`just ui-visual`) did not run. The
 second criterion is M6's (20.4 to 20.6).
+
+Note (2026-12-06): the second holds. In `views/assessment.test.tsx`
+the pull requests list, its panel, the Overview and the Assessment tab
+render the injection fixtures, and a walk over the whole document finds
+every piece of model text inside a `ModelOutput` frame and none in a
+table cell, a heading, an attribute (so no tooltip) or
+`document.title`; no script, image or non-https link appears. The list
+cell shows only the risk enum (an off-enum value reads `other`), a
+confidence in [0, 1] or the state, and the conflict mark's tooltip is
+boopd's fixed words. Axe passed on `/pulls`, its panel, a pull request's
+Overview and Assessment tab (classified and skipped) and `/assessment`
+(operator and viewer), light and dark, in a local run of the built UI
+against a stub API over the fixtures. `just e2e` passed on the local
+k3d cluster, and `just e2e-ui` passed (26 passed, 4 skipped for want of
+scanners or effects in the seeded store), with `/assessment` under axe
+and the viewer flow; the stack runs no assessment, so it saw the off
+state. The pinned screenshots (`just ui-visual`) did not run.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
