@@ -131,6 +131,32 @@ func TestScans_ForRole(t *testing.T) {
 	}
 }
 
+// TestScans_ForRoleRedis: boopd-scan's copy names no Redis credential,
+// so its worker starts without the Secret the chart mounts in the
+// Renovate worker only; the Renovate worker's keeps it.
+func TestScans_ForRoleRedis(t *testing.T) {
+	t.Parallel()
+	redis := strings.Replace(minimalApp, "renovate {\n",
+		"renovate {\n  redis_secret_ref {\n    name = \"boopd-redis-auth\"\n    key  = \"url\"\n  }\n", 1)
+	cfg := parseOK(t, redis+securedStore+scanning+storeApp)
+	if ref := cfg.ForRole(config.RoleScan).Renovate.RedisSecretRef; ref != nil {
+		t.Errorf("ForRole(scan) Redis ref = %+v, want none", ref)
+	}
+	if ref := cfg.ForRole(config.RoleRenovate).Renovate.RedisSecretRef; ref == nil || ref.Name != "boopd-redis-auth" {
+		t.Errorf("ForRole(renovate) Redis ref = %+v, want boopd-redis-auth", ref)
+	}
+	if cfg.Renovate.RedisSecretRef == nil {
+		t.Error("ForRole changed the original's Redis ref")
+	}
+
+	endpoint := strings.Replace(minimalApp, "renovate {\n",
+		"renovate {\n  redis_url = \"redis://renovate@redis:6379\"\n  redis_password_secret_ref {\n    name = \"r\"\n    key  = \"p\"\n  }\n", 1)
+	scan := parseOK(t, endpoint+securedStore+scanning+storeApp).ForRole(config.RoleScan)
+	if scan.Renovate.RedisEndpoint != "" || scan.Renovate.RedisPasswordSecretRef != nil {
+		t.Errorf("ForRole(scan) Redis endpoint %q, password ref %+v; want neither", scan.Renovate.RedisEndpoint, scan.Renovate.RedisPasswordSecretRef)
+	}
+}
+
 func TestScans_Excluded(t *testing.T) {
 	t.Parallel()
 	s := parseOK(t, minimalApp+securedStore+scanning+storeApp).Scans
