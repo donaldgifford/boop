@@ -1235,15 +1235,17 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 18.1 `SeverityCounts`, `SlotMeter` and `ModelOutput` are built
+- [x] 18.1 `SeverityCounts`, `SlotMeter` and `ModelOutput` are built
   here first, under `ui/web/src/components/proposed/`, on the current
   design-system release, each with its tests. One GitHub issue per
   component is opened on the design-system repository with the mock,
   its props and screenshots. When a release carries a component,
   boop's pin moves and the local copy is deleted, in its own pull
   request. Nothing in this document waits for that release.
-  Note (2026-12-05): the components are built; the three design-system
-  issues await a person's approval to be opened.
+  Note (2026-12-06): the components are built. The issues are
+  donaldgifford/design-system#39 (`SeverityCounts`), #40 (`SlotMeter`)
+  and #41 (`ModelOutput`). Their screenshots follow once the k3d
+  visual run renders the components on a page.
 - [x] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
   each backend phase.
 - [x] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
