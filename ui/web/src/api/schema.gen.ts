@@ -1672,6 +1672,13 @@ export interface components {
             advisory_id: string;
             effect: components["schemas"]["Effect"];
             severity: components["schemas"]["Severity"];
+            /** @description Whether the advisory is in CISA's KEV catalogue; false when boopd has no record of it. */
+            kev: boolean;
+            /**
+             * Format: double
+             * @description The advisory's EPSS probability, 0 to 1; null when unknown.
+             */
+            epss?: number | null;
         };
         /** @description The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets. */
         FixedBy: {
@@ -2545,6 +2552,8 @@ export interface operations {
                 owner?: components["parameters"]["Owner"];
                 /** @description Only this repository, by id. */
                 repo?: components["parameters"]["Repo"];
+                /** @description Only items whose branch fixes a finding of this Severity or worse (DESIGN-0009, DESIGN-0013 § Waiting). */
+                fixes_severity?: components["schemas"]["Severity"];
                 /** @description Only items first seen longer ago than this many days. */
                 waiting_longer_than?: number;
                 /** @description The next_cursor of the previous page. */

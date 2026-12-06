@@ -140,12 +140,15 @@ UPDATE findings SET bucket = @bucket, fixed_by_branch = sqlc.narg(fixed_by_branc
 WHERE repo_id = @repo_id AND fingerprint = @fingerprint AND state = 'open';
 
 -- name: BranchEffects :many
--- The effects of the updates on the given (repository, branch) pairs.
+-- The effects of the updates on the given (repository, branch) pairs,
+-- with each advisory's KEV flag and EPSS score where it is known.
 SELECT e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id, e.effect, e.severity,
-       e.db_version, e.computed_at
+       e.db_version, e.computed_at,
+       coalesce(a.kev, false)::boolean AS kev, a.epss
 FROM update_effects e
 JOIN (SELECT unnest(@repo_ids::bigint[]) AS repo_id, unnest(@branches::text[]) AS branch) k
   ON k.repo_id = e.repo_id AND k.branch = e.branch
+LEFT JOIN advisories a ON a.id = e.advisory_id
 ORDER BY e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id;
 
 -- name: BranchEffectStates :many

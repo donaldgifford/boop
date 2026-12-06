@@ -121,10 +121,12 @@ func (q *Queries) BranchEffectStates(ctx context.Context, arg BranchEffectStates
 
 const branchEffects = `-- name: BranchEffects :many
 SELECT e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id, e.effect, e.severity,
-       e.db_version, e.computed_at
+       e.db_version, e.computed_at,
+       coalesce(a.kev, false)::boolean AS kev, a.epss
 FROM update_effects e
 JOIN (SELECT unnest($1::bigint[]) AS repo_id, unnest($2::text[]) AS branch) k
   ON k.repo_id = e.repo_id AND k.branch = e.branch
+LEFT JOIN advisories a ON a.id = e.advisory_id
 ORDER BY e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id
 `
 
@@ -133,16 +135,31 @@ type BranchEffectsParams struct {
 	Branches []string
 }
 
-// The effects of the updates on the given (repository, branch) pairs.
-func (q *Queries) BranchEffects(ctx context.Context, arg BranchEffectsParams) ([]UpdateEffect, error) {
+type BranchEffectsRow struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	AdvisoryID  string
+	Effect      string
+	Severity    string
+	DbVersion   string
+	ComputedAt  time.Time
+	Kev         bool
+	Epss        *float64
+}
+
+// The effects of the updates on the given (repository, branch) pairs,
+// with each advisory's KEV flag and EPSS score where it is known.
+func (q *Queries) BranchEffects(ctx context.Context, arg BranchEffectsParams) ([]BranchEffectsRow, error) {
 	rows, err := q.db.Query(ctx, branchEffects, arg.RepoIds, arg.Branches)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []UpdateEffect
+	var items []BranchEffectsRow
 	for rows.Next() {
-		var i UpdateEffect
+		var i BranchEffectsRow
 		if err := rows.Scan(
 			&i.RepoID,
 			&i.Branch,
@@ -153,6 +170,8 @@ func (q *Queries) BranchEffects(ctx context.Context, arg BranchEffectsParams) ([
 			&i.Severity,
 			&i.DbVersion,
 			&i.ComputedAt,
+			&i.Kev,
+			&i.Epss,
 		); err != nil {
 			return nil, err
 		}

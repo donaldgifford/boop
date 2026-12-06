@@ -524,10 +524,7 @@ func (s *server) ListPullRequests(
 		Manager: nonEmpty(p.Manager), UpdateType: nonEmpty(p.UpdateType),
 		PurlExact: m.exact, PurlBase: m.base, PurlPrefix: m.prefix, Lim: limit + 1,
 		BySeverity: p.Sort != nil && *p.Sort == gen.ListPullRequestsParamsSortSeverity, Introduces: p.Introduces,
-	}
-	if p.FixesSeverity != nil && *p.FixesSeverity != "" {
-		rank := int32(findings.ParseSeverity(*p.FixesSeverity).Rank()) //nolint:gosec // G115: Rank is 0 to 4
-		q.FixesRank = &rank
+		FixesRank: fixesRank(p.FixesSeverity),
 	}
 	if p.OlderThan != nil {
 		before := s.opts.Now().Add(-time.Duration(*p.OlderThan) * 24 * time.Hour)
@@ -639,6 +636,16 @@ func (s *server) GetPullRequest(ctx context.Context, req gen.GetPullRequestReque
 	return out, nil
 }
 
+// fixesRank is a fixes_severity filter as the store's severity rank;
+// nil without one.
+func fixesRank(s *gen.Severity) *int32 {
+	if s == nil || *s == "" {
+		return nil
+	}
+	rank := int32(findings.ParseSeverity(*s).Rank()) //nolint:gosec // G115: Rank is 0 to 4
+	return &rank
+}
+
 // ListDashboardItems lists Dependency Dashboard items.
 func (s *server) ListDashboardItems(
 	ctx context.Context, req gen.ListDashboardItemsRequestObject,
@@ -653,7 +660,9 @@ func (s *server) ListDashboardItems(
 		return nil, err
 	}
 	f := withoutPage(p, func(q *gen.ListDashboardItemsParams) { q.Cursor, q.Limit = nil, nil })
-	q := db.ListDashboardItemsParams{RepoID: p.Repo, Section: nonEmpty(p.Section), Lim: limit + 1}
+	q := db.ListDashboardItemsParams{
+		RepoID: p.Repo, Section: nonEmpty(p.Section), FixesRank: fixesRank(p.FixesSeverity), Lim: limit + 1,
+	}
 	if p.WaitingLongerThan != nil {
 		before := s.opts.Now().Add(-time.Duration(*p.WaitingLongerThan) * 24 * time.Hour)
 		q.SeenBefore = &before

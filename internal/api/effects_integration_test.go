@@ -35,9 +35,25 @@ import (
 // effectsEvents computes effects over the security fixture: site's
 // lodash bump (PR 7) fixes the critical lodash advisory, whose finding
 // is then fixed-by-open-pr; ledger's same bump is unknown, its purl not
-// matched yet, and its finding fix-not-proposed.
+// matched yet, and its finding fix-not-proposed. Site's dashboard gains
+// an item on the lodash branch beside react's, so a waiting item has a
+// known effect.
 func effectsEvents() []store.Event {
 	at := ago(5 * time.Minute)
+	dash := store.Event{
+		Key: "dash:1:effects", OccurredAt: ago(2 * day), Kind: store.KindDashboardUpdated, Source: store.SourceWebhook,
+		InstallationID: 10, RepoID: 1, Summary: "dashboard updated",
+		Data: &store.DashboardUpdated{V: 1, Items: []store.DashboardItem{
+			{
+				Marker:  "approve-branch",
+				Branch:  "renovate/react-18.x",
+				Section: "pending-approval",
+				Title:   "Update react to v18",
+				Deps:    []string{"react"},
+			},
+			{Marker: "rebase-branch", Branch: "renovate/lodash-4.x", Section: "open", Title: "Update lodash", Deps: []string{"lodash"}},
+		}},
+	}
 	lodash := effects.UpdateKey{Branch: "renovate/lodash-4.x", PackageFile: "package.json", PackageName: "lodash"}
 	computed := func(repo, installation int64, d *store.EffectsComputed) store.Event {
 		d.V, d.DBVersion, d.ComputedAt = 1, "2026-12-05T06:20:24Z", at
@@ -47,6 +63,7 @@ func effectsEvents() []store.Event {
 		}
 	}
 	return []store.Event{
+		dash,
 		computed(1, 10, &store.EffectsComputed{
 			Digest:  "site",
 			Updates: []effects.UpdateState{{UpdateKey: lodash, State: effects.Known}},
@@ -140,11 +157,14 @@ func TestAPI_Effects(t *testing.T) {
 		}
 	})
 
-	t.Run("the pull request lists the advisories", func(t *testing.T) {
+	t.Run("the pull request lists the advisories with KEV and EPSS", func(t *testing.T) {
 		pr := get[gen.PullRequestDetail](t, a, "/pull-requests/1/7", a.platform)
 		if pr.Effects == nil || len(*pr.Effects) != 1 || (*pr.Effects)[0].AdvisoryId != cveLodash ||
 			(*pr.Effects)[0].Effect != "fixes" || (*pr.Effects)[0].Severity != "critical" {
-			t.Errorf("effects = %+v", pr.Effects)
+			t.Fatalf("effects = %+v", pr.Effects)
+		}
+		if e := (*pr.Effects)[0]; !e.Kev || e.Epss != nil {
+			t.Errorf("kev %v epss %v, want the advisory's KEV and no EPSS", e.Kev, e.Epss)
 		}
 	})
 
@@ -157,8 +177,26 @@ func TestAPI_Effects(t *testing.T) {
 			}
 		}
 		items := get[gen.DashboardItemList](t, a, "/dashboard-items", a.platform)
-		if len(items.Items) != 1 || items.Items[0].Effect == nil || items.Items[0].Effect.State != "unknown" {
-			t.Errorf("dashboard items = %+v, want react's effect unknown", items.Items)
+		if len(items.Items) != 2 {
+			t.Fatalf("dashboard items = %+v, want react's and lodash's", items.Items)
+		}
+		for _, it := range items.Items {
+			switch e := it.Effect; it.Branch {
+			case "renovate/react-18.x":
+				if e == nil || e.State != "unknown" {
+					t.Errorf("react's effect = %+v, want unknown", e)
+				}
+			default:
+				if e == nil || e.State != "known" || e.Fixes.Critical != 1 {
+					t.Errorf("lodash's effect = %+v, want one critical fixed", e)
+				}
+			}
+		}
+		for sev, want := range map[string]int{"critical": 1, "low": 1} {
+			l := get[gen.DashboardItemList](t, a, "/dashboard-items?fixes_severity="+sev, a.platform)
+			if len(l.Items) != want || l.Items[0].Branch != "renovate/lodash-4.x" {
+				t.Errorf("fixes_severity=%s = %+v, want lodash's only", sev, l.Items)
+			}
 		}
 	})
 

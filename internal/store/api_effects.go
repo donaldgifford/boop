@@ -31,7 +31,7 @@ import (
 // BranchEffects is the effects and effect states of the updates on some
 // branches.
 type BranchEffects struct {
-	Effects []db.UpdateEffect
+	Effects []db.BranchEffectsRow
 	States  []db.EffectUpdate
 }
 

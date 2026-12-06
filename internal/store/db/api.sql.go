@@ -293,11 +293,16 @@ WHERE ($1::boolean OR lower(r.owner) = ANY($2::text[]))
   AND ($3::bigint IS NULL OR d.repo_id = $3::bigint)
   AND ($4::text IS NULL OR d.section = $4::text)
   AND ($5::timestamptz IS NULL OR d.first_seen_at < $5::timestamptz)
-  AND ($6::timestamptz IS NULL OR
+  AND ($6::int IS NULL OR EXISTS (
+        SELECT 1 FROM update_effects e
+        WHERE e.repo_id = d.repo_id AND e.branch = d.branch AND d.branch <> '' AND e.effect = 'fixes'
+          AND (CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
+                               WHEN 'low' THEN 1 ELSE 0 END) >= $6::int))
+  AND ($7::timestamptz IS NULL OR
        (d.first_seen_at, d.repo_id, d.marker, d.branch) >
-       ($6::timestamptz, $7::bigint, $8::text, $9::text))
+       ($7::timestamptz, $8::bigint, $9::text, $10::text))
 ORDER BY d.first_seen_at, d.repo_id, d.marker, d.branch
-LIMIT $10
+LIMIT $11
 `
 
 type ListDashboardItemsParams struct {
@@ -306,6 +311,7 @@ type ListDashboardItemsParams struct {
 	RepoID      *int64
 	Section     *string
 	SeenBefore  *time.Time
+	FixesRank   *int32
 	AfterAt     *time.Time
 	AfterRepo   *int64
 	AfterMarker *string
@@ -328,7 +334,9 @@ type ListDashboardItemsRow struct {
 	TickedBy    *string
 }
 
-// Dependency Dashboard items, oldest first seen first.
+// Dependency Dashboard items, oldest first seen first; with @fixes_rank,
+// only those whose branch fixes a finding of that severity rank or worse
+// (DESIGN-0013 § Waiting).
 func (q *Queries) ListDashboardItems(ctx context.Context, arg ListDashboardItemsParams) ([]ListDashboardItemsRow, error) {
 	rows, err := q.db.Query(ctx, listDashboardItems,
 		arg.AllOwners,
@@ -336,6 +344,7 @@ func (q *Queries) ListDashboardItems(ctx context.Context, arg ListDashboardItems
 		arg.RepoID,
 		arg.Section,
 		arg.SeenBefore,
+		arg.FixesRank,
 		arg.AfterAt,
 		arg.AfterRepo,
 		arg.AfterMarker,

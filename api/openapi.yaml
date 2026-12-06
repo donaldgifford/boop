@@ -622,6 +622,11 @@ paths:
             type: string
         - $ref: "#/components/parameters/Owner"
         - $ref: "#/components/parameters/Repo"
+        - name: fixes_severity
+          in: query
+          description: Only items whose branch fixes a finding of this Severity or worse (DESIGN-0009, DESIGN-0013 § Waiting).
+          schema:
+            $ref: "#/components/schemas/Severity"
         - name: waiting_longer_than
           in: query
           description: Only items first seen longer ago than this many days.
@@ -2916,7 +2921,7 @@ components:
     AdvisoryEffect:
       description: One advisory's effect of one update.
       type: object
-      required: [package_file, package_name, advisory_id, effect, severity]
+      required: [package_file, package_name, advisory_id, effect, severity, kev]
       properties:
         package_file:
           type: string
@@ -2928,6 +2933,13 @@ components:
           $ref: "#/components/schemas/Effect"
         severity:
           $ref: "#/components/schemas/Severity"
+        kev:
+          type: boolean
+          description: Whether the advisory is in CISA's KEV catalogue; false when boopd has no record of it.
+        epss:
+          type: [number, "null"]
+          format: double
+          description: The advisory's EPSS probability, 0 to 1; null when unknown.
     FixedBy:
       description: The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets.
       type: object

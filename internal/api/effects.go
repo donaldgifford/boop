@@ -65,7 +65,7 @@ func newTally() *effectTally {
 	return &effectTally{fixes: map[string]findings.Severity{}, introduces: map[string]findings.Severity{}, known: true}
 }
 
-func (t *effectTally) add(e *db.UpdateEffect) {
+func (t *effectTally) add(e *db.BranchEffectsRow) {
 	switch effects.Kind(e.Effect) {
 	case effects.Fixes:
 		t.fixes[e.AdvisoryID] = findings.ParseSeverity(e.Severity)
@@ -148,7 +148,7 @@ func (s *server) effectsOf(ctx context.Context, refs []branchRef) (*branchEffect
 		bt.add(e)
 		out.detail[b] = append(out.detail[b], gen.AdvisoryEffect{
 			PackageFile: e.PackageFile, PackageName: e.PackageName, AdvisoryId: e.AdvisoryID, Effect: e.Effect,
-			Severity: string(findings.ParseSeverity(e.Severity)),
+			Severity: string(findings.ParseSeverity(e.Severity)), Kev: e.Kev, Epss: e.Epss,
 		})
 	}
 	return out, nil

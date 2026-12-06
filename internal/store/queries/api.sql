@@ -235,7 +235,9 @@ ORDER BY 16, 17, coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
 LIMIT @lim;
 
 -- name: ListDashboardItems :many
--- Dependency Dashboard items, oldest first seen first.
+-- Dependency Dashboard items, oldest first seen first; with @fixes_rank,
+-- only those whose branch fixes a finding of that severity rank or worse
+-- (DESIGN-0013 § Waiting).
 SELECT d.repo_id, r.owner, r.slug, d.marker, d.branch, d.section, d.title, d.deps, d.first_seen_at,
        d.last_seen_at, d.ticked_at, d.ticked_by
 FROM dashboard_items d
@@ -244,6 +246,11 @@ WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
   AND (sqlc.narg(repo_id)::bigint IS NULL OR d.repo_id = sqlc.narg(repo_id)::bigint)
   AND (sqlc.narg(section)::text IS NULL OR d.section = sqlc.narg(section)::text)
   AND (sqlc.narg(seen_before)::timestamptz IS NULL OR d.first_seen_at < sqlc.narg(seen_before)::timestamptz)
+  AND (sqlc.narg(fixes_rank)::int IS NULL OR EXISTS (
+        SELECT 1 FROM update_effects e
+        WHERE e.repo_id = d.repo_id AND e.branch = d.branch AND d.branch <> '' AND e.effect = 'fixes'
+          AND (CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
+                               WHEN 'low' THEN 1 ELSE 0 END) >= sqlc.narg(fixes_rank)::int))
   AND (sqlc.narg(after_at)::timestamptz IS NULL OR
        (d.first_seen_at, d.repo_id, d.marker, d.branch) >
        (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_repo)::bigint, sqlc.narg(after_marker)::text, sqlc.narg(after_branch)::text))
