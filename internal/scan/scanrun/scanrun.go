@@ -94,6 +94,10 @@ type Deps struct {
 	// a new database (12.5); nil asks nothing.
 	Effects EffectStore
 	Notify  activities.EffectNotifier
+	// Repos asks a RepoWorkflow for a run at raised priority when an
+	// effect pass finds a new critical or known-exploited fix
+	// (IMPL-0007 13.5); nil with security.annotate off.
+	Repos activities.RepoSignaler
 	// HTTP resolves the default branch's commit; http.DefaultClient
 	// when nil.
 	HTTP   *http.Client

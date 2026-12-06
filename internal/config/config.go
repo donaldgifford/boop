@@ -152,6 +152,11 @@ type Security struct {
 	// Enabled turns on findings, SBOMs and the features built on them.
 	// It needs the store and its artifacts bucket.
 	Enabled bool
+	// Effects is security.effects (DESIGN-0009): off by default.
+	Effects Effects
+	// Annotate is security.annotate: off for every repository when the
+	// block is absent.
+	Annotate Annotate
 }
 
 // Capabilities is which optional features this deployment runs, as
@@ -168,8 +173,8 @@ type Capabilities struct {
 	// Imports is DESIGN-0008, external finding sources.
 	Imports bool
 	// Effects is DESIGN-0009, which findings an update fixes: on with
-	// scans and a match runner, whose database the purls are matched
-	// against.
+	// security.effects, scans and a match runner, whose database the
+	// purls are matched against.
 	Effects bool
 	// Images is DESIGN-0012, image update effects.
 	Images bool
@@ -188,7 +193,7 @@ func (c *Config) Capabilities() Capabilities {
 		Findings: findings,
 		Scans:    scans,
 		Imports:  findings && len(c.Sources) > 0,
-		Effects:  scans && c.hasMatchRunner(),
+		Effects:  scans && c.Security.Effects.Enabled && c.hasMatchRunner(),
 	}
 }
 
@@ -545,9 +550,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 	cfg.Ingest = b.ingest(raw.Ingest)
 	cfg.Store = b.store(raw.Store)
 	cfg.API = buildAPI(raw.API)
-	if raw.Security != nil {
-		cfg.Security.Enabled = derefOr(raw.Security.Enabled, false)
-	}
+	cfg.Security = b.security(raw.Security)
 	cfg.Scans = b.scans(raw.Scans)
 	cfg.Runners = b.runners(raw.Runners)
 	cfg.Sources = b.sources(raw.Sources)

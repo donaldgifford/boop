@@ -187,6 +187,47 @@ func TestBuildEnv_RenovateConfigMerge(t *testing.T) {
 	}
 }
 
+// Generated package rules follow the profile's packageRules, which
+// replace the App's, in a new slice, and stay out of force; none leave
+// the config byte-identical (IMPL-0007 13.3).
+func TestBuildEnv_PackageRules(t *testing.T) {
+	t.Parallel()
+	own := []any{map[string]any{"matchManagers": []any{"npm"}, "rangeStrategy": "pin"}}
+	in := baseInput()
+	in.Profile.Renovate = map[string]any{"packageRules": own}
+	in.ForceDisable = []string{"gradle-wrapper"}
+	before, err := jobspec.BuildEnv(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.PackageRules = []any{}
+	if env, err := jobspec.BuildEnv(in); err != nil || envValue(env, envConfig) != envValue(before, envConfig) {
+		t.Errorf("RENOVATE_CONFIG with no rules = %s (%v), want %s", envValue(env, envConfig), err, envValue(before, envConfig))
+	}
+
+	in.PackageRules = []any{map[string]any{"matchPackageNames": []any{"lodash"}, "addLabels": []any{"security"}}}
+	cfg := parsedConfig(t, in)
+	rules, _ := cfg["packageRules"].([]any)
+	if len(rules) != 2 {
+		t.Fatalf("packageRules = %v, want the profile's then the generated", rules)
+	}
+	if r, _ := rules[1].(map[string]any); r["matchPackageNames"] == nil {
+		t.Errorf("second rule = %v, want the generated one", rules[1])
+	}
+	if len(own) != 1 {
+		t.Errorf("the profile's rules were appended to: %v", own)
+	}
+	force, _ := cfg["force"].(map[string]any)
+	if _, ok := force["packageRules"]; ok {
+		t.Error("generated rules went in force")
+	}
+
+	in.Profile.Renovate = map[string]any{"packageRules": "not a list"}
+	if _, err := jobspec.BuildEnv(in); err == nil {
+		t.Error("BuildEnv with a non-list packageRules and generated rules: want an error")
+	}
+}
+
 func TestBuildEnv_ConfigOmittedWhenEmpty(t *testing.T) {
 	t.Parallel()
 	in := baseInput()

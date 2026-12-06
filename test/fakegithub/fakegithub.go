@@ -53,6 +53,8 @@ type Repo struct {
 	DefaultBranch string
 	Fork          bool
 	Archived      bool
+	// Private makes the repository private; public otherwise.
+	Private bool
 	// Config is the config file's text; HasConfig says whether it exists.
 	// ConfigPath is where it lives; empty means renovate.json.
 	Config     string
@@ -649,7 +651,15 @@ func repoJSON(r *Repo) map[string]any {
 		"id": r.ID, "node_id": r.NodeID, "full_name": r.Slug, keyName: name,
 		"owner":          map[string]any{"login": owner},
 		"default_branch": r.DefaultBranch, "fork": r.Fork, "archived": r.Archived,
+		"private": r.Private, "visibility": visibility(r.Private),
 	}
+}
+
+func visibility(private bool) string {
+	if private {
+		return "private"
+	}
+	return "public"
 }
 
 func (s *Server) listRepos(w http.ResponseWriter, r *http.Request) {

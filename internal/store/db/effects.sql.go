@@ -13,6 +13,69 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const annotationUpdates = `-- name: AnnotationUpdates :many
+SELECT b.branch, b.package_file, b.package_name, b.update_type, b.from_version,
+       b.current_value, b.new_value,
+       coalesce(e.advisory_id, '')::text AS advisory_id,
+       coalesce(e.severity, '')::text AS severity,
+       coalesce(a.kev, false)::boolean AS kev
+FROM branch_updates b
+LEFT JOIN update_effects e
+       ON e.repo_id = b.repo_id AND e.branch = b.branch AND e.package_file = b.package_file
+      AND e.package_name = b.package_name AND e.effect = 'fixes'
+LEFT JOIN advisories a ON a.id = e.advisory_id
+WHERE b.repo_id = $1
+ORDER BY b.branch, b.package_file, b.package_name, e.advisory_id
+`
+
+type AnnotationUpdatesRow struct {
+	Branch       string
+	PackageFile  string
+	PackageName  string
+	UpdateType   string
+	FromVersion  string
+	CurrentValue string
+	NewValue     string
+	AdvisoryID   string
+	Severity     string
+	Kev          bool
+}
+
+// A repository's proposed updates with the Renovate fields a generated
+// package rule matches by, one row per update and advisory it fixes, or
+// one row with no advisory for an update that fixes nothing
+// (IMPL-0007 13.3). The boopd worker reads it as boopd_worker.
+func (q *Queries) AnnotationUpdates(ctx context.Context, repoID int64) ([]AnnotationUpdatesRow, error) {
+	rows, err := q.db.Query(ctx, annotationUpdates, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnnotationUpdatesRow
+	for rows.Next() {
+		var i AnnotationUpdatesRow
+		if err := rows.Scan(
+			&i.Branch,
+			&i.PackageFile,
+			&i.PackageName,
+			&i.UpdateType,
+			&i.FromVersion,
+			&i.CurrentValue,
+			&i.NewValue,
+			&i.AdvisoryID,
+			&i.Severity,
+			&i.Kev,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const branchEffectStates = `-- name: BranchEffectStates :many
 SELECT s.repo_id, s.branch, s.package_file, s.package_name, s.state, s.db_version, s.computed_at
 FROM effect_updates s
@@ -481,6 +544,54 @@ WHERE e.repo_id = $1
 func (q *Queries) PruneEffectsOfGoneUpdates(ctx context.Context, repoID int64) error {
 	_, err := q.db.Exec(ctx, pruneEffectsOfGoneUpdates, repoID)
 	return err
+}
+
+const recordedFixes = `-- name: RecordedFixes :many
+SELECT e.branch, e.package_file, e.package_name, e.advisory_id, e.severity,
+       coalesce(a.kev, false)::boolean AS kev
+FROM update_effects e
+LEFT JOIN advisories a ON a.id = e.advisory_id
+WHERE e.repo_id = $1 AND e.effect = 'fixes'
+ORDER BY e.branch, e.package_file, e.package_name, e.advisory_id
+`
+
+type RecordedFixesRow struct {
+	Branch      string
+	PackageFile string
+	PackageName string
+	AdvisoryID  string
+	Severity    string
+	Kev         bool
+}
+
+// A repository's recorded fixes with their advisories' known-exploited
+// flag, read before an effect pass appends, to tell a new urgent fix
+// (IMPL-0007 13.5).
+func (q *Queries) RecordedFixes(ctx context.Context, repoID int64) ([]RecordedFixesRow, error) {
+	rows, err := q.db.Query(ctx, recordedFixes, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecordedFixesRow
+	for rows.Next() {
+		var i RecordedFixesRow
+		if err := rows.Scan(
+			&i.Branch,
+			&i.PackageFile,
+			&i.PackageName,
+			&i.AdvisoryID,
+			&i.Severity,
+			&i.Kev,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const seriesBuckets = `-- name: SeriesBuckets :many

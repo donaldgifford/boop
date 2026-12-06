@@ -17,7 +17,10 @@ limitations under the License.
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/donaldgifford/boop/internal/effects"
@@ -56,3 +59,30 @@ func EffectsComputedKey(repoID int64, digest string, at time.Time) string {
 
 // Version implements Data.
 func (d *EffectsComputed) Version() int { return d.V }
+
+// EffectsCapped is effects.capped: a run plan generated more package
+// rules than security.effects.max_rules allows, and kept the most severe
+// (IMPL-0007 13.3). Dropped names the updates left without a rule.
+type EffectsCapped struct {
+	V int `json:"v"`
+	// MaxRules is the cap; Generated the rules before it.
+	MaxRules  int `json:"max_rules"`
+	Generated int `json:"generated"`
+	// Dropped are the updates whose rules the cap dropped.
+	Dropped []effects.UpdateKey `json:"dropped,omitempty"`
+}
+
+// EffectsCappedKey is the key of effects.capped: one per repository and
+// set of dropped updates, so a cap that keeps dropping the same updates
+// run after run is recorded once.
+func EffectsCappedKey(repoID int64, dropped []effects.UpdateKey) string {
+	var b strings.Builder
+	for _, k := range dropped {
+		b.WriteString(k.Branch + "\x00" + k.PackageFile + "\x00" + k.PackageName + "\n")
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return fmt.Sprintf("effects-capped:%d:%s", repoID, hex.EncodeToString(sum[:])[:16])
+}
+
+// Version implements Data.
+func (d *EffectsCapped) Version() int { return d.V }

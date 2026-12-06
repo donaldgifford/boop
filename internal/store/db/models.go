@@ -26,20 +26,22 @@ type Advisory struct {
 }
 
 type BranchUpdate struct {
-	RepoID      int64
-	Branch      string
-	PackageFile string
-	PackageName string
-	RunID       string
-	PrNumber    *int32
-	Manager     string
-	Datasource  string
-	DepName     string
-	UpdateType  string
-	FromVersion string
-	ToVersion   string
-	PurlFrom    *string
-	PurlTo      *string
+	RepoID       int64
+	Branch       string
+	PackageFile  string
+	PackageName  string
+	RunID        string
+	PrNumber     *int32
+	Manager      string
+	Datasource   string
+	DepName      string
+	UpdateType   string
+	FromVersion  string
+	ToVersion    string
+	PurlFrom     *string
+	PurlTo       *string
+	CurrentValue string
+	NewValue     string
 }
 
 type Component struct {

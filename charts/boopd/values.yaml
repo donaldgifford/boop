@@ -156,6 +156,17 @@ boopd:
   store:
     retention: {}
     artifacts: {}
+  # Update effects and the pull-request annotation (DESIGN-0009), the
+  # `security` block's `effects` and `annotate`, rendered with
+  # security.enabled: `effects.enabled`, `effects.maxRules` (package
+  # rules per run, 1 to 500, default 100); `annotate.private` and
+  # `annotate.public` (`off`, `labels` or `full`; an annotate block
+  # defaults them to full and labels), `annotate.label` (default
+  # `security`). Empty renders neither: effects off, nothing annotated,
+  # and the run config unchanged.
+  security:
+    effects: {}
+    annotate: {}
   # boopd-scan's scan Jobs (DESIGN-0007), the `scans` block, rendered
   # with security.enabled: `namespace` (empty: the release namespace),
   # `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`,

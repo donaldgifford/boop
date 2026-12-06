@@ -28,6 +28,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/platform"
 	"github.com/donaldgifford/boop/internal/profiles"
@@ -71,6 +72,15 @@ type Deps struct {
 	// repository's proposed updates; nil with effects off
 	// (Capabilities.Effects).
 	Effects EffectNotifier
+	// Annotations reads what PlanRun generates package rules from; nil
+	// with effects or security.annotate off (IMPL-0007 13.2).
+	Annotations AnnotationReader
+}
+
+// AnnotationReader reads a repository's proposed updates with the
+// advisories each fixes; *store.Store implements it.
+type AnnotationReader interface {
+	AnnotationUpdates(ctx context.Context, repoID int64) ([]effects.Proposed, error)
 }
 
 // Activities holds every boopd activity (DESIGN-0001 § Topology and
@@ -89,6 +99,7 @@ type Activities struct {
 	now       func() time.Time
 	store     Recorder
 	effects   EffectNotifier
+	annotate  AnnotationReader
 
 	mu       sync.Mutex
 	appOf    map[int64]string // installation id -> app name, learned from listings
@@ -112,6 +123,7 @@ func New(deps *Deps) *Activities {
 		now:       deps.Now,
 		store:     deps.Store,
 		effects:   deps.Effects,
+		annotate:  deps.Annotations,
 		appOf:     make(map[int64]string),
 		presetID:  make(map[string]int64),
 	}

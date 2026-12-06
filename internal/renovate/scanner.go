@@ -79,6 +79,10 @@ type UpdateTuple struct {
 	UpdateType     string
 	CurrentVersion string
 	NewVersion     string
+	// CurrentValue and NewValue are the values in the file before and
+	// after; a generated package rule matches by them (INV-0007).
+	CurrentValue string
+	NewValue     string
 }
 
 // Problem is a repository-level problem from the report.

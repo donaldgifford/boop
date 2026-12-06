@@ -159,6 +159,11 @@ type BranchUpdate struct {
 	UpdateType  string `json:"update_type,omitempty"`
 	FromVersion string `json:"from_version"`
 	ToVersion   string `json:"to_version"`
+	// CurrentValue and NewValue are the report's currentValue and
+	// newValue: what the file says before and after. Events from before
+	// them carry neither.
+	CurrentValue string `json:"current_value,omitempty"`
+	NewValue     string `json:"new_value,omitempty"`
 }
 
 // Dependency is one dependency the run's report found.

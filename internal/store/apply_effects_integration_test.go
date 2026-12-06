@@ -56,6 +56,15 @@ func effectsKindCases() []kindCase {
 		newer: computed("ec/new", newerAt, effects.FixedByOpenPR, "renovate/crypto"),
 		older: computed("ec/old", olderAt, effects.NoFix, ""),
 		views: []view{{"findings", fmt.Sprintf("repo_id = %d", repo)}}, want: `"bucket": "fixed-by-open-pr"`,
+	}, {
+		// Timeline-only: the worker's PlanRun records a cap it hit.
+		name: "effects.capped", role: storetest.RoleWorker,
+		newer: ev(store.KindEffectsCapped, "cap/new", newerAt, repo, &store.EffectsCapped{
+			V: 1, MaxRules: 1, Generated: 2,
+			Dropped: []effects.UpdateKey{{Branch: "renovate/x", PackageFile: "go.mod", PackageName: "example.com/x"}},
+		}),
+		older: ev(store.KindEffectsCapped, "cap/old", olderAt, repo, &store.EffectsCapped{V: 1, MaxRules: 1, Generated: 3}),
+		views: []view{{"findings", fmt.Sprintf("repo_id = %d", repo)}},
 	}}
 }
 

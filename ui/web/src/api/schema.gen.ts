@@ -755,6 +755,7 @@ export interface components {
          *     - findings.synced: FindingsSyncedData
          *     - advisory.updated: AdvisoryUpdatedData
          *     - effects.computed: EffectsComputedData
+         *     - effects.capped: EffectsCappedData
          * @example run.finished
          */
         EventKind: string;
@@ -1439,6 +1440,17 @@ export interface components {
             counts?: {
                 [key: string]: number;
             };
+        };
+        /** @description A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept. */
+        EffectsCappedData: {
+            v: number;
+            max_rules: number;
+            /** @description The rules generated before the cap. */
+            generated: number;
+            /** @description The updates left without a rule, each its branch, package file and package name. */
+            dropped?: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * @description Open enum: applied, rejected.

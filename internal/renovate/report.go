@@ -122,6 +122,8 @@ func (rep *repositoryReport) tuples() []UpdateTuple {
 				UpdateType:     u.UpdateType,
 				CurrentVersion: firstNonEmpty(u.CurrentVersion, u.CurrentValue),
 				NewVersion:     firstNonEmpty(u.NewVersion, u.NewValue),
+				CurrentValue:   u.CurrentValue,
+				NewValue:       u.NewValue,
 			})
 		}
 	}

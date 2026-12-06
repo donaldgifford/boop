@@ -1,0 +1,13 @@
+---
+# Layered on values/security.yaml: update effects and the pull-request
+# annotation (DESIGN-0009), for scan_test.yaml and
+# `just helm-config-validate`.
+boopd:
+  security:
+    effects:
+      enabled: true
+      maxRules: 50
+    annotate:
+      private: full
+      public: labels
+      label: boop-security

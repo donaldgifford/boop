@@ -658,6 +658,54 @@
           },
           "description": "The config's api block (DESIGN-0004), rendered with api.enabled."
         },
+        "security": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "effects": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "maxRules": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 500
+                }
+              }
+            },
+            "annotate": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "private": {
+                  "type": "string",
+                  "enum": [
+                    "",
+                    "off",
+                    "labels",
+                    "full"
+                  ]
+                },
+                "public": {
+                  "type": "string",
+                  "enum": [
+                    "",
+                    "off",
+                    "labels",
+                    "full"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "The config's security.effects and security.annotate blocks (DESIGN-0009), rendered with security.enabled."
+        },
         "scans": {
           "type": "object"
         },

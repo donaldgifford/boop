@@ -112,6 +112,9 @@ func TestScanner_Live(t *testing.T) {
 		BranchName: "renovate/requests-2.x", BranchResult: "pr-created", PRNumber: 13, Manager: "pip_requirements",
 		Datasource: "pypi", DepName: "requests", PackageName: "requests", PackageFile: "requirements.txt",
 		UpdateType: "minor", CurrentVersion: "2.31.0", NewVersion: "2.32.3",
+		// The values keep the file's operator; a generated rule's
+		// matchNewValue needs it (INV-0007).
+		CurrentValue: "==2.31.0", NewValue: "==2.32.3",
 	}
 	if req != want {
 		t.Errorf("tuple 1 = %+v, want %+v", req, want)
@@ -181,7 +184,7 @@ func TestScanner_PendingBranch(t *testing.T) {
 	want := []renovate.UpdateTuple{{
 		BranchName: "renovate/golang.org-x-crypto-0.x", BranchResult: "needs-approval", Manager: "gomod",
 		Datasource: "go", DepName: "golang.org/x/crypto", PackageName: "golang.org/x/crypto", PackageFile: "go.mod",
-		UpdateType: "minor", CurrentVersion: "v0.31.0", NewVersion: "v0.35.0",
+		UpdateType: "minor", CurrentVersion: "v0.31.0", NewVersion: "v0.35.0", CurrentValue: "v0.31.0", NewValue: "v0.35.0",
 	}}
 	if got.ReportMissing || !slices.Equal(got.Tuples, want) {
 		t.Errorf("tuples = %+v (missing %v), want %+v", got.Tuples, got.ReportMissing, want)

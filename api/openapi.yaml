@@ -1390,6 +1390,7 @@ components:
         - findings.synced: FindingsSyncedData
         - advisory.updated: AdvisoryUpdatedData
         - effects.computed: EffectsComputedData
+        - effects.capped: EffectsCappedData
       type: string
       examples: [run.finished]
     ComponentState:
@@ -2618,6 +2619,24 @@ components:
           description: Open findings per bucket.
           additionalProperties:
             type: integer
+    EffectsCappedData:
+      description: A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept.
+      type: object
+      required: [v, max_rules, generated]
+      properties:
+        v:
+          type: integer
+        max_rules:
+          type: integer
+        generated:
+          type: integer
+          description: The rules generated before the cap.
+        dropped:
+          type: array
+          description: The updates left without a rule, each its branch, package file and package name.
+          items:
+            type: object
+            additionalProperties: true
     ImportOutcome:
       description: "Open enum: applied, rejected."
       type: string

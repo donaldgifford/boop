@@ -21,10 +21,11 @@ var (
 const insertBranchUpdate = `-- name: InsertBranchUpdate :batchexec
 INSERT INTO branch_updates
     (repo_id, branch, package_file, package_name, run_id, pr_number, manager, datasource,
-     dep_name, update_type, from_version, to_version, purl_from, purl_to)
+     dep_name, update_type, from_version, to_version, purl_from, purl_to, current_value, new_value)
 VALUES
     ($1, $2, $3, $4, $5, $6, $7, $8,
-     $9, $10, $11, $12, $13, $14)
+     $9, $10, $11, $12, $13, $14,
+     $15, $16)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO NOTHING
 `
 
@@ -35,20 +36,22 @@ type InsertBranchUpdateBatchResults struct {
 }
 
 type InsertBranchUpdateParams struct {
-	RepoID      int64
-	Branch      string
-	PackageFile string
-	PackageName string
-	RunID       string
-	PrNumber    *int32
-	Manager     string
-	Datasource  string
-	DepName     string
-	UpdateType  string
-	FromVersion string
-	ToVersion   string
-	PurlFrom    *string
-	PurlTo      *string
+	RepoID       int64
+	Branch       string
+	PackageFile  string
+	PackageName  string
+	RunID        string
+	PrNumber     *int32
+	Manager      string
+	Datasource   string
+	DepName      string
+	UpdateType   string
+	FromVersion  string
+	ToVersion    string
+	PurlFrom     *string
+	PurlTo       *string
+	CurrentValue string
+	NewValue     string
 }
 
 func (q *Queries) InsertBranchUpdate(ctx context.Context, arg []InsertBranchUpdateParams) *InsertBranchUpdateBatchResults {
@@ -69,6 +72,8 @@ func (q *Queries) InsertBranchUpdate(ctx context.Context, arg []InsertBranchUpda
 			a.ToVersion,
 			a.PurlFrom,
 			a.PurlTo,
+			a.CurrentValue,
+			a.NewValue,
 		}
 		batch.Queue(insertBranchUpdate, vals...)
 	}

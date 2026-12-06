@@ -88,8 +88,31 @@ type credentialsSecretBlock struct {
 // securityBlock turns on the security data (ADR-0010, DESIGN-0006):
 // findings, SBOMs and the features built on them.
 type securityBlock struct {
-	Enabled  *bool     `hcl:"enabled,optional"`
-	DefRange hcl.Range `hcl:",def_range"`
+	Enabled  *bool          `hcl:"enabled,optional"`
+	Effects  *effectsBlock  `hcl:"effects,block"`
+	Annotate *annotateBlock `hcl:"annotate,block"`
+	DefRange hcl.Range      `hcl:",def_range"`
+}
+
+// effectsBlock is security.effects (DESIGN-0009 § boopd.hcl): which
+// findings each proposed update fixes, and the cap on the package rules
+// generated from them per run.
+type effectsBlock struct {
+	Enabled       *bool     `hcl:"enabled,optional"`
+	MaxRules      *int      `hcl:"max_rules,optional"`
+	MaxRulesRange hcl.Range `hcl:"max_rules,attr_value_range"`
+	DefRange      hcl.Range `hcl:",def_range"`
+}
+
+// annotateBlock is security.annotate (DESIGN-0009 § What is disclosed):
+// what the generated rules put on a pull request, by the repository's
+// visibility.
+type annotateBlock struct {
+	Private    hcl.Expression `hcl:"private,optional"`
+	Public     hcl.Expression `hcl:"public,optional"`
+	Label      *string        `hcl:"label,optional"`
+	LabelRange hcl.Range      `hcl:"label,attr_value_range"`
+	DefRange   hcl.Range      `hcl:",def_range"`
 }
 
 // apiBlock configures the API role (DESIGN-0004 § boopd.hcl).

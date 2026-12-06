@@ -94,7 +94,10 @@ func (s *Store) EffectInput(ctx context.Context, repoID int64, dbVersion string)
 	if err != nil {
 		return nil, "", fmt.Errorf("effect findings of %d: %w", repoID, err)
 	}
-	in = &effects.Input{Matches: map[string][]string{}, Canonical: map[string]string{}, Severity: map[string]findings.Severity{}}
+	in = &effects.Input{
+		Matches: map[string][]string{}, Canonical: map[string]string{},
+		Severity: map[string]findings.Severity{}, KEV: map[string]bool{},
+	}
 	var purls []string
 	for i := range ups {
 		u := &ups[i]
@@ -156,6 +159,9 @@ func advisoryIndex(ctx context.Context, q *db.Queries, names []string, in *effec
 			in.Canonical[alias] = a.ID
 		}
 		in.Severity[a.ID] = findings.ParseSeverity(a.Severity)
+		if a.Kev {
+			in.KEV[a.ID] = true
+		}
 	}
 	return nil
 }
@@ -205,4 +211,53 @@ func (s *Store) BranchUpdatesChanged(ctx context.Context, repoID int64, updates 
 		}] = true
 	}
 	return !maps.Equal(have, want), nil
+}
+
+// AnnotationUpdates is a repository's proposed updates with the fields a
+// generated package rule matches by and the advisories each fixes
+// (IMPL-0007 13.3). The boopd worker's PlanRun reads it.
+func (s *Store) AnnotationUpdates(ctx context.Context, repoID int64) ([]effects.Proposed, error) {
+	rows, err := db.New(s.pool).AnnotationUpdates(ctx, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("annotation updates of %d: %w", repoID, err)
+	}
+	var out []effects.Proposed
+	for i := range rows {
+		r := &rows[i]
+		key := effects.UpdateKey{Branch: r.Branch, PackageFile: r.PackageFile, PackageName: r.PackageName}
+		if n := len(out); n == 0 || out[n-1].UpdateKey != key {
+			out = append(out, effects.Proposed{
+				UpdateKey: key, UpdateType: r.UpdateType, CurrentVersion: r.FromVersion,
+				CurrentValue: r.CurrentValue, NewValue: r.NewValue,
+			})
+		}
+		if r.AdvisoryID != "" {
+			p := &out[len(out)-1]
+			p.Fixes = append(p.Fixes, effects.Fix{
+				AdvisoryID: r.AdvisoryID, Severity: findings.ParseSeverity(r.Severity), KEV: r.Kev,
+			})
+		}
+	}
+	return out, nil
+}
+
+// RecordedUrgentFixes is a repository's recorded fixes that are urgent:
+// critical or known exploited (IMPL-0007 13.5).
+func (s *Store) RecordedUrgentFixes(ctx context.Context, repoID int64) (map[effects.UrgentKey]bool, error) {
+	rows, err := db.New(s.pool).RecordedFixes(ctx, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("recorded fixes of %d: %w", repoID, err)
+	}
+	out := make(map[effects.UrgentKey]bool)
+	for i := range rows {
+		r := &rows[i]
+		f := effects.Fix{AdvisoryID: r.AdvisoryID, Severity: findings.ParseSeverity(r.Severity), KEV: r.Kev}
+		if f.Urgent() {
+			out[effects.UrgentKey{
+				UpdateKey:  effects.UpdateKey{Branch: r.Branch, PackageFile: r.PackageFile, PackageName: r.PackageName},
+				AdvisoryID: r.AdvisoryID,
+			}] = true
+		}
+	}
+	return out, nil
 }

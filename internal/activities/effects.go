@@ -18,8 +18,10 @@ package activities
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
+	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/sdk/client"
 
 	"github.com/donaldgifford/boop/internal/store"
@@ -83,4 +85,37 @@ func (a *Activities) notifyEffects(ctx context.Context, repoID int64) {
 	if err := a.effects.NotifyEffects(ctx, &workflows.EffectRequest{RepoIDs: []int64{repoID}}); err != nil {
 		a.log.WarnContext(ctx, "ask for effects", "repo_id", repoID, "error", err)
 	}
+}
+
+// RepoSignaler asks a repository's RepoWorkflow for its next run sooner.
+// boopd-scan sends it when an effect pass finds a new critical or
+// known-exploited fix, so the annotation lands on the next run instead
+// of the cadence's (IMPL-0007 13.5).
+type RepoSignaler interface {
+	SignalRepo(ctx context.Context, repoID int64, e *workflows.Event) error
+}
+
+// Signaler is the client call Repos sends with; client.Client is one.
+type Signaler interface {
+	SignalWorkflow(ctx context.Context, workflowID, runID, signalName string, arg any) error
+}
+
+// Repos signals RepoWorkflows by repository id.
+type Repos struct {
+	Temporal Signaler
+}
+
+// SignalRepo sends e to repo/github/<repoID> as its event signal. A
+// repository with no running workflow (not onboarded, or offboarded)
+// has no run to bring forward, and is not an error.
+func (r *Repos) SignalRepo(ctx context.Context, repoID int64, e *workflows.Event) error {
+	err := r.Temporal.SignalWorkflow(ctx, workflows.RepoWorkflowID(repoID), "", workflows.EventSignal, e)
+	var notFound *serviceerror.NotFound
+	if errors.As(err, &notFound) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("signal %s: %w", workflows.RepoWorkflowID(repoID), err)
+	}
+	return nil
 }

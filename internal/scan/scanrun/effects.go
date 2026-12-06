@@ -56,6 +56,7 @@ type EffectStore interface {
 	RecordPurlMatches(ctx context.Context, dbVersion string, at time.Time, matches map[string][]string) error
 	EffectRepositories(ctx context.Context) ([]int64, error)
 	EffectInput(ctx context.Context, repoID int64, dbVersion string) (in *effects.Input, lastDigest string, err error)
+	RecordedUrgentFixes(ctx context.Context, repoID int64) (map[effects.UrgentKey]bool, error)
 }
 
 // errNoPutter is an object store the activities cannot write to.
@@ -322,6 +323,13 @@ func (a *Activities) recordEffects(ctx context.Context, repoID int64, dbVersion 
 	if digest == last {
 		return false, nil
 	}
+	var prior map[effects.UrgentKey]bool
+	if a.d.Repos != nil {
+		// Read before the append replaces them.
+		if prior, err = a.d.Effects.RecordedUrgentFixes(ctx, repoID); err != nil {
+			return false, err
+		}
+	}
 	at := a.d.Now().UTC()
 	e := store.Event{
 		Key: store.EffectsComputedKey(repoID, digest, at), OccurredAt: at, Kind: store.KindEffectsComputed,
@@ -335,7 +343,23 @@ func (a *Activities) recordEffects(ctx context.Context, repoID int64, dbVersion 
 	if err := a.d.Store.Append(ctx, e); err != nil {
 		return false, fmt.Errorf("record effects of %d: %w", repoID, err)
 	}
+	if a.d.Repos != nil && effects.NewUrgent(prior, effects.UrgentFixes(r.Effects, input.KEV)) {
+		a.signalUrgent(ctx, repoID)
+	}
 	return true, nil
+}
+
+// signalUrgent asks the repository's RepoWorkflow for a run at raised
+// priority: a new critical or known-exploited fix is annotated on that
+// run rather than the cadence's (IMPL-0007 13.5). A failure is logged;
+// the cadence's run annotates it.
+func (a *Activities) signalUrgent(ctx context.Context, repoID int64) {
+	ev := &workflows.Event{Reason: workflows.EventReasonEffects, Priority: workflows.PriorityHigh}
+	if err := a.d.Repos.SignalRepo(ctx, repoID, ev); err != nil {
+		a.d.Logger.WarnContext(ctx, "ask for a run on a new urgent fix", "repo_id", repoID, "error", err)
+		return
+	}
+	a.d.Logger.InfoContext(ctx, "new urgent fix; asked for a run", "repo_id", repoID)
 }
 
 // notifyEffects asks EffectWorkflow for a pass; a failure is logged, as

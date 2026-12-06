@@ -234,6 +234,21 @@ store {
 # TestRunnerPins fails.
 security {
   enabled = true
+
+  # Which findings each proposed update fixes (DESIGN-0009), and what
+  # the pull request says about it: Renovate package rules in the run's
+  # global config. Private repositories get labels and a note naming the
+  # advisories, public ones a single label.
+  effects {
+    enabled   = true
+    max_rules = 100
+  }
+
+  annotate {
+    private = "full"
+    public  = "labels"
+    label   = "security"
+  }
 }
 
 app "boop-scan" {

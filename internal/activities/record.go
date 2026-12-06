@@ -81,6 +81,7 @@ func runFinished(in *workflows.RecordRunInput, owner string) *store.RunFinished 
 			PackageName: firstNonEmpty(t.PackageName, t.DepName), DepName: t.DepName,
 			Manager: t.Manager, Datasource: t.Datasource, UpdateType: t.UpdateType,
 			FromVersion: t.CurrentVersion, ToVersion: t.NewVersion,
+			CurrentValue: t.CurrentValue, NewValue: t.NewValue,
 		})
 	}
 	for i := range res.Dependencies {

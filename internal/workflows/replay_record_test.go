@@ -526,3 +526,76 @@ func completedActivities(ctx context.Context, t *testing.T, c client.Client, run
 	}
 	return n
 }
+
+// TestRecordAnnotateHistories writes the annotate-rules baseline
+// (IMPL-0007 13.2, 13.5): a run whose plan carries generated package
+// rules, then an effects event at high priority, from boopd-scan on a new
+// critical fix, runs it again with the rules.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordAnnotateHistories ./internal/workflows/
+func TestRecordAnnotateHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	if err := temporal.EnsureSearchAttributes(ctx, srv.Client, srv.Config.Namespace, workflows.SearchAttributes); err != nil {
+		t.Fatal(err)
+	}
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	workflows.Register(w)
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	rules := []workflows.PackageRule{{
+		MatchPackageNames: []string{"golang.org/x/crypto"}, MatchCurrentVersion: "v0.31.0", MatchNewValue: "v0.35.0",
+		AddLabels:   []string{"security", "security:critical"},
+		PRBodyNotes: []string{"**boop:** this update fixes 1 critical finding in this repository: CVE-2024-45337."},
+	}}
+	register(workflows.PlanRunActivity, func(_ context.Context, in *workflows.PlanRunInput) (*workflows.RunPlan, error) {
+		plan := &workflows.RunPlan{Profile: "default", Cadence: time.Hour, Settle: time.Second}
+		if in.Annotate {
+			plan.PackageRules = rules
+		}
+		return plan, nil
+	})
+	register(workflows.AcquireBudgetActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: in.UpdateID}, nil
+	})
+	register(workflows.AcquireCapacityActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: "capacity/" + in.UpdateID}, nil
+	})
+	var runs atomic.Int32
+	register(workflows.RunRenovateActivity, func(_ context.Context, in *workflows.RunInput) (*workflows.RunResult, error) {
+		if len(in.PackageRules) != 1 {
+			return nil, sdktemporal.NewNonRetryableApplicationError("run without the plan's rules", "test", nil)
+		}
+		runs.Add(1)
+		return &workflows.RunResult{Outcome: workflows.OutcomeSucceeded, RepositoryResult: "done"}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	now := time.Now()
+	run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: workflows.RepoWorkflowID(105), TaskQueue: srv.Config.TaskQueue},
+		workflows.RepoWorkflowName, &workflows.RepoState{
+			RepoID: 105, Slug: "boop-e2e/annotated", DefaultBranch: "main", InstallationID: 1,
+			DiscoveryInterval: time.Hour, LastSeen: now, NextDue: now,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(ctx, t, srv.Client, 105, func(s *workflows.RepoState) bool { return s.LastRun != nil })
+	signal(ctx, t, srv.Client, 105, workflows.EventSignal, workflows.Event{Reason: workflows.EventReasonEffects, Priority: workflows.PriorityHigh})
+	for ctx.Err() == nil && runs.Load() < 2 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	waitState(ctx, t, srv.Client, 105, func(s *workflows.RepoState) bool { return s.Iterations >= 2 && s.LastRun != nil })
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.RepoWorkflowID(105), "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	write(ctx, t, srv.Client, run, "repo-annotate-rules.json")
+}

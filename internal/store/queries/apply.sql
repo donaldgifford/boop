@@ -187,10 +187,11 @@ DELETE FROM branch_updates WHERE repo_id = @repo_id;
 -- name: InsertBranchUpdate :batchexec
 INSERT INTO branch_updates
     (repo_id, branch, package_file, package_name, run_id, pr_number, manager, datasource,
-     dep_name, update_type, from_version, to_version, purl_from, purl_to)
+     dep_name, update_type, from_version, to_version, purl_from, purl_to, current_value, new_value)
 VALUES
     (@repo_id, @branch, @package_file, @package_name, @run_id, sqlc.narg(pr_number), @manager, @datasource,
-     @dep_name, @update_type, @from_version, @to_version, sqlc.narg(purl_from), sqlc.narg(purl_to))
+     @dep_name, @update_type, @from_version, @to_version, sqlc.narg(purl_from), sqlc.narg(purl_to),
+     @current_value, @new_value)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO NOTHING;
 
 -- name: DeleteDependencies :exec

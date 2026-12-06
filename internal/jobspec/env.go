@@ -69,6 +69,7 @@ const (
 	optCustomEnvVariables      = "customEnvVariables"
 	optAllowedUnsafeExecutions = "allowedUnsafeExecutions"
 	optForce                   = "force"
+	optPackageRules            = "packageRules"
 	presetGitHubPrefix         = "github>"
 	presetJSONSuffix           = ".json"
 	presetJSON5Suffix          = ".json5"
@@ -197,6 +198,9 @@ func renovateConfig(in *BuildInput) (string, error) {
 	if err := addTierOptions(merged, in); err != nil {
 		return "", err
 	}
+	if err := addPackageRules(merged, in.PackageRules); err != nil {
+		return "", err
+	}
 	if len(merged) == 0 {
 		return "", nil
 	}
@@ -225,6 +229,24 @@ func addTierOptions(merged map[string]any, in *BuildInput) error {
 		return err
 	}
 	merged[optForce] = force
+	return nil
+}
+
+// addPackageRules appends generated rules to the merged packageRules,
+// into a new slice: the App's and the profile's maps are shared.
+func addPackageRules(merged map[string]any, rules []any) error {
+	if len(rules) == 0 {
+		return nil
+	}
+	var existing []any
+	if v, ok := merged[optPackageRules]; ok {
+		if existing, ok = v.([]any); !ok {
+			return fmt.Errorf("jobspec: %s is %T, not a list", optPackageRules, v)
+		}
+	}
+	out := make([]any, 0, len(existing)+len(rules))
+	out = append(out, existing...)
+	merged[optPackageRules] = append(out, rules...)
 	return nil
 }
 

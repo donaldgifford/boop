@@ -172,7 +172,7 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 // none without the store. With the effects capability the scan
 // activities run the effect pass, and both ask EffectWorkflow for one
 // after a findings set (IMPL-0007 12.4, 12.5).
-func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c activities.Starter,
+func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c temporalClient,
 	log *slog.Logger, metrics *observability.Metrics,
 ) []worker.Registrar {
 	if st == nil {
@@ -181,9 +181,15 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 	var (
 		notify  activities.EffectNotifier
 		effects scanrun.EffectStore
+		repos   activities.RepoSignaler
 	)
 	if cfg.Capabilities().Effects {
 		notify, effects = &activities.Effects{Temporal: c}, st
+		if cfg.Security.Annotate.On() {
+			// A new urgent fix asks for the repository's next run sooner,
+			// so its annotation lands then (IMPL-0007 13.5).
+			repos = &activities.Repos{Temporal: c}
+		}
 	}
 	var extra []worker.Registrar
 	if len(cfg.Sources) > 0 {
@@ -194,10 +200,17 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 			Config: cfg, GitHub: activities.NewGitHub(),
 			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
 			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Matches: st,
-			Effects: effects, Notify: notify, Logger: log, Metrics: metrics,
+			Effects: effects, Notify: notify, Repos: repos, Logger: log, Metrics: metrics,
 		}))
 	}
 	return extra
+}
+
+// temporalClient is what the scan activities send to other workflows
+// with; client.Client is one.
+type temporalClient interface {
+	activities.Starter
+	activities.Signaler
 }
 
 // openScanStore connects as boopd_scan, with the object store, when the

@@ -146,7 +146,22 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		MetricsHandler: metricsHandler,
 		Store:          rec,
 		Effects:        effects,
+		Annotations:    annotations(cfg, effects, rec),
 	})
+}
+
+// annotations is the store PlanRun generates package rules from, with
+// the effects capability, security.annotate on and the store open
+// (IMPL-0007 13.2); nil otherwise, and the run config is unchanged.
+func annotations(cfg *config.Config, effects bool, rec activities.Recorder) activities.AnnotationReader {
+	if !effects || !cfg.Security.Annotate.On() {
+		return nil
+	}
+	r, ok := rec.(activities.AnnotationReader)
+	if !ok {
+		return nil
+	}
+	return r
 }
 
 // openWorkerStore connects the worker's pool when store.enabled, as

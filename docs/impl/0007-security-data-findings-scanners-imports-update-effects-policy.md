@@ -933,22 +933,22 @@ for each purl, and nothing in boopd parses a version range; the only
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 13.1 `internal/config`: `security.effects` and
+- [x] 13.1 `internal/config`: `security.effects` and
   `security.annotate` (`off`, `labels`, `full`; private and public).
-- [ ] 13.2 `PlanRun` reads the repository's effects and returns the
+- [x] 13.2 `PlanRun` reads the repository's effects and returns the
   generated rules in `RunPlan`, behind a version gate.
-- [ ] 13.3 `internal/config/jobinput.go`: package rules built from
+- [x] 13.3 `internal/config/jobinput.go`: package rules built from
   effects and sent in the run's global config, never in `force`
   (INV-0007). Matchers: name, current version and new value;
   `matchCurrentValue` and `matchUpdateTypes` when the two values are
   equal; `matchFileNames` only to split one package at two versions.
   `addLabels` and `prBodyNotes`; the cap (`max_rules`, most severe first) and the event
   that records a cap being hit.
-- [ ] 13.4 The disclosure setting: one generic label and no advisory
+- [x] 13.4 The disclosure setting: one generic label and no advisory
   identifier on a public repository under `labels`.
-- [ ] 13.5 A new `kev` or `critical` effect sends the repository's
+- [x] 13.5 A new `kev` or `critical` effect sends the repository's
   `RepoWorkflow` an `event` signal at raised priority.
-- [ ] 13.6 Tests: golden JSON for the generated rules; replay tests for
+- [x] 13.6 Tests: golden JSON for the generated rules; replay tests for
   the `RunPlan` change.
 - [ ] 13.7 A Renovate dry run in the e2e harness proving a generated
   rule labels exactly the intended update and no other, and that a

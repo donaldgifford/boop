@@ -207,3 +207,32 @@ WHERE matched_at < @before::timestamptz
 DELETE FROM effect_sets es
 WHERE es.computed_at < @before::timestamptz
   AND es.computed_at < (SELECT max(x.computed_at) FROM effect_sets x WHERE x.repo_id = es.repo_id);
+
+-- name: AnnotationUpdates :many
+-- A repository's proposed updates with the Renovate fields a generated
+-- package rule matches by, one row per update and advisory it fixes, or
+-- one row with no advisory for an update that fixes nothing
+-- (IMPL-0007 13.3). The boopd worker reads it as boopd_worker.
+SELECT b.branch, b.package_file, b.package_name, b.update_type, b.from_version,
+       b.current_value, b.new_value,
+       coalesce(e.advisory_id, '')::text AS advisory_id,
+       coalesce(e.severity, '')::text AS severity,
+       coalesce(a.kev, false)::boolean AS kev
+FROM branch_updates b
+LEFT JOIN update_effects e
+       ON e.repo_id = b.repo_id AND e.branch = b.branch AND e.package_file = b.package_file
+      AND e.package_name = b.package_name AND e.effect = 'fixes'
+LEFT JOIN advisories a ON a.id = e.advisory_id
+WHERE b.repo_id = @repo_id
+ORDER BY b.branch, b.package_file, b.package_name, e.advisory_id;
+
+-- name: RecordedFixes :many
+-- A repository's recorded fixes with their advisories' known-exploited
+-- flag, read before an effect pass appends, to tell a new urgent fix
+-- (IMPL-0007 13.5).
+SELECT e.branch, e.package_file, e.package_name, e.advisory_id, e.severity,
+       coalesce(a.kev, false)::boolean AS kev
+FROM update_effects e
+LEFT JOIN advisories a ON a.id = e.advisory_id
+WHERE e.repo_id = @repo_id AND e.effect = 'fixes'
+ORDER BY e.branch, e.package_file, e.package_name, e.advisory_id;

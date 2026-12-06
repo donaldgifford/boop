@@ -218,9 +218,14 @@ Merged in this order, later entries winning:
 2. The run's profile `renovate` block, after inheritance.
 3. `renovate.dry_run`, if set.
 4. `renovate.shared_preset`, prepended to `extends`.
+5. With `security.annotate` on, the package rules generated from the
+   repository's update effects, appended to `packageRules` (see
+   [security](#security)). Never in `force`.
 
 The repository's own config file then applies on top, as Renovate always
-does.
+does, so its own package rules still apply beside the generated ones.
+With annotations off, or no effect to annotate, the config is exactly
+what the first four make.
 
 ## runs
 
@@ -625,6 +630,68 @@ api {
 | `audience` | string | required | The `aud` an access token must carry. ID tokens are refused. |
 | `name_claim` | string | `preferred_username` | The claim `/me` shows as the caller's name; the subject when absent. |
 | `groups_claim` | string | `groups` | The claim holding the caller's groups, matched against the authz file. |
+
+## security
+
+The `security` block turns on findings and SBOMs (ADR-0010,
+DESIGN-0006), and the features built on them. Everything in it is off
+by default.
+
+```hcl
+security {
+  enabled = true
+
+  effects {
+    enabled   = true
+    max_rules = 100
+  }
+
+  annotate {
+    private = "full"
+    public  = "labels"
+    label   = "security"
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. |
+| `effects` | block | off | Which findings each proposed update fixes (DESIGN-0009). |
+| `annotate` | block | off | What the pull request says about it. |
+
+### effects
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Runs the effect pass: each proposed update's purls matched by the match runner, its fixes and introductions, and the bucket of every open finding, in the API and UI. Needs `security` on, a `scans` block and a runner of phase `match`. |
+| `max_rules` | number | `100` | The most package rules one run is sent, 1 to 500. The most severe are kept: a known-exploited fix first, then by severity. A cap that drops rules is logged and recorded as `effects.capped`. |
+
+### annotate
+
+With an `annotate` block, the `boopd` worker sends each run a Renovate
+package rule per proposed update that fixes something, in the run's
+global config (`RENOVATE_CONFIG`), never in `force`: there it would
+replace the repository's own rules (INV-0007). Renovate adds the labels
+and the note to the update's pull request, or to the one it opens; a
+rule that is no longer generated takes its labels and note with it. A
+rule matches its update by package name, current version and new value,
+or for a digest or pin update by current value and update type, and by
+file name only to tell one package at one version in two files apart.
+A new critical or known-exploited fix asks the repository's next run
+sooner. Needs `effects` on.
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `private` | string | `full` | For private and internal repositories: `off`, `labels` or `full`. |
+| `public` | string | `labels` | For public repositories, and for one whose visibility GitHub did not give. |
+| `label` | string | `security` | The generic label, up to 41 characters with no comma. |
+
+`labels` adds the generic label alone: no severity, no advisory
+identifier, no note. `full` adds `<label>:<severity>` for the highest
+severity fixed and a note naming the advisories (up to ten) and which
+are known to be exploited. `off` sends no rule. Without the block both
+are `off` and the run's config is unchanged.
 
 ## scans
 

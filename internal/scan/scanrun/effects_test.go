@@ -31,6 +31,7 @@ import (
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/effects"
+	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/scan/scanrun"
 	"github.com/donaldgifford/boop/internal/store"
@@ -48,6 +49,27 @@ type memEffects struct {
 	repos     []int64
 	inputs    map[int64]*effects.Input
 	digests   map[int64]string
+	urgent    map[int64]map[effects.UrgentKey]bool // the recorded urgent fixes
+}
+
+func (m *memEffects) RecordedUrgentFixes(_ context.Context, repoID int64) (map[effects.UrgentKey]bool, error) {
+	return m.urgent[repoID], nil
+}
+
+// memRepos records the event signals sent to RepoWorkflows.
+type memRepos struct {
+	mu   sync.Mutex
+	sent map[int64][]workflows.Event
+}
+
+func (r *memRepos) SignalRepo(_ context.Context, repoID int64, e *workflows.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.sent == nil {
+		r.sent = map[int64][]workflows.Event{}
+	}
+	r.sent[repoID] = append(r.sent[repoID], *e)
+	return nil
 }
 
 func (m *memEffects) LastDBVersion(context.Context, string) (string, error) { return m.last, nil }
@@ -291,4 +313,65 @@ func TestEffects_Notify(t *testing.T) {
 			t.Errorf("requests = %+v, want repository 7, whose set synced", reqs)
 		}
 	})
+}
+
+// A pass that records a new critical or known-exploited fix asks the
+// repository's RepoWorkflow for a run at raised priority; one whose
+// urgent fixes were already recorded, or that fixes only a lower
+// severity, asks nothing (IMPL-0007 13.5).
+func TestRecordEffects_UrgentFixSignalsTheRepository(t *testing.T) {
+	t.Parallel()
+	key := effects.UpdateKey{Branch: "renovate/lodash", PackageFile: "package.json", PackageName: "lodash"}
+	input := func(id string, sev findings.Severity, kev bool) *effects.Input {
+		return &effects.Input{
+			Updates: []effects.Update{{
+				UpdateKey: key, PRNumber: 4, PRState: "open",
+				PurlFrom: "pkg:npm/lodash@4.17.15", PurlTo: "pkg:npm/lodash@4.17.21",
+			}},
+			Findings: []effects.Finding{{Fingerprint: "f1", AdvisoryID: id, PurlBase: "pkg:npm/lodash", Version: "4.17.15"}},
+			Matches:  map[string][]string{"pkg:npm/lodash@4.17.15": {id}, "pkg:npm/lodash@4.17.21": {}},
+			Severity: map[string]findings.Severity{id: sev},
+			KEV:      map[string]bool{id: kev},
+		}
+	}
+	tests := []struct {
+		name   string
+		in     *effects.Input
+		prior  map[effects.UrgentKey]bool
+		signal bool
+	}{
+		{"new critical", input("GHSA-c", findings.SeverityCritical, false), nil, true},
+		{"new known exploited", input("GHSA-k", findings.SeverityMedium, true), nil, true},
+		{"high only", input("GHSA-h", findings.SeverityHigh, false), nil, false},
+		{
+			"critical already recorded", input("GHSA-c", findings.SeverityCritical, false),
+			map[effects.UrgentKey]bool{{UpdateKey: key, AdvisoryID: "GHSA-c"}: true},
+			false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fx := &memEffects{
+				inputs: map[int64]*effects.Input{7: tt.in}, digests: map[int64]string{},
+				urgent: map[int64]map[effects.UrgentKey]bool{7: tt.prior},
+			}
+			repos := &memRepos{}
+			a := scanrun.New(&scanrun.Deps{
+				Config: matchConfig(), Store: &memStore{}, Effects: fx, Repos: repos, Now: func() time.Time { return effectsNow },
+			})
+			if _, err := a.RecordEffects(t.Context(), &workflows.RecordEffectsInput{
+				EffectRequest: workflows.EffectRequest{RepoIDs: []int64{7}}, DBVersion: "v1",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sent := repos.sent[7]
+			switch {
+			case !tt.signal && len(sent) != 0:
+				t.Errorf("signals = %+v, want none", sent)
+			case tt.signal && (len(sent) != 1 || sent[0].Reason != workflows.EventReasonEffects || sent[0].Priority != workflows.PriorityHigh):
+				t.Errorf("signals = %+v, want one effects event at high priority", sent)
+			}
+		})
+	}
 }

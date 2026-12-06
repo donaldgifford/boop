@@ -80,6 +80,10 @@ const (
 	// KindEffectsComputed is DESIGN-0009's: a repository's update
 	// effects and finding buckets.
 	KindEffectsComputed Kind = "effects.computed"
+	// KindEffectsCapped is a run plan whose generated package rules hit
+	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub). It is
+	// timeline-only.
+	KindEffectsCapped Kind = "effects.capped"
 )
 
 // Source is who wrote an event.
@@ -194,6 +198,7 @@ var kinds = map[Kind]func() Data{
 	KindSourceStale:    func() Data { return &SourceStale{} },
 
 	KindEffectsComputed: func() Data { return &EffectsComputed{} },
+	KindEffectsCapped:   func() Data { return &EffectsCapped{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

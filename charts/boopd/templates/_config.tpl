@@ -184,6 +184,19 @@ api {
 
 security {
   enabled = true
+{{- $sec := $c.security | default dict }}
+{{- with $sec.effects }}
+
+  effects {
+{{- include "boopd.hclAttrs" (list . (list "enabled:enabled" "maxRules:max_rules") 4) }}
+  }
+{{- end }}
+{{- with $sec.annotate }}
+
+  annotate {
+{{- include "boopd.hclAttrs" (list . (list "private:private" "public:public" "label:label") 4) }}
+  }
+{{- end }}
 }
 {{- $sc := $c.scans | default dict }}
 

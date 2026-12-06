@@ -85,6 +85,20 @@ func (c *Client) CheckRepo(ctx context.Context, repoID int64) (*RepoCheck, error
 	return &RepoCheck{State: platform.RepoPresent, Repo: &repo, Config: cfg}, nil
 }
 
+// RepoPrivate reports whether a repository is not public: private, or
+// internal to an enterprise (GET /repositories/{id}). The generated
+// package rules disclose by it (DESIGN-0009 § What is disclosed).
+func (c *Client) RepoPrivate(ctx context.Context, repoID int64) (bool, error) {
+	if err := c.wait(ctx); err != nil {
+		return false, err
+	}
+	r, resp, err := c.gh.Repositories.GetByID(ctx, repoID)
+	if err != nil {
+		return false, classifyErr(resp, err)
+	}
+	return r.GetPrivate() || (r.GetVisibility() != "" && r.GetVisibility() != "public"), nil
+}
+
 // RepoIDBySlug returns the numeric id of owner/name, for the shared-preset
 // repository a run's token is scoped to (DESIGN-0001 OQ2).
 func (c *Client) RepoIDBySlug(ctx context.Context, slug string) (int64, error) {

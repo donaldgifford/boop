@@ -133,6 +133,10 @@ type Input struct {
 	// Severity is each advisory's severity, by identifier; unknown when
 	// missing.
 	Severity map[string]findings.Severity
+	// KEV is the advisories known to be exploited, by identifier. The
+	// effects do not depend on it; RecordEffects reads it for urgent
+	// fixes (IMPL-0007 13.5).
+	KEV map[string]bool
 }
 
 // Effect is what one update does to one advisory.
