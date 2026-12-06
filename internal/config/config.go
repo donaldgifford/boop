@@ -592,7 +592,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 		cfg.Apps = append(cfg.Apps, b.app(&raw.Apps[i]))
 	}
 	b.policies(cfg, raw)
-	cfg.Assessment = buildAssessment(raw.Assessment)
+	cfg.Assessment = b.buildAssessment(raw.Assessment)
 	return cfg
 }
 

@@ -62,3 +62,166 @@ func TestAssessment_NeedsScans(t *testing.T) {
 		})
 	}
 }
+
+// classifiers is the design's example (DESIGN-0011 § boopd.hcl) with
+// placeholder hosts.
+const classifiers = `assessment {
+  enabled = true
+
+  classifier "haiku" {
+    provider = "anthropic"
+    model    = "claude-haiku-5-5"
+    api_key_secret_ref {
+      name = "boopd-classifier"
+      key  = "anthropic"
+    }
+  }
+
+  classifier "jev" {
+    provider = "openai-compatible"
+    model    = "jev"
+
+    endpoint "jev" {
+      url = "https://api.jev.example/v1"
+      api_key_secret_ref {
+        name = "boopd-classifier"
+        key  = "jev"
+      }
+    }
+
+    endpoint "opencode" {
+      url   = "https://opencode.example/v1"
+      model = "jev-oc"
+    }
+
+    endpoint "in-cluster" {
+      url   = "http://models.models.svc:8000/v1"
+      local = true
+    }
+
+    use = ["in-cluster", "jev", "opencode"]
+  }
+
+  classifier "local" {
+    provider = "openai-compatible"
+    model    = "small-local-model"
+    url      = "http://models.models.svc:8000/v1"
+    local    = true
+  }
+
+  use_public  = "jev"
+  use_private = "local"
+  shadow      = ["haiku"]
+}
+`
+
+// The classifier blocks decode into use order, with the shorthand as one
+// endpoint and the Anthropic URL by default (IMPL-0007 17.4).
+func TestAssessment_Classifiers(t *testing.T) {
+	t.Parallel()
+	cfg := parseOK(t, minimalApp+securedStore+scanning+storeApp+classifiers)
+	a := &cfg.Assessment
+	if !a.Classifying() || a.UsePublic != "jev" || a.UsePrivate != "local" || len(a.Shadow) != 1 {
+		t.Fatalf("assessment = %+v", a)
+	}
+	if a.MaxPerDay != config.DefaultMaxPerDay || a.MaxInputBytes != config.DefaultMaxInputBytes ||
+		strings.Join(a.PublicRegistries, ",") != "npm,pypi,golang,cargo,gem,maven,nuget" {
+		t.Errorf("defaults = %d %d %v", a.MaxPerDay, a.MaxInputBytes, a.PublicRegistries)
+	}
+	if got := strings.Join(a.Shown(), ","); got != "jev,local" {
+		t.Errorf("shown = %s", got)
+	}
+	haiku := a.Classifier("haiku")
+	if len(haiku.Endpoints) != 1 || haiku.Endpoints[0].URL != config.DefaultAnthropicURL || haiku.Endpoints[0].Local ||
+		haiku.Endpoints[0].APIKeySecretRef.Key != "anthropic" || haiku.Endpoints[0].Model != "claude-haiku-5-5" {
+		t.Errorf("haiku = %+v", haiku.Endpoints[0])
+	}
+	order := make([]string, 0, 3)
+	for _, e := range a.Classifier("jev").Endpoints {
+		order = append(order, e.Name+":"+e.Model)
+	}
+	if got := strings.Join(order, ","); got != "in-cluster:jev,jev:jev,opencode:jev-oc" {
+		t.Errorf("jev endpoints = %s", got)
+	}
+	if e := a.Classifier("local").Endpoints[0]; !e.Local || e.Name != "local" || e.APIKeySecretRef != nil {
+		t.Errorf("local = %+v", e)
+	}
+}
+
+// Classifiers alone classify nothing: the plan has to name one.
+func TestAssessment_ClassifiersOffWithoutPlan(t *testing.T) {
+	t.Parallel()
+	src := strings.Replace(classifiers, "  use_public  = \"jev\"\n  use_private = \"local\"\n  shadow      = [\"haiku\"]\n", "", 1)
+	cfg := parseOK(t, minimalApp+securedStore+scanning+storeApp+src)
+	if cfg.Assessment.Classifying() || !cfg.Capabilities().Assessment {
+		t.Errorf("classifying = %v, assessment %v", cfg.Assessment.Classifying(), cfg.Capabilities().Assessment)
+	}
+	off := parseOK(t, minimalApp+securedStore+scanning+storeApp+strings.Replace(classifiers, "enabled = true", "enabled = false", 1))
+	if off.Assessment.Classifying() {
+		t.Error("a disabled assessment classifies")
+	}
+}
+
+func TestAssessment_ClassifierErrors(t *testing.T) {
+	t.Parallel()
+	base := minimalApp + securedStore + scanning + storeApp
+	wrap := func(body string) string { return "assessment {\n  enabled = true\n" + body + "}\n" }
+	const oai = "  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"https://a.example/v1\"\n  }\n"
+	for name, tt := range map[string]struct{ src, want string }{
+		"provider":    {wrap("  classifier \"a\" {\n    provider = \"bard\"\n    model = \"m\"\n    url = \"https://a.example\"\n  }\n"), "Invalid provider"},
+		"no url":      {wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n  }\n"), "needs a url"},
+		"http hosted": {wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"http://a.example\"\n  }\n"), "must be https"},
+		"url creds":   {wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"https://u:p@a.example\"\n  }\n"), "must not carry credentials"},
+		"duplicate":   {wrap(oai + oai), "declared twice"},
+		"unknown use": {wrap(oai + "  use_public = \"b\"\n"), "names no classifier"},
+		"private not local": {
+			wrap(oai + "  use_private = \"a\"\n"), "no endpoint with local = true",
+		},
+		"shown shadow": {wrap(oai + "  use_public = \"a\"\n  shadow = [\"a\"]\n"), "is shown"},
+		"both forms": {
+			wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"https://a.example\"\n" +
+				"    endpoint \"e\" {\n      url = \"https://e.example\"\n    }\n  }\n"), "one or the other",
+		},
+		"use unknown endpoint": {
+			wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n" +
+				"    endpoint \"e\" {\n      url = \"https://e.example\"\n    }\n    use = [\"f\"]\n  }\n"), "which is no endpoint block",
+		},
+		"max per day":     {wrap(oai + "  max_per_day = 0\n"), "Invalid max_per_day"},
+		"max input bytes": {wrap(oai + "  max_input_bytes = 10\n"), "Invalid max_input_bytes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, diags := config.Parse("assessment.hcl", []byte(base+tt.src))
+			var b strings.Builder
+			_, _ = diags.WriteTo(&b)
+			if !diags.HasErrors() || !strings.Contains(b.String(), tt.want) {
+				t.Errorf("diagnostics = %q, want %q", b.String(), tt.want)
+			}
+		})
+	}
+}
+
+// ReadClassifierSecrets reads each endpoint's key, trimmed, and reports
+// a missing one by classifier and endpoint.
+func TestAssessment_ReadClassifierSecrets(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	cfg := parseOK(t, minimalApp+securedStore+scanning+storeApp+classifiers)
+	cfg.SecretsDir = dir
+	err := cfg.ReadClassifierSecrets()
+	if err == nil || !strings.Contains(err.Error(), `classifier "haiku" endpoint "haiku" key`) ||
+		!strings.Contains(err.Error(), `classifier "jev" endpoint "jev" key`) {
+		t.Fatalf("err = %v", err)
+	}
+	writeSecret(t, dir, "boopd-classifier", "anthropic", "sk-a\n")
+	writeSecret(t, dir, "boopd-classifier", "jev", " sk-j ")
+	if err := cfg.ReadClassifierSecrets(); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Assessment.Classifier("haiku").Endpoints[0].APIKey.Reveal(); got != "sk-a" {
+		t.Errorf("haiku key = %q", got)
+	}
+	if got := cfg.Assessment.Classifier("jev").Endpoints[1].APIKey.Reveal(); got != "sk-j" {
+		t.Errorf("jev key = %q", got)
+	}
+}
