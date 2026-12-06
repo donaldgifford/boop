@@ -9,7 +9,7 @@ import type { Middleware } from "openapi-fetch";
 
 import { api } from "../api/client";
 import { type Capabilities, keys, noCapabilities } from "../api/queries";
-import { Fixes, itemEffect, prEffect, unknownReason } from "../components/effects";
+import { Fixes, imageReason, itemEffect, prEffect, unknownReason } from "../components/effects";
 import { AppHarness, appRouter, seededClient, testMe } from "../../testing/app";
 import * as d from "../../testing/data";
 
@@ -58,7 +58,7 @@ function mount(path: string, seed: (c: QueryClient) => void, opts: { me?: typeof
 const user = () => userEvent.setup({ pointerEventsCheck: 0, document });
 
 // EFFECT_API are the endpoints only effects, imports or scans call.
-const EFFECT_API = /\/(sources|scanners|imports|repositories\/\d+\/security)\b/;
+const EFFECT_API = /\/(sources|scanners|imports|images|repositories\/\d+\/security)\b/;
 
 function noMarkupFrom(root: ParentNode) {
   expect(root.querySelector("img, script, iframe, object, embed, b")).toBeNull();
@@ -489,5 +489,198 @@ describe("the nav with effects and imports on", () => {
     expect(labels).toContain("Imports");
     expect(labels).toContain("Sources");
     expect(labels.indexOf("Sources")).toBe(labels.indexOf("Status") - 1);
+  });
+});
+
+describe("image effects (19.8)", () => {
+  const images = { capabilities: d.imagesCapabilities };
+
+  test("the API's unknown_reason is the reason; the derivation is the fallback", () => {
+    expect(unknownReason([d.unknownImageUpdate])).toBe("an image update: the registry answered 429 and is asked again later");
+    expect(imageReason("empty")).toMatch(/no packages were found/);
+    // An open-enum value the UI does not know yet is shown as given.
+    expect(imageReason("quota-exceeded")).toBe("an image update: quota-exceeded");
+    // Image effects off: the image has no reason from the API.
+    expect(unknownReason(d.unknownPull.updates)).toMatch(/package URL match cannot see/);
+    // A pull request's reason is its unknown update's, not a known one's.
+    expect(prEffect({ ...d.imagePull, updates: [d.imageUpdate, d.unknownImageUpdate] }).reason).toMatch(/429/);
+    expect(itemEffect(d.imageItem)).toMatchObject({ unknown: true, image: true, reason: expect.stringMatching(/429/) });
+  });
+
+  test("an image's counts carry the image mark and what remains", () => {
+    const e = prEffect(d.imagePull);
+    expect(e).toMatchObject({ unknown: false, image: true });
+    expect(e.remains?.total).toBe(15);
+    const { container } = render(<Fixes {...e} />);
+    expect(container.querySelector("[data-slot=severity-counts-image]")).toBeTruthy();
+    expect(container.textContent).toContain("image: 2 critical, 3 high; remains 5 high, 10 medium");
+    // A package-only pull request has no image mark and no remains.
+    expect(prEffect(d.fixingPull)).toMatchObject({ image: false, remains: undefined });
+  });
+
+  test("an unknown image effect shows its reason and never a zero", () => {
+    const { container } = render(<Fixes {...prEffect(d.unknownImagePull)} />);
+    expect(container.textContent).toContain("Unknown: an image update: the registry answered 429");
+    expect(container.textContent).not.toMatch(/\b0\b/);
+    expect(container.textContent).not.toContain("remains");
+  });
+
+  test("pull requests list: the image mark, remains, and an unknown image's reason", async () => {
+    const { findByRole, getByText, container } = mount("/pulls", (c) => c.setQueryData(pullsKey, d.page([d.imagePull, d.unknownImagePull])), images);
+    expect(await findByRole("columnheader", { name: "Fixes" })).toBeTruthy();
+    expect(getByText("image: 2 critical, 3 high; remains 5 high, 10 medium")).toBeTruthy();
+    expect(container.querySelectorAll("tbody [data-slot=severity-counts-image]")).toHaveLength(1);
+    expect(getByText("Unknown: an image update: the registry answered 429 and is asked again later")).toBeTruthy();
+  });
+
+  test("Overview: an image update's summary beside its counts", async () => {
+    const { findByText } = mount("/pulls/7/45", (c) => c.setQueryData(keys.pullRequest(7, 45), d.imagePullDetail), images);
+    expect(await findByText("5 fixes, 4 in the base image")).toBeTruthy();
+  });
+
+  test("Security: the image card with both images, the base share, what remains and the matches by component", async () => {
+    const { findByRole, getByRole, getByText } = mount(
+      "/pulls/7/45?tab=security",
+      (c) => {
+        c.setQueryData(keys.pullRequest(7, 45), d.imagePullDetail);
+        c.setQueryData(keys.repositorySecurity(7), d.repositorySecurity);
+        c.setQueryData(keys.image(d.digestFrom), d.imageDetail);
+      },
+      images,
+    );
+    const card = (await findByRole("heading", { name: /Image node Dockerfile/ })).closest("[data-slot=card]") as HTMLElement;
+    expect(within(card).getByText("5 fixes, 4 in the base image")).toBeTruthy();
+    expect(within(card).getByText("Fixes in the base image")).toBeTruthy();
+    expect(within(card).getByText("4")).toBeTruthy();
+    expect(within(card).getByText("image: 5 high, 10 medium")).toBeTruthy();
+    // The matches by component, each marked base image or application.
+    const fixes = getByRole("table", { name: "node: fixes by component" });
+    expect(within(fixes).getByText("pkg:deb/debian/openssl")).toBeTruthy();
+    expect(within(fixes).getByText("base image")).toBeTruthy();
+    expect(within(fixes).getByText("application")).toBeTruthy();
+    expect(within(fixes).getByRole("link", { name: "CVE-2025-0001" }).getAttribute("href")).toBe("/advisories/CVE-2025-0001");
+    expect(getByRole("table", { name: "node: remains by component" })).toBeTruthy();
+    // The current image from /images/{digest}; the proposed one is not
+    // known to boopd yet (404).
+    const current = getByRole("heading", { name: "Current image of node" }).closest("[data-slot=card]") as HTMLElement;
+    expect(within(current).getByText("linux/amd64")).toBeTruthy();
+    expect(within(current).getByText("412.0 MiB")).toBeTruthy();
+    expect(within(current).getByText("1,234")).toBeTruthy();
+    expect(within(current).getByText("scanned")).toBeTruthy();
+    expect(within(current).getByText("image: 2 critical, 8 high, 10 medium")).toBeTruthy();
+    expect(within(current).getByText("docker.io/library/node:20")).toBeTruthy();
+    expect(within(current).getByRole("button", { name: "Download SBOM of Current image of node" }).getAttribute("href")).toBe(`/api/v1/images/${encodeURIComponent(d.digestFrom)}/sbom`);
+    const proposed = getByRole("heading", { name: "Proposed image of node" }).closest("[data-slot=card]") as HTMLElement;
+    expect(await within(proposed).findByText("boopd has no record of this image yet.")).toBeTruthy();
+    expect(sent.some((s) => s.path.startsWith("/images/") && decodeURIComponent(s.path).includes(d.digestTo))).toBe(true);
+    // An image update with no advisory rows is not "fixes nothing".
+    expect(getByText(/Matched against the vulnerability database/)).toBeTruthy();
+    expect(within(document.body).queryByText(/fixes and introduces nothing known/)).toBeNull();
+  });
+
+  test("Security: an unknown image effect says why, shows no zero and no base share", async () => {
+    const { findByRole, queryByText } = mount(
+      "/pulls/7/46?tab=security",
+      (c) => {
+        c.setQueryData(keys.pullRequest(7, 46), d.unknownImagePullDetail);
+        c.setQueryData(keys.repositorySecurity(7), d.repositorySecurity);
+        c.setQueryData(keys.image(d.digestFrom), d.imageDetail);
+      },
+      images,
+    );
+    const card = (await findByRole("heading", { name: /Image redis Dockerfile/ })).closest("[data-slot=card]") as HTMLElement;
+    expect(within(card).getAllByText(/Effect unknown: an image update: the registry answered 429/).length).toBe(1);
+    expect(within(card).queryByText("Fixes in the base image")).toBeNull();
+    expect(within(card).getAllByText("not known").length).toBe(2);
+    expect(within(card).getByText("boopd did not resolve this side to an image.")).toBeTruthy();
+    // The page's note names the API's reason too.
+    expect((await findByRole("note")).textContent).toMatch(/Effect unknown: an image update: the registry answered 429/);
+    expect(queryByText(/fixes and introduces nothing known/)).toBeNull();
+    // The fixes cell is "?" with the reason, never a zero.
+    const fixesCell = within(card).getByText("Fixes").nextElementSibling;
+    expect(fixesCell?.textContent).not.toMatch(/\b0\b/);
+  });
+
+  test("the list's panel lists the image update with its summary", async () => {
+    mount(
+      "/pulls?open=7-45",
+      (c) => {
+        c.setQueryData(pullsKey, d.page([d.imagePull]));
+        c.setQueryData(keys.pullRequest(7, 45), d.imagePullDetail);
+      },
+      images,
+    );
+    const dialog = await within(document.body).findByRole("dialog");
+    expect(within(dialog).getAllByText("5 fixes, 4 in the base image").length).toBeGreaterThan(0);
+    expect(within(dialog).queryByText(/Fixes and introduces nothing known/)).toBeNull();
+  });
+
+  test("waiting: an image item's unknown reason is the API's", async () => {
+    const { findByText } = mount("/waiting", (c) => c.setQueryData(keys.dashboardItems({}), d.page([d.imageItem])), images);
+    expect(await findByText("Unknown: an image update: the registry answered 429 and is asked again later")).toBeTruthy();
+  });
+
+  test("package: an image purl's Image card from its pull request's digests", async () => {
+    const purl = "pkg:docker/node";
+    const { findByRole, getByRole } = mount(
+      `/packages/${encodeURIComponent(purl)}`,
+      (c) => {
+        c.setQueryData(keys.updates(purl), d.page([d.imageUpdate]));
+        c.setQueryData(keys.dependencies(purl), d.page([]));
+        c.setQueryData(keys.findings({ purl, kind: "vulnerability", state: "open" }), d.page([]));
+        c.setQueryData(keys.pullRequest(7, 45), d.imagePullDetail);
+        c.setQueryData(keys.image(d.digestFrom), d.imageDetail);
+        c.setQueryData(keys.image(d.digestTo), { ...d.imageDetail, digest: d.digestTo, state: "too-large", counts: undefined, base_counts: undefined, references: [] });
+      },
+      images,
+    );
+    const current = (await findByRole("heading", { name: "Image in acme-web/site #45" })).closest("[data-slot=card]") as HTMLElement;
+    expect(within(current).getByText(d.digestFrom)).toBeTruthy();
+    expect(within(current).getByText("linux/amd64")).toBeTruthy();
+    expect(within(current).getByText("image: 2 critical, 8 high, 10 medium")).toBeTruthy();
+    expect(within(current).getByText("1 critical, 6 high, 10 medium")).toBeTruthy();
+    const proposed = getByRole("heading", { name: "Proposed by acme-web/site #45" }).closest("[data-slot=card]") as HTMLElement;
+    expect(within(proposed).getByText("too-large")).toBeTruthy();
+    expect(within(proposed).getByText("not matched yet")).toBeTruthy();
+    expect(within(proposed).queryByRole("button", { name: /Download SBOM/ })).toBeNull();
+  });
+
+  test("package: an image with no pull request says why there is no digest", async () => {
+    const purl = "pkg:docker/redis";
+    const { findByText } = mount(
+      `/packages/${encodeURIComponent(purl)}`,
+      (c) => {
+        c.setQueryData(keys.updates(purl), d.page([{ ...d.unknownImageUpdate, pr_number: null }]));
+        c.setQueryData(keys.dependencies(purl), d.page([]));
+        c.setQueryData(keys.findings({ purl, kind: "vulnerability", state: "open" }), d.page([]));
+      },
+      images,
+    );
+    expect(await findByText(/No pull request updates this image yet/)).toBeTruthy();
+    expect(sent.filter((s) => s.path.startsWith("/images") || s.path.startsWith("/pull-requests"))).toEqual([]);
+  });
+
+  test("images off: no Image card and no image request, on a package or a pull request", async () => {
+    const purl = "pkg:docker/node";
+    const pkg = mount(
+      `/packages/${encodeURIComponent(purl)}`,
+      (c) => {
+        c.setQueryData(keys.updates(purl), d.page([d.imageUpdate]));
+        c.setQueryData(keys.dependencies(purl), d.page([]));
+        c.setQueryData(keys.findings({ purl, kind: "vulnerability", state: "open" }), d.page([]));
+      },
+      { capabilities: d.effectsCapabilities },
+    );
+    expect(await pkg.findByText("Pending updates")).toBeTruthy();
+    expect(pkg.queryByRole("heading", { name: /^Image in / })).toBeNull();
+    cleanup();
+    // With image effects off the API attaches no image_effects.
+    const pull = mount("/pulls/7/44?tab=security", (c) => {
+      c.setQueryData(keys.pullRequest(7, 44), d.unknownPullDetail);
+      c.setQueryData(keys.repositorySecurity(7), d.repositorySecurity);
+    });
+    expect((await pull.findByRole("note")).textContent).toMatch(/package URL match cannot see/);
+    expect(pull.queryByRole("heading", { name: /^Image / })).toBeNull();
+    expect(sent.filter((s) => s.path.startsWith("/images"))).toEqual([]);
   });
 });

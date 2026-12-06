@@ -1,6 +1,7 @@
 import type { Schemas } from "../api/client";
 import { UpdateTypeBadge } from "./badges";
-import { Fixes, Introduces, unknownReason } from "./effects";
+import { Fixes, Introduces, isImageEffect, unknownReason } from "./effects";
+import { clip } from "./untrusted";
 
 // UpdateRow is one branch update: package, from → to, type and purl.
 // boop's own (DESIGN-0004 § Independence): it is about Renovate updates.
@@ -34,14 +35,17 @@ export function UpdateSummary({ updates, fallback }: { updates: readonly Schemas
 }
 
 // UpdateEffect is what one update fixes and introduces, with effects on
-// (DESIGN-0009).
+// (DESIGN-0009); an image update's with the image mark, what remains and
+// its summary (DESIGN-0012).
 function UpdateEffect({ update, effect }: { update: Schemas["Update"]; effect: Schemas["UpdateEffect"] }) {
   const unknown = effect.state !== "known";
+  const image = isImageEffect(effect);
   return (
     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
       <span className="text-muted-foreground">fixes</span>
-      <Fixes fixes={effect.fixes} unknown={unknown} reason={unknown ? unknownReason([update]) : undefined} empty="nothing known" />
+      <Fixes fixes={effect.fixes} unknown={unknown} reason={unknown ? unknownReason([update]) : undefined} image={image} remains={image ? effect.remains : undefined} empty="nothing known" />
       <Introduces introduces={effect.introduces} />
+      {image && !unknown && effect.summary ? <span className="text-muted-foreground">{clip(effect.summary, 120)}</span> : null}
     </div>
   );
 }

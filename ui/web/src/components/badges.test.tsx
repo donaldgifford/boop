@@ -8,6 +8,7 @@ import {
   BUCKET_VARIANTS,
   BucketBadge,
   FINDING_STATE_VARIANTS,
+  IMAGE_STATE_VARIANTS,
   KevBadge,
   OUTCOME_VARIANTS,
   POLICY_MODE_VARIANTS,
@@ -31,6 +32,7 @@ const WANT: [string, Readonly<Record<string, string>>, Record<string, string>][]
   ["source", SOURCE_VARIANTS, { stale: "warning" }],
   ["policy mode", POLICY_MODE_VARIANTS, { gate: "info", prioritize: "info", annotate: "muted", off: "ignored", fallback: "warning" }],
   ["risk", RISK_VARIANTS, { high: "warning", medium: "info", low: "muted", unknown: "muted" }],
+  ["image state", IMAGE_STATE_VARIANTS, { scanned: "success", empty: "warning", "too-large": "warning", "rate-limited": "warning", failed: "destructive" }],
   ["outcome", OUTCOME_VARIANTS, { clean: "success", "fixed-up": "info", reverted: "destructive", abandoned: "ignored" }],
 ];
 

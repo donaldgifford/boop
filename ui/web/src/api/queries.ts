@@ -1,6 +1,8 @@
 import { type QueryKey, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { ApiError } from "@donaldgifford/design-system/lib/errors";
+
 import { api, type Schemas, unwrap } from "./client";
 
 // Polling (DESIGN-0004 OQ10): lists every 30 s, the event stream every
@@ -166,6 +168,7 @@ export const keys = {
   scanners: () => ["scanners"] as const,
   imports: (f: ImportFilters) => ["imports", clean(f)] as const,
   import: (id: string) => ["import", id] as const,
+  image: (digest: string) => ["image", digest] as const,
 };
 
 function clean<T extends object>(f: T): Partial<T> {
@@ -363,6 +366,32 @@ export function useRepositorySecurity(id: number, enabled = true) {
     refetchInterval: findingsPollMs,
   });
 }
+
+// --- images (DESIGN-0012) ---
+
+// isDigest reports whether v is a manifest digest ("sha256:<hex>" and
+// the OCI spec's other algorithms), so only a digest is asked for or
+// put in a link.
+export function isDigest(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 200 && /^[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+$/.test(v);
+}
+
+// useImage is one platform image: its scan state, size, components and
+// newest match; 404 with image effects off or when it is not visible.
+export function useImage(digest: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.image(digest),
+    queryFn: () => unwrap(api.GET("/images/{digest}", { params: { path: { digest } } })),
+    enabled: enabled && isDigest(digest),
+    refetchInterval: findingsPollMs,
+    // A 404 is an answer (not scanned, not visible, or image effects off).
+    retry: (n, err) => !(err instanceof ApiError && err.status === 404) && n < 3,
+  });
+}
+
+// imageSbomPath is an image's SBOM, streamed by the API as a
+// repository's is, so a plain link downloads it.
+export const imageSbomPath = (digest: string) => `/api/v1/images/${encodeURIComponent(digest)}/sbom`;
 
 // --- sources, scanners and imports (DESIGN-0007, DESIGN-0008) ---
 

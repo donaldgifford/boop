@@ -8,20 +8,22 @@ import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Button } from "@donaldgifford/design-system/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@donaldgifford/design-system/components/tabs";
-import { IconExternalLink } from "@tabler/icons-react";
+import { IconBox, IconExternalLink } from "@tabler/icons-react";
 import { Link, useParams, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
 import { useCapabilities, usePullRequest, useRepositorySecurity } from "../api/queries";
 import { KevBadge, SeverityBadge, StateBadge } from "../components/badges";
 import { CapabilityOff } from "../components/capability";
-import { Fixes, Introduces, prEffect } from "../components/effects";
+import { Fixes, imageReason, Introduces, prEffect, severityTally } from "../components/effects";
+import { ImageCard } from "../components/images";
+import { SeverityCounts } from "../components/proposed/SeverityCounts";
 import { EventTimeline } from "../components/events";
 import { parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { oneOf, useSearchPatch } from "../components/search";
 import { clip, httpsURL } from "../components/untrusted";
 import { UpdateRow } from "../components/updates";
-import { daysSince } from "../lib/format";
+import { count, daysSince } from "../lib/format";
 
 const TABS = ["overview", "security", "timeline"] as const;
 type Tab = (typeof TABS)[number];
@@ -271,11 +273,15 @@ function UnknownNote({ pr }: { pr: Schemas["PullRequestDetail"] }) {
 // advisories by kind, linked; the page's Security tab has a table each.
 export function AdvisoryEffects({ pr, compact = false }: { pr: Schemas["PullRequestDetail"]; compact?: boolean }) {
   const groups = EFFECTS.map((g) => ({ ...g, rows: rowsOf(pr, g.key) })).filter((g) => g.rows.length > 0);
+  const images = pr.image_effects ?? [];
   if (compact) {
     return (
       <div className="grid gap-2 text-xs">
         <UnknownNote pr={pr} />
-        {groups.length === 0 && !prEffect(pr).unknown ? <InlineEmpty>Fixes and introduces nothing known.</InlineEmpty> : null}
+        {groups.length === 0 && !prEffect(pr).unknown && images.length === 0 ? <InlineEmpty>Fixes and introduces nothing known.</InlineEmpty> : null}
+        {images.map((ie) => (
+          <ImageEffectLine key={`${ie.package_file}:${ie.package_name}`} effect={ie} />
+        ))}
         {groups.map((g) => (
           <div key={g.key} className="grid gap-1">
             <span className="text-muted-foreground">{g.title}</span>
@@ -295,7 +301,10 @@ export function AdvisoryEffects({ pr, compact = false }: { pr: Schemas["PullRequ
   return (
     <div className="grid gap-3">
       <UnknownNote pr={pr} />
-      {groups.length === 0 && !prEffect(pr).unknown ? <InlineEmpty>This pull request fixes and introduces nothing known.</InlineEmpty> : null}
+      {groups.length === 0 && !prEffect(pr).unknown && images.length === 0 ? <InlineEmpty>This pull request fixes and introduces nothing known.</InlineEmpty> : null}
+      {images.map((ie) => (
+        <ImageEffectCard key={`${ie.package_file}:${ie.package_name}`} effect={ie} />
+      ))}
       {groups.map((g) => (
         <Card key={g.key} className="gap-0 pb-0">
           <CardHeader className="pb-3">
@@ -308,6 +317,104 @@ export function AdvisoryEffects({ pr, compact = false }: { pr: Schemas["PullRequ
         </Card>
       ))}
     </div>
+  );
+}
+
+// --- image effects (DESIGN-0012) ---
+
+type ImageEffect = Schemas["ImageEffect"];
+type Match = Schemas["ImageMatchEffect"];
+
+// IMAGE_EFFECTS are an image update's match kinds in the order the card
+// shows them.
+const IMAGE_EFFECTS: readonly { key: string; title: string }[] = [
+  { key: "fixes", title: "Fixes" },
+  { key: "introduces", title: "Introduces" },
+  { key: "remains", title: "Remains" },
+];
+
+// MAX_MATCHES bounds each kind's table: an image update can fix hundreds.
+const MAX_MATCHES = 100;
+
+const matchHelper = dataTableColumns<Match>();
+const matchColumns = matchHelper.columns([
+  matchHelper.accessor("advisory_id", { header: "Advisory", cell: ({ getValue }) => <AdvisoryLink id={getValue()} /> }),
+  matchHelper.accessor("severity", { header: "Severity", cell: ({ getValue }) => <SeverityBadge severity={getValue()} /> }),
+  matchHelper.accessor("component", { header: "Component", cell: ({ getValue }) => <span className="font-mono text-xs break-all">{clip(getValue(), 160)}</span> }),
+  matchHelper.accessor("version", { header: "Version", cell: ({ getValue }) => <span className="font-mono text-xs">{clip(getValue() ?? "—", 60)}</span>, meta: { hideBelow: "compact" } }),
+  matchHelper.accessor("base", { header: "Layer", cell: ({ getValue }) => (getValue() ? <Badge variant="muted">base image</Badge> : <span className="text-xs text-muted-foreground">application</span>), meta: { hideBelow: "lg" } }),
+]);
+
+// imageUnknown is an image effect's unknown reason in words.
+const imageUnknown = (e: ImageEffect) => (e.unknown_reason ? imageReason(e.unknown_reason) : "an image update: not matched yet");
+
+// ImageEffectLine is an image update in the list's panel: the image
+// mark, its counts with what remains, and its summary or reason.
+function ImageEffectLine({ effect: e }: { effect: ImageEffect }) {
+  const unknown = e.state !== "known";
+  return (
+    <div className="grid gap-1">
+      <span className="flex items-center gap-1 text-muted-foreground">
+        <IconBox aria-hidden="true" className="size-3.5" />
+        Image <span className="font-mono text-foreground">{clip(e.package_name, 120)}</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-2">
+        <Fixes fixes={e.fixes} unknown={unknown} reason={unknown ? imageUnknown(e) : undefined} image remains={e.remains} empty="fixes nothing known" />
+        <Introduces introduces={e.introduces} />
+        {!unknown && e.summary ? <span className="text-muted-foreground">{clip(e.summary, 120)}</span> : null}
+      </span>
+    </div>
+  );
+}
+
+// ImageEffectCard is one image update on the Security tab: its counts,
+// what remains and how much is in the base image, the two images, and
+// the matches by component. An unknown one says why and shows no zero.
+function ImageEffectCard({ effect: e }: { effect: ImageEffect }) {
+  const unknown = e.state !== "known";
+  const groups = IMAGE_EFFECTS.map((g) => ({ ...g, rows: e.matches.filter((m) => m.effect === g.key) })).filter((g) => g.rows.length > 0);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle render={<h3 />} className="flex items-center gap-1.5">
+          <IconBox aria-hidden="true" className="size-4 text-muted-foreground" />
+          Image <span className="font-mono">{clip(e.package_name, 120)}</span> <span className="font-mono text-xs font-normal text-muted-foreground">{clip(e.package_file, 120)}</span>
+        </CardTitle>
+        <CardDescription>{unknown ? <>Effect unknown: {imageUnknown(e)}.</> : clip(e.summary, 200)}</CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <DetailsGrid
+          columns={2}
+          items={[
+            { label: "Fixes", value: <Fixes fixes={e.fixes} unknown={unknown} reason={unknown ? imageUnknown(e) : undefined} image empty="nothing known" /> },
+            ...(unknown ? [] : [{ label: "Fixes in the base image", value: <span className="font-mono text-xs">{count(e.fixes_base)}</span> }]),
+            { label: "Introduces", value: e.introduces.total > 0 ? <Introduces introduces={e.introduces} /> : <span className="text-muted-foreground">{unknown ? "not known" : "nothing known"}</span> },
+            { label: "Remains", value: unknown ? <span className="text-muted-foreground">not known</span> : <SeverityCounts counts={severityTally(e.remains)} image empty="nothing known" /> },
+            ...(e.db_version ? [{ label: "Database", value: <span className="font-mono text-xs">{clip(e.db_version, 60)}</span> }] : []),
+          ]}
+        />
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          <ImageCard digest={e.digest_from} title={`Current image of ${clip(e.package_name, 80)}`} />
+          <ImageCard digest={e.digest_to} title={`Proposed image of ${clip(e.package_name, 80)}`} />
+        </div>
+        {groups.map((g) => (
+          <div key={g.key} className="grid gap-1">
+            <h4 className="m-0 text-sm font-medium">
+              {g.title} by component <Badge variant="muted">{g.rows.length}</Badge>
+            </h4>
+            <DataTable
+              columns={matchColumns}
+              data={g.rows.slice(0, MAX_MATCHES)}
+              label={`${clip(e.package_name, 80)}: ${g.title.toLowerCase()} by component`}
+              bare
+              sortable={false}
+              getRowId={(m) => `${m.advisory_id}:${m.component}:${m.version ?? ""}`}
+            />
+            {g.rows.length > MAX_MATCHES ? <p className="m-0 text-xs text-muted-foreground">The first {MAX_MATCHES} of {g.rows.length}.</p> : null}
+          </div>
+        ))}
+      </CardContent>
+    </Card>
   );
 }
 

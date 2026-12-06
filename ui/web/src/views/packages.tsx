@@ -1,13 +1,14 @@
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
-import { Card, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
-import { useCapabilities, useDependencies, useFindings, usePackages, useUpdates } from "../api/queries";
+import { useCapabilities, useDependencies, useFindings, usePackages, usePullRequest, useUpdates } from "../api/queries";
 import { BucketBadge, KevBadge, SeverityBadge, UpdateTypeBadge } from "../components/badges";
 import { FixedBy } from "../components/effects";
+import { ImageCard } from "../components/images";
 import { ListCard } from "../components/ListCard";
 import { PageControls, type ScopeSearch } from "../components/PageControls";
 import { clip } from "../components/untrusted";
@@ -90,6 +91,7 @@ export function PackageView() {
   return (
     <>
       <PageHeader title={<span className="font-mono">{purl}</span>} description="Pending updates and the repositories that use it" />
+      {caps.images && isImagePurl(purl) ? <PackageImage updates={updates.items} /> : null}
       {caps.findings ? <PackageFindings purl={purl} effects={caps.effects} /> : null}
       <Card className="gap-0 py-0">
         <CardHeader className="py-3">
@@ -186,5 +188,54 @@ function PackageFindings({ purl, effects }: { purl: string; effects: boolean }) 
         empty={<InlineEmpty>No open findings in this package.</InlineEmpty>}
       />
     </>
+  );
+}
+
+// isImagePurl reports whether a package URL is an image's (DESIGN-0004 §
+// Package identity: the docker and oci types).
+export const isImagePurl = (purl: string) => /^pkg:(docker|oci)\//.test(purl);
+
+// PackageImage is the Image card of an image purl (DESIGN-0013 §
+// Packages): the images a pending update with a pull request moves
+// between, read from that pull request's image effects. The API has no
+// read from a purl to its digests, so an image with no such update has
+// no card body.
+function PackageImage({ updates }: { updates: readonly Schemas["Update"][] }) {
+  const u = updates.find((x) => x.pr_number);
+  if (!u?.pr_number)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle render={<h3 />}>Image</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <InlineEmpty>No pull request updates this image yet, so boopd has no digest to show.</InlineEmpty>
+        </CardContent>
+      </Card>
+    );
+  return <PackageImageOf update={u} number={u.pr_number} />;
+}
+
+function PackageImageOf({ update, number }: { update: Schemas["Update"]; number: number }) {
+  const pr = usePullRequest(update.repo_id, number);
+  if (!pr.data) return null;
+  const e = pr.data.image_effects?.find((x) => x.package_file === update.package_file && x.package_name === update.package_name);
+  const where = `${update.slug} #${number}`;
+  if (!e)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle render={<h3 />}>Image</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <InlineEmpty>boopd has not resolved this image in {where} yet.</InlineEmpty>
+        </CardContent>
+      </Card>
+    );
+  return (
+    <div className="grid items-start gap-3 lg:grid-cols-2">
+      <ImageCard digest={e.digest_from} title={`Image in ${where}`} />
+      <ImageCard digest={e.digest_to} title={`Proposed by ${where}`} />
+    </div>
   );
 }
