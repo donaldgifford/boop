@@ -2040,11 +2040,49 @@ state. The pinned screenshots (`just ui-visual`) did not run.
   `boop-trivy-release` pass; nothing was pushed. The first release
   creates both GHCR packages; their visibility must let clusters pull
   them, as `boopd`'s does.
-- [ ] 21.7 `docs/config.md` for every new block; its completeness test
+- [x] 21.7 `docs/config.md` for every new block; its completeness test
   passes.
-- [ ] 21.8 New `docs/scanning.md` (the scan App, the bucket, the
+  Note (2026-12-06): the blocks were documented phase by phase, and
+  `TestReferenceCoversSchema` passes; there is one `## security`
+  section. This task added what the phases left: the chart-values row
+  for `assessment` (the classifier keys), the scan worker's and push
+  API's DSNs (`scan-dsn`, `import-dsn`) in "One DSN per role" and the
+  RDS section with their roles, a "Security" entry in what the chart
+  adds, links to the two new guides, and a duplicated `policy` in the
+  capabilities paragraph.
+- [x] 21.8 New `docs/scanning.md` (the scan App, the bucket, the
   database role, enabling, rollback) and `docs/policy.md`; updates to
   `docs/api.md`, `docs/ui.md` and `docs/webhooks.md`.
+  Note (2026-12-06): `scanning.md` goes App, bucket and credential (in
+  the scan namespace too), the two roles (setup Job or by hand, then the
+  DSN keys), values, upgrade, and checks with `temporal` and the API;
+  then the grype database, network policies, the features on top,
+  metrics, known issues and rollback (Schedules and workflows left on
+  the `boopd-scan` queue, and how to remove them). Commands are
+  zsh-safe. Known issues it records: the grype PVC stays Pending on a
+  `WaitForFirstConsumer` class until the hourly database Job mounts it,
+  so `helm --wait` hangs (upgrade without it, or use an `Immediate`
+  class, or trigger `match/grype`); the runs ResourceQuota does not
+  count scan pods that share its namespace (a chart gap, see below);
+  the runners share the scan Job's network (6.4); and the Blocked items
+  (14.12, 15.11, the real-scanner CI job, 1.7). `policy.md` covers
+  modes, tiers and `prPriority`, slots, held reasons, what a run is
+  sent and where, alerts, not enforced, failing open, rules, the API
+  and UI views, rollout, metrics and rollback. It records that a new
+  urgent fix asks for a sooner run only with the annotation on
+  (`scanExtras` wires `RepoSignaler` only then), where DESIGN-0010 §
+  Getting a run when it matters has no such condition. `api.md`: the
+  rescan as a second action, the bucket mount and its egress.
+  `ui.md`: links to both guides. `webhooks.md`: the scan App's webhook
+  set up step by step, and the pull-request fields the assessment
+  reads and when a delivery asks for a pass; a broken DESIGN-0003 link
+  fixed.
+  Gap (2026-12-06): the runs ResourceQuota's `pods` counts no scan
+  worker, push API or scan, match, database or image Job; when they
+  share the runs namespace (the default) the quota can refuse their
+  pods or the runs'. `scanning.md` says to add them to
+  `resourceQuota.extraPods` or split the namespaces; the chart should
+  count them.
 - [ ] 21.9 `CLAUDE.md`: the layout table, the roles and the
   configuration contract.
 - [ ] 21.10 Design statuses moved to Implemented as each milestone's
@@ -2056,6 +2094,14 @@ state. The pinned screenshots (`just ui-visual`) did not run.
 
 - `just e2e` and `just e2e-ui` pass locally and in CI.
 - A reader can enable scanning from `docs/scanning.md` alone.
+
+Note (2026-12-06): the second holds as far as it can be checked
+without a reader on a cluster. `scanning.md` names every Secret, role,
+DSN key, value and command the install needs, in order; only the API
+token for the checks comes from `api.md`, and the other guides are
+linked for the features on top. Its values, with the two Apps and the store, render
+and `boopd config validate` accepts the rendered file. A person
+following it on the homelab (22.2 to 22.4) is the real test.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

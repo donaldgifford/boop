@@ -11,6 +11,9 @@ proxies `/api` to [`boopd api`](api.md), and it serves the React SPA.
   with the security pages in
   [DESIGN-0013](design/0013-boop-ui-security-policy-and-assessment-views.md).
 - The code is in [`ui/`](../ui/README.md).
+- The security pages appear as their features are turned on:
+  [scanning.md](scanning.md) for findings, scans, imports, effects and
+  the assessment, [policy.md](policy.md) for security policies.
 
 <!--toc:start-->
 - [What you get](#what-you-get)
@@ -179,7 +182,8 @@ pages, and they live in the URL, so a link shares the view.
 ## Security pages
 
 The UI reads `GET /api/v1/capabilities` once per session and shows a
-feature only when the API runs it. With every capability off, which is
+feature only when the API runs it ([scanning.md](scanning.md#what-to-turn-on-next)
+lists the setting behind each). With every capability off, which is
 the default, the UI is exactly the pages above. A link to a page whose
 feature is off shows an empty state that names the setting that turns
 it on.

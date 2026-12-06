@@ -642,7 +642,8 @@ advisories, components and SBOMs (DESIGN-0006), and the features later
 designs build on them. It is off by default, behind the chart's
 `security.enabled`. An enabled block needs an enabled `store` with an
 `artifacts` block, since findings are recorded in the store and SBOMs
-kept in the bucket.
+kept in the bucket. [scanning.md](scanning.md) walks through turning it
+on, and [policy.md](policy.md) through security policies.
 
 ```hcl
 security {
@@ -680,10 +681,12 @@ and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
 updates' purls against that runner's database, and the boopd worker
 asks for a pass after a run that changed them); `images` with
 `effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
-scans and matches the images the updates name); `policy` and
-`policy` with `effects` and a `security_policy` in mode `prioritize`
-or `gate` (DESIGN-0010); `assessment` with scans and the top-level
-`assessment` block on (DESIGN-0011, below). The effect cache in `purl_matches` is pruned by the `effects`
+scans and matches the images the updates name); `policy` with
+`effects` and a `security_policy` in mode `prioritize` or `gate`
+(DESIGN-0010); `assessment` with scans and the top-level `assessment`
+block on (DESIGN-0011, below).
+
+The effect cache in `purl_matches` is pruned by the `effects`
 maintenance rule a day after its database is superseded, and the
 per-repository effect history after `store.retention.scans`. An image
 no update refers to goes `images.retention` after it was last referred
@@ -1227,6 +1230,7 @@ labelled blocks become maps keyed by label:
 | `scans` | `boopd.scans.*`, rendered with `security.enabled`: `namespace` (empty: the release namespace), `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`, `minInterval`, `maxTarball`, `includeForks`, `exclude` (`owners`, `repos`) |
 | `runner "<name>"` | `boopd.runners.<name>`, rendered with `security.enabled`: `image`, `phase`, `format`, `scanners`, `db` (`checkEvery`, `maxAge`, `volumeSize`). The chart ships `syft`, `trivy` and `grype`; `trivy`'s empty image is `security.trivyImage` (boop-trivy) at the chart's version; a null value leaves a runner out |
 | `security_policy "<name>"`, `policy_rule`, `default_security_policy` | `boopd.securityPolicies.<name>` (`mode`, `slots`, `reservedRoutine`, `overflow`, `minTier`, `epssPromote`, `introducesDemote`, `renovateAlerts`, `maxFindingsAge`, `maxDBAge`; a null value leaves a policy out), `boopd.policyRules` (a list of `owners`, `repos`, `policy`) and `boopd.defaultSecurityPolicy`, rendered with `security.enabled` |
+| `assessment` | `boopd.assessment.*`, rendered with `security.enabled`: `enabled`, `classifiers` (by name: `provider`, `model`, `url`, `local`, `apiKeySecretRef`, `endpoints` as a list of `name`, `url`, `model`, `local`, `apiKeySecretRef`, and `use`), `usePublic`, `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay`, `maxInputBytes`. Only the scan worker mounts the classifiers' keys |
 | `source "<name>"` | `boopd.sources.<name>`, rendered with `security.enabled`: `adapter`, `mode`, `every`, `staleAfter`, `endpoint`, `app`, `writers` (a list of `issuer`, `audience`, `claim`, `owners`, `formats`), `limits` (`maxDocument`, `maxComponents`, `maxFindings`, `perHour`). A null value leaves a source out. Top-level `importApi.enabled` runs the push API, `boopd-scan import-api` ([api.md](api.md#the-push-api)) |
 | `api` | rendered when top-level `api.enabled`: `auth` from `boopd.api.auth` (`issuer`, `audience`, `nameClaim`, `groupsClaim`), `status_public` from `boopd.api.statusPublic`; `authz_file` is always `/etc/boopd/authz.yaml`, mounted from `api.authz` |
 | `sandbox` | top-level `sandbox.*`, rendered when `sandbox.enabled`: `runtimeClass`, `serviceAccount.name`, `nodeSelector`, `tolerations` (the `toleration` blocks), `egressAllow`, `floorMode`, `floorAdd`, `tokenPermissions`, `pendingTimeout`, `checkRuntimeClass` |
@@ -1287,7 +1291,9 @@ What the chart adds:
   - the worker: `worker-dsn`;
   - ingest: `ingest-dsn`;
   - the API: `ro-dsn`;
-  - the hook: `owner-dsn`.
+  - the hook: `owner-dsn`;
+  - with `security.enabled`, the scan worker: `scan-dsn`, and the push
+    API: `import-dsn`.
 
   The API's `ro-dsn` connects as `boopd_ro`, which is read-only at the
   role, so any instance serves it. With CNPG, point it at the `-ro`
@@ -1298,6 +1304,17 @@ What the chart adds:
   `api.authz` becomes the authz file. It fails the render without
   `store.enabled` and `boopd.api.auth`. [api.md](api.md) walks through
   it.
+- **Security:** the top-level `security.*` values (not in the file)
+  run the `boopd-scan` worker with its image, replicas and resources,
+  render its Role in the scan namespace, the grype database volume
+  (`security.vulnDB`), the scan Jobs' NetworkPolicies and the scan
+  worker's own (`security.networkPolicy`). It fails the render without
+  `store.enabled` and `boopd.store.artifacts.bucket`. The scan worker
+  mounts the scan Apps' keys, `scan-dsn`, the artifacts credential, the
+  image-effects pull credentials and the classifiers' keys; the API
+  mounts the artifacts credential too. `importApi.*` runs the push API
+  and needs `security.enabled`. [scanning.md](scanning.md) walks
+  through it.
 - **The UI:** the top-level `ui.*` values run `boopd-ui`, which reads
   env, not this file. It fails the render without `api.enabled` and its
   sign-in settings (`publicURL`, `existingSecret`, `oidc.issuer`).
@@ -1321,6 +1338,8 @@ its own key:
 | `worker-dsn` | `boopd_worker` | the worker | yes, with `default_query_exec_mode=exec` |
 | `ingest-dsn` | `boopd_ingest` | ingest | yes, with `default_query_exec_mode=exec` |
 | `ro-dsn` | `boopd_ro` | the API | no: the instance endpoint or a reader |
+| `scan-dsn` | `boopd_scan` | the scan worker, with `security.enabled` | untested behind the proxy: the instance endpoint |
+| `import-dsn` | `boopd_import` | the push API, with `security.enabled` | untested behind the proxy: the instance endpoint |
 
 - **`sslmode=require`** on every DSN: RDS sets `rds.force_ssl=1`.
 - **Owner and read-only connect directly.** `boopd migrate` holds a
@@ -1359,10 +1378,12 @@ Manager secret per role, as JSON `{"username","password"}`:
 | - | - | - |
 | the admin's (`store.setup.admin.existingSecret`) | `username`, `password` | the setup Job: on RDS, the master user |
 | one per role (`store.setup.roles.<role>.existingSecret`) | `username`, `password` | the setup Job |
-| `store.existingSecret` | `owner-dsn`, `worker-dsn`, `ingest-dsn`, `ro-dsn` | migrate, the worker, ingest, the API |
+| `store.existingSecret` | `owner-dsn`, `worker-dsn`, `ingest-dsn`, `ro-dsn`, and with security `scan-dsn`, `import-dsn` | migrate, the worker, ingest, the API, the scan worker, the push API |
 
 The role names are fixed by the migrations: `boopd_owner`,
-`boopd_worker`, `boopd_ingest` and `boopd_ro`. Each role Secret's
+`boopd_worker`, `boopd_ingest` and `boopd_ro`, and with
+`security.enabled` `boopd_scan` and `boopd_import`
+(`store.setup.roles.scan` and `.import`; [scanning.md](scanning.md#3-create-the-database-roles)). Each role Secret's
 `username` must be its role's name; the Job stops before any SQL when
 one is not, which catches a Secret wired to the wrong role. The key
 names are configurable (`usernameKey`, `passwordKey`).

@@ -1,7 +1,7 @@
 # API
 
-`boopd api` serves boop's read API, its one action (a recheck) and
-the public status summary, from the event store behind OIDC. The UI is
+`boopd api` serves boop's read API, its two actions (a recheck and,
+with scanning, a rescan) and the public status summary, from the event store behind OIDC. The UI is
 its main client, and machine clients (a correlator, scripts) use the
 same contract. This guide covers turning it on, the identity setup, the
 authz file and how to call it.
@@ -11,6 +11,9 @@ authz file and how to call it.
   `/api/v1/openapi.yaml`.
 - The config reference is [config.md](config.md#api), and the UI is
   covered in [ui.md](ui.md).
+- The security reads (findings, scans, imports, effects, policies,
+  assessments) need scanning on: [scanning.md](scanning.md), and for
+  policies [policy.md](policy.md).
 
 <!--toc:start-->
 - [What you get](#what-you-get)
@@ -39,10 +42,14 @@ flowchart LR
 
 - **Read-only on the store.** The API connects as `boopd_ro`, the role
   with SELECT and nothing else.
-- **One action.** `POST /repositories/{id}/recheck` signals the
+- **Two actions.** `POST /repositories/{id}/recheck` signals the
   repository's workflow through Temporal. The run and its
   `action.recheck` event, which names the caller, follow
-  asynchronously.
+  asynchronously. With scanning on, `POST /repositories/{id}/rescan`
+  does the same for the repository's `ScanWorkflow`.
+- **The bucket, with security on.** The API streams SBOMs from the
+  object store (`/repositories/{id}/sbom`, `/images/{digest}/sbom`),
+  checking each one's SHA-256, so it mounts the artifacts credential.
 - **Stateless.** Tokens are verified against the issuer's JWKS, and the
   authz file is read once at start. Replicas need no coordination.
 
@@ -137,8 +144,9 @@ boopd:
     statusPublic: true
 ```
 
-- **The API pod mounts only `ro-dsn`.** It carries no App key, GitHub
-  token or ServiceAccount token.
+- **The API pod mounts only `ro-dsn`,** and with `security.enabled` the
+  artifacts credential. It carries no App key, GitHub token or
+  ServiceAccount token.
 - **Temporal.** It reaches Temporal with the worker's settings. With
   Temporal OIDC, `api.temporalOidc` gives it its own client.
 - **Exposure.** The UI reaches the API in-cluster. Expose `/api` only
@@ -146,7 +154,8 @@ boopd:
 - **Network policy.** With `networkPolicies.enabled`, the API takes
   ingress from the UI pods and `api.networkPolicy.from`. It reaches
   only DNS, Postgres's read-only service (`store.networkPolicy.ro`),
-  Temporal and the IdP.
+  Temporal and the IdP. With security on it also needs the object
+  store: add its port to `api.networkPolicy.idp` when it is not 443.
 
 ## 4. Verify
 
