@@ -4,7 +4,9 @@
 # FROM lines, with record.sh's pin, in one pull request); every build,
 # each release included, fetches the current bundle.
 
-FROM ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS bundle
+# The bundle is the same for every platform, so it is fetched once on
+# the build platform rather than under emulation for each target.
+FROM --platform=$BUILDPLATFORM ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 AS bundle
 # A misconfiguration scan of an empty directory downloads the checks
 # bundle into the cache directory and nothing else.
 RUN mkdir -p /tmp/empty \

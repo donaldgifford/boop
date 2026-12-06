@@ -2017,9 +2017,29 @@ state. The pinned screenshots (`just ui-visual`) did not run.
   arguments, sanitizes and parses the output, and checks the mixed
   tree's answer and that no parsed result holds the planted token. It
   passes locally; CI has not run, since nothing was pushed.
-- [ ] 21.6 `release.yml` and `docker-bake.hcl`: the `boopd-scan` and
+- [x] 21.6 `release.yml` and `docker-bake.hcl`: the `boopd-scan` and
   `boop-trivy` images, signed and attested as `boopd` is, at the same
   version.
+  Note (2026-12-06): bake gains `boopd-scan-release` and
+  `boop-trivy-release` (linux/amd64 and arm64, tags from
+  `docker-metadata-action-scan` / `-trivy`), outside the `release`
+  group, whose digest key the `image` job reads. `release.yml` gains
+  `image-scan` and `image-trivy` in the `image-ui` shape: the tag's
+  `{{version}}`, `{{major}}.{{minor}}` and `latest`, VERSION/COMMIT/DATE
+  (build args for boopd-scan, labels for boop-trivy, whose binary is
+  upstream's), the digest from bake's metadata, `cosign sign`, and
+  `image-scan-slsa` / `image-trivy-slsa`. These are the chart's
+  defaults, `security.image.repository` and `security.trivyImage` at
+  the appVersion; `scripts/check-release-refs.sh` now checks both SLSA
+  references and both defaults. boop-trivy's bundle stage runs on the
+  build platform, so the arm64 build does not run Trivy under QEMU.
+  goreleaser already had the `boopd-scan` build (5.2), so its binary is
+  in every release archive; the release notes' header lists the two
+  images. `actionlint`, `yamllint`, `goreleaser check`,
+  `bake --print` and a cache-only multi-arch build of
+  `boop-trivy-release` pass; nothing was pushed. The first release
+  creates both GHCR packages; their visibility must let clusters pull
+  them, as `boopd`'s does.
 - [ ] 21.7 `docs/config.md` for every new block; its completeness test
   passes.
 - [ ] 21.8 New `docs/scanning.md` (the scan App, the bucket, the

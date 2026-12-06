@@ -119,7 +119,7 @@ func TestRunnerPins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	froms := regexp.MustCompile(`(?m)^FROM (\S+)`).FindAllSubmatch(dockerfile, -1)
+	froms := regexp.MustCompile(`(?m)^FROM (?:--platform=\S+ )?(\S+)`).FindAllSubmatch(dockerfile, -1)
 	if len(froms) == 0 {
 		t.Fatal("boop-trivy's Dockerfile has no FROM")
 	}
