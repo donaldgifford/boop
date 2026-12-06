@@ -633,9 +633,12 @@ api {
 
 ## security
 
-The `security` block turns on findings and SBOMs (ADR-0010,
-DESIGN-0006), and the features built on them. Everything in it is off
-by default.
+The `security` block turns on the security data (ADR-0010): findings,
+advisories, components and SBOMs (DESIGN-0006), and the features later
+designs build on them. It is off by default, behind the chart's
+`security.enabled`. An enabled block needs an enabled `store` with an
+`artifacts` block, since findings are recorded in the store and SBOMs
+kept in the bucket.
 
 ```hcl
 security {
@@ -660,10 +663,27 @@ security {
 
 | Setting | Type | Default | Description |
 | - | - | - | - |
-| `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. |
+| `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. `/api/v1/capabilities` reports `findings` on only with it. |
 | `effects` | block | off | Which findings each proposed update fixes (DESIGN-0009). |
 | `annotate` | block | off | What the pull request says about it. |
 | `images` | block | off | What each image update fixes inside the image (DESIGN-0012). |
+
+`/api/v1/capabilities` reports each feature on only when the
+configuration that runs it is present: `findings` with this block on;
+`scans` with it, an App of role `scan`, the `scans` block and a tree
+runner; `imports` with it and a `source` block; `effects` with scans
+and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
+updates' purls against that runner's database, and the boopd worker
+asks for a pass after a run that changed them); `images` with
+`effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
+scans and matches the images the updates name); `policy` and
+`assessment` with their own blocks, which later phases of IMPL-0007
+add. The effect cache in `purl_matches` is pruned by the `effects`
+maintenance rule a day after its database is superseded, and the
+per-repository effect history after `store.retention.scans`. An image
+no update refers to goes `images.retention` after it was last referred
+to, with its matches and SBOM; an image's matches at an older database
+go a day after a newer one.
 
 ### effects
 
@@ -917,42 +937,6 @@ repositories and nothing else.
 | `claim` | string | required | The token claim that names the owner, such as `repository_owner`. |
 | `owners` | list of strings | required | The owners the claim may name. Compared case-insensitively. |
 | `formats` | list of strings | `[<adapter>]` | The document formats this writer may push. Each must be a known adapter. |
-
-## security
-
-The `security` block turns on the security data (ADR-0010): findings,
-advisories, components and SBOMs (DESIGN-0006), and the features later
-designs build on them. It is off by default, behind the chart's
-`security.enabled`. An enabled block needs an enabled `store` with an
-`artifacts` block, since findings are recorded in the store and SBOMs
-kept in the bucket.
-
-```hcl
-security {
-  enabled = true
-}
-```
-
-| Setting | Type | Default | Description |
-| - | - | - | - |
-| `enabled` | bool | `false` | Turns the security data on. `/api/v1/capabilities` reports `findings` on only with it. |
-
-`/api/v1/capabilities` reports each feature on only when the
-configuration that runs it is present: `findings` with this block on;
-`scans` with it, an App of role `scan`, the `scans` block and a tree
-runner; `imports` with it and a `source` block; `effects` with scans
-and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
-updates' purls against that runner's database, and the boopd worker
-asks for a pass after a run that changed them); `images` with
-`effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
-scans and matches the images the updates name); `policy` and
-`assessment` with their own blocks, which later phases of IMPL-0007
-add. The effect cache in `purl_matches` is pruned by the `effects`
-maintenance rule a day after its database is superseded, and the
-per-repository effect history after `store.retention.scans`. An image
-no update refers to goes `images.retention` after it was last referred
-to, with its matches and SBOM; an image's matches at an older database
-go a day after a newer one.
 
 ## Secrets
 
