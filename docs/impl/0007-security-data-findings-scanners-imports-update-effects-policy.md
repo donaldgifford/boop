@@ -1139,13 +1139,50 @@ The tasks below follow the amended design.
   exist yet, so `TestPlanRun_ImageEffectsSetNoPriority` proves image
   effects add no severity label and no urgency, and leave the plan as
   with no effects apart from the note.
-- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets
+- [x] 14.11 Chart: the fetch step's egress policy, pull Secrets
   (private registries and Docker Hub) mounted in the fetch container
   only, the ephemeral-storage limit.
+  Note (2026-12-06): `boopd.security.images` renders the `images` block,
+  with `registries` keyed by host as the `registry` blocks. With
+  `images.enabled` the chart renders a third scan egress policy, for
+  pods labelled `boopd.dev/scan-egress=images`: no ingress, DNS, and
+  `security.networkPolicy.images`, by default 443 to every IPv4 address
+  outside the private, loopback, link-local and CGNAT ranges (an object
+  store or mirror at a private address needs a rule added). Each
+  registry's Secret is mounted in the scan worker, which resolves tags
+  with it, and never in the Renovate worker; the image Job's `fetch`
+  container alone mounts the Job-owned copy (14.5). The
+  ephemeral-storage and `emptyDir` limits are in the Job spec, from
+  `max_image_size`, not chart values. Security off, or images off,
+  renders as before. `tests/scan_test.yaml`, and
+  `just helm-config-validate` checks `values/images.yaml`.
 - [ ] 14.12 Tests: the in-process registry for resolution, including
   an index digest, a chart artifact and a `429` with `Retry-After`;
   the allowlist cases; a layer that expands past the limit; the e2e with
   two fixture images in an in-cluster registry.
+  Note (2026-12-06): done but for the last two. `internal/scan/registry`
+  runs an in-process registry: an index resolved to its platform
+  digest, a digest with no matching platform, a Helm chart (not an
+  image, no blob fetched), a `429` with `Retry-After` (not retried,
+  the wait kept), `401` with basic and Docker config credentials, a
+  mirror, a host outside the allowlist with no request made, the
+  private-address dialer, and `Fetch` refusing an image over the cap
+  before any layer. `TestImages_ResolveScanMatchEffect`
+  (`internal/scan/scanrun`, integration) runs resolution, recording,
+  matching and the effect over Postgres and that registry, and a newer
+  database re-matching both digests with no registry request and no
+  image Job.
+  Blocked: a layer that expands past the limit is bounded by the
+  `emptyDir` size limits and syft's `ephemeral-storage` limit, pinned
+  in `testdata/image.yaml`; that the kubelet evicts the pod needs a
+  cluster, so it belongs with the e2e.
+  Blocked: the e2e with two fixture images in an in-cluster registry.
+  `fetch-image` refuses private addresses and `config validate`
+  refuses cluster-local hosts, by design (DESIGN-0012 § Which hosts
+  boopd will fetch from), so an in-cluster registry is unreachable without a test-only
+  escape (an e2e build of the dialer, or a registry behind a public
+  name in the k3d network). Which to add is a decision to make with
+  21.2.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1159,6 +1196,17 @@ The tasks below follow the amended design.
   with one pull per digest across two repositories.
 - A purl for a host outside the allowlist ends as `registry-denied`
   with no connection attempted.
+
+Note (2026-12-06): the four hold, against an in-process registry and
+Postgres rather than in the cluster (14.12).
+`TestImages_ResolveScanMatchEffect` (`internal/scan/scanrun`,
+integration) resolves the fixture's `debian:12-slim` on each side, not
+`debian:12`; ends an OCI Helm chart update as `not-an-image` with no
+blob requested; scans each of the two digests once across repositories
+601 and 602, and shows one fix (a high in `libssl3`, in the base image)
+with one medium remaining; and ends a reference on `evil.example.com`
+as `registry-denied`. `TestResolve_Denied` (`internal/scan/registry`)
+shows the registry received no request.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

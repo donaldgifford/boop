@@ -330,4 +330,24 @@ func TestImages_ResolveScanMatchEffect(t *testing.T) {
 	if n := reg.blobs.Load(); n != 0 {
 		t.Errorf("%d blob requests, want none outside the image Jobs", n)
 	}
+
+	// A newer database re-matches both digests with no registry request
+	// and no image Job: until then their effect at it is pending.
+	asked = reg.manifests.Load()
+	res, err = a.ResolveImages(t.Context(), &workflows.ResolveImagesInput{EffectRequest: all, DBVersion: "v2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(res.Match)
+	if len(res.Scan) != 0 || res.Resolved != 0 || reg.manifests.Load() != asked || !slices.Equal(res.Match, want) {
+		t.Errorf("pass at v2: %+v, %d manifest requests; want %v matched, nothing scanned or asked", res, reg.manifests.Load()-asked, want)
+	}
+	in, err = scanStore.ImageInputs(t.Context(), 601, "v2", "linux/amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	debianKey := effects.UpdateKey{Branch: "renovate/debian", PackageFile: "Dockerfile", PackageName: debian}
+	if r := in[debianKey].Reason; r != effects.ReasonPending {
+		t.Errorf("debian at v2 before matching = %q, want pending", r)
+	}
 }
