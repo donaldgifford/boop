@@ -19,6 +19,7 @@ limitations under the License.
 package api_test
 
 import (
+	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -172,4 +173,124 @@ func TestAPI_AssessmentCapabilityOff(t *testing.T) {
 			t.Errorf("update assessment = %+v, want none", u.Assessment)
 		}
 	}
+}
+
+// classifiedSeeded is assessSeeded with site #7's lodash update
+// classified high by jev, the shown classifier, and low by haiku in
+// shadow; cdn #5, decided clean, points at the same update.
+func classifiedSeeded(t *testing.T) *store.Store {
+	t.Helper()
+	db := storetest.Start(t)
+	if _, err := store.Migrate(t.Context(), db.OwnerDSN(), quiet); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	pool, err := store.Open(t.Context(), db.OwnerDSN())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	owner := store.New(pool, "boopd_owner", nil)
+	ref := &assess.ClassificationRef{
+		PurlFrom: "pkg:npm/lodash@4.17.20", PurlTo: "pkg:npm/lodash@4.17.21", Classifier: "jev", PromptVersion: "v1",
+		Status: assess.ClassPending,
+	}
+	evs := assessEvents()
+	evs[0].Data.(*store.UpdateAssessed).Classification = ref
+	at := ago(5 * time.Minute)
+	evs = append(evs, store.Event{
+		Key: "assess:2:5", OccurredAt: at, Kind: store.KindUpdateAssessed, Source: store.SourceWorker,
+		InstallationID: 10, RepoID: 2, PRNumber: 5, Summary: "assessed",
+		Data: &store.UpdateAssessed{
+			V: 1, Number: 5, Branch: "renovate/lodash-4.x", ComputedAt: at, Digest: "d5",
+			Signals: assess.Signals{UpdateType: "minor", DiffShape: assess.ShapeLockfile, CI: assess.CISuccess}, Classification: ref,
+		},
+	})
+	if err := owner.Append(t.Context(), slices.Concat(seedEvents(), evs)...); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	for _, c := range []*store.NewClassification{
+		{
+			Classifier: "jev", Status: assess.ClassClassified, BreakingRisk: "high", Confidence: 0.8,
+			BreakingChanges: []string{"Drops Node 18"}, RequiresAction: []string{"Upgrade Node"}, NotesQuality: "full",
+			Endpoint: "in-cluster", Usage: map[string]any{"model": "jev-1"},
+		},
+		{Classifier: "haiku", Status: assess.ClassClassified, BreakingRisk: "low", Confidence: 0.9, NotesQuality: "full", Endpoint: "haiku"},
+	} {
+		c.PurlFrom, c.PurlTo, c.PromptVersion, c.InputSHA256, c.CreatedAt = ref.PurlFrom, ref.PurlTo, "v1", "x", at
+		if _, err := owner.RecordClassification(t.Context(), c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ro, err := store.OpenReadOnly(t.Context(), db.RoleDSN(storetest.RoleRO))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(ro.Close)
+	return store.New(ro, "boopd_ro", nil)
+}
+
+// The classification reads (IMPL-0007 17.9, 17.10): the shown
+// classifier's answer on the compact and detail assessment, never the
+// shadow's; the risk filter; the eval, an operator's only.
+func TestAPI_Classification(t *testing.T) {
+	st := classifiedSeeded(t)
+	a := newSeededAPI(t, st, func(o *boopapi.Options) {
+		o.Capabilities = gen.Capabilities{Findings: true, Scans: true, Assessment: true}
+		o.Classifiers = boopapi.Classifiers{Shown: []string{"jev"}, Shadow: []string{"haiku"}}
+	})
+
+	t.Run("compact", func(t *testing.T) {
+		got := get[gen.PullRequestList](t, a, "/pull-requests?repo=1", a.platform)
+		c := got.Items[0].Assessment.Classification
+		if c == nil || c.Status != assess.ClassClassified || *c.BreakingRisk != "high" || *c.Confidence != 0.8 ||
+			c.Conflict != nil || c.Classifier != nil || c.BreakingChanges != nil {
+			t.Fatalf("site #7 compact classification = %+v", c)
+		}
+		if u := got.Items[0].Updates[0].Assessment; u == nil || u.Classification == nil || *u.Classification.BreakingRisk != "high" {
+			t.Errorf("lodash's update row = %+v, want the lead update's classification", u)
+		}
+	})
+
+	t.Run("detail", func(t *testing.T) {
+		c := get[gen.PullRequestDetail](t, a, "/pull-requests/1/7", a.platform).AssessmentDetail.Classification
+		if c == nil || *c.Classifier != "jev" || *c.PromptVersion != "v1" || *c.Model != "jev-1" || *c.Endpoint != "in-cluster" ||
+			!slices.Equal(*c.BreakingChanges, []string{"Drops Node 18"}) || *c.NotesQuality != "full" || c.CreatedAt == nil {
+			t.Fatalf("site #7 detail classification = %+v", c)
+		}
+	})
+
+	t.Run("risk filter", func(t *testing.T) {
+		if got := get[gen.PullRequestList](t, a, "/pull-requests?risk=high", a.platform); len(got.Items) != 2 {
+			t.Errorf("risk=high = %d pull requests, want site #7 and cdn #5", len(got.Items))
+		}
+		// haiku answered low, in shadow: not shown, not filtered on.
+		if got := get[gen.PullRequestList](t, a, "/pull-requests?risk=low", a.platform); len(got.Items) != 0 {
+			t.Errorf("risk=low = %+v, want none", got.Items)
+		}
+		if got := get[gen.PullRequestList](t, a, "/pull-requests?risk=high", a.team); len(got.Items) != 2 {
+			t.Errorf("team-web risk=high = %d, want its 2", len(got.Items))
+		}
+	})
+
+	t.Run("eval", func(t *testing.T) {
+		got := get[gen.EvalList](t, a, "/assessments/eval", a.platform)
+		if len(got.Items) != 2 {
+			t.Fatalf("eval = %+v", got.Items)
+		}
+		h, j := got.Items[0], got.Items[1]
+		if h.Classifier != "haiku" || !h.Shadow || h.Shown || j.Classifier != "jev" || !j.Shown || j.Shadow ||
+			j.Outcomes != 1 || j.NotClean != 0 || j.High.Predicted != 1 || j.High.Precision == nil || *j.High.Precision != 0 {
+			t.Errorf("eval rows = %+v", got.Items)
+		}
+		if resp := a.client.Get("/assessments/eval", a.team); resp.Status != http.StatusForbidden {
+			t.Errorf("eval as a non-operator = %d, want 403", resp.Status)
+		}
+	})
+
+	t.Run("off", func(t *testing.T) {
+		off := newSeededAPI(t, st)
+		if resp := off.client.Get("/assessments/eval", off.platform); resp.Status != http.StatusNotFound {
+			t.Errorf("eval with assessment off = %d, want 404", resp.Status)
+		}
+	})
 }

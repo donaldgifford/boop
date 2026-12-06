@@ -18,6 +18,8 @@ package api
 
 import (
 	"context"
+	"net/http"
+	"slices"
 	"time"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
@@ -60,6 +62,7 @@ func (a *assessments) pullRequest(repoID int64, number int) *gen.AssessmentCompa
 		out.UpdateType, out.Distance = nonEmptyPtr(as.Signals.UpdateType), distance(as.Signals.Distance)
 		out.Fleet = a.fleet(&as.Signals.Fleet)
 	}
+	out.Classification = compactClassification(as)
 	return out
 }
 
@@ -83,6 +86,9 @@ func (a *assessments) update(u *gen.Update) *gen.AssessmentCompact {
 		su := &as.Signals.Updates[i]
 		if su.PackageFile == u.PackageFile && su.PackageName == u.PackageName {
 			out.Distance, out.Fleet = distance(su.Distance), a.fleet(&su.Fleet)
+			if r := as.ClassRef; r != nil && su.PurlFrom == r.PurlFrom && su.PurlTo == r.PurlTo {
+				out.Classification = compactClassification(as)
+			}
 			break
 		}
 	}
@@ -100,6 +106,7 @@ func (a *assessments) detail(repoID int64, number int) *gen.AssessmentDetail {
 		UpdateType: c.UpdateType, Distance: c.Distance, Additions: c.Additions, Deletions: c.Deletions,
 		ChangedFiles: c.ChangedFiles, DiffShape: c.DiffShape, Ci: c.Ci, Fleet: c.Fleet, Fixes: c.Fixes,
 		Introduces: c.Introduces, Outcome: c.Outcome, ComputedAt: c.ComputedAt, Updates: []gen.AssessedUpdate{},
+		Classification: detailClassification(as),
 	}
 	if as.Outcome != nil && out.Outcome != nil {
 		ev := append([]string{}, as.Outcome.Evidence...)
@@ -137,6 +144,92 @@ func (*assessments) compact(as *store.Assessment) *gen.AssessmentCompact {
 		}
 	}
 	return out
+}
+
+// compactClassification is the pull request's classification as a list
+// row shows it: its state, and with an answer the risk, confidence and
+// any conflict with the signals; nil before the classifier first
+// decides. Only the shown classifier's row is ever joined, so a shadow
+// classifier's answer never reaches it. The error text of a failed
+// answer is not shown: it can quote the model.
+func compactClassification(as *store.Assessment) *gen.Classification {
+	r := as.ClassRef
+	if r == nil {
+		return nil
+	}
+	out := &gen.Classification{Status: r.Status, Reason: nonEmptyPtr(r.Reason)}
+	c := as.Classification
+	if c == nil {
+		return out
+	}
+	out.Status, out.Reason = c.Status, nil
+	if c.Status == assess.ClassClassified {
+		risk, conf := c.BreakingRisk, c.Confidence
+		out.BreakingRisk, out.Confidence = &risk, &conf
+		out.Conflict = nonEmptyPtr(assess.Conflict(risk, as.Signals))
+	}
+	return out
+}
+
+// detailClassification is the compact one with who answered, when, and
+// the model's statements.
+func detailClassification(as *store.Assessment) *gen.Classification {
+	out := compactClassification(as)
+	if out == nil {
+		return nil
+	}
+	r := as.ClassRef
+	out.Classifier, out.PromptVersion = nonEmptyPtr(r.Classifier), nonEmptyPtr(r.PromptVersion)
+	c := as.Classification
+	if c == nil {
+		return out
+	}
+	at := c.CreatedAt
+	out.Endpoint, out.Model, out.CreatedAt = nonEmptyPtr(c.Endpoint), nonEmptyPtr(c.Model), &at
+	if c.Status == assess.ClassClassified {
+		changes, actions := append([]string{}, c.BreakingChanges...), append([]string{}, c.RequiresAction...)
+		out.BreakingChanges, out.RequiresAction, out.NotesQuality = &changes, &actions, nonEmptyPtr(c.NotesQuality)
+	}
+	return out
+}
+
+// GetAssessmentEval is the classifier eval (DESIGN-0011 § Measuring it):
+// fleet-wide, so an operator's only, and 404 with assessment off.
+func (s *server) GetAssessmentEval(ctx context.Context, _ gen.GetAssessmentEvalRequestObject) (gen.GetAssessmentEvalResponseObject, error) {
+	pr, err := principal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !s.opts.Capabilities.Assessment {
+		return nil, errNotFound
+	}
+	if !pr.Operator {
+		return nil, statusError(http.StatusForbidden, "the eval is an operator's")
+	}
+	samples, err := s.opts.Reader.EvalSamples(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows := assess.Eval(samples)
+	items := make([]gen.EvalRow, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		calib := make([]gen.EvalBucket, 0, len(r.Calibration))
+		for _, b := range r.Calibration {
+			calib = append(calib, gen.EvalBucket{Lower: b.Lower, Upper: b.Upper, Count: b.Count, Stated: b.Stated, Observed: b.Observed})
+		}
+		items = append(items, gen.EvalRow{
+			Classifier: r.Classifier, Endpoint: r.Endpoint, PromptVersion: r.PromptVersion,
+			Shown: slices.Contains(s.opts.Classifiers.Shown, r.Classifier), Shadow: slices.Contains(s.opts.Classifiers.Shadow, r.Classifier),
+			Outcomes: r.Outcomes, NotClean: r.NotClean, Unknown: r.Unknown, Failed: r.Failed, UnknownRate: r.UnknownRate,
+			High: evalScore(&r.High), Baseline: evalScore(&r.Baseline), BeatsBaseline: r.BeatsBaseline, Calibration: calib,
+		})
+	}
+	return gen.GetAssessmentEval200JSONResponse{Items: items}, nil
+}
+
+func evalScore(sc *assess.Score) gen.EvalScore {
+	return gen.EvalScore{Predicted: sc.Predicted, TruePositives: sc.TruePositives, Precision: sc.Precision, Recall: sc.Recall}
 }
 
 // fleet is f with its open days as of the read.

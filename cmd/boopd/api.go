@@ -148,6 +148,7 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 			Scanners:           apiScanners(cfg),
 			Sources:            apiSources(cfg),
 			Policies:           apiPolicies(cfg),
+			Classifiers:        apiClassifiers(cfg),
 			Logger:             log,
 			Metrics:            metrics,
 		},
@@ -234,6 +235,15 @@ func apiPolicies(cfg *config.Config) api.Policies {
 		return ""
 	}
 	return out
+}
+
+// apiClassifiers are the classifiers' names by role, with assessment on;
+// the API never holds a classifier's key or endpoint.
+func apiClassifiers(cfg *config.Config) api.Classifiers {
+	if !cfg.Capabilities().Assessment {
+		return api.Classifiers{}
+	}
+	return api.Classifiers{Shown: cfg.Assessment.Shown(), Shadow: cfg.Assessment.Shadow}
 }
 
 // apiSecurity is what the API reports at /capabilities and, when

@@ -360,6 +360,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/assessments/eval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The classifier eval, per classifier, endpoint and prompt version.
+         * @description Does breaking_risk predict a pull request that was not clean
+         *     better than update_type alone (DESIGN-0011 § Measuring it)? Over
+         *     the decided pull requests whose lead update has a classification:
+         *     precision and recall of `high` and of the `major` baseline, the
+         *     rate of `unknown`, and calibration of `confidence`. Fleet-wide,
+         *     so operators only; 404 with assessment off. Shadow classifiers
+         *     are marked; their rows are the ones the eval exists for.
+         */
+        get: operations["getAssessmentEval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dashboard-items": {
         parameters: {
             query?: never;
@@ -1730,8 +1756,122 @@ export interface components {
             /** @description With effects on, the advisories the branch introduces. */
             introduces?: number | null;
             outcome?: components["schemas"]["AssessmentOutcome"];
+            /**
+             * @description With a classifier, the model's reading of the lead update's
+             *     release notes; on an update's row only for the lead update.
+             *     Absent before the classifier first decides.
+             */
+            classification?: components["schemas"]["Classification"];
             /** Format: date-time */
             computed_at?: string | null;
+        };
+        /**
+         * @description Open enum: low, medium, high, unknown. Model output (DESIGN-0011 § Untrusted input).
+         * @example low
+         */
+        BreakingRisk: string;
+        /**
+         * @description The model's reading of an update's release notes (DESIGN-0011 §
+         *     Classification). Model output: shown as text, escaped, beside
+         *     the computed signals, never acted on. A list row carries status,
+         *     reason, breaking_risk, confidence and conflict; a pull request's
+         *     detail carries every field. A shadow classifier's answers are
+         *     not shown here.
+         */
+        Classification: {
+            /**
+             * @description Open enum: pending (asked, no answer yet), classified, failed (the answer was outside the schema and discarded), skipped (see reason).
+             * @example classified
+             */
+            status: string;
+            /**
+             * @description Open enum, with skipped: budget (the day's cap is spent), no-notes, private (no classifier may receive the package), not-shown (no classifier is shown for public packages).
+             * @example budget
+             */
+            reason?: string;
+            breaking_risk?: components["schemas"]["BreakingRisk"];
+            /** Format: double */
+            confidence?: number;
+            /** @description Set when breaking_risk disagrees with the computed signals, saying how; the disagreement is shown, not averaged away. */
+            conflict?: string;
+            /** @description Detail only. The classifier, from boopd.hcl. */
+            classifier?: string;
+            /** @description Detail only. */
+            prompt_version?: string;
+            /** @description Detail only. The model the endpoint was asked for. */
+            model?: string;
+            /** @description Detail only. The endpoint that answered. */
+            endpoint?: string;
+            /** @description Detail only. At most 3 statements of at most 200 characters, model output. */
+            breaking_changes?: string[];
+            /** @description Detail only. At most 3 statements of at most 200 characters, model output. */
+            requires_action?: string[];
+            /**
+             * @description Detail only. Open enum: full, partial, none.
+             * @example full
+             */
+            notes_quality?: string;
+            /**
+             * Format: date-time
+             * @description Detail only. When the answer was recorded.
+             */
+            created_at?: string;
+        };
+        /** @description The eval, one row per classifier, endpoint and prompt version. */
+        EvalList: {
+            items: components["schemas"]["EvalRow"][];
+        };
+        /** @description One classifier, endpoint and prompt version against the update_type baseline (DESIGN-0011 § Measuring it). */
+        EvalRow: {
+            classifier: string;
+            endpoint: string;
+            prompt_version: string;
+            /** @description The classifier is use_public or use_private. */
+            shown: boolean;
+            /** @description The classifier is in shadow, run and stored but not shown. */
+            shadow: boolean;
+            /** @description Decided pull requests classified in the schema. */
+            outcomes: number;
+            /** @description Of those, the ones not clean. */
+            not_clean: number;
+            /** @description Of those, the ones answered unknown. */
+            unknown: number;
+            /** @description Decided pull requests whose answer was outside the schema. */
+            failed: number;
+            /** Format: double */
+            unknown_rate?: number | null;
+            high: components["schemas"]["EvalScore"];
+            baseline: components["schemas"]["EvalScore"];
+            /** @description High's precision over the baseline's; null while either is undefined. */
+            beats_baseline?: boolean | null;
+            calibration: components["schemas"]["EvalBucket"][];
+        };
+        /** @description A prediction of not clean, breaking_risk high or update_type major. */
+        EvalScore: {
+            predicted: number;
+            true_positives: number;
+            /** Format: double */
+            precision?: number | null;
+            /** Format: double */
+            recall?: number | null;
+        };
+        /** @description The answers other than unknown whose stated confidence is in [lower, upper); the last bucket includes 1. */
+        EvalBucket: {
+            /** Format: double */
+            lower: number;
+            /** Format: double */
+            upper: number;
+            count: number;
+            /**
+             * Format: double
+             * @description The mean stated confidence.
+             */
+            stated?: number | null;
+            /**
+             * Format: double
+             * @description How often they were right, high or medium on a pull request not clean, low on a clean one.
+             */
+            observed?: number | null;
         };
         /** @description One update on a pull request's branch with its own distance and fleet history. */
         AssessedUpdate: {
@@ -1751,10 +1891,6 @@ export interface components {
         /** @description A pull request's full assessment. */
         AssessmentDetail: components["schemas"]["AssessmentCompact"] & {
             updates: components["schemas"]["AssessedUpdate"][];
-            /** @description The model's reading of the release notes (DESIGN-0011 § Classification); absent until a classifier runs. */
-            classification?: {
-                [key: string]: unknown;
-            };
         };
         /**
          * @description Open enum: applied, rejected.
@@ -3044,6 +3180,13 @@ export interface operations {
                 tier?: components["schemas"]["PolicyTier"];
                 /** @description Only pull requests released this way (DESIGN-0010). */
                 released_by?: components["schemas"]["ReleasedBy"];
+                /**
+                 * @description Only pull requests whose shown classification has this
+                 *     breaking_risk (DESIGN-0011). Model output: a filter for
+                 *     reading, never a decision. Matches nothing with no classifier
+                 *     shown.
+                 */
+                risk?: components["schemas"]["BreakingRisk"];
                 /** @description opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened. */
                 sort?: "opened" | "severity";
                 /** @description The next_cursor of the previous page. */
@@ -3097,6 +3240,30 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAssessmentEval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The eval rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["Error"];
         };

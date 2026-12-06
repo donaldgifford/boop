@@ -589,6 +589,15 @@ paths:
           description: Only pull requests released this way (DESIGN-0010).
           schema:
             $ref: "#/components/schemas/ReleasedBy"
+        - name: risk
+          in: query
+          description: |
+            Only pull requests whose shown classification has this
+            breaking_risk (DESIGN-0011). Model output: a filter for
+            reading, never a decision. Matches nothing with no classifier
+            shown.
+          schema:
+            $ref: "#/components/schemas/BreakingRisk"
         - name: sort
           in: query
           description: "opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened."
@@ -645,6 +654,34 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /assessments/eval:
+    get:
+      operationId: getAssessmentEval
+      summary: The classifier eval, per classifier, endpoint and prompt version.
+      description: |
+        Does breaking_risk predict a pull request that was not clean
+        better than update_type alone (DESIGN-0011 § Measuring it)? Over
+        the decided pull requests whose lead update has a classification:
+        precision and recall of `high` and of the `major` baseline, the
+        rate of `unknown`, and calibration of `confidence`. Fleet-wide,
+        so operators only; 404 with assessment off. Shadow classifiers
+        are marked; their rows are the ones the eval exists for.
+      tags: [pull-requests]
+      responses:
+        "200":
+          description: The eval rows.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvalList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         default:
@@ -3067,9 +3104,170 @@ components:
           description: With effects on, the advisories the branch introduces.
         outcome:
           $ref: "#/components/schemas/AssessmentOutcome"
+        classification:
+          description: |
+            With a classifier, the model's reading of the lead update's
+            release notes; on an update's row only for the lead update.
+            Absent before the classifier first decides.
+          $ref: "#/components/schemas/Classification"
         computed_at:
           type: [string, "null"]
           format: date-time
+    BreakingRisk:
+      description: "Open enum: low, medium, high, unknown. Model output (DESIGN-0011 § Untrusted input)."
+      type: string
+      examples: [low]
+    Classification:
+      description: |
+        The model's reading of an update's release notes (DESIGN-0011 §
+        Classification). Model output: shown as text, escaped, beside
+        the computed signals, never acted on. A list row carries status,
+        reason, breaking_risk, confidence and conflict; a pull request's
+        detail carries every field. A shadow classifier's answers are
+        not shown here.
+      type: object
+      required: [status]
+      properties:
+        status:
+          description: "Open enum: pending (asked, no answer yet), classified, failed (the answer was outside the schema and discarded), skipped (see reason)."
+          type: string
+          examples: [classified]
+        reason:
+          description: "Open enum, with skipped: budget (the day's cap is spent), no-notes, private (no classifier may receive the package), not-shown (no classifier is shown for public packages)."
+          type: string
+          examples: [budget]
+        breaking_risk:
+          $ref: "#/components/schemas/BreakingRisk"
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        conflict:
+          description: Set when breaking_risk disagrees with the computed signals, saying how; the disagreement is shown, not averaged away.
+          type: string
+        classifier:
+          description: Detail only. The classifier, from boopd.hcl.
+          type: string
+        prompt_version:
+          description: Detail only.
+          type: string
+        model:
+          description: Detail only. The model the endpoint was asked for.
+          type: string
+        endpoint:
+          description: Detail only. The endpoint that answered.
+          type: string
+        breaking_changes:
+          description: Detail only. At most 3 statements of at most 200 characters, model output.
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            maxLength: 200
+        requires_action:
+          description: Detail only. At most 3 statements of at most 200 characters, model output.
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            maxLength: 200
+        notes_quality:
+          description: "Detail only. Open enum: full, partial, none."
+          type: string
+          examples: [full]
+        created_at:
+          description: Detail only. When the answer was recorded.
+          type: string
+          format: date-time
+    EvalList:
+      description: The eval, one row per classifier, endpoint and prompt version.
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvalRow"
+    EvalRow:
+      description: One classifier, endpoint and prompt version against the update_type baseline (DESIGN-0011 § Measuring it).
+      type: object
+      required: [classifier, endpoint, prompt_version, shown, shadow, outcomes, not_clean, unknown, failed, high, baseline, calibration]
+      properties:
+        classifier:
+          type: string
+        endpoint:
+          type: string
+        prompt_version:
+          type: string
+        shown:
+          type: boolean
+          description: The classifier is use_public or use_private.
+        shadow:
+          type: boolean
+          description: The classifier is in shadow, run and stored but not shown.
+        outcomes:
+          type: integer
+          description: Decided pull requests classified in the schema.
+        not_clean:
+          type: integer
+          description: Of those, the ones not clean.
+        unknown:
+          type: integer
+          description: Of those, the ones answered unknown.
+        failed:
+          type: integer
+          description: Decided pull requests whose answer was outside the schema.
+        unknown_rate:
+          type: [number, "null"]
+          format: double
+        high:
+          $ref: "#/components/schemas/EvalScore"
+        baseline:
+          $ref: "#/components/schemas/EvalScore"
+        beats_baseline:
+          type: [boolean, "null"]
+          description: High's precision over the baseline's; null while either is undefined.
+        calibration:
+          type: array
+          items:
+            $ref: "#/components/schemas/EvalBucket"
+    EvalScore:
+      description: A prediction of not clean, breaking_risk high or update_type major.
+      type: object
+      required: [predicted, true_positives]
+      properties:
+        predicted:
+          type: integer
+        true_positives:
+          type: integer
+        precision:
+          type: [number, "null"]
+          format: double
+        recall:
+          type: [number, "null"]
+          format: double
+    EvalBucket:
+      description: The answers other than unknown whose stated confidence is in [lower, upper); the last bucket includes 1.
+      type: object
+      required: [lower, upper, count]
+      properties:
+        lower:
+          type: number
+          format: double
+        upper:
+          type: number
+          format: double
+        count:
+          type: integer
+        stated:
+          type: [number, "null"]
+          format: double
+          description: The mean stated confidence.
+        observed:
+          type: [number, "null"]
+          format: double
+          description: How often they were right, high or medium on a pull request not clean, low on a clean one.
     AssessedUpdate:
       description: One update on a pull request's branch with its own distance and fleet history.
       type: object
@@ -3110,10 +3308,6 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/AssessedUpdate"
-            classification:
-              description: The model's reading of the release notes (DESIGN-0011 § Classification); absent until a classifier runs.
-              type: object
-              additionalProperties: true
     ImportOutcome:
       description: "Open enum: applied, rejected."
       type: string
