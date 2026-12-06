@@ -53,6 +53,14 @@ limitations under the License.
 // RecordRun whether to ask for a pass, and BranchEffects, BucketCounts
 // and EffectSet serve the API.
 //
+// Phase 13 annotates pull requests from the same projections:
+// branch_updates also keeps Renovate's current and new values (migration
+// 13), AnnotationUpdates is a repository's proposed updates with the
+// advisories each fixes, and RecordedUrgentFixes is the critical or
+// known-exploited fixes of the newest set, which boopd-scan compares to
+// decide whether to bring the repository's run forward. effects.capped
+// records the updates a run's rule cap left out; it is timeline-only.
+//
 // Rebuild truncates the projections and replays the log through the same
 // applies; it equals the incremental result. Two reads serve the worker:
 // ReceivedDeliveries for the delivery audit's missed classification, and

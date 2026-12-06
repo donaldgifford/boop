@@ -174,7 +174,7 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | `/installations` | Installations with onboarded repositories and the latest spend. |
 | `/repositories` | Repositories by slug: `q` (prefix), `state`, `profile`, `has_open_prs`. |
 | `/repositories/{id}` | One repository's state, schedule and counts. |
-| `/repositories/{id}/events`, `/runs`, `/dependencies` | Its timeline, runs and dependencies from the latest run. |
+| `/repositories/{id}/events`, `/runs`, `/dependencies` | Its timeline, runs and dependencies from the latest run. With annotations on, the timeline has `effects.capped` when a run's rule cap (`security.effects.max_rules`) left updates unannotated: how many rules were generated, the cap, and the updates dropped. |
 | `POST /repositories/{id}/recheck` | Ask for a run now (operators). 202 with the request ID; a repeat within a minute is 202 without a second signal; 409 `workflow_missing`; 503 when Temporal is down. |
 | `POST /repositories/{id}/rescan` | Ask the repository's `ScanWorkflow` for a scan now (operators; DESIGN-0007). As recheck: the caller as actor, the request ID as the scan rows' cause, the same per-minute dedupe (kept apart from recheck's), 409 `workflow_missing` when no scan App reaches the repository or security is off, 503 when Temporal is down. |
 | `/scanners` | The configured scan runners (DESIGN-0007), not paged: image, phase, the last successful run and, for a match runner, the database version, its age and whether it is past `max_age`. Empty with scans off. |

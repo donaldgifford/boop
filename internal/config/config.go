@@ -27,6 +27,13 @@ limitations under the License.
 //
 // A Config is read-only once built. It never travels as a workflow
 // input or result: it carries secrets.
+//
+// AnnotationRules turns a repository's proposed updates and their fixes
+// into Renovate package rules for the global config (DESIGN-0009 §
+// Surfaces on GitHub, INV-0007): one rule per update, matched by
+// package, current version and new value (or current value and update
+// type for a digest or pin), labelled and, with the full disclosure,
+// noted. RuleOptions makes them RENOVATE_CONFIG entries.
 package config
 
 import (

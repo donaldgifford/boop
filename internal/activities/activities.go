@@ -34,7 +34,13 @@ limitations under the License.
 // PRs after a discovery pass. With the effects capability (Deps.Effects,
 // IMPL-0007 12.5), RecordRun asks EffectWorkflow for a pass when the
 // run's report changed the repository's proposed updates; Effects is the
-// signal-start both boopd and boopd-scan use.
+// signal-start both boopd and boopd-scan use. With annotations on
+// (Deps.Annotations, IMPL-0007 Phase 13), PlanRun reads the repository's
+// proposed updates and their fixes, picks the disclosure by the
+// repository's visibility, and returns the package rules (capped, with
+// effects.capped recorded); RunRenovate appends them to the global
+// config's packageRules. Repos is the signal boopd-scan sends a
+// RepoWorkflow when a fix turns urgent.
 //
 // RegisterScan is boopd-scan's set (IMPL-0007 Phase 5): its Activities
 // hold only the scan Apps, so the discovery, /rate_limit and PlanScan

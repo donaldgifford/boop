@@ -24,7 +24,11 @@ limitations under the License.
 // in match Jobs as purl files, cached per database, and each
 // repository's update effects and buckets recorded as effects.computed.
 // RecordScan and MatchSBOMs ask EffectWorkflow for a pass after a
-// findings set or a new database. It sits under internal/scan so boopd never imports it;
+// findings set or a new database. When a pass records a critical or
+// known-exploited fix the previous set did not have and annotations are
+// on (Deps.Repos, IMPL-0007 13.5), RecordEffects signals the
+// repository's RepoWorkflow so its next run, which carries the rule, is
+// sooner. It sits under internal/scan so boopd never imports it;
 // cmd/boopd-scan registers it on the scan worker.
 package scanrun
 

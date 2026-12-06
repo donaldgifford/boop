@@ -964,6 +964,35 @@ for each purl, and nothing in boopd parses a version range; the only
   label and note, and no other update does.
 - With `annotate = "off"` the run's config is byte-identical to today's.
 - Histories recorded before this phase replay cleanly.
+
+Note (2026-12-06): the three hold. The first runs locally, not in CI:
+`TestRenovate_GeneratedRuleDryRun` (`test/e2e`, build tag e2e, run by
+`just e2e-renovate`, which sets `BOOPD_E2E_RENOVATE=1`) runs the
+chart's pinned Renovate image (`44-full` by digest) twice in dry run
+on Renovate's `local` platform over a fixture with lodash and minimist
+updates and the repository's own `repo-own` rule. The first run has no
+generated rules and nothing is annotated. The second carries the rule
+`AnnotationRules` builds from the first run's report for lodash, with
+one critical fix. Lodash gets `security`, `security:critical`, the note
+and `repo-own`. Minimist gets `repo-own` and nothing generated. Running
+it in the k3d harness and in CI is deferred to 21.x.
+
+The second is `TestAnnotationRules_RunConfig` (`internal/config`):
+`RENOVATE_CONFIG` with the rules generated under `off` equals the one
+built with no rules, byte for byte. `TestBuildEnv_PackageRules`
+(`internal/jobspec`) pins the same for an empty rule list, and
+`TestRunRenovate_PackageRulesInGlobalConfig` (`internal/activities`)
+checks that the rules go into the global config and never into
+`force`. With no `security.effects` block, effects are off, PlanRun
+reads nothing, and the config is unchanged.
+
+The third is `TestReplay_Histories` (`internal/workflows`): every
+history recorded before this phase replays under the `annotate-rules`
+gate. `TestRecordAnnotateHistories` adds `repo-annotate-rules.json`,
+recorded with the gate on and replayed with the rest.
+`TestRepoWorkflow_PackageRulesToRun` checks that the plan's rules reach
+`RunRenovate` on the new version and are not carried on
+`DefaultVersion`.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
