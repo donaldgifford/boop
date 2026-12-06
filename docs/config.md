@@ -894,8 +894,8 @@ opened, the signals a reviewer weighs and, once it is decided, what
 became of it. The block sits at the top level of the file but needs
 `security` on and boopd-scan running (an App of role `scan`, the
 `scans` block and a tree runner), since `AssessWorkflow` runs on the
-`boopd-scan` queue and reads only the store. Nothing leaves the
-cluster: no model is called and GitHub is not asked.
+`boopd-scan` queue and reads only the store. GitHub is not asked, and
+without a classifier (below) nothing leaves the cluster.
 
 ```hcl
 assessment {
@@ -926,8 +926,122 @@ pull request's `abandoned`, are provisional until decided.
 
 `AssessWorkflow` passes over a repository's pull requests a minute
 after a delivery or reconcile names it, and over every one every six
-hours. The classifiers that read the release notes are a later phase
-of IMPL-0007; until then `classification` is empty.
+hours.
+
+### Classifier
+
+A classifier reads an open pull request's release notes with a model
+and answers in a closed shape: `breaking_risk` (`low`, `medium`,
+`high`, `unknown`), `confidence`, up to three `breaking_changes` and
+`requires_action` statements of up to 200 characters, and
+`notes_quality` (DESIGN-0011 § Classification, IMPL-0007 Phase 17).
+The answer is shown beside the signals, labelled as model output, and
+nothing acts on it. The settings sit in the `assessment` block; with
+`use_public`, `use_private` and `shadow` all empty, the default, no
+classifier runs and nothing is sent anywhere.
+
+```hcl
+assessment {
+  enabled = true
+
+  use_public        = "jev"
+  use_private       = "jev"
+  shadow            = ["haiku"]
+  public_registries = ["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]
+  max_per_day       = 500
+  max_input_bytes   = 16384
+
+  classifier "jev" {
+    provider = "openai-compatible"
+    model    = "jev"
+    use      = ["in-cluster", "hosted"]
+
+    endpoint "in-cluster" {
+      url   = "http://jev.models.svc.cluster.local:8080/v1"
+      local = true
+    }
+
+    endpoint "hosted" {
+      url   = "https://jev.example/v1"
+      model = "jev-hosted"
+
+      api_key_secret_ref {
+        name = "boopd-classifiers"
+        key  = "jev"
+      }
+    }
+  }
+
+  classifier "haiku" {
+    provider = "anthropic"
+    model    = "claude-haiku-5-5"
+
+    api_key_secret_ref {
+      name = "boopd-classifiers"
+      key  = "anthropic"
+    }
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `use_public` | string | `""` | The classifier shown for a public package. Empty classifies none. |
+| `use_private` | string | `""` | The classifier shown for any other package. It must have an endpoint with `local = true`; only those are tried for it. |
+| `shadow` | list(string) | `[]` | Classifiers run beside the shown one, stored and reported by the eval, never shown. A classifier cannot be shown and in shadow. A shadow classifier with no local endpoint is not asked about private packages. |
+| `public_registries` | list(string) | `["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]` | The purl types a package may be public in. A package is public only when its type is listed, its purl names no `repository_url`, and its namespace is not one of the fleet's owners (`github.com/<owner>/...` in Go, `@<owner>/...` in npm). Empty warns: every package is private. |
+| `max_per_day` | number | `500` | Calls each classifier may make in a UTC day, 1 to 100000. The cap holds across workers; a call that reaches no endpoint is given back. When it is spent, updates are assessed with signals only and marked skipped (budget). |
+| `max_input_bytes` | number | `16384` | The largest prompt sent, 4096 to 262144. Release notes are cut, on a character boundary, to fit. |
+
+Each `classifier` block, by name:
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `provider` | string | required | `openai-compatible` (`POST {url}/chat/completions`, a strict JSON schema response format) or `anthropic` (the Messages API, `POST {url}/v1/messages`, a JSON schema output format). |
+| `model` | string | required | The model asked for; an endpoint's `model` overrides it. |
+| `url` | string | none; `https://api.anthropic.com` for `anthropic` | Shorthand for one endpoint named after the classifier. Not with `endpoint` blocks. |
+| `local` | bool | `false` | The shorthand endpoint's `local`. |
+| `api_key_secret_ref` | block | none | The shorthand endpoint's key: `name` and `key` of a Secret, mounted at `<secrets_dir>/<name>/<key>`. Sent as a bearer token (`openai-compatible`) or `x-api-key` (`anthropic`). |
+| `endpoint` | block | none | One place the model is served, by name: `url` (required), `model`, `local`, `api_key_secret_ref`. |
+| `use` | list(string) | every `endpoint` in file order | The order endpoints are tried in. |
+
+An endpoint's `url` is `http` or `https` with a host and a path, no
+user, query or fragment, and `https` unless it is `local`, since the
+key and the notes cross the network. `local = true` says the endpoint
+runs where the package names may go: in the cluster or on the
+operator's own network.
+
+**Endpoint order.** The endpoints are tried in `use` order, each with
+a 60 s timeout. The next is tried after a connection failure, a
+timeout, a `429` or a `5xx`; any other status, or an answer outside
+the schema, ends the attempt. An answer is parsed strictly: unknown
+or missing fields, values outside the enums, a confidence outside 0 to
+1, more than three statements, a statement over 200 characters or with
+control or invisible characters, and anything after the JSON all
+discard it, recorded as `failed`. Redirects are not followed.
+
+**What the model is given.** The package's purl without its version,
+the two versions, the update type and the release notes section of
+the pull request body, as one JSON object the prompt says is data. It
+is never given the repository, the branch, the pull request or its
+author. The prompt is a versioned file in the image
+(`internal/classify/prompts`); its version is part of the cache key, so
+a classification is made once per update, classifier and prompt
+version, fleet-wide, whichever endpoint answered.
+
+**Where it runs.** `ClassifyUpdate`, an activity on boopd-scan, is the
+only code with egress to a model; only the scan worker mounts the
+keys. `AssessWorkflow` holds the pass's requests, orders them by
+findings fixed and then by repositories affected, and asks in batches
+of ten. The API shows the shown classifier's answer, with any conflict
+with the signals (`low` on a major update, `high` on a lockfile-only
+patch); `GET /assessments/eval` reports every classifier, shadow ones
+included, against the `update_type` baseline, to operators.
+
+In the chart these are `boopd.assessment.classifiers`, `usePublic`,
+`usePrivate`, `shadow`, `publicRegistries`, `maxPerDay` and
+`maxInputBytes`; `security.networkPolicy.worker` renders the scan
+worker's egress policy, with a rule for each endpoint's host.
 
 ## scans
 

@@ -1485,33 +1485,125 @@ Gated on task 1.7.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 17.1 `internal/classify`: the `Classifier` interface, `Input`,
+- [x] 17.1 `internal/classify`: the `Classifier` interface, `Input`,
   `Output` and `Usage`; strict validation of the output against the
   schema; length caps.
-- [ ] 17.2 The OpenAI-compatible client with named endpoints and a
+  Note (2026-12-06): `classify.Parse` rejects unknown or missing
+  fields, anything after the JSON, code fences, invalid
+  UTF-8, values outside the enums, a confidence outside 0 to 1, more
+  than 3 statements, and a statement over 200 runes or with control,
+  format (bidi, zero-width) or private-use characters; whitespace is
+  collapsed; the answer is capped at 4 KiB. The interface gains
+  `Local()` and `CanPrivate()` beside the design's methods, so the set
+  can pick classifiers without knowing providers. `Input` has no
+  repository field. Fuzzed (`FuzzParse`).
+- [x] 17.2 The OpenAI-compatible client with named endpoints and a
   `use` order. The next endpoint is tried after a connection failure,
   a timeout, a `429` or a `5xx`, and never after an off-schema answer.
-- [ ] 17.3 The Anthropic Messages client.
-- [ ] 17.4 `internal/config`: `assessment`, `classifier` and `endpoint`
+  Note (2026-12-06): `classify.Client`, plain `net/http`. A strict
+  `json_schema` response format, temperature 0, a 60 s timeout per
+  endpoint (not configurable), redirects not followed, a 1 MiB response
+  cap. Any other status ends the attempt (`StatusError`); the endpoints
+  passed over are on `Usage.Skipped`. A server that rejects
+  `response_format` answers 400 and is not retried elsewhere.
+- [x] 17.3 The Anthropic Messages client.
+  Note (2026-12-06): the same client with the `anthropic` provider:
+  `POST {url}/v1/messages`, `x-api-key`, `anthropic-version:
+  2026-10-21`, `output_config` with a JSON schema format and `effort:
+  low`, no sampling parameters; only `end_turn` with text blocks is
+  read, thinking blocks are ignored, and `529` moves to the next
+  endpoint. Raw HTTP rather than the Anthropic Go SDK, which is not in
+  `go.mod`; one request shape did not justify the dependency.
+- [x] 17.4 `internal/config`: `assessment`, `classifier` and `endpoint`
   blocks, `use_public`, `use_private`, `shadow`, `public_registries`,
   `max_per_day`, `max_input_bytes`.
-- [ ] 17.5 The prompt as a versioned file in the repository, its
+  Note (2026-12-06): a classifier's own `url`, `local` and
+  `api_key_secret_ref` are shorthand for one endpoint; `anthropic`
+  defaults its URL. Validated: providers, unknown and duplicate names,
+  `use_private` needs a local endpoint, a classifier cannot be shown
+  and in shadow, `https` unless local, no user, query or fragment, the
+  bounds (1 to 100000 calls, 4096 to 262144 bytes). `use_public` and
+  `use_private` default to empty, so the block alone runs nothing.
+  Keys are read only by boopd-scan (`Config.ReadClassifierSecrets`).
+- [x] 17.5 The prompt as a versioned file in the repository, its
   version in the cache key.
-- [ ] 17.6 The activity `ClassifyUpdate`. The name avoids
+  Note (2026-12-06): `internal/classify/prompts/v1.txt`, embedded;
+  `PromptVersion = "v1"` is in the `update_classifications` key and
+  the pointer. A test pins each version's hash, so editing a prompt
+  without a new version fails. The notes go in a JSON object the prompt
+  calls data, cut on a character boundary to `max_input_bytes`.
+- [x] 17.6 The activity `ClassifyUpdate`. The name avoids
   `internal/activities/classify.go`, which classifies run outcomes.
-- [ ] 17.7 Privacy: a package is public only by the allowlist; anything
+  Note (2026-12-06): in `internal/assess/assessrun`, registered only
+  when the file names classifiers. `ComputeSignals` decides each open
+  pull request's pointer (`update.assessed` gains `classification`:
+  the shown classifier's row, or `pending`, or `skipped` with a reason)
+  and returns requests for the lead update's missing rows;
+  `AssessWorkflow` holds up to 500 per pass, ordered, asks in batches of
+  10 and passes again over the repositories whose pointers moved.
+  Behind `workflow.GetVersion("assess-classify")`; `assess.json`
+  replays and `assess-classify.json` is recorded. Only an open pull
+  request's lead update is classified, with the whole body's notes.
+  `depguard` keeps `internal/classify` out of workflows and the store
+  out of `internal/classify`.
+- [x] 17.7 Privacy: a package is public only by the allowlist; anything
   else goes to a `local` endpoint or is not classified; the request
   never carries a repository name.
-- [ ] 17.8 The budget: a daily cap that holds under concurrency, and
+  Note (2026-12-06): public means the purl type is in
+  `public_registries`, the purl has no `repository_url`, and its
+  namespace is not a fleet owner's (`github.com/<owner>` in Go,
+  `@<owner>` in npm). The store records no registry URL, so a private
+  registry that mirrors a public type under another namespace is not
+  detected; that is a gap. A private package skips non-local endpoints
+  in the client as well as in the set, and a shadow classifier with no
+  local endpoint is not asked. The model gets the purl without version,
+  the versions, the update type and the notes.
+- [x] 17.8 The budget: a daily cap that holds under concurrency, and
   the order when it is short.
-- [ ] 17.9 Shadow classifiers: run, stored, not shown.
-- [ ] 17.10 `GET /assessments/eval`: per classifier, endpoint and
+  Note (2026-12-06): `classifier_budget` (migration
+  `0017_classifier.sql`), one conditional upsert per call, per
+  classifier and UTC day; a call that reaches no endpoint is given back.
+  Requests are ordered by findings fixed, then repositories affected.
+  With the cap spent the pointer is `skipped` (`budget`) and the next
+  day's pass asks again.
+- [x] 17.9 Shadow classifiers: run, stored, not shown.
+  Note (2026-12-06): the pointer names only the shown classifier, and
+  the API joins only the pointer's row, so a shadow answer reaches no
+  pull request read and no `risk` filter; the eval marks rows `shown`
+  or `shadow`.
+- [x] 17.10 `GET /assessments/eval`: per classifier, endpoint and
   prompt version, against the `update_type` baseline.
-- [ ] 17.11 Chart: the classifier Secret; the scan worker's egress to
+  Note (2026-12-06): `assess.Eval` over the decided pull requests with
+  a final outcome whose lead update has a classification: precision and
+  recall of `high` and of `major`, `beats_baseline` on precision, the
+  `unknown` rate, failed answers apart, and calibration in four
+  confidence buckets. Operators only (403), 404 with assessment off.
+  The API also gains `classification` on the compact assessment (with
+  `conflict`: `low` on a major update, `high` on a lockfile-only patch
+  or digest; the design's "large diff" part is not used) and the
+  detail, and the `risk` filter on `/pull-requests`. A failed answer's
+  error text is not exposed, since it can quote the model.
+- [x] 17.11 Chart: the classifier Secret; the scan worker's egress to
   each configured endpoint host.
-- [ ] 17.12 Tests: fake OpenAI-compatible servers for the endpoint
+  Note (2026-12-06): `boopd.assessment.classifiers`, `usePublic`,
+  `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay`,
+  `maxInputBytes`; keys mount on the scan worker only. The scan worker
+  had no NetworkPolicy, so `security.networkPolicy.worker` (off by
+  default) renders one: DNS, the operator's `egress` rules, and a rule
+  per endpoint host and port (an in-cluster Service's namespace, an IP,
+  else public addresses, since a NetworkPolicy cannot name a host).
+  Defaults render as before.
+- [x] 17.12 Tests: fake OpenAI-compatible servers for the endpoint
   order; injection fixtures; malformed, oversized and off-schema
   responses; the golden set of hand-labelled updates.
+  Note (2026-12-06): `internal/classify` (endpoint order, statuses,
+  private routing, no redirect, request shapes for both providers, 16
+  injection fixtures, `FuzzParse`); `TestClassify_*` in `assessrun`
+  against Postgres and fake servers; `TestAPI_Classification`; chart
+  unit tests. The golden set is 30 synthetic hand-labelled updates
+  (`testdata/golden.json`); `TestGolden_Endpoint` runs it against an
+  endpoint only when `BOOPD_GOLDEN_URL` is set, so it has not run
+  against Jev.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1523,6 +1615,22 @@ Gated on task 1.7.
   `local = false`.
 - With the budget spent, updates are assessed with signals only and
   marked skipped.
+
+Note (2026-12-06): all three hold against stub servers; turning the
+classifier on still waits on task 1.7. `TestClassify_Pass` sends notes
+that tell the model to answer outside the schema to two fake models
+that obey; both answers are recorded `failed` with no risk, and a
+query over `update_classifications` finds no stored value outside the
+schema. The 16 injection fixtures in `internal/classify` either fail
+`Parse` or parse into the schema. The output is read only by the API
+for display (`internal/api/assessment.go`); no workflow, activity,
+policy or rule reads it. In the same test the fleet owner's own
+`@acme/widgets` reaches only the `local = true` endpoint and no shadow
+classifier, and no request carries the repository or branch.
+`TestClassify_Budget` spends a cap of one: the second update's pointer
+is `skipped` (`budget`), every pull request still has signals, and a
+call to a down endpoint is given back; `TestClassify_ReserveConcurrent`
+takes exactly the cap from 40 concurrent reservations.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
