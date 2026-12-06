@@ -43,6 +43,12 @@ func applyUpdateAssessed(ctx context.Context, q *db.Queries, e *Event) error {
 	if number == 0 {
 		number = e.PRNumber
 	}
+	var class []byte
+	if d.Classification != nil {
+		if class, err = json.Marshal(d.Classification); err != nil {
+			return err
+		}
+	}
 	p := db.UpsertPRSignalsParams{
 		RepoID: e.RepoID, Number: i32(number), Branch: d.Branch, UpdateType: s.UpdateType,
 		Additions: i32p(s.Additions), Deletions: i32p(s.Deletions), ChangedFiles: i32p(s.ChangedFiles),
@@ -50,7 +56,7 @@ func applyUpdateAssessed(ctx context.Context, q *db.Queries, e *Event) error {
 		FleetMerged: i32(s.Fleet.Merged), FleetReverted: i32(s.Fleet.Reverted), FleetClosed: i32(s.Fleet.Closed),
 		FleetOpen: i32(s.Fleet.Open), FleetOpenSince: s.Fleet.OpenSince,
 		Fixes: i32p(s.Fixes), Introduces: i32p(s.Introduces), Updates: updates, Digest: d.Digest,
-		ComputedAt: orTime(d.ComputedAt, e.OccurredAt),
+		Classification: class, ComputedAt: orTime(d.ComputedAt, e.OccurredAt),
 	}
 	if s.Distance != nil {
 		p.Majors, p.Minors, p.Patches = i32p(&s.Distance.Majors), i32p(&s.Distance.Minors), i32p(&s.Distance.Patches)
@@ -106,6 +112,9 @@ type AssessCandidate struct {
 	StoredUpdates []assess.Update
 	// Outcome is its recorded outcome, nil for none.
 	Outcome *assess.Outcome
+	// Classification is its recorded classification pointer, nil for
+	// none.
+	Classification *assess.ClassificationRef
 }
 
 // AssessCandidates pages the pull requests a pass looks at, after
@@ -131,6 +140,11 @@ func (s *Store) AssessCandidates(ctx context.Context, repoIDs []int64, afterRepo
 		if len(r.SignalsUpdates) > 0 {
 			if err := json.Unmarshal(r.SignalsUpdates, &c.StoredUpdates); err != nil {
 				return nil, fmt.Errorf("decode signals of %d#%d: %w", r.RepoID, r.Number, err)
+			}
+		}
+		if len(r.SignalsClassification) > 0 {
+			if err := json.Unmarshal(r.SignalsClassification, &c.Classification); err != nil {
+				return nil, fmt.Errorf("decode classification of %d#%d: %w", r.RepoID, r.Number, err)
 			}
 		}
 		if r.Outcome != nil && r.OutcomeDecidedAt != nil {
@@ -349,6 +363,26 @@ type Assessment struct {
 	Signals    *assess.Signals
 	ComputedAt *time.Time
 	Outcome    *assess.Outcome
+	// ClassRef is the classification pointer of the newest signals, nil
+	// for none; Classification its row, nil while it points at none.
+	ClassRef       *assess.ClassificationRef
+	Classification *Classification
+}
+
+// Classification is one update_classifications row as the API shows it.
+type Classification struct {
+	Status          string
+	Error           string
+	BreakingRisk    string
+	Confidence      float64
+	BreakingChanges []string
+	RequiresAction  []string
+	NotesQuality    string
+	// Endpoint and Model are the endpoint that answered and the model
+	// it named.
+	Endpoint  string
+	Model     string
+	CreatedAt time.Time
 }
 
 // PullRequestAssessments are the assessments of some pull requests, by
@@ -389,6 +423,19 @@ func assessmentOf(r *db.PullRequestAssessmentsRow) (*Assessment, error) {
 		a.Outcome = &assess.Outcome{
 			Outcome: *r.Outcome, DecidedAt: *r.DecidedAt, Final: r.Final != nil && *r.Final,
 			HumanCommits: int(deref(r.HumanCommits)), Evidence: r.Evidence,
+		}
+	}
+	if len(r.Classification) > 0 {
+		if err := json.Unmarshal(r.Classification, &a.ClassRef); err != nil {
+			return nil, fmt.Errorf("decode classification of %d#%d: %w", r.RepoID, r.Number, err)
+		}
+	}
+	if r.ClassStatus != nil && r.ClassCreatedAt != nil {
+		a.Classification = &Classification{
+			Status: *r.ClassStatus, Error: deref(r.ClassError), BreakingRisk: deref(r.BreakingRisk),
+			Confidence: confidenceOf(deref(r.Confidence)), BreakingChanges: r.BreakingChanges, RequiresAction: r.RequiresAction,
+			NotesQuality: deref(r.NotesQuality), Endpoint: deref(r.ClassEndpoint), Model: r.ClassModel,
+			CreatedAt: *r.ClassCreatedAt,
 		}
 	}
 	return a, nil

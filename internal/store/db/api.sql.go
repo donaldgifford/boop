@@ -846,41 +846,50 @@ WHERE ($2::boolean OR lower(r.owner) = ANY($3::text[]))
         WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'introduces') = $16::boolean)
   AND ($17::text IS NULL OR p.tier = $17::text)
   AND ($18::text IS NULL OR p.released_by = $18::text)
-  AND ($19::timestamptz IS NULL OR
+  AND ($19::text IS NULL OR EXISTS (
+        SELECT 1 FROM pr_signals s
+        JOIN update_classifications c
+          ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+         AND c.classifier = s.classification->>'classifier' AND c.prompt_version = s.classification->>'prompt_version'
+        WHERE s.repo_id = p.repo_id AND s.number = p.number AND c.status = 'classified'
+          AND c.breaking_risk = $19::text AND c.classifier = ANY($20::text[])))
+  AND ($21::timestamptz IS NULL OR
        ((CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END),
         (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END),
         coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
-       ($20::int, $21::int,
-        $19::timestamptz, $22::bigint, $23::int))
+       ($22::int, $23::int,
+        $21::timestamptz, $24::bigint, $25::int))
 ORDER BY 16, 17, coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
-LIMIT $24
+LIMIT $26
 `
 
 type ListPullRequestsParams struct {
-	BySeverity   bool
-	AllOwners    bool
-	Owners       []string
-	RepoID       *int64
-	Number       *int32
-	State        *string
-	Automerge    *bool
-	Label        *string
-	OpenedBefore *time.Time
-	Manager      *string
-	UpdateType   *string
-	PurlExact    *string
-	PurlPrefix   *string
-	PurlBase     *string
-	FixesRank    *int32
-	Introduces   *bool
-	Tier         *string
-	ReleasedBy   *string
-	AfterAt      *time.Time
-	AfterRank    *int32
-	AfterCount   *int32
-	AfterRepo    *int64
-	AfterNumber  *int32
-	Lim          int32
+	BySeverity      bool
+	AllOwners       bool
+	Owners          []string
+	RepoID          *int64
+	Number          *int32
+	State           *string
+	Automerge       *bool
+	Label           *string
+	OpenedBefore    *time.Time
+	Manager         *string
+	UpdateType      *string
+	PurlExact       *string
+	PurlPrefix      *string
+	PurlBase        *string
+	FixesRank       *int32
+	Introduces      *bool
+	Tier            *string
+	ReleasedBy      *string
+	Risk            *string
+	RiskClassifiers []string
+	AfterAt         *time.Time
+	AfterRank       *int32
+	AfterCount      *int32
+	AfterRepo       *int64
+	AfterNumber     *int32
+	Lim             int32
 }
 
 type ListPullRequestsRow struct {
@@ -910,6 +919,8 @@ type ListPullRequestsRow struct {
 // severe finding first, then the most fixes (DESIGN-0009 § Surfaces in
 // boopd). fix_rank and fix_count are of the branch's package fixes,
 // distinct advisories (image effects set no rank, DESIGN-0012); negated, so the keyset compares ascending throughout.
+// With @risk, only those whose shown classification (one of
+// @risk_classifiers) has that breaking_risk (DESIGN-0011).
 func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsParams) ([]ListPullRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listPullRequests,
 		arg.BySeverity,
@@ -930,6 +941,8 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 		arg.Introduces,
 		arg.Tier,
 		arg.ReleasedBy,
+		arg.Risk,
+		arg.RiskClassifiers,
 		arg.AfterAt,
 		arg.AfterRank,
 		arg.AfterCount,

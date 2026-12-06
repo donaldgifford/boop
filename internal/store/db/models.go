@@ -7,6 +7,8 @@ package db
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Advisory struct {
@@ -44,6 +46,12 @@ type BranchUpdate struct {
 	NewValue      string
 	CurrentDigest string
 	NewDigest     string
+}
+
+type ClassifierBudget struct {
+	Classifier string
+	Day        pgtype.Date
+	Used       int32
 }
 
 type Component struct {
@@ -307,6 +315,7 @@ type PrSignal struct {
 	Updates        json.RawMessage
 	Digest         string
 	ComputedAt     time.Time
+	Classification json.RawMessage
 }
 
 type PullRequest struct {
@@ -431,6 +440,8 @@ type UpdateClassification struct {
 	Endpoint        string
 	Usage           json.RawMessage
 	CreatedAt       time.Time
+	Status          string
+	Error           string
 }
 
 type UpdateEffect struct {

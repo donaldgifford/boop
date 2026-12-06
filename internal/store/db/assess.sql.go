@@ -133,7 +133,7 @@ func (q *Queries) AssessBranchUpdates(ctx context.Context, arg AssessBranchUpdat
 const assessCandidates = `-- name: AssessCandidates :many
 SELECT pr.repo_id, pr.number, pr.branch, pr.state, pr.opened_at, pr.merged_at, pr.closed_at,
        pr.additions, pr.deletions, pr.changed_files, pr.checks,
-       s.digest AS signals_digest, s.updates AS signals_updates,
+       s.digest AS signals_digest, s.updates AS signals_updates, s.classification AS signals_classification,
        o.outcome, o.decided_at AS outcome_decided_at, o.final AS outcome_final,
        o.human_commits AS outcome_human_commits, o.evidence AS outcome_evidence
 FROM pull_requests pr
@@ -154,24 +154,25 @@ type AssessCandidatesParams struct {
 }
 
 type AssessCandidatesRow struct {
-	RepoID              int64
-	Number              int32
-	Branch              string
-	State               string
-	OpenedAt            *time.Time
-	MergedAt            *time.Time
-	ClosedAt            *time.Time
-	Additions           *int32
-	Deletions           *int32
-	ChangedFiles        *int32
-	Checks              *string
-	SignalsDigest       *string
-	SignalsUpdates      json.RawMessage
-	Outcome             *string
-	OutcomeDecidedAt    *time.Time
-	OutcomeFinal        *bool
-	OutcomeHumanCommits *int32
-	OutcomeEvidence     []string
+	RepoID                int64
+	Number                int32
+	Branch                string
+	State                 string
+	OpenedAt              *time.Time
+	MergedAt              *time.Time
+	ClosedAt              *time.Time
+	Additions             *int32
+	Deletions             *int32
+	ChangedFiles          *int32
+	Checks                *string
+	SignalsDigest         *string
+	SignalsUpdates        json.RawMessage
+	SignalsClassification json.RawMessage
+	Outcome               *string
+	OutcomeDecidedAt      *time.Time
+	OutcomeFinal          *bool
+	OutcomeHumanCommits   *int32
+	OutcomeEvidence       []string
 }
 
 // AssessCandidates pages the pull requests a pass looks at, in
@@ -206,6 +207,7 @@ func (q *Queries) AssessCandidates(ctx context.Context, arg AssessCandidatesPara
 			&i.Checks,
 			&i.SignalsDigest,
 			&i.SignalsUpdates,
+			&i.SignalsClassification,
 			&i.Outcome,
 			&i.OutcomeDecidedAt,
 			&i.OutcomeFinal,
@@ -308,11 +310,17 @@ const pullRequestAssessments = `-- name: PullRequestAssessments :many
 SELECT k.repo_id::bigint AS repo_id, k.number::integer AS number,
        s.computed_at, s.update_type, s.majors, s.minors, s.patches, s.additions, s.deletions, s.changed_files,
        s.diff_shape, s.ci, s.fleet_merged, s.fleet_reverted, s.fleet_closed, s.fleet_open, s.fleet_open_since,
-       s.fixes, s.introduces, s.updates,
-       o.outcome, o.decided_at, o.final, o.human_commits, o.evidence
+       s.fixes, s.introduces, s.updates, s.classification,
+       o.outcome, o.decided_at, o.final, o.human_commits, o.evidence,
+       c.status AS class_status, c.error AS class_error, c.breaking_risk, c.confidence, c.breaking_changes,
+       c.requires_action, c.notes_quality, c.endpoint AS class_endpoint, c.created_at AS class_created_at,
+       coalesce(c.usage->>'model', '')::text AS class_model
 FROM (SELECT unnest($1::bigint[]) AS repo_id, unnest($2::integer[]) AS number) k
 LEFT JOIN pr_signals s ON s.repo_id = k.repo_id AND s.number = k.number
 LEFT JOIN update_outcomes o ON o.repo_id = k.repo_id AND o.number = k.number
+LEFT JOIN update_classifications c
+  ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+ AND c.classifier = s.classification->>'classifier' AND c.prompt_version = s.classification->>'prompt_version'
 WHERE s.repo_id IS NOT NULL OR o.repo_id IS NOT NULL
 `
 
@@ -322,31 +330,42 @@ type PullRequestAssessmentsParams struct {
 }
 
 type PullRequestAssessmentsRow struct {
-	RepoID         int64
-	Number         int32
-	ComputedAt     *time.Time
-	UpdateType     *string
-	Majors         *int32
-	Minors         *int32
-	Patches        *int32
-	Additions      *int32
-	Deletions      *int32
-	ChangedFiles   *int32
-	DiffShape      *string
-	Ci             *string
-	FleetMerged    *int32
-	FleetReverted  *int32
-	FleetClosed    *int32
-	FleetOpen      *int32
-	FleetOpenSince *time.Time
-	Fixes          *int32
-	Introduces     *int32
-	Updates        json.RawMessage
-	Outcome        *string
-	DecidedAt      *time.Time
-	Final          *bool
-	HumanCommits   *int32
-	Evidence       []string
+	RepoID          int64
+	Number          int32
+	ComputedAt      *time.Time
+	UpdateType      *string
+	Majors          *int32
+	Minors          *int32
+	Patches         *int32
+	Additions       *int32
+	Deletions       *int32
+	ChangedFiles    *int32
+	DiffShape       *string
+	Ci              *string
+	FleetMerged     *int32
+	FleetReverted   *int32
+	FleetClosed     *int32
+	FleetOpen       *int32
+	FleetOpenSince  *time.Time
+	Fixes           *int32
+	Introduces      *int32
+	Updates         json.RawMessage
+	Classification  json.RawMessage
+	Outcome         *string
+	DecidedAt       *time.Time
+	Final           *bool
+	HumanCommits    *int32
+	Evidence        []string
+	ClassStatus     *string
+	ClassError      *string
+	BreakingRisk    *string
+	Confidence      *float32
+	BreakingChanges []string
+	RequiresAction  []string
+	NotesQuality    *string
+	ClassEndpoint   *string
+	ClassCreatedAt  *time.Time
+	ClassModel      string
 }
 
 // PullRequestAssessments are the signals and outcomes of some pull
@@ -381,11 +400,22 @@ func (q *Queries) PullRequestAssessments(ctx context.Context, arg PullRequestAss
 			&i.Fixes,
 			&i.Introduces,
 			&i.Updates,
+			&i.Classification,
 			&i.Outcome,
 			&i.DecidedAt,
 			&i.Final,
 			&i.HumanCommits,
 			&i.Evidence,
+			&i.ClassStatus,
+			&i.ClassError,
+			&i.BreakingRisk,
+			&i.Confidence,
+			&i.BreakingChanges,
+			&i.RequiresAction,
+			&i.NotesQuality,
+			&i.ClassEndpoint,
+			&i.ClassCreatedAt,
+			&i.ClassModel,
 		); err != nil {
 			return nil, err
 		}
@@ -561,12 +591,12 @@ const upsertPRSignals = `-- name: UpsertPRSignals :exec
 INSERT INTO pr_signals (
     repo_id, number, branch, update_type, majors, minors, patches, additions, deletions, changed_files,
     diff_shape, ci, fleet_merged, fleet_reverted, fleet_closed, fleet_open, fleet_open_since,
-    fixes, introduces, updates, digest, computed_at
+    fixes, introduces, updates, digest, classification, computed_at
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10,
     $11, $12, $13, $14, $15, $16, $17,
-    $18, $19, $20, $21, $22
+    $18, $19, $20, $21, $22, $23
 )
 ON CONFLICT (repo_id, number) DO UPDATE SET
     branch = excluded.branch,
@@ -588,6 +618,7 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
     introduces = excluded.introduces,
     updates = excluded.updates,
     digest = excluded.digest,
+    classification = excluded.classification,
     computed_at = excluded.computed_at
 WHERE pr_signals.computed_at <= excluded.computed_at
 `
@@ -614,6 +645,7 @@ type UpsertPRSignalsParams struct {
 	Introduces     *int32
 	Updates        json.RawMessage
 	Digest         string
+	Classification json.RawMessage
 	ComputedAt     time.Time
 }
 
@@ -644,6 +676,7 @@ func (q *Queries) UpsertPRSignals(ctx context.Context, arg UpsertPRSignalsParams
 		arg.Introduces,
 		arg.Updates,
 		arg.Digest,
+		arg.Classification,
 		arg.ComputedAt,
 	)
 	return err

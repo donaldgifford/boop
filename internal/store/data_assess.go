@@ -24,8 +24,8 @@ import (
 
 // UpdateAssessed is update.assessed (DESIGN-0011 § Data Model): one pull
 // request's computed signals. Classification points at the model's
-// reading of its lead update, once a classifier has one (IMPL-0007
-// Phase 17); without a model it is nil.
+// reading of its lead update, or says why there is none yet (IMPL-0007
+// Phase 17); with no classifier configured it is nil.
 type UpdateAssessed struct {
 	V      int    `json:"v"`
 	Number int    `json:"number"`
@@ -37,13 +37,9 @@ type UpdateAssessed struct {
 	Classification *AssessedClassification `json:"classification,omitempty"`
 }
 
-// AssessedClassification points at an update_classifications row.
-type AssessedClassification struct {
-	PurlFrom      string `json:"purl_from"`
-	PurlTo        string `json:"purl_to"`
-	Classifier    string `json:"classifier"`
-	PromptVersion string `json:"prompt_version"`
-}
+// AssessedClassification points at an update_classifications row, or
+// says why there is none (IMPL-0007 Phase 17).
+type AssessedClassification = assess.ClassificationRef
 
 // Version implements Data.
 func (d *UpdateAssessed) Version() int { return d.V }

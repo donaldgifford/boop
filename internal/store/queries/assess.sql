@@ -7,12 +7,12 @@
 INSERT INTO pr_signals (
     repo_id, number, branch, update_type, majors, minors, patches, additions, deletions, changed_files,
     diff_shape, ci, fleet_merged, fleet_reverted, fleet_closed, fleet_open, fleet_open_since,
-    fixes, introduces, updates, digest, computed_at
+    fixes, introduces, updates, digest, classification, computed_at
 ) VALUES (
     @repo_id, @number, @branch, @update_type, sqlc.narg(majors), sqlc.narg(minors), sqlc.narg(patches),
     sqlc.narg(additions), sqlc.narg(deletions), sqlc.narg(changed_files),
     @diff_shape, @ci, @fleet_merged, @fleet_reverted, @fleet_closed, @fleet_open, sqlc.narg(fleet_open_since),
-    sqlc.narg(fixes), sqlc.narg(introduces), @updates, @digest, @computed_at
+    sqlc.narg(fixes), sqlc.narg(introduces), @updates, @digest, sqlc.narg(classification), @computed_at
 )
 ON CONFLICT (repo_id, number) DO UPDATE SET
     branch = excluded.branch,
@@ -34,6 +34,7 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
     introduces = excluded.introduces,
     updates = excluded.updates,
     digest = excluded.digest,
+    classification = excluded.classification,
     computed_at = excluded.computed_at
 WHERE pr_signals.computed_at <= excluded.computed_at;
 
@@ -57,7 +58,7 @@ WHERE update_outcomes.recorded_at <= excluded.recorded_at;
 -- repo_ids limits them to some repositories; null is every one.
 SELECT pr.repo_id, pr.number, pr.branch, pr.state, pr.opened_at, pr.merged_at, pr.closed_at,
        pr.additions, pr.deletions, pr.changed_files, pr.checks,
-       s.digest AS signals_digest, s.updates AS signals_updates,
+       s.digest AS signals_digest, s.updates AS signals_updates, s.classification AS signals_classification,
        o.outcome, o.decided_at AS outcome_decided_at, o.final AS outcome_final,
        o.human_commits AS outcome_human_commits, o.evidence AS outcome_evidence
 FROM pull_requests pr
@@ -144,11 +145,17 @@ LIMIT 1;
 SELECT k.repo_id::bigint AS repo_id, k.number::integer AS number,
        s.computed_at, s.update_type, s.majors, s.minors, s.patches, s.additions, s.deletions, s.changed_files,
        s.diff_shape, s.ci, s.fleet_merged, s.fleet_reverted, s.fleet_closed, s.fleet_open, s.fleet_open_since,
-       s.fixes, s.introduces, s.updates,
-       o.outcome, o.decided_at, o.final, o.human_commits, o.evidence
+       s.fixes, s.introduces, s.updates, s.classification,
+       o.outcome, o.decided_at, o.final, o.human_commits, o.evidence,
+       c.status AS class_status, c.error AS class_error, c.breaking_risk, c.confidence, c.breaking_changes,
+       c.requires_action, c.notes_quality, c.endpoint AS class_endpoint, c.created_at AS class_created_at,
+       coalesce(c.usage->>'model', '')::text AS class_model
 FROM (SELECT unnest(@repo_ids::bigint[]) AS repo_id, unnest(@numbers::integer[]) AS number) k
 LEFT JOIN pr_signals s ON s.repo_id = k.repo_id AND s.number = k.number
 LEFT JOIN update_outcomes o ON o.repo_id = k.repo_id AND o.number = k.number
+LEFT JOIN update_classifications c
+  ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+ AND c.classifier = s.classification->>'classifier' AND c.prompt_version = s.classification->>'prompt_version'
 WHERE s.repo_id IS NOT NULL OR o.repo_id IS NOT NULL;
 
 -- name: AssessBranchUpdates :many

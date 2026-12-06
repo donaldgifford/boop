@@ -202,7 +202,7 @@ func (s *Signals) Digest() string {
 }
 
 // typeRank orders update types for the lead update.
-var typeRank = map[string]int{"major": 5, "minor": 4, "patch": 3, "digest": 2, "pinDigest": 2, "pin": 1}
+var typeRank = map[string]int{updateMajor: 5, "minor": 4, "patch": 3, "digest": 2, "pinDigest": 2, "pin": 1}
 
 // Lead is the index of the largest update in us: by update type, then by
 // distance, then by package name; -1 for none.
