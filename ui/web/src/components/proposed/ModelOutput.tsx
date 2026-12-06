@@ -37,10 +37,11 @@ export function ModelOutput({ model, promptVersion, text, maxLength = modelOutpu
         <span className="font-mono">{model}</span>
         <span className="font-mono">prompt {promptVersion}</span>
       </figcaption>
-      <div className="grid gap-2 px-3 py-2 text-sm">
+      {/* min-w-0 and wrap-anywhere: an unbroken statement wraps inside the frame, never widens it. */}
+      <div className="grid min-w-0 gap-2 px-3 py-2 text-sm">
         {statements.length > 0 ? (
           statements.map((s, i) => (
-            <p key={i} className="m-0 whitespace-pre-wrap break-words">
+            <p key={i} className="m-0 whitespace-pre-wrap wrap-anywhere">
               {clip(s, maxLength)}
             </p>
           ))

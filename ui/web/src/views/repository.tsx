@@ -132,7 +132,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
           ]}
         />
       </Card>
-      <Tabs value={tab} onValueChange={(next) => void navigate({ to: ".", search: (prev: RepositorySearch) => ({ ...prev, tab: next === "timeline" ? undefined : (next as Tab) }) })}>
+      <Tabs value={tab} onValueChange={(next) => void navigate({ to: ".", search: (prev) => ({ ...prev, tab: next === "timeline" ? undefined : (next as Tab) }) })}>
         <TabsList variant="line">
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           {caps.effects ? <TabsTrigger value="security">Security</TabsTrigger> : null}
@@ -464,7 +464,7 @@ function DependenciesTab({ id }: { id: number }) {
 function SecureDependenciesTab({ id }: { id: number }) {
   const search = useSearch({ strict: false }) as RepositorySearch;
   const navigate = useNavigate();
-  const patch = (next: Partial<RepositorySearch>) => void navigate({ to: ".", search: (prev: RepositorySearch) => ({ ...prev, ...next }) });
+  const patch = (next: Partial<RepositorySearch>) => void navigate({ to: ".", search: (prev) => ({ ...prev, ...next }) });
   const view = search.view ?? "declared";
   return (
     <div className="grid gap-3">

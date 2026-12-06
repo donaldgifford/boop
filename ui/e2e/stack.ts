@@ -61,6 +61,9 @@ export const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   { path: "/sources", heading: "Sources" },
   // Policy (IMPL-0007 20.1) renders its header either way, as above.
   { path: "/policy", heading: "Policy" },
+  // The assessment eval (IMPL-0007 20.5): the eval with assessment on, the
+  // empty state naming the setting with it off.
+  { path: "/assessment", heading: "Assessment eval" },
 ];
 
 export async function expectHeading(page: Page, heading: string | RegExp): Promise<void> {

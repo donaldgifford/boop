@@ -79,6 +79,9 @@ export interface PullRequestFilters {
   // branch, and what released it.
   tier?: string | undefined;
   released_by?: string | undefined;
+  // With assessment on (DESIGN-0011): the shown classification's
+  // breaking_risk. Model output: a filter for reading, never a decision.
+  risk?: Schemas["BreakingRisk"] | undefined;
 }
 
 export interface DashboardItemFilters {
@@ -179,6 +182,7 @@ export const keys = {
   image: (digest: string) => ["image", digest] as const,
   policies: (f: PolicyFilters) => ["policies", clean(f)] as const,
   repositoryPolicy: (id: number) => ["repository-policy", id] as const,
+  assessmentEval: () => ["assessment-eval"] as const,
 };
 
 function clean<T extends object>(f: T): Partial<T> {
@@ -447,6 +451,15 @@ export function useRepositoryPolicy(id: number, enabled = true) {
     enabled,
     refetchInterval: findingsPollMs,
   });
+}
+
+// --- assessment (DESIGN-0011) ---
+
+// useAssessmentEval is the classifier eval: fleet-wide, so an operator's
+// only (403 otherwise) and 404 with assessment off. Read on open, not
+// polled (DESIGN-0013 § Data fetching).
+export function useAssessmentEval(enabled = true) {
+  return useQuery({ queryKey: keys.assessmentEval(), queryFn: () => unwrap(api.GET("/assessments/eval")), enabled, refetchInterval: false });
 }
 
 // --- pull requests, waiting, packages ---

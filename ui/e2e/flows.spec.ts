@@ -118,6 +118,17 @@ test.describe("viewer", () => {
     expect((await res).status()).toBe(404);
   });
 
+  // DESIGN-0013 § Testing Strategy: a non-operator sees no Assessment
+  // eval, in the nav or by its URL.
+  test("a viewer sees no Assessment eval", async ({ page }) => {
+    await expect(page.getByRole("link", { name: "Assessment eval" })).toHaveCount(0);
+    await page.goto("/assessment");
+    await expectHeading(page, "Assessment eval");
+    await expect(page.getByText("Operators only").or(page.getByText("Assessment is off"))).toBeVisible();
+    await expect(page.getByRole("table", { name: "Classifiers against the baseline" })).toHaveCount(0);
+    await expectNoAxeViolations(page);
+  });
+
   test("deliveries explain the restriction instead of asking", async ({ page }) => {
     await page.goto("/deliveries");
     await expect(page.getByText("Deliveries need every owner")).toBeVisible();

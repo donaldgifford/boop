@@ -4,6 +4,7 @@ import { parseScopeSearch } from "./components/PageControls";
 import { NotFound, RouteError } from "./shell/errors";
 import { Shell } from "./shell/Shell";
 import { AdvisoryView } from "./views/advisory";
+import { AssessmentView } from "./views/assessment";
 import { EstateView } from "./views/estate";
 import { FindingsView, parseFindingsSearch } from "./views/findings";
 import { DeliveriesView, parseDeliveriesSearch } from "./views/deliveries";
@@ -50,6 +51,7 @@ const eventsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/even
 const deliveriesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/deliveries", validateSearch: parseDeliveriesSearch, component: DeliveriesView });
 const importsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/imports", validateSearch: parseImportsSearch, component: ImportsView });
 const sourcesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/sources", component: SourcesView });
+const assessmentRoute = createRoute({ getParentRoute: () => shellRoute, path: "/assessment", component: AssessmentView });
 
 // Any other path is not found, inside the frame.
 const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$", component: NotFound });
@@ -58,7 +60,7 @@ const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$",
 // session will be asked for (DESIGN-0004).
 const statusRoute = createRoute({ getParentRoute: () => rootRoute, path: "/status", component: StatusView });
 
-export const routeTree = rootRoute.addChildren([shellRoute.addChildren([estateRoute, pullsRoute, pullRoute, waitingRoute, repositoriesRoute, repositoryRoute, packagesRoute, packageRoute, findingsRoute, advisoryRoute, policyRoute, runsRoute, eventsRoute, deliveriesRoute, importsRoute, sourcesRoute, notFoundRoute]), statusRoute]);
+export const routeTree = rootRoute.addChildren([shellRoute.addChildren([estateRoute, pullsRoute, pullRoute, waitingRoute, repositoriesRoute, repositoryRoute, packagesRoute, packageRoute, findingsRoute, advisoryRoute, policyRoute, runsRoute, eventsRoute, deliveriesRoute, importsRoute, sourcesRoute, assessmentRoute, notFoundRoute]), statusRoute]);
 
 export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultNotFoundComponent: NotFound });
 
