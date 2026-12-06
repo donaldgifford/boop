@@ -271,6 +271,20 @@ func (s *Server) Handler() http.Handler { return http.HandlerFunc(s.serve) }
 // BaseURL is the API base URL to configure as the app's endpoint.
 func (s *Server) BaseURL() string { return s.URL + "/" }
 
+// origin is the scheme and host the fake's absolute URLs start with:
+// the httptest server's under New, else the request's own, as
+// test/stub-github serves it.
+func (s *Server) origin(r *http.Request) string {
+	if s.Server != nil {
+		return s.URL
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
+}
+
 // SetInstallations replaces the App's installations.
 func (s *Server) SetInstallations(in ...Installation) {
 	s.mu.Lock()
@@ -684,7 +698,7 @@ func (s *Server) listRepos(w http.ResponseWriter, r *http.Request) {
 		out = append(out, repoJSON(&repos[i]))
 	}
 	if hi < len(repos) {
-		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/installation/repositories?per_page=%d&page=%d>; rel="next"`, s.URL, per, page+1))
+		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/installation/repositories?per_page=%d&page=%d>; rel="next"`, s.origin(r), per, page+1))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(repos), "repositories": out})
 }
