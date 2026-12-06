@@ -95,6 +95,24 @@ type DiscoveryPass struct {
 	ProbeCost  int32
 }
 
+type EffectSet struct {
+	RepoID     int64
+	ComputedAt time.Time
+	DbVersion  string
+	Digest     string
+	Counts     json.RawMessage
+}
+
+type EffectUpdate struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	State       string
+	DbVersion   string
+	ComputedAt  time.Time
+}
+
 type Event struct {
 	ID             int64
 	Key            string
@@ -158,6 +176,8 @@ type Finding struct {
 	ScanID         *string
 	Stale          bool
 	ResolvedReason *string
+	Bucket         *string
+	FixedByBranch  *string
 }
 
 type FindingSet struct {
@@ -211,6 +231,13 @@ type PullRequest struct {
 	MergedAt    *time.Time
 	ClosedAt    *time.Time
 	GhUpdatedAt time.Time
+}
+
+type PurlMatch struct {
+	Purl        string
+	DbVersion   string
+	AdvisoryIds []string
+	MatchedAt   time.Time
 }
 
 type Repository struct {
@@ -290,6 +317,18 @@ type Source struct {
 type StoreMetum struct {
 	OnlyRow       bool
 	SchemaVersion int32
+}
+
+type UpdateEffect struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	AdvisoryID  string
+	Effect      string
+	Severity    string
+	DbVersion   string
+	ComputedAt  time.Time
 }
 
 type WebhookDelivery struct {

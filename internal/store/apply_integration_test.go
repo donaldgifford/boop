@@ -343,7 +343,7 @@ func kindCases() []kindCase {
 		views: []view{repoView(190)},
 	})
 
-	return append(append(cases, findingsKindCases()...), importKindCases()...)
+	return append(append(append(cases, findingsKindCases()...), importKindCases()...), effectsKindCases()...)
 }
 
 func TestApply_EveryKind(t *testing.T) {

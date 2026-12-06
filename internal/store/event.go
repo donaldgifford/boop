@@ -76,6 +76,10 @@ const (
 	KindImportApplied  Kind = "import.applied"
 	KindImportRejected Kind = "import.rejected"
 	KindSourceStale    Kind = "source.stale"
+
+	// KindEffectsComputed is DESIGN-0009's: a repository's update
+	// effects and finding buckets.
+	KindEffectsComputed Kind = "effects.computed"
 )
 
 // Source is who wrote an event.
@@ -188,6 +192,8 @@ var kinds = map[Kind]func() Data{
 	KindImportApplied:  func() Data { return &ImportApplied{} },
 	KindImportRejected: func() Data { return &ImportRejected{} },
 	KindSourceStale:    func() Data { return &SourceStale{} },
+
+	KindEffectsComputed: func() Data { return &EffectsComputed{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

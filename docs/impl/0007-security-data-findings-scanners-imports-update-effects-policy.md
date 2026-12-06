@@ -864,13 +864,13 @@ What each proposed update fixes, shown in boopd only.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 12.1 Migration `0012_effects.sql`: `purl_matches`,
+- [x] 12.1 Migration `0012_effects.sql`: `purl_matches`,
   `update_effects`; `bucket` and `fixed_by_branch` on `findings`.
-- [ ] 12.2 `internal/effects`: the set arithmetic (`fixes`,
+- [x] 12.2 `internal/effects`: the set arithmetic (`fixes`,
   `fixes-unreported`, `introduces`, `remains`), the narrowing to the
   repository's open findings, grouped branches, and the four buckets.
   Pure code with table tests.
-- [ ] 12.3 `internal/renovate/report.go`: read the upgrades of a
+- [x] 12.3 `internal/renovate/report.go`: read the upgrades of a
   pending branch, if the spike of task 1.6 shows the report has them.
 - [ ] 12.4 Activities `CollectPurls`, `MatchPurls` (a match Job running
   `grype purl:<file>`) and `RecordEffects`.
@@ -879,7 +879,7 @@ What each proposed update fixes, shown in boopd only.
   and by `MatchWorkflow` on a new database.
 - [ ] 12.6 The fleet-wide cache keyed `(purl, db_version)`, and its
   retention.
-- [ ] 12.7 The event `effects.computed`, its apply and rebuild.
+- [x] 12.7 The event `effects.computed`, its apply and rebuild.
 - [ ] 12.8 API: `fixes` and `introduces` on `/pull-requests`,
   `/updates` and `/dashboard-items`; `bucket` and `fixed_by` on
   `/findings`; `/repositories/{id}/security`; counts on `/estate` and

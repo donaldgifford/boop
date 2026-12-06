@@ -259,7 +259,7 @@ var MaintenanceRules = []string{"partitions", "delivery-payloads", "offboarded",
 // FindingsMaintenanceRules are the findings retention rules, which
 // StoreMaintenanceWorkflow runs on ScanTaskQueue after MaintenanceRules
 // when its input names that queue. The store's catalogue is the same.
-var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects"}
+var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects", "effects"}
 
 // MatchScheduleID is match: the hourly Schedule that starts
 // MatchWorkflow on boopd-scan's queue (IMPL-0007 7.4).

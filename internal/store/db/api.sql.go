@@ -797,37 +797,54 @@ func (q *Queries) ListPackages(ctx context.Context, arg ListPackagesParams) ([]L
 const listPullRequests = `-- name: ListPullRequests :many
 SELECT p.repo_id, r.owner, r.slug, p.number, p.branch, p.state, p.title, p.labels, p.automerge, p.url,
        p.opened_at, p.merged_at, p.closed_at, p.gh_updated_at,
-       coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at
+       coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at,
+       (CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END)::int AS sort_rank,
+       (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count
 FROM pull_requests p
 JOIN repositories r ON r.id = p.repo_id
-WHERE ($1::boolean OR lower(r.owner) = ANY($2::text[]))
-  AND ($3::bigint IS NULL OR p.repo_id = $3::bigint)
-  AND ($4::int IS NULL OR p.number = $4::int)
-  AND ($5::text IS NULL OR p.state = $5::text)
-  AND ($6::boolean IS NULL OR p.automerge = $6::boolean)
-  AND ($7::text IS NULL OR $7::text = ANY(p.labels))
-  AND ($8::timestamptz IS NULL OR p.opened_at < $8::timestamptz)
-  AND ($9::text IS NULL OR EXISTS (
-        SELECT 1 FROM branch_updates b
-        WHERE b.repo_id = p.repo_id AND b.branch = p.branch AND b.manager = $9::text))
+CROSS JOIN LATERAL (
+    SELECT coalesce(max(CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
+                                        WHEN 'low' THEN 1 ELSE 0 END), -1)::int AS fix_rank,
+           count(DISTINCT e.advisory_id)::int AS fix_count
+    FROM update_effects e
+    WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'fixes'
+) fx
+WHERE ($2::boolean OR lower(r.owner) = ANY($3::text[]))
+  AND ($4::bigint IS NULL OR p.repo_id = $4::bigint)
+  AND ($5::int IS NULL OR p.number = $5::int)
+  AND ($6::text IS NULL OR p.state = $6::text)
+  AND ($7::boolean IS NULL OR p.automerge = $7::boolean)
+  AND ($8::text IS NULL OR $8::text = ANY(p.labels))
+  AND ($9::timestamptz IS NULL OR p.opened_at < $9::timestamptz)
   AND ($10::text IS NULL OR EXISTS (
         SELECT 1 FROM branch_updates b
-        WHERE b.repo_id = p.repo_id AND b.branch = p.branch AND b.update_type = $10::text))
+        WHERE b.repo_id = p.repo_id AND b.branch = p.branch AND b.manager = $10::text))
   AND ($11::text IS NULL OR EXISTS (
         SELECT 1 FROM branch_updates b
-        WHERE b.repo_id = p.repo_id AND b.branch = p.branch AND b.purl_from = $11::text))
+        WHERE b.repo_id = p.repo_id AND b.branch = p.branch AND b.update_type = $11::text))
   AND ($12::text IS NULL OR EXISTS (
         SELECT 1 FROM branch_updates b
+        WHERE b.repo_id = p.repo_id AND b.branch = p.branch AND b.purl_from = $12::text))
+  AND ($13::text IS NULL OR EXISTS (
+        SELECT 1 FROM branch_updates b
         WHERE b.repo_id = p.repo_id AND b.branch = p.branch
-          AND (b.purl_from = $13::text OR b.purl_from LIKE $12::text)))
-  AND ($14::timestamptz IS NULL OR
-       (coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
-       ($14::timestamptz, $15::bigint, $16::int))
-ORDER BY coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
-LIMIT $17
+          AND (b.purl_from = $14::text OR b.purl_from LIKE $13::text)))
+  AND ($15::int IS NULL OR fx.fix_rank >= $15::int)
+  AND ($16::boolean IS NULL OR EXISTS (
+        SELECT 1 FROM update_effects e
+        WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'introduces') = $16::boolean)
+  AND ($17::timestamptz IS NULL OR
+       ((CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END),
+        (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END),
+        coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
+       ($18::int, $19::int,
+        $17::timestamptz, $20::bigint, $21::int))
+ORDER BY 16, 17, coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
+LIMIT $22
 `
 
 type ListPullRequestsParams struct {
+	BySeverity   bool
 	AllOwners    bool
 	Owners       []string
 	RepoID       *int64
@@ -841,7 +858,11 @@ type ListPullRequestsParams struct {
 	PurlExact    *string
 	PurlPrefix   *string
 	PurlBase     *string
+	FixesRank    *int32
+	Introduces   *bool
 	AfterAt      *time.Time
+	AfterRank    *int32
+	AfterCount   *int32
 	AfterRepo    *int64
 	AfterNumber  *int32
 	Lim          int32
@@ -863,12 +884,18 @@ type ListPullRequestsRow struct {
 	ClosedAt    *time.Time
 	GhUpdatedAt time.Time
 	SortAt      time.Time
+	SortRank    int32
+	SortCount   int32
 }
 
 // Pull requests, oldest opened first (GitHub's updated_at when never
-// seen opened).
+// seen opened); with @by_severity, those whose branch fixes the most
+// severe finding first, then the most fixes (DESIGN-0009 § Surfaces in
+// boopd). fix_rank and fix_count are of the branch's fixes, distinct
+// advisories; negated, so the keyset compares ascending throughout.
 func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsParams) ([]ListPullRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listPullRequests,
+		arg.BySeverity,
 		arg.AllOwners,
 		arg.Owners,
 		arg.RepoID,
@@ -882,7 +909,11 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 		arg.PurlExact,
 		arg.PurlPrefix,
 		arg.PurlBase,
+		arg.FixesRank,
+		arg.Introduces,
 		arg.AfterAt,
+		arg.AfterRank,
+		arg.AfterCount,
 		arg.AfterRepo,
 		arg.AfterNumber,
 		arg.Lim,
@@ -910,6 +941,8 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 			&i.ClosedAt,
 			&i.GhUpdatedAt,
 			&i.SortAt,
+			&i.SortRank,
+			&i.SortCount,
 		); err != nil {
 			return nil, err
 		}

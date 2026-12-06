@@ -164,6 +164,30 @@ func TestScanner_NoFinishedLine(t *testing.T) {
 	}
 }
 
+// TestScanner_PendingBranch: a branch held for Dependency Dashboard
+// approval is in the report with result needs-approval, no pull request
+// and its upgrades (INV-0006 Observation 2, INV-0007 Observation 4), so
+// its updates are recorded like any other and a waiting update's effect
+// can be computed (IMPL-0007 12.3).
+func TestScanner_PendingBranch(t *testing.T) {
+	t.Parallel()
+	s := renovate.NewScanner(slug)
+	s.Feed(`{"msg":"Printing report","report":{"problems":[],"repositories":{"boop-bot/scratch":{"problems":[],` +
+		`"branches":[{"branchName":"renovate/golang.org-x-crypto-0.x","prTitle":"Update module golang.org/x/crypto to v0.35.0",` +
+		`"result":"needs-approval","upgrades":[{"datasource":"go","depName":"golang.org/x/crypto","packageName":"golang.org/x/crypto",` +
+		`"packageFile":"go.mod","updateType":"minor","currentVersion":"v0.31.0","currentValue":"v0.31.0","newVersion":"v0.35.0","newValue":"v0.35.0"}]}],` +
+		`"packageFiles":{"gomod":[{"packageFile":"go.mod","deps":[{"depName":"golang.org/x/crypto","datasource":"go","currentValue":"v0.31.0"}]}]}}}}}`)
+	got := s.Result()
+	want := []renovate.UpdateTuple{{
+		BranchName: "renovate/golang.org-x-crypto-0.x", BranchResult: "needs-approval", Manager: "gomod",
+		Datasource: "go", DepName: "golang.org/x/crypto", PackageName: "golang.org/x/crypto", PackageFile: "go.mod",
+		UpdateType: "minor", CurrentVersion: "v0.31.0", NewVersion: "v0.35.0",
+	}}
+	if got.ReportMissing || !slices.Equal(got.Tuples, want) {
+		t.Errorf("tuples = %+v (missing %v), want %+v", got.Tuples, got.ReportMissing, want)
+	}
+}
+
 func TestScanner_ExitCodeField(t *testing.T) {
 	t.Parallel()
 	s := renovate.NewScanner(slug)

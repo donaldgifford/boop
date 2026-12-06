@@ -60,7 +60,9 @@ UPDATE findings SET
     state           = 'resolved',
     resolved_at     = @at::timestamptz,
     resolved_reason = 'stale',
-    stale           = false
+    stale           = false,
+    bucket          = NULL,
+    fixed_by_branch = NULL
 WHERE source = @source
   AND state = 'open'
   AND stale

@@ -231,6 +231,197 @@ func (b *InsertDependencyBatchResults) Close() error {
 	return b.br.Close()
 }
 
+const insertEffectUpdate = `-- name: InsertEffectUpdate :batchexec
+INSERT INTO effect_updates (repo_id, branch, package_file, package_name, state, db_version, computed_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (repo_id, branch, package_file, package_name) DO UPDATE SET
+    state       = EXCLUDED.state,
+    db_version  = EXCLUDED.db_version,
+    computed_at = EXCLUDED.computed_at
+`
+
+type InsertEffectUpdateBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertEffectUpdateParams struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	State       string
+	DbVersion   string
+	ComputedAt  time.Time
+}
+
+func (q *Queries) InsertEffectUpdate(ctx context.Context, arg []InsertEffectUpdateParams) *InsertEffectUpdateBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.RepoID,
+			a.Branch,
+			a.PackageFile,
+			a.PackageName,
+			a.State,
+			a.DbVersion,
+			a.ComputedAt,
+		}
+		batch.Queue(insertEffectUpdate, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertEffectUpdateBatchResults{br, len(arg), false}
+}
+
+func (b *InsertEffectUpdateBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertEffectUpdateBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const insertUpdateEffect = `-- name: InsertUpdateEffect :batchexec
+INSERT INTO update_effects
+    (repo_id, branch, package_file, package_name, advisory_id, effect, severity, db_version, computed_at)
+VALUES
+    ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (repo_id, branch, package_file, package_name, advisory_id) DO UPDATE SET
+    effect      = EXCLUDED.effect,
+    severity    = EXCLUDED.severity,
+    db_version  = EXCLUDED.db_version,
+    computed_at = EXCLUDED.computed_at
+`
+
+type InsertUpdateEffectBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertUpdateEffectParams struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	AdvisoryID  string
+	Effect      string
+	Severity    string
+	DbVersion   string
+	ComputedAt  time.Time
+}
+
+func (q *Queries) InsertUpdateEffect(ctx context.Context, arg []InsertUpdateEffectParams) *InsertUpdateEffectBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.RepoID,
+			a.Branch,
+			a.PackageFile,
+			a.PackageName,
+			a.AdvisoryID,
+			a.Effect,
+			a.Severity,
+			a.DbVersion,
+			a.ComputedAt,
+		}
+		batch.Queue(insertUpdateEffect, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertUpdateEffectBatchResults{br, len(arg), false}
+}
+
+func (b *InsertUpdateEffectBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertUpdateEffectBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const setFindingBucket = `-- name: SetFindingBucket :batchexec
+UPDATE findings SET bucket = $1, fixed_by_branch = $2
+WHERE repo_id = $3 AND fingerprint = $4 AND state = 'open'
+`
+
+type SetFindingBucketBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type SetFindingBucketParams struct {
+	Bucket        *string
+	FixedByBranch *string
+	RepoID        *int64
+	Fingerprint   string
+}
+
+// Every source's report of one issue gets its bucket; resolved reports
+// keep none.
+func (q *Queries) SetFindingBucket(ctx context.Context, arg []SetFindingBucketParams) *SetFindingBucketBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.Bucket,
+			a.FixedByBranch,
+			a.RepoID,
+			a.Fingerprint,
+		}
+		batch.Queue(setFindingBucket, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &SetFindingBucketBatchResults{br, len(arg), false}
+}
+
+func (b *SetFindingBucketBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *SetFindingBucketBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const upsertFinding = `-- name: UpsertFinding :batchexec
 INSERT INTO findings
     (fingerprint, repo_id, source, kind, advisory_id, rule_id, purl, purl_base, version,
@@ -337,6 +528,65 @@ func (b *UpsertFindingBatchResults) Exec(f func(int, error)) {
 }
 
 func (b *UpsertFindingBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const upsertPurlMatch = `-- name: UpsertPurlMatch :batchexec
+INSERT INTO purl_matches (purl, db_version, advisory_ids, matched_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (purl, db_version) DO UPDATE SET
+    advisory_ids = EXCLUDED.advisory_ids,
+    matched_at   = EXCLUDED.matched_at
+`
+
+type UpsertPurlMatchBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type UpsertPurlMatchParams struct {
+	Purl        string
+	DbVersion   string
+	AdvisoryIds []string
+	MatchedAt   time.Time
+}
+
+// One purl's advisories at one database build; a second match of the
+// same key replaces the first.
+func (q *Queries) UpsertPurlMatch(ctx context.Context, arg []UpsertPurlMatchParams) *UpsertPurlMatchBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.Purl,
+			a.DbVersion,
+			a.AdvisoryIds,
+			a.MatchedAt,
+		}
+		batch.Queue(upsertPurlMatch, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &UpsertPurlMatchBatchResults{br, len(arg), false}
+}
+
+func (b *UpsertPurlMatchBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *UpsertPurlMatchBatchResults) Close() error {
 	b.closed = true
 	return b.br.Close()
 }
