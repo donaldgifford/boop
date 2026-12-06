@@ -78,6 +78,10 @@ type Deps struct {
 	// Policy reads what PlanRun decides a security policy from; nil with
 	// the policy capability off (IMPL-0007 15.3).
 	Policy PolicyReader
+	// Assess asks AssessWorkflow for a pass after the reconcile synced
+	// pull requests; nil with the assessment capability off (IMPL-0007
+	// 16.6).
+	Assess AssessNotifier
 }
 
 // AnnotationReader reads a repository's proposed updates with the
@@ -104,6 +108,7 @@ type Activities struct {
 	effects   EffectNotifier
 	annotate  AnnotationReader
 	policy    PolicyReader
+	assess    AssessNotifier
 
 	mu       sync.Mutex
 	appOf    map[int64]string // installation id -> app name, learned from listings
@@ -129,6 +134,7 @@ func New(deps *Deps) *Activities {
 		effects:   deps.Effects,
 		annotate:  deps.Annotations,
 		policy:    deps.Policy,
+		assess:    deps.Assess,
 		appOf:     make(map[int64]string),
 		presetID:  make(map[string]int64),
 	}

@@ -158,6 +158,8 @@ type Config struct {
 	Policies      []*SecurityPolicy
 	PolicyRules   []PolicyRule
 	DefaultPolicy string
+	// Assessment is the assessment block (DESIGN-0011): off by default.
+	Assessment Assessment
 }
 
 // Security is the security block (ADR-0010): off by default, behind the
@@ -196,7 +198,9 @@ type Capabilities struct {
 	Images bool
 	// Policy is DESIGN-0010, security-prioritised pull requests.
 	Policy bool
-	// Assessment is DESIGN-0011, update assessment.
+	// Assessment is DESIGN-0011, update assessment: on with scans and
+	// assessment { enabled = true }. boopd-scan computes it from the
+	// store, so it needs boopd-scan running with the store.
 	Assessment bool
 }
 
@@ -205,13 +209,15 @@ type Capabilities struct {
 func (c *Config) Capabilities() Capabilities {
 	findings := c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil
 	scans := findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner()
+	effects := scans && c.Security.Effects.Enabled && c.hasMatchRunner()
 	return Capabilities{
-		Findings: findings,
-		Scans:    scans,
-		Imports:  findings && len(c.Sources) > 0,
-		Effects:  scans && c.Security.Effects.Enabled && c.hasMatchRunner(),
-		Images:   scans && c.Security.Effects.Enabled && c.hasMatchRunner() && c.Security.Images.Enabled,
-		Policy:   scans && c.Security.Effects.Enabled && c.hasMatchRunner() && c.policiesAct(),
+		Findings:   findings,
+		Scans:      scans,
+		Imports:    findings && len(c.Sources) > 0,
+		Effects:    effects,
+		Images:     effects && c.Security.Images.Enabled,
+		Policy:     effects && c.policiesAct(),
+		Assessment: scans && c.Assessment.Enabled,
 	}
 }
 
@@ -586,6 +592,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 		cfg.Apps = append(cfg.Apps, b.app(&raw.Apps[i]))
 	}
 	b.policies(cfg, raw)
+	cfg.Assessment = buildAssessment(raw.Assessment)
 	return cfg
 }
 

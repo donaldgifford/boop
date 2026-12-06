@@ -306,6 +306,13 @@ policy_rule {
 
 default_security_policy = "default"
 
+# Update assessment (DESIGN-0011): each pull request's signals and
+# outcome, computed by boopd-scan from the store. Needs security and
+# boopd-scan.
+assessment {
+  enabled = true
+}
+
 app "boop-scan" {
   role   = "scan"
   app_id = 654321

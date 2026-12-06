@@ -30,6 +30,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/activities"
 	"github.com/donaldgifford/boop/internal/artifacts"
+	"github.com/donaldgifford/boop/internal/assess/assessrun"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/imports/importrun"
 	"github.com/donaldgifford/boop/internal/kube"
@@ -178,7 +179,8 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 // scan activities with a scan App, the import activities with a source;
 // none without the store. With the effects capability the scan
 // activities run the effect pass, and both ask EffectWorkflow for one
-// after a findings set (IMPL-0007 12.4, 12.5).
+// after a findings set (IMPL-0007 12.4, 12.5). With the assessment
+// capability, AssessWorkflow's activities (IMPL-0007 16.6).
 func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c temporalClient,
 	log *slog.Logger, metrics *observability.Metrics,
 ) []worker.Registrar {
@@ -213,6 +215,10 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 			d.Images, d.ImageStore = scanrun.NewImageResolver(&cfg.Security.Images), st
 		}
 		extra = append(extra, scanrun.New(d))
+	}
+	if cfg.Capabilities().Assessment {
+		// AssessWorkflow reads the store only (IMPL-0007 16.6).
+		extra = append(extra, assessrun.New(&assessrun.Deps{Store: st, Logger: log}))
 	}
 	return extra
 }

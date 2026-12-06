@@ -44,10 +44,18 @@ type fileSchema struct {
 	Sources         []sourceBlock      `hcl:"source,block"`
 	Apps            []appBlock         `hcl:"app,block"`
 
+	Assessment            *assessmentBlock      `hcl:"assessment,block"`
 	SecurityPolicies      []securityPolicyBlock `hcl:"security_policy,block"`
 	PolicyRules           []policyRuleBlock     `hcl:"policy_rule,block"`
 	DefaultSecurityPolicy *string               `hcl:"default_security_policy,optional"`
 	DefaultPolicyRange    hcl.Range             `hcl:"default_security_policy,attr_value_range"`
+}
+
+// assessmentBlock is update assessment (DESIGN-0011 § boopd.hcl).
+// IMPL-0007 Phase 16 reads enabled; Phase 17 adds the classifiers.
+type assessmentBlock struct {
+	Enabled  *bool     `hcl:"enabled,optional"`
+	DefRange hcl.Range `hcl:",def_range"`
 }
 
 // securityPolicyBlock is one named policy (DESIGN-0010 § boopd.hcl):
