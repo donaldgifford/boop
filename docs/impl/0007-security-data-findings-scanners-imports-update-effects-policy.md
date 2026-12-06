@@ -950,7 +950,7 @@ for each purl, and nothing in boopd parses a version range; the only
   `RepoWorkflow` an `event` signal at raised priority.
 - [x] 13.6 Tests: golden JSON for the generated rules; replay tests for
   the `RunPlan` change.
-- [ ] 13.7 A Renovate dry run in the e2e harness proving a generated
+- [x] 13.7 A Renovate dry run in the e2e harness proving a generated
   rule labels exactly the intended update and no other, and that a
   repository's own package rule still applies beside it. No clean-up
   code: a rule that is no longer generated takes its labels and note
