@@ -198,7 +198,7 @@ func (a *Activities) discoverPage(ctx context.Context, api InstallationAPI, app 
 		default:
 			a.metrics.ConfigProbed(installationID, ConfigPresent)
 		}
-		if err := a.signalDiscovered(ctx, app, installationID, repo, probe.Extends, now); err != nil {
+		if err := a.signalDiscovered(ctx, app, installationID, repo, &probe, now); err != nil {
 			return onboarded, res.Cost, err
 		}
 		onboarded++
@@ -249,8 +249,9 @@ func (a *Activities) discoverScanPage(ctx context.Context, app *config.App, inst
 // signalDiscovered starts repo/github/<id> if it is not running and
 // sends it discovered.
 func (a *Activities) signalDiscovered(ctx context.Context, app *config.App, installationID int64,
-	repo *platform.Repository, extends []string, now time.Time,
+	repo *platform.Repository, probe *github.ConfigProbe, now time.Time,
 ) error {
+	extends := probe.Extends
 	sig := workflows.Discovered{
 		Slug:              repo.Slug,
 		DefaultBranch:     repo.DefaultBranch,
@@ -258,6 +259,7 @@ func (a *Activities) signalDiscovered(ctx context.Context, app *config.App, inst
 		DiscoveryInterval: app.Discovery.Every,
 		Extends:           extends,
 		Record:            a.store != nil,
+		OwnApproval:       probe.OwnApproval,
 	}
 	state := &workflows.RepoState{
 		Platform:          workflows.Platform,
@@ -268,6 +270,7 @@ func (a *Activities) signalDiscovered(ctx context.Context, app *config.App, inst
 		DiscoveryInterval: app.Discovery.Every,
 		Extends:           extends,
 		LastSeen:          now,
+		OwnApproval:       probe.OwnApproval,
 	}
 	id := workflows.RepoWorkflowID(repo.ID)
 	opts := client.StartWorkflowOptions{ID: id, TaskQueue: a.taskQueue}

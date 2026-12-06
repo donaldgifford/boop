@@ -601,6 +601,83 @@ func TestRecordAnnotateHistories(t *testing.T) {
 	write(ctx, t, srv.Client, run, "repo-annotate-rules.json")
 }
 
+// TestRecordPolicyHistories writes repo-security-policy.json
+// (IMPL-0007 15.11): a RepoWorkflow at the security-policy version whose
+// plan before each run carries a gate decision and its release rule,
+// which RunRenovate receives, run twice (the second by an effects
+// event), then terminated.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordPolicyHistories ./internal/workflows/
+func TestRecordPolicyHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	if err := temporal.EnsureSearchAttributes(ctx, srv.Client, srv.Config.Namespace, workflows.SearchAttributes); err != nil {
+		t.Fatal(err)
+	}
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	workflows.Register(w)
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	release := []workflows.PackageRule{{
+		MatchPackageNames: []string{"golang.org/x/crypto"}, MatchCurrentVersion: "v0.31.0", MatchNewValue: "v0.35.0",
+		DependencyDashboardApproval: new(false), PRPriority: new(40),
+	}}
+	pol := &workflows.RunPolicy{
+		Name: "gated", Mode: "gate", Gate: true, PRConcurrentLimit: 7, DisableAlerts: true,
+		Released: []string{"renovate/golang.org-x-crypto-0.x"},
+	}
+	register(workflows.PlanRunActivity, func(_ context.Context, in *workflows.PlanRunInput) (*workflows.RunPlan, error) {
+		plan := &workflows.RunPlan{Profile: "default", Cadence: time.Hour, Settle: time.Second}
+		if in.Policy {
+			plan.PackageRules, plan.Policy = release, pol
+		}
+		return plan, nil
+	})
+	register(workflows.AcquireBudgetActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: in.UpdateID}, nil
+	})
+	register(workflows.AcquireCapacityActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: "capacity/" + in.UpdateID}, nil
+	})
+	var runs atomic.Int32
+	register(workflows.RunRenovateActivity, func(_ context.Context, in *workflows.RunInput) (*workflows.RunResult, error) {
+		if in.Policy == nil || !in.Policy.Gate || len(in.PackageRules) != 1 {
+			return nil, sdktemporal.NewNonRetryableApplicationError("run without the plan's policy", "test", nil)
+		}
+		runs.Add(1)
+		return &workflows.RunResult{Outcome: workflows.OutcomeSucceeded, RepositoryResult: "done"}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	now := time.Now()
+	run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: workflows.RepoWorkflowID(106), TaskQueue: srv.Config.TaskQueue},
+		workflows.RepoWorkflowName, &workflows.RepoState{
+			RepoID: 106, Slug: "boop-e2e/gated", DefaultBranch: "main", InstallationID: 1,
+			DiscoveryInterval: time.Hour, LastSeen: now, NextDue: now,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(ctx, t, srv.Client, 106, func(s *workflows.RepoState) bool { return s.LastRun != nil })
+	signal(ctx, t, srv.Client, 106, workflows.EventSignal, workflows.Event{Reason: workflows.EventReasonEffects, Priority: workflows.PriorityHigh})
+	for ctx.Err() == nil && runs.Load() < 2 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	waitState(ctx, t, srv.Client, 106, func(s *workflows.RepoState) bool { return s.Iterations >= 2 && s.LastRun != nil })
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.RepoWorkflowID(106), "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	write(ctx, t, srv.Client, run, "repo-security-policy.json")
+}
+
 // TestRecordImageHistories writes the image baselines (IMPL-0007 14.6,
 // 14.7): an effect pass with image effects on, whose image branch
 // resolves, runs one ImageScanWorkflow and matches, recorded in its idle

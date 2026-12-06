@@ -91,6 +91,10 @@ const (
 	KindImageResolved Kind = "image.resolved"
 	KindImageScanned  Kind = "image.scanned"
 	KindImageMatched  Kind = "image.matched"
+
+	// KindPolicyPlanned is DESIGN-0010's: what a run's plan released
+	// and held under the repository's security policy.
+	KindPolicyPlanned Kind = "policy.planned"
 )
 
 // Source is who wrote an event.
@@ -210,6 +214,8 @@ var kinds = map[Kind]func() Data{
 	KindImageResolved: func() Data { return &ImageResolved{} },
 	KindImageScanned:  func() Data { return &ImageScanned{} },
 	KindImageMatched:  func() Data { return &ImageMatched{} },
+
+	KindPolicyPlanned: func() Data { return &PolicyPlanned{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

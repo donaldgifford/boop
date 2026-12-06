@@ -1,0 +1,75 @@
+[
+  {
+    "matchPackageNames": [
+      "golang.org/x/crypto"
+    ],
+    "matchCurrentVersion": "v0.31.0",
+    "matchNewValue": "v0.35.0",
+    "dependencyDashboardApproval": false,
+    "prPriority": 40
+  },
+  {
+    "matchPackageNames": [
+      "lodash"
+    ],
+    "matchCurrentVersion": "4.17.15",
+    "matchNewValue": "^4.17.21",
+    "dependencyDashboardApproval": false,
+    "prPriority": 50
+  },
+  {
+    "matchPackageNames": [
+      "golang"
+    ],
+    "matchFileNames": [
+      "Dockerfile"
+    ],
+    "matchCurrentVersion": "1.27.2",
+    "matchNewValue": "1.27.4",
+    "dependencyDashboardApproval": false,
+    "prPriority": 30
+  },
+  {
+    "matchPackageNames": [
+      "golang"
+    ],
+    "matchFileNames": [
+      "ci/Dockerfile"
+    ],
+    "matchCurrentVersion": "1.27.2",
+    "matchNewValue": "1.27.4",
+    "dependencyDashboardApproval": false,
+    "prPriority": 30
+  },
+  {
+    "matchPackageNames": [
+      "alpine"
+    ],
+    "matchCurrentValue": "3.22",
+    "matchUpdateTypes": [
+      "digest"
+    ],
+    "dependencyDashboardApproval": false,
+    "prPriority": 10
+  },
+  {
+    "matchPackageNames": [
+      "urllib3"
+    ],
+    "matchCurrentVersion": "2.2.0",
+    "matchNewValue": "/^==2\\.5\\.\\*$/",
+    "dependencyDashboardApproval": false,
+    "prPriority": 20
+  },
+  {
+    "matchPackageNames": [
+      "golang"
+    ],
+    "matchFileNames": [
+      "build/Dockerfile"
+    ],
+    "matchCurrentVersion": "1.27.2",
+    "matchNewValue": "1.27.4",
+    "dependencyDashboardApproval": false
+  }
+]

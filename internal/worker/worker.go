@@ -69,6 +69,9 @@ type Options struct {
 	// Annotations reads what PlanRun generates package rules from
 	// (IMPL-0007 13.2); nil with effects or security.annotate off.
 	Annotations activities.AnnotationReader
+	// Policy reads what PlanRun decides a security policy from (IMPL-0007
+	// 15.3); nil with the policy capability off.
+	Policy activities.PolicyReader
 
 	// ListenAddr serves /healthz and /readyz; MetricsAddr serves
 	// MetricsHandler at /metrics. Empty skips the server.
@@ -103,6 +106,7 @@ func Run(ctx context.Context, o *Options) error {
 		Config: o.Config, GitHub: o.GitHub, Temporal: o.Temporal, TaskQueue: tq, Runner: runner,
 		Metrics: metrics, Logger: log, RunLog: o.RunLog, Timings: o.Timings, Store: o.Store, Effects: effectNotifier(o),
 		Annotations: o.Annotations,
+		Policy:      o.Policy,
 	})
 	budget := activities.NewBudget(o.Temporal, tq, budgetConfig(o.Config))
 	capacity := activities.NewCapacity(o.Temporal, tq, activities.CapacityConfig{

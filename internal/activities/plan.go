@@ -92,19 +92,34 @@ func (a *Activities) PlanRun(ctx context.Context, in *workflows.PlanRunInput) (*
 		profile = ordinary
 	}
 	plan.Profile, plan.Sandboxed = profile, res.Sandboxed(profile)
-	if in.Annotate {
-		plan.PackageRules = a.annotationRules(ctx, in)
-	}
+	a.generatedRules(ctx, in, plan)
 	return plan, nil
+}
+
+// generatedRules sets the plan's policy decision and its package rules:
+// the policy's first, as they share max_rules with the annotation
+// rules, which get what is left (IMPL-0007 15.4).
+func (a *Activities) generatedRules(ctx context.Context, in *workflows.PlanRunInput, plan *workflows.RunPlan) {
+	var release []workflows.PackageRule
+	if in.Policy {
+		plan.Policy, release = a.planPolicy(ctx, in)
+	}
+	if in.Annotate {
+		plan.PackageRules = a.annotationRules(ctx, in, a.cfg.MaxRules()-len(release))
+	}
+	if len(release) > 0 {
+		plan.PackageRules = append(release, plan.PackageRules...)
+	}
 }
 
 // annotationRules generates the repository's package rules from its
 // update effects at the disclosure its visibility gets (IMPL-0007 13.2
-// to 13.4). Annotation never fails a plan: a failed read is logged and
-// the run goes without rules, and a visibility GitHub would not give is
-// taken as public, the narrower disclosure. A cap that dropped rules is
+// to 13.4), at most limit of them: max_rules less the policy's rules.
+// Annotation never fails a plan: a failed read is logged and the run
+// goes without rules, and a visibility GitHub would not give is taken
+// as public, the narrower disclosure. A cap that dropped rules is
 // logged and recorded as effects.capped.
-func (a *Activities) annotationRules(ctx context.Context, in *workflows.PlanRunInput) []workflows.PackageRule {
+func (a *Activities) annotationRules(ctx context.Context, in *workflows.PlanRunInput, limit int) []workflows.PackageRule {
 	if a.annotate == nil || in.RepoID <= 0 || !a.cfg.Security.Annotate.On() {
 		return nil
 	}
@@ -122,11 +137,11 @@ func (a *Activities) annotationRules(ctx context.Context, in *workflows.PlanRunI
 		log.Warn("repository visibility unknown; annotating as public", "repo_id", in.RepoID, "error", err)
 	}
 	d := a.cfg.Security.Annotate.For(private)
-	rules, dropped := a.cfg.AnnotationRules(updates, d)
+	rules, dropped := a.cfg.AnnotationRulesUpTo(updates, d, limit)
 	if len(dropped) > 0 {
-		log.Warn("generated package rules capped", "repo_id", in.RepoID, "max_rules", a.cfg.Security.Effects.MaxRules,
+		log.Warn("generated package rules capped", "repo_id", in.RepoID, "max_rules", a.cfg.MaxRules(), "limit", limit,
 			"generated", len(rules)+len(dropped), "dropped", len(dropped))
-		a.recordCapped(ctx, in, len(rules)+len(dropped), dropped)
+		a.recordCapped(ctx, in, limit, len(rules)+len(dropped), dropped)
 	}
 	if len(rules) > 0 {
 		log.Info("generated package rules", "repo_id", in.RepoID, "rules", len(rules), "disclosure", string(d))
@@ -143,13 +158,13 @@ func (a *Activities) repoPrivate(ctx context.Context, in *workflows.PlanRunInput
 	return api.RepoPrivate(ctx, in.RepoID)
 }
 
-// recordCapped appends effects.capped when the store is on; a failure
-// is logged, as the run's log has the cap too.
-func (a *Activities) recordCapped(ctx context.Context, in *workflows.PlanRunInput, generated int, dropped []effects.UpdateKey) {
+// recordCapped appends effects.capped when the store is on, with the
+// annotation rules' limit; a failure is logged, as the run's log has the
+// cap too.
+func (a *Activities) recordCapped(ctx context.Context, in *workflows.PlanRunInput, limit, generated int, dropped []effects.UpdateKey) {
 	if a.store == nil {
 		return
 	}
-	limit := a.cfg.Security.Effects.MaxRules
 	e := store.Event{
 		Key: store.EffectsCappedKey(in.RepoID, dropped), OccurredAt: a.now().UTC(), Kind: store.KindEffectsCapped,
 		Source: store.SourceWorker, InstallationID: in.InstallationID, RepoID: in.RepoID,

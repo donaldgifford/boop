@@ -26,8 +26,9 @@ import (
 )
 
 // CheckRepo answers RepoWorkflow's absence timer and its changed signal:
-// gone, no-config or present, with the current slug, default branch and
-// extends. A deleted installation (its mint answers 404, or it is in no
+// gone, no-config or present, with the current slug, default branch,
+// extends, and where the config sets dependencyDashboardApproval
+// (IMPL-0007 15.4a). A deleted installation (its mint answers 404, or it is in no
 // App's fresh listing) is gone. Could-not-tell is an error, so the
 // workflow retries rather than ending on an outage (DESIGN-0001 §
 // RepoWorkflow, DESIGN-0003 § CheckRepo returns extends).
@@ -68,6 +69,11 @@ func (a *Activities) CheckRepo(ctx context.Context, in *workflows.CheckRepoInput
 	case platform.RepoPresent:
 		out.State = workflows.RepoPresent
 		out.Extends = check.Config.Extends
+		out.OwnApproval = check.Config.OwnApproval
+		if out.OwnApproval != "" {
+			a.log.Info("repository config sets dependencyDashboardApproval; a gate policy is not enforced",
+				"repo_id", in.RepoID, "path", check.Config.Path, "where", out.OwnApproval)
+		}
 		if check.Config.ParseErr != nil {
 			a.log.Warn("config file does not parse; onboarded without its extends",
 				"repo_id", in.RepoID, "path", check.Config.Path, "error", check.Config.ParseErr)

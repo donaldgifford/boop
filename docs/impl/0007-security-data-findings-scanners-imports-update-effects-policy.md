@@ -1245,31 +1245,73 @@ the homelab.
   `min_tier`, open pull requests and candidate tiers.
   `introduces_demote` applies to security tiers only: a routine update
   fixes no tier to compare with.
-- [ ] 15.3 `PlanRun` computes the release set from effects and open
+- [x] 15.3 `PlanRun` computes the release set from effects and open
   pull requests, as a set of branches, and returns it in `RunPlan`,
   behind a version gate.
-- [ ] 15.4 `jobinput.go` (INV-0007): the approval gate and the release
+  Note (2026-12-06): `RepoWorkflow` gates it with
+  `GetVersion("security-policy")` (replay history
+  `repo-security-policy.json`); `PlanRun` reads the facts through
+  `PolicyReader` (the store, as `boopd_worker`) and returns
+  `RunPlan.Policy`, carried to `RunInput.Policy`. A branch whose newest
+  pull request closed unmerged is not a candidate. Every plan is
+  recorded as `policy.planned`.
+- [x] 15.4 `jobinput.go` (INV-0007): the approval gate and the release
   rules in the run's global config, with rules for every upgrade of a
   released branch and `prPriority`; only `prConcurrentLimit`, set to
   slots plus overflow, in `force`; one shared cap with Phase 13's
   rules.
-- [ ] 15.4a `CheckRepo` reports a repository whose own config sets
+  Note (2026-12-06): `config.PolicyRules` and `config.PolicyOptions`
+  (golden `testdata/policy/*.json`); `jobspec` sets the gate in the
+  global config and merges the forced options beside the floor
+  managers. The release rules come first; Phase 13's rules take what is
+  left of `max_rules`. Release rules above `max_rules` on their own fall
+  back to annotate with the reason `rule-cap`. Branches with an open
+  pull request stay in the release set and need no rule.
+- [x] 15.4a `CheckRepo` reports a repository whose own config sets
   `dependencyDashboardApproval`, at the top level or in a package
   rule. `PlanRun` marks it policy not enforced with the reason, plans
   it as `prioritize`, and a metric counts such repositories. A release
   the plan did not contain is reported from the next run's result.
-- [ ] 15.5 Mode `prioritize`: `prPriority` only.
-- [ ] 15.6 `renovate_alerts`: `keep` counts alert pull requests against
+  Note (2026-12-06): the config probe (discovery and `CheckRepo`)
+  reports `top-level` or `package-rule`; `RepoState.OwnApproval` carries
+  it to `PlanRun`, which records `not_enforced` and counts
+  `boopd_policy_not_enforced_total`. An unplanned release is found by
+  the next `PlanRun`: an open pull request opened since the previous
+  gate plan with `released_by = none`, recorded in `unplanned` and
+  counted by `boopd_policy_unplanned_total`.
+- [x] 15.5 Mode `prioritize`: `prPriority` only.
+  Note (2026-12-06): security branches only, at `Tier.Priority()`
+  (ten per tier above routine).
+- [x] 15.6 `renovate_alerts`: `keep` counts alert pull requests against
   slots; `disable` forces both alert options off.
-- [ ] 15.7 Failing open: the four fallback conditions, each recorded
+  Note (2026-12-06): an open `*-vulnerability` branch counts as an
+  open security pull request; `disable` forces
+  `vulnerabilityAlerts.enabled` and `osvVulnerabilityAlerts` false, and
+  is the default in gate mode.
+- [x] 15.7 Failing open: the four fallback conditions, each recorded
   with its reason, none sending the base rule.
-- [ ] 15.8 Migration `0014_policy.sql`: `policy_plans`; `tier` and
+  Note (2026-12-06): `store-unreachable`, `findings-stale` (no finding
+  set within `max_findings_age`), `db-stale` (effects not computed
+  against a database within `max_db_age`) and `rule-cap`; each runs as
+  annotate with no gate, no forced option and no policy rule, and is
+  recorded and counted (`TestPlanRun_PolicyFallbacks`).
+- [x] 15.8 Migration `0014_policy.sql`: `policy_plans`; `tier` and
   `released_by` on `pull_requests`. The event `policy.planned`.
+  Note (2026-12-06): the migration is `0015_policy.sql`; 0014 was
+  taken by Phase 14. A pull request takes its tier and `released_by`
+  (`policy`, `tick`, `renovate-alert`, `none`) from the plan in force
+  when it opened, and a plan applied late recomputes the ones opened
+  since, so a rebuild matches. Plans are kept 30 days per repository.
 - [ ] 15.9 API: `/repositories/{id}/policy`, `/policies`, `tier` and
   `released_by` as fields and filters.
-- [ ] 15.10 Metrics: releases by tier and policy, held updates, time
+- [x] 15.10 Metrics: releases by tier and policy, held updates, time
   from finding to pull request and to merge, fallback runs, slots in
   use.
+  Note (2026-12-06): `boopd_policy_releases_total`,
+  `boopd_policy_held_updates`, `boopd_policy_slots_in_use`,
+  `boopd_policy_fallback_total`, `boopd_policy_not_enforced_total`,
+  `boopd_policy_unplanned_total` and
+  `boopd_policy_finding_to_pr_seconds{tier,stage}`.
 - [ ] 15.11 Tests: replay; golden rules; the e2e with more candidates
   than slots (the release set gets pull requests, the rest are under
   Pending Approval, a tick releases one, a repository's own

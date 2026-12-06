@@ -120,6 +120,7 @@ func (r *repo) handleChanged(ctx workflow.Context, c *Changed) (end bool) {
 		r.s.Slug, r.s.DefaultBranch = res.Slug, res.DefaultBranch
 	}
 	r.s.Extends = slices.Clone(res.Extends)
+	r.s.OwnApproval = res.OwnApproval
 	r.s.LastSeen = workflow.Now(ctx)
 	r.nextCheck = time.Time{}
 	log.Info("refreshed", "repo_id", r.s.RepoID, "slug", r.s.Slug, "default_branch", r.s.DefaultBranch,

@@ -42,7 +42,7 @@ func applyPullRequest(ctx context.Context, q *db.Queries, e *Event) error {
 	if number == 0 {
 		number = e.PRNumber
 	}
-	return q.UpsertPullRequest(ctx, db.UpsertPullRequestParams{
+	err = q.UpsertPullRequest(ctx, db.UpsertPullRequestParams{
 		RepoID:      e.RepoID,
 		Number:      i32(number),
 		Branch:      d.Branch,
@@ -56,4 +56,12 @@ func applyPullRequest(ctx context.Context, q *db.Queries, e *Event) error {
 		ClosedAt:    d.ClosedAt,
 		GhUpdatedAt: updated,
 	})
+	if err != nil {
+		return err
+	}
+	opened := e.OccurredAt
+	if d.OpenedAt != nil {
+		opened = *d.OpenedAt
+	}
+	return setPullRequestRelease(ctx, q, e.RepoID, number, d.Branch, opened)
 }

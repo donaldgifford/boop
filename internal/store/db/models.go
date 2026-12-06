@@ -263,6 +263,27 @@ type Installation struct {
 	UpdatedAt    time.Time
 }
 
+type PolicyPlan struct {
+	RepoID         int64
+	PlannedAt      time.Time
+	RunID          string
+	Policy         string
+	Mode           string
+	EffectiveMode  string
+	FallbackReason string
+	NotEnforced    string
+	Slots          int32
+	Reserved       int32
+	Overflow       int32
+	Open           int32
+	OpenSecurity   int32
+	Free           int32
+	Released       json.RawMessage
+	Held           json.RawMessage
+	HeldTotal      int32
+	Unplanned      json.RawMessage
+}
+
 type PullRequest struct {
 	RepoID      int64
 	Number      int32
@@ -276,6 +297,8 @@ type PullRequest struct {
 	MergedAt    *time.Time
 	ClosedAt    *time.Time
 	GhUpdatedAt time.Time
+	Tier        *string
+	ReleasedBy  *string
 }
 
 type PurlMatch struct {

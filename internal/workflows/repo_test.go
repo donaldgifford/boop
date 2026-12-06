@@ -82,6 +82,8 @@ type rwProbe struct {
 	plan                *RunPlan      // PlanRun answers this when set
 	rules               []PackageRule // PlanRun answers these to an Annotate plan
 	annotates           []bool        // each PlanRun's Annotate
+	policy              *RunPolicy    // PlanRun answers this to a Policy plan
+	policyAsks          []PlanRunInput
 
 	recordedRuns []RecordRunInput
 	recorded     []RecordedEvent
@@ -101,6 +103,11 @@ func newRW(t *testing.T, script ...runReply) *rwProbe {
 		p.plans++
 		p.managers = append(p.managers, slices.Clone(in.Managers))
 		p.annotates = append(p.annotates, in.Annotate)
+		p.policyAsks = append(p.policyAsks, *in)
+		if in.Policy && p.policy != nil {
+			pol := *p.policy
+			return &RunPlan{Profile: "default", Cadence: testCadence, Policy: &pol}, nil
+		}
 		if in.Annotate && p.rules != nil {
 			return &RunPlan{Profile: "default", Cadence: testCadence, PackageRules: slices.Clone(p.rules)}, nil
 		}
@@ -771,6 +778,49 @@ func TestRepoWorkflow_PackageRulesToRun(t *testing.T) {
 			}
 			if v != 1 && got != nil {
 				t.Errorf("run rules = %+v on the old version, want none", got)
+			}
+		})
+	}
+}
+
+// TestRepoWorkflow_PolicyToRun checks that a plan's policy decision
+// reaches RunRenovate on the security-policy version, with the slug and
+// the repository's own approval asked with it, and is not carried on
+// DefaultVersion (IMPL-0007 15.3).
+func TestRepoWorkflow_PolicyToRun(t *testing.T) {
+	t.Parallel()
+	pol := &RunPolicy{Name: "gated", Mode: "gate", Gate: true, PRConcurrentLimit: 7, Released: []string{"renovate/crypto"}}
+	for name, v := range map[string]workflow.Version{"current": 1, "before the change": workflow.DefaultVersion} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newRW(t, succeeded())
+			p.policy = pol
+			p.env.OnGetVersion(policyChange, workflow.DefaultVersion, 1).Return(v)
+			p.keepSeen(2 * testCadence)
+			st := state(t0)
+			st.Slug, st.OwnApproval = "acme/api", ApprovalPackageRule
+			if err := p.run(st, testCadence/2); err != nil && !isCanceled(err) {
+				t.Fatalf("workflow: %v", err)
+			}
+			if len(p.runs) != 1 || len(p.policyAsks) != 2 {
+				t.Fatalf("runs = %d, plans = %d; want 1 and 2", len(p.runs), len(p.policyAsks))
+			}
+			if first := p.policyAsks[0]; first.Policy || first.Slug != "" {
+				t.Errorf("first plan = %+v, want no policy asked outside a run", first)
+			}
+			ask := p.policyAsks[1]
+			if ask.Policy != (v == 1) {
+				t.Errorf("plan before the run asked Policy = %v on version %d", ask.Policy, v)
+			}
+			if v == 1 && (ask.Slug != st.Slug || ask.OwnApproval != ApprovalPackageRule) {
+				t.Errorf("plan input = %+v, want the slug and the own approval", ask)
+			}
+			got := p.runs[0].Policy
+			if v == 1 && (got == nil || !got.Gate || got.PRConcurrentLimit != 7) {
+				t.Errorf("run policy = %+v, want the plan's", got)
+			}
+			if v != 1 && got != nil {
+				t.Errorf("run policy = %+v on the old version, want none", got)
 			}
 		})
 	}

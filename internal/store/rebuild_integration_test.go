@@ -88,7 +88,7 @@ var projections = []string{
 	"pull_requests", "dashboard_items", "webhook_deliveries", "discovery_passes", "dashboards",
 	"scans", "sboms", "components", "advisories", "findings", "finding_sets",
 	"imports", "sources", "update_effects", "effect_updates", "effect_sets",
-	"image_refs", "images", "image_matches",
+	"image_refs", "images", "image_matches", "policy_plans",
 }
 
 // scanKinds are written by boopd-scan's role.

@@ -229,6 +229,15 @@ type BuildInput struct {
 	// never in force: in force they would replace the repository's own
 	// rules (INV-0007). None leaves the config as it was.
 	PackageRules []any
+	// PolicyGate sends dependencyDashboardApproval: true in
+	// RENOVATE_CONFIG, the security policy's gate, which the release
+	// rules in PackageRules open per upgrade (DESIGN-0010). It is never
+	// forced: a forced gate beats every rule (INV-0007).
+	PolicyGate bool
+	// ForceOptions are top-level options the policy forces
+	// (prConcurrentLimit, and the two alert options off), merged into
+	// force beside the floor's managers. None leaves force as it was.
+	ForceOptions map[string]any
 }
 
 // Sandbox is where a sandboxed run executes: the config's sandbox block.

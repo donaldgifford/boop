@@ -63,7 +63,19 @@ type ConfigProbe struct {
 	// from the report alone. The repository is still onboarded; Renovate
 	// reports its own config errors.
 	ParseErr error
+	// OwnApproval is where the file sets dependencyDashboardApproval:
+	// ApprovalTopLevel, ApprovalPackageRule, or "" for nowhere. A
+	// security policy's gate cannot hold such a repository (DESIGN-0010 §
+	// Telling Renovate); a setting that arrives through a preset is not
+	// seen here.
+	OwnApproval string
 }
+
+// Where a config sets dependencyDashboardApproval.
+const (
+	ApprovalTopLevel    = "top-level"
+	ApprovalPackageRule = "package-rule"
+)
 
 // ProbeResult is the outcome of probing a set of repositories.
 type ProbeResult struct {
@@ -297,8 +309,8 @@ func probeNode(n map[string]json.RawMessage, paths []string) (string, ConfigProb
 }
 
 func presentProbe(p, text string, byteSize int) ConfigProbe {
-	extends, err := parseExtends(text, byteSize)
-	return ConfigProbe{Exists: true, Path: p, Extends: extends, ParseErr: err}
+	extends, approval, err := parseConfig(text, byteSize)
+	return ConfigProbe{Exists: true, Path: p, Extends: extends, ParseErr: err, OwnApproval: approval}
 }
 
 // ProbeConfigREST is the fallback behind discovery.probe: rest. For each
@@ -408,31 +420,78 @@ var errExtendsShape = errors.New("extends is not a string or a list of strings")
 // JSON5 (which covers JSON and JSONC). Renovate accepts a string or an
 // array of strings; a config without extends yields nil and no error.
 func parseExtends(text string, byteSize int) ([]string, error) {
+	extends, _, err := parseConfig(text, byteSize)
+	return extends, err
+}
+
+// probedConfig is what the probe reads of a config file.
+type probedConfig struct {
+	Extends                     json.RawMessage `json:"extends"`
+	DependencyDashboardApproval json.RawMessage `json:"dependencyDashboardApproval"`
+	PackageRules                []struct {
+		DependencyDashboardApproval json.RawMessage `json:"dependencyDashboardApproval"`
+	} `json:"packageRules"`
+}
+
+// parseConfig returns the config's extends list and where it sets
+// dependencyDashboardApproval (OwnApproval's values).
+func parseConfig(text string, byteSize int) (extends []string, approval string, err error) {
 	if byteSize > maxConfigBytes || len(text) > maxConfigBytes {
-		return nil, fmt.Errorf("config is %d bytes, above the %d-byte parse limit", max(byteSize, len(text)), maxConfigBytes)
+		return nil, "", fmt.Errorf("config is %d bytes, above the %d-byte parse limit", max(byteSize, len(text)), maxConfigBytes)
 	}
 	if text == "" {
-		return nil, errors.New("config has no text (empty or binary)")
+		return nil, "", errors.New("config has no text (empty or binary)")
 	}
 	norm, err := json5ToJSON(text)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	var cfg struct {
-		Extends json.RawMessage `json:"extends"`
-	}
+	var cfg probedConfig
 	if err := json.Unmarshal([]byte(norm), &cfg); err != nil {
-		return nil, fmt.Errorf("decode config: %w", err)
+		// A packageRules that is not a list of objects still leaves
+		// extends readable.
+		var only struct {
+			Extends json.RawMessage `json:"extends"`
+		}
+		if err2 := json.Unmarshal([]byte(norm), &only); err2 != nil {
+			return nil, "", fmt.Errorf("decode config: %w", err)
+		}
+		cfg = probedConfig{Extends: only.Extends}
 	}
-	if len(cfg.Extends) == 0 || string(cfg.Extends) == "null" {
+	approval = ownApproval(&cfg)
+	extends, err = decodeExtends(cfg.Extends)
+	return extends, approval, err
+}
+
+// present reports whether a config value is set: present and not null.
+func present(raw json.RawMessage) bool {
+	return len(raw) > 0 && string(raw) != "null"
+}
+
+// ownApproval is where cfg sets dependencyDashboardApproval.
+func ownApproval(cfg *probedConfig) string {
+	if present(cfg.DependencyDashboardApproval) {
+		return ApprovalTopLevel
+	}
+	for i := range cfg.PackageRules {
+		if present(cfg.PackageRules[i].DependencyDashboardApproval) {
+			return ApprovalPackageRule
+		}
+	}
+	return ""
+}
+
+// decodeExtends reads extends as a string or a list of strings.
+func decodeExtends(raw json.RawMessage) ([]string, error) {
+	if !present(raw) {
 		return nil, nil
 	}
 	var list []string
-	if err := json.Unmarshal(cfg.Extends, &list); err == nil {
+	if err := json.Unmarshal(raw, &list); err == nil {
 		return list, nil
 	}
 	var one string
-	if err := json.Unmarshal(cfg.Extends, &one); err == nil && one != "" {
+	if err := json.Unmarshal(raw, &one); err == nil && one != "" {
 		return []string{one}, nil
 	}
 	return nil, errExtendsShape

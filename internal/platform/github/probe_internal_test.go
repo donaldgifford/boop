@@ -51,6 +51,46 @@ func TestParseExtends(t *testing.T) {
 	}
 }
 
+// The probe reports where a repository's config sets
+// dependencyDashboardApproval, so a gate policy can stand down
+// (IMPL-0007 15.4a).
+func TestParseConfig_OwnApproval(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		text string
+		want string
+	}{
+		{name: "none", text: `{"extends":["a"]}`},
+		{name: "top-level true", text: `{"dependencyDashboardApproval":true}`, want: ApprovalTopLevel},
+		{name: "top-level false", text: `{"dependencyDashboardApproval":false}`, want: ApprovalTopLevel},
+		{name: "top-level null", text: `{"dependencyDashboardApproval":null}`},
+		{
+			name: "package rule",
+			text: "{\n  extends: ['a'],\n  packageRules: [{matchPackageNames: ['x']}, {matchUpdateTypes: ['major'], dependencyDashboardApproval: true}],\n}",
+			want: ApprovalPackageRule,
+		},
+		{name: "both", text: `{"dependencyDashboardApproval":true,"packageRules":[{"dependencyDashboardApproval":true}]}`, want: ApprovalTopLevel},
+		{name: "malformed rules keep extends", text: `{"extends":["a"],"packageRules":"x"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ext, got, err := parseConfig(tt.text, 0)
+			if err != nil {
+				t.Fatalf("parseConfig(%.40q) err = %v", tt.text, err)
+			}
+			if got != tt.want {
+				t.Errorf("parseConfig(%.40q) approval = %q, want %q", tt.text, got, tt.want)
+			}
+			if tt.name == "malformed rules keep extends" && !slices.Equal(ext, []string{"a"}) {
+				t.Errorf("extends = %q, want [a]", ext)
+			}
+		})
+	}
+}
+
 func TestGraphqlURL(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
