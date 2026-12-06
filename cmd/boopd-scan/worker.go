@@ -89,6 +89,13 @@ func loadScanConfig(path string, stderr io.Writer) (*config.Config, error) {
 	if err := cfg.ReadSecrets(); err != nil {
 		return nil, err
 	}
+	if cfg.Capabilities().Images {
+		// ResolveImages asks registries with these, and an image Job's
+		// fetch is given its registry's one (DESIGN-0012).
+		if err := cfg.ReadImageSecrets(); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
 }
 
@@ -196,12 +203,16 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 		extra = append(extra, importrun.New(&importrun.Deps{Config: cfg, Store: st, Objects: objects, Effects: notify, Logger: log}))
 	}
 	if len(cfg.Apps) > 0 {
-		extra = append(extra, scanrun.New(&scanrun.Deps{
+		d := &scanrun.Deps{
 			Config: cfg, GitHub: activities.NewGitHub(),
 			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
 			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Matches: st,
 			Effects: effects, Notify: notify, Repos: repos, Logger: log, Metrics: metrics,
-		}))
+		}
+		if cfg.Capabilities().Images {
+			d.Images, d.ImageStore = scanrun.NewImageResolver(&cfg.Security.Images), st
+		}
+		extra = append(extra, scanrun.New(d))
 	}
 	return extra
 }

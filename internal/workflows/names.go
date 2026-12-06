@@ -94,6 +94,9 @@ const (
 	// EffectWorkflowName computes update effects and buckets, on
 	// boopd-scan's queue (DESIGN-0009 § Computing V).
 	EffectWorkflowName = "EffectWorkflow"
+	// ImageScanWorkflowName scans one platform image, on boopd-scan's
+	// queue (DESIGN-0012 § The image Job).
+	ImageScanWorkflowName = "ImageScanWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -161,6 +164,16 @@ const (
 	// RecordEffectsActivity recomputes repositories' effects and buckets
 	// and records the ones that changed.
 	RecordEffectsActivity = "RecordEffects"
+	// ResolveImagesActivity resolves the image updates' references to
+	// platform digests and says which images to scan (DESIGN-0012).
+	ResolveImagesActivity = "ResolveImages"
+	// RunImageScanActivity runs one image Job.
+	RunImageScanActivity = "RunImageScan"
+	// RecordImageActivity records an image Job's outcome and SBOM.
+	RecordImageActivity = "RecordImage"
+	// MatchImagesActivity matches image SBOMs at the database in a match
+	// Job.
+	MatchImagesActivity = "MatchImages"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
@@ -299,6 +312,10 @@ func ImportPushWorkflowID(source string) string { return "import/" + source + "/
 // EffectWorkflowID is effects: the one EffectWorkflow, which every
 // request signal-starts.
 const EffectWorkflowID = "effects"
+
+// ImageScanWorkflowID is image/<digest>: one platform image's scan, so
+// two passes that ask for it at once share one Job.
+func ImageScanWorkflowID(digest string) string { return "image/" + digest }
 
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"

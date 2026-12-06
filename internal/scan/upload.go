@@ -60,6 +60,17 @@ func ObjectKey(runner string, repoID int64, sha string) string {
 	return artifacts.ScanKey(repoID, sha, runner)
 }
 
+// imageObjectKey is an image SBOM's key; a runner that writes no SBOM
+// has none, and is refused by Upload's prefix check.
+func imageObjectKey(runner, digest string) string {
+	if r, err := Lookup(runner); err == nil {
+		if w, ok := r.(SBOMWriter); ok {
+			return artifacts.ImageSBOMKey(digest, runner, w.SBOMFormat())
+		}
+	}
+	return ""
+}
+
 // Putter writes one object; *artifacts.Client is one.
 type Putter interface {
 	Put(ctx context.Context, key string, data []byte) (artifacts.Object, error)
@@ -73,6 +84,10 @@ type UploadOptions struct {
 	// sbom/<repo>/<sha>/ or scan/<repo>/<sha>/ prefix.
 	RepoID int64
 	SHA    string
+	// Image is the platform digest of an image Job's upload, in place of
+	// RepoID and SHA: every key is under sbom/image/<digest>/, and only
+	// an SBOMWriter's output is stored.
+	Image string
 	// Runners are the tree runners that ran, in order.
 	Runners []string
 	// MaxBytes caps each output; DefaultMaxOutput when zero.
@@ -138,6 +153,12 @@ func Upload(ctx context.Context, p Putter, o *UploadOptions) (*Report, error) {
 		fmt.Sprintf("%s%d/%s/", artifacts.PrefixSBOM, o.RepoID, o.SHA),
 		fmt.Sprintf("%s%d/%s/", artifacts.PrefixScan, o.RepoID, o.SHA),
 	}
+	keyOf := func(runner string) string { return ObjectKey(runner, o.RepoID, o.SHA) }
+	if o.Image != "" {
+		prefix := artifacts.PrefixImageSBOM + artifacts.ImageSegment(o.Image) + "/"
+		prefixes = []string{prefix, prefix}
+		keyOf = func(runner string) string { return imageObjectKey(runner, o.Image) }
+	}
 	rep := &Report{Exits: make(map[string]int, len(o.Runners))}
 	for _, runner := range o.Runners {
 		rep.Exits[runner] = readExit(o.Dir, runner)
@@ -167,7 +188,7 @@ func Upload(ctx context.Context, p Putter, o *UploadOptions) (*Report, error) {
 		if data, err = sanitize(runner, data); err != nil {
 			return rep, err
 		}
-		key := ObjectKey(runner, o.RepoID, o.SHA)
+		key := keyOf(runner)
 		if !strings.HasPrefix(key, prefixes[0]) && !strings.HasPrefix(key, prefixes[1]) {
 			return rep, fmt.Errorf("%s: key %s is outside this scan's prefixes", runner, key)
 		}

@@ -1046,7 +1046,7 @@ The tasks below follow the amended design.
   not `os/arch` are errors. The credential is `username:password` or a
   Docker config JSON, read by `ReadImageSecrets`, which only boopd-scan
   calls.
-- [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
+- [x] 14.4 `ResolveImages`, per side: the reported digest, else a
   `HEAD` on `<repository>:<value>`; then the platform manifest, always;
   the allowlist; equal digests as "no change"; and every `unknown`
   reason, with `not-an-image` by the dependency's `dep_type`
@@ -1055,13 +1055,54 @@ The tasks below follow the amended design.
   `no-reference`, and `rate-limited` with a retry time on a `429`.
   Rows without a pull request are included; `dashboard_items` is not
   read.
-- [ ] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
+  Note (2026-12-06): the registry client is `internal/scan/registry`
+  on go-containerregistry v0.22.1, which was already in the module
+  graph (v0.20.6, indirect) and is now required; boopd's imports test
+  keeps it out of boopd. The allowlist is checked before any
+  connection, and the transport refuses private, loopback, link-local
+  and shared addresses on dial, so an allowlisted name that resolves
+  inside the cluster gets nothing. A `429` is an answer, not retried:
+  the registry is asked nothing more in that pass and its other
+  references are `rate-limited` until the stated time (an hour when
+  none). A network error is not an answer: the reference keeps what it
+  had and the next pass asks again. A tag is asked again after
+  `tag_ttl`, a digest never. A single manifest (no index) is taken as
+  the platform image; its config's os and architecture are not read.
+  Each pass also runs the image retention (`DeleteUnreferredImages`).
+- [x] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
   layout under a size limit; Syft reads `oci-dir:` with no network;
   upload. Golden YAML.
-- [ ] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
+  Note (2026-12-06): `jobspec.BuildImageJob`, golden
+  `testdata/image.yaml`. The pull credential is a Secret the Job owns,
+  created by `RunImageScan` from the scan worker's copy (the worker
+  needs it to resolve), and mounted in `fetch` only. Every `emptyDir`
+  has a size limit and syft an `ephemeral-storage` limit, both from
+  `max_image_size` (four times it for unpacking). Kubernetes has no
+  per-container network, so "no network" for syft is no credential, no
+  service-account token, `SYFT_CHECK_FOR_APP_UPDATE=false` and the
+  pod's images egress policy (14.11). The SBOM is stored at
+  `sbom/image/<digest, colon as underscore>/syft.cyclonedx-json.json`,
+  and SBOM retention keeps the images' current SBOMs as it keeps the
+  repositories'.
+- [x] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
   and `RecordImage`.
-- [ ] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
+  Note (2026-12-06): the image branch sits in `EffectWorkflow` behind
+  `GetVersion("image-effects")` and runs only when `CollectPurls` says
+  images are on; `effects.json` still replays, and
+  `effects-images.json` and `image-scan.json` are the new baselines.
+  An `ImageScanWorkflow` takes a `capacity/scans` lease; at most
+  `max_concurrent` run at once. The Job runs up to four times (three
+  retries, backoff from a minute), then the image is recorded
+  `failed` and tried again after `tag_ttl`; `too-large`,
+  `rate-limited` and a fetch that finds no image are answers, not
+  retries.
+- [x] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
   digests still referred to.
+  Note (2026-12-06): `MatchWorkflow` is unchanged. A new database
+  already asks `EffectWorkflow` for a pass over every repository
+  (12.5); that pass's `ResolveImages` returns the referred digests with
+  an SBOM and no match at the new build, and `MatchImages` matches only
+  those. A digest nobody refers to is matched when it is next needed.
 - [x] 14.8 The keyed difference in `internal/effects`; one
   `update_effects` row per severity for an image.
   Note (2026-12-06): `effects.ImageDiff` and `CountImage`, keyed by

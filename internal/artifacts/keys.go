@@ -30,7 +30,19 @@ const (
 	// PrefixPurls is the effect pass's purl files, under scan/ so they
 	// are kept as long as raw scanner output.
 	PrefixPurls = PrefixScan + "purls/"
+	// PrefixImageSBOM is the image SBOMs (DESIGN-0012), under sbom/ so
+	// SBOM retention covers them.
+	PrefixImageSBOM = PrefixSBOM + "image/"
 )
+
+// ImageSBOMKey is sbom/image/<digest>/<source>.<format>.json, the
+// digest's colon written as an underscore.
+func ImageSBOMKey(digest, source, format string) string {
+	return fmt.Sprintf("%s%s/%s.%s.json", PrefixImageSBOM, ImageSegment(digest), seg(source), seg(format))
+}
+
+// ImageSegment is a digest as one key segment: sha256:ab is sha256_ab.
+func ImageSegment(digest string) string { return seg(strings.ReplaceAll(digest, ":", "_")) }
 
 // SBOMKey is sbom/<repo_id>/<commit_sha>/<source>.<format>.json.
 func SBOMKey(repoID int64, commitSHA, source, format string) string {

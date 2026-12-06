@@ -102,6 +102,10 @@ type Deps struct {
 	// effect pass finds a new critical or known-exploited fix
 	// (IMPL-0007 13.5); nil with security.annotate off.
 	Repos activities.RepoSignaler
+	// Images resolves image references and ImageStore holds what the
+	// image branch knows (DESIGN-0012); both nil with image effects off.
+	Images     ImageResolver
+	ImageStore ImageStore
 	// HTTP resolves the default branch's commit; http.DefaultClient
 	// when nil.
 	HTTP   *http.Client
@@ -174,6 +178,10 @@ func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.CollectPurls, activity.RegisterOptions{Name: workflows.CollectPurlsActivity})
 	r.RegisterActivityWithOptions(a.MatchPurls, activity.RegisterOptions{Name: workflows.MatchPurlsActivity})
 	r.RegisterActivityWithOptions(a.RecordEffects, activity.RegisterOptions{Name: workflows.RecordEffectsActivity})
+	r.RegisterActivityWithOptions(a.ResolveImages, activity.RegisterOptions{Name: workflows.ResolveImagesActivity})
+	r.RegisterActivityWithOptions(a.RunImageScan, activity.RegisterOptions{Name: workflows.RunImageScanActivity})
+	r.RegisterActivityWithOptions(a.RecordImage, activity.RegisterOptions{Name: workflows.RecordImageActivity})
+	r.RegisterActivityWithOptions(a.MatchImages, activity.RegisterOptions{Name: workflows.MatchImagesActivity})
 }
 
 // treeRunners are the configured tree runners with their registered

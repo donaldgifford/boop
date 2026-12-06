@@ -101,10 +101,11 @@ func runUpload(args []string, stdout, stderr io.Writer) int {
 	fs.StringVar(&o.Dir, "dir", "/out", "runner output directory")
 	fs.Int64Var(&o.RepoID, "repo-id", 0, "repository id")
 	fs.StringVar(&o.SHA, "sha", "", "commit")
+	fs.StringVar(&o.Image, "image", "", "platform digest of an image Job, in place of --repo-id and --sha")
 	fs.StringVar(&runners, "runners", "", "comma-separated tree runners, in order")
 	fs.Int64Var(&o.MaxBytes, "max-bytes", scan.DefaultMaxOutput, "cap per output")
 	termLog := fs.String("termination-log", "/dev/termination-log", "where the report is written")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || o.RepoID == 0 || o.SHA == "" || runners == "" {
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || runners == "" || (o.Image == "" && (o.RepoID == 0 || o.SHA == "")) {
 		return exitUsage
 	}
 	o.Runners = strings.Split(runners, ",")
