@@ -71,6 +71,11 @@ type Reader interface {
 	SBOM(ctx context.Context, p *db.GetSBOMParams) (*db.Sbom, error)
 	// ScannerRuns is each scan source's last success, for /scanners.
 	ScannerRuns(ctx context.Context) ([]db.ScannerRunsRow, error)
+	// Imports reads imported documents within scope; one tied to no
+	// repository only when operator is set. Sources is every source's
+	// status row with its counts since since (DESIGN-0008).
+	Imports(ctx context.Context, scope store.Scope, operator bool, p *db.ListImportsParams) ([]db.ListImportsRow, error)
+	Sources(ctx context.Context, since time.Time) ([]db.ListSourcesRow, error)
 }
 
 // Options configures the API handler.
@@ -103,6 +108,9 @@ type Options struct {
 	// Scanners are the configured scan runners /scanners lists; empty
 	// with scans off.
 	Scanners []Scanner
+	// Sources are the configured import sources /sources lists; empty
+	// with imports off.
+	Sources []Source
 
 	Logger *slog.Logger
 	// Metrics records the request and auth-failure metrics; nil records

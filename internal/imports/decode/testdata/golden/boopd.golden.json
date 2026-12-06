@@ -1,0 +1,87 @@
+{
+  "Format": "boopd",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "acme/api",
+  "SubjectURL": "",
+  "Generator": "a-script",
+  "GeneratorVersion": "",
+  "GeneratedAt": "2026-12-01T10:00:00Z",
+  "Components": [
+    {
+      "purl": "pkg:npm/%40types/node@22.1.0",
+      "purl_base": "pkg:npm/%40types/node",
+      "version": "22.1.0",
+      "scope": "direct",
+      "locations": [
+        "package-lock.json"
+      ]
+    },
+    {
+      "purl": "pkg:deb/debian/openssl@3.0.11?distro=debian-12",
+      "purl_base": "pkg:deb/debian/openssl",
+      "version": "3.0.11",
+      "distro": "debian-12",
+      "scope": "transitive"
+    }
+  ],
+  "Findings": [
+    {
+      "fingerprint": "260ee167ed3ba043d29d892b93932ee7125b10d12f3977a77c217c3c28615992",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2026-0001",
+      "purl": "pkg:npm/%40types/node@22.1.0",
+      "purl_base": "pkg:npm/%40types/node",
+      "version": "22.1.0",
+      "fixed_versions": [
+        "22.1.1"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {
+        "file": "package-lock.json"
+      },
+      "title": "A title"
+    },
+    {
+      "fingerprint": "b7636cbc976aa528a1cb03c64f88976e73c46ff3e291e190af2fa29fef0dbcb7",
+      "kind": "misconfig",
+      "rule_id": "AVD-DS-0002",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "Dockerfile",
+        "start_line": 1,
+        "end_line": 1
+      },
+      "title": "Image user should not be 'root'"
+    },
+    {
+      "fingerprint": "14172cac68e263bffe07f47ab7fd4e9e65b1b2e30316c61a84a029a9acf8a4c7",
+      "kind": "secret",
+      "rule_id": "github-pat",
+      "fix_state": "unknown",
+      "severity": "critical",
+      "location": {
+        "file": "prod.env",
+        "start_line": 1
+      }
+    }
+  ],
+  "Advisories": [
+    {
+      "id": "CVE-2026-0001",
+      "aliases": [
+        "GHSA-aaaa-bbbb-cccc"
+      ],
+      "summary": "Something",
+      "severity": "high",
+      "cvss": 7.5,
+      "cvss_vector": "CVSS:3.1/AV:N",
+      "urls": [
+        "https://example.com/a"
+      ]
+    }
+  ],
+  "SBOMFormat": "boopd-json",
+  "Full": true
+}

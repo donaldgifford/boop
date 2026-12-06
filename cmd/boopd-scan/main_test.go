@@ -177,3 +177,25 @@ func TestRun_Match(t *testing.T) {
 		t.Errorf("match without items = %d, want usage", code)
 	}
 }
+
+// import refuses to run without a source and a file, and names the
+// source a file does not have.
+func TestRun_Import(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	if code := run([]string{"import", "--file", "x.json"}, &out, &errOut); code != exitUsage {
+		t.Errorf("import without a source = %d, want usage", code)
+	}
+	if code := run([]string{"import", "--source", "osv"}, &out, &errOut); code != exitUsage {
+		t.Errorf("import without a file = %d, want usage", code)
+	}
+	cfg := filepath.Join(t.TempDir(), "boopd.hcl")
+	if err := os.WriteFile(cfg, []byte("not = hcl {"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if code := run([]string{"import", "--config", cfg, "--source", "osv", "--file", "x.json"}, &out, &errOut); code != exitInvalid ||
+		!strings.Contains(errOut.String(), "boopd-scan import") {
+		t.Errorf("import with a bad file = %d %q", code, errOut.String())
+	}
+}

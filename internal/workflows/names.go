@@ -47,7 +47,10 @@ limitations under the License.
 // (match.go), on a match/<runner> Schedule, checks the runner's
 // vulnerability database (CheckVulnDB) and matches every SBOM not yet
 // matched at its version; a stale database records findings but
-// resolves none (IMPL-0007 Phase 7).
+// resolves none (IMPL-0007 Phase 7). ImportWorkflow (import.go), on an
+// import/<source> Schedule, pulls a pull source (PullSource) and then
+// checks the source for stale findings (CheckSourceStale), the check
+// running even when the pull failed (IMPL-0007 Phase 10).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -73,6 +76,9 @@ const (
 	// MatchWorkflowName re-matches stored SBOMs when the vulnerability
 	// database changed, on boopd-scan's queue (DESIGN-0007 § Matching).
 	MatchWorkflowName = "MatchWorkflow"
+	// ImportWorkflowName pulls a source and checks it for stale
+	// findings, on boopd-scan's queue (DESIGN-0008 § The three ways in).
+	ImportWorkflowName = "ImportWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -118,6 +124,12 @@ const (
 	CheckVulnDBActivity = "CheckVulnDB"
 	// MatchSBOMsActivity runs a match Job over a batch of stored SBOMs.
 	MatchSBOMsActivity = "MatchSBOMs"
+	// PullSourceActivity pulls a pull source's documents newer than its
+	// cursor and imports each (IMPL-0007 10.8).
+	PullSourceActivity = "PullSource"
+	// CheckSourceStaleActivity labels a source's findings stale, then
+	// resolves them, after stale_after unseen (IMPL-0007 10.10).
+	CheckSourceStaleActivity = "CheckSourceStale"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
@@ -238,6 +250,10 @@ const MatchScheduleID = "match"
 
 // MatchRunnerScheduleID is match/<runner>: a match runner's Schedule.
 func MatchRunnerScheduleID(runner string) string { return MatchScheduleID + "/" + runner }
+
+// ImportScheduleID is import/<source>: a source's Schedule, which
+// starts ImportWorkflow on boopd-scan's queue.
+func ImportScheduleID(source string) string { return "import/" + source }
 
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"

@@ -145,6 +145,7 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 			Objects:            objects,
 			Capabilities:       caps,
 			Scanners:           apiScanners(cfg),
+			Sources:            apiSources(cfg),
 			Logger:             log,
 			Metrics:            metrics,
 		},
@@ -192,6 +193,18 @@ func apiScanners(cfg *config.Config) []api.Scanner {
 			sc.MaxAge = r.DB.MaxAge
 		}
 		out = append(out, sc)
+	}
+	return out
+}
+
+// apiSources are the sources GET /sources lists: none with imports off.
+func apiSources(cfg *config.Config) []api.Source {
+	if !cfg.Capabilities().Imports {
+		return nil
+	}
+	out := make([]api.Source, 0, len(cfg.Sources))
+	for _, s := range cfg.Sources {
+		out = append(out, api.Source{Name: s.Name, Adapter: s.Adapter, Mode: s.Mode, Every: s.Every, StaleAfter: s.StaleAfter})
 	}
 	return out
 }

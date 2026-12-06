@@ -109,8 +109,8 @@ WHERE finding_sets.observed_at <= EXCLUDED.observed_at;
 
 -- name: UpsertFinding :batchexec
 -- UpsertFinding records one finding as seen: it opens a new one, or
--- reopens a resolved one keeping first_seen_at. A suppressed finding
--- stays suppressed. An older sighting than the last changes nothing.
+-- reopens a resolved one keeping first_seen_at, and clears a stale
+-- label. A suppressed finding stays suppressed. An older sighting than the last changes nothing.
 INSERT INTO findings
     (fingerprint, repo_id, source, kind, advisory_id, rule_id, purl, purl_base, version,
      distro, fixed_versions, fix_state, severity, location, title, state,
@@ -135,6 +135,8 @@ ON CONFLICT (repo_id, source, fingerprint) DO UPDATE SET
     title          = EXCLUDED.title,
     state          = CASE WHEN findings.state = 'suppressed' THEN findings.state ELSE 'open' END,
     resolved_at    = CASE WHEN findings.state = 'suppressed' THEN findings.resolved_at END,
+    resolved_reason = CASE WHEN findings.state = 'suppressed' THEN findings.resolved_reason END,
+    stale          = false,
     last_seen_at   = EXCLUDED.last_seen_at,
     scan_id        = EXCLUDED.scan_id
 WHERE findings.last_seen_at <= EXCLUDED.last_seen_at;

@@ -383,3 +383,36 @@ func TestRecordScanHistories(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRecordImportHistories writes the ImportWorkflow baseline: a pull
+// source's pass, a pull then the stale check.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordImportHistories ./internal/workflows/
+func TestRecordImportHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.ImportWorkflow, workflow.RegisterOptions{Name: workflows.ImportWorkflowName})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.PullSourceInput) (*workflows.PullSourceResult, error) {
+		return &workflows.PullSourceResult{Documents: 2, Applied: 2, Cursor: "2026-12-05T12:00:00Z"}, nil
+	}, activity.RegisterOptions{Name: workflows.PullSourceActivity})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.CheckSourceStaleInput) (*workflows.SourceStaleResult, error) {
+		return &workflows.SourceStaleResult{Due: 1, Recorded: true}, nil
+	}, activity.RegisterOptions{Name: workflows.CheckSourceStaleActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: "import/osv", TaskQueue: srv.Config.TaskQueue},
+		workflows.ImportWorkflowName, &workflows.ImportWorkflowInput{Source: "osv", Pull: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	write(ctx, t, srv.Client, run, "import-pull.json")
+}

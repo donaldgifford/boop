@@ -101,6 +101,8 @@ scans { … } # optional: boopd-scan's scan Jobs (DESIGN-0007); needs security
 
 runner "syft" { … } # zero or more: the scanners; need security
 
+source "osv" { … } # zero or more: where imported findings and SBOMs come from; need security
+
 app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for it
 ```
 
@@ -123,6 +125,7 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `security` | block | off | Findings, SBOMs and the features built on them (ADR-0010, DESIGN-0006). |
 | `scans` | block | none | Where scan Jobs run and which repositories are scanned (DESIGN-0007). |
 | `runner` | block, labelled | none | A scanner: `syft`, `trivy` or `grype`. |
+| `source` | block, labelled | none | An import source: findings and SBOMs from outside boopd (DESIGN-0008). |
 | `app` | block, labelled | at least one | A GitHub App whose installations are discovered. |
 
 ## renovate
@@ -686,6 +689,46 @@ runner "grype" {
 | `scanners` | list of strings | `misconfig`, `secret`, `license` for trivy | For trivy: which of its scanners run. It runs offline, so use `boop-trivy` (Trivy with its checks bundle baked in); a secret's matched text is stripped before upload and never stored. |
 | `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`5Gi`, its volume). Not allowed on a tree runner. |
 
+## source
+
+A `source` block, labelled with the source's name, names where outside
+findings and SBOMs come from (DESIGN-0008): the adapter that reads them
+and how they arrive. The name is written on every finding, component
+and SBOM the source records, so it comes from this file and never from
+a document. `boopd-scan` is the only binary that reads sources; each
+has a Temporal Schedule (`import/<name>`) on the `boopd-scan` queue that
+pulls, for a pull source, and checks the source for stale findings.
+Each needs `security` on.
+
+```hcl
+source "osv" {
+  adapter = "osv"
+  mode    = "pull"
+  every   = "6h"
+}
+
+source "ci-grype" {
+  adapter     = "cyclonedx"
+  mode        = "push"
+  stale_after = "336h"
+
+  limits {
+    max_document   = "20Mi"
+    max_components = 20000
+    max_findings   = 5000
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `adapter` | string | required | The document reader: `cyclonedx`, `spdx`, `sarif`, `boopd` (the native format) or `osv`. Only `osv` can pull. |
+| `mode` | string | required | `pull` (boopd-scan polls the adapter's API on the Schedule) or `push` (a pipeline pushes documents, through `boopd-scan import` today). `drop` is designed and not built; it fails validation. |
+| `every` | duration | `1h` | The Schedule's interval: a pull, then the stale check. |
+| `stale_after` | duration | `336h` (14 days) | How long a finding from this source goes unseen before it is labelled stale; the next check after that resolves it. Only a full document (one that says it carries every finding for its repository) resolves what it omits; partial ones drain this way. |
+| `endpoint` | string | the adapter's | A pull adapter's API, http or https (osv: `https://api.osv.dev`). |
+| `limits` | block | defaults | One document's caps: `max_document` (`50Mi`, a quantity), `max_components` (`50000`) and `max_findings` (`20000`). A document over a cap is rejected whole and recorded as `import.rejected`. |
+
 ## security
 
 The `security` block turns on the security data (ADR-0010): findings,
@@ -708,8 +751,9 @@ security {
 `/api/v1/capabilities` reports each feature on only when the
 configuration that runs it is present: `findings` with this block on;
 `scans` with it, an App of role `scan`, the `scans` block and a tree
-runner; `imports`, `effects`, `images`, `policy` and `assessment`
-with their own blocks, which later phases of IMPL-0007 add.
+runner; `imports` with it and a `source` block; `effects`, `images`,
+`policy` and `assessment` with their own blocks, which later phases of
+IMPL-0007 add.
 
 ## Secrets
 
@@ -1072,3 +1116,12 @@ Load fails, listing every problem, when:
 - **budget:** `reserve_fraction` is outside 0 to 0.5, `max_concurrent_runs`
   is negative, or `default_estimate` has an unknown resource or a value
   that is not positive.
+- **Sources:**
+  - a `source` is declared twice, without `security` on, with a name
+    that is not a DNS label or that is a runner's (`syft`, `trivy`,
+    `grype`);
+  - `adapter` is unknown, `mode = "pull"` names an adapter that cannot
+    pull, or `mode = "drop"`;
+  - `endpoint` is not an http or https URL;
+  - `max_document` is not a positive quantity, or `max_components` or
+    `max_findings` is below 1.

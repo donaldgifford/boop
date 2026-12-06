@@ -117,7 +117,7 @@ func (q *Queries) ListSBOMs(ctx context.Context) ([]Sbom, error) {
 const truncateProjections = `-- name: TruncateProjections :exec
 TRUNCATE installations, repositories, runs, branch_updates, dependencies,
     pull_requests, dashboard_items, webhook_deliveries, discovery_passes, dashboards,
-    scans, sboms, components, advisories, findings, finding_sets
+    scans, sboms, components, advisories, findings, finding_sets, imports, sources
 RESTART IDENTITY
 `
 

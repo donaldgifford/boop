@@ -70,6 +70,35 @@ func TestMatchSchedules(t *testing.T) {
 	}
 }
 
+// Each source gets import/<source> every source.every on boopd-scan's
+// queue; only a pull source pulls (IMPL-0007 10.8).
+func TestImportSchedules(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Sources: []*config.Source{
+		{Name: "osv", Adapter: "osv", Mode: config.SourcePull, Every: 6 * time.Hour},
+		{Name: "ci-grype", Adapter: "cyclonedx", Mode: config.SourcePush, Every: time.Hour},
+	}}
+	got := worker.ImportSchedules(cfg, workflows.ScanTaskQueue)
+	if len(got) != 2 {
+		t.Fatalf("schedules = %d, want one per source", len(got))
+	}
+	for i, want := range []struct {
+		id    string
+		every time.Duration
+		in    workflows.ImportWorkflowInput
+	}{
+		{"import/osv", 6 * time.Hour, workflows.ImportWorkflowInput{Source: "osv", Pull: true}},
+		{"import/ci-grype", time.Hour, workflows.ImportWorkflowInput{Source: "ci-grype"}},
+	} {
+		s := got[i]
+		in, ok := s.Args[0].(*workflows.ImportWorkflowInput)
+		if s.ID != want.id || s.Every != want.every || s.Workflow != workflows.ImportWorkflowName ||
+			s.TaskQueue != workflows.ScanTaskQueue || !ok || *in != want.in {
+			t.Errorf("schedule %d = %+v args %+v", i, s, s.Args)
+		}
+	}
+}
+
 // Only Apps with a webhook block get a delivery-audit Schedule.
 func TestDeliveryAuditSchedules(t *testing.T) {
 	t.Parallel()

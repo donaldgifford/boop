@@ -529,6 +529,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Imported documents, newest first, with their outcomes.
+         * @description Each document an import source received (DESIGN-0008): applied
+         *     or rejected with its reason, its subject and its counts. An
+         *     import tied to no repository, unmatched or rejected before its
+         *     subject was known, is listed only to operators.
+         */
+        get: operations["listImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One imported document.
+         * @description Its outcome, counts, rejection reason and subject, matched or
+         *     not. An import tied to no repository is 404 to anyone but an
+         *     operator.
+         */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The configured import sources and their status.
+         * @description One row per source in the configuration, in its order: the last
+         *     applied document and error, whether it is stale, and its counts
+         *     over the last day. Needs an owner-wide view (`"*"`); others get
+         *     403. Empty with imports off.
+         */
+        get: operations["listSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/capabilities": {
         parameters: {
             query?: never;
@@ -1315,6 +1383,115 @@ export interface components {
             advisories: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * @description Open enum: applied, rejected.
+         * @example applied
+         */
+        ImportOutcome: string;
+        /** @description A page of imports. */
+        ImportList: {
+            items: components["schemas"]["Import"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description One document an import source received, and what came of it. */
+        Import: {
+            id: string;
+            /**
+             * @description The source's name, from the configuration.
+             * @example osv
+             */
+            source: string;
+            /** @description Open enum: pull, push. */
+            mode: string;
+            /** @description The adapter that read it. Open enum: cyclonedx, spdx, sarif, osv, boopd. */
+            format: string;
+            /**
+             * Format: int64
+             * @description The resolved repository; null when none was.
+             */
+            repo_id?: number | null;
+            owner?: string | null;
+            slug?: string | null;
+            /** @description How the document named its subject. */
+            subject?: string | null;
+            /** @description Set when the document named a repository boopd does not know. */
+            unmatched: boolean;
+            outcome: components["schemas"]["ImportOutcome"];
+            /** @description Why a rejected document was refused; nothing of it was applied. */
+            reject_reason?: string | null;
+            /** Format: int32 */
+            components: number;
+            /** Format: int32 */
+            findings: number;
+            /** Format: int32 */
+            advisories: number;
+            /** @description Set when the document was its source's whole view of the repository, so it resolved what it left out. */
+            full: boolean;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            received_at: string;
+            /** Format: date-time */
+            applied_at?: string | null;
+        };
+        /** @description The configured import sources, in configuration order. */
+        SourceList: {
+            items: components["schemas"]["Source"][];
+        };
+        /** @description One configured import source and its status. */
+        Source: {
+            /** @example osv */
+            name: string;
+            adapter: string;
+            /** @description Open enum: pull, push. */
+            mode: string;
+            /**
+             * Format: int64
+             * @description How often it is pulled and checked for stale findings.
+             */
+            every_seconds: number;
+            /**
+             * Format: int64
+             * @description How long a finding goes unseen before it is labelled stale.
+             */
+            stale_after_seconds: number;
+            /**
+             * Format: date-time
+             * @description When its last document was applied.
+             */
+            last_ok_at?: string | null;
+            /** @description Its last rejection's reason. */
+            last_error?: string | null;
+            /** Format: date-time */
+            last_error_at?: string | null;
+            /** @description Set when no document was applied within stale_after. */
+            stale: boolean;
+            /** Format: date-time */
+            stale_checked_at?: string | null;
+            /**
+             * Format: int32
+             * @description Documents received in the last day.
+             */
+            documents: number;
+            /**
+             * Format: int32
+             * @description Findings in the documents applied in the last day.
+             */
+            findings: number;
+            /**
+             * Format: int32
+             * @description Documents rejected in the last day.
+             */
+            rejects: number;
+            /** Format: int32 */
+            open_findings: number;
+            /**
+             * Format: int32
+             * @description Open findings labelled stale, resolved at the next check unless seen again.
+             */
+            stale_findings: number;
         };
         /** @description The configured scan runners, in configuration order. */
         ScannerList: {
@@ -2572,6 +2749,92 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                /** @description Only imports of this source. */
+                source?: string;
+                /** @description Only imports with this ImportOutcome. */
+                outcome?: components["schemas"]["ImportOutcome"];
+                /** @description Only from this time on. */
+                since?: components["parameters"]["Since"];
+                /** @description Only before this time. */
+                until?: components["parameters"]["Until"];
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The imports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An import id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Error"];
         };
     };

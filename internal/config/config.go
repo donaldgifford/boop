@@ -141,6 +141,8 @@ type Config struct {
 	Scans *Scans
 	// Runners are the runner blocks, in file order.
 	Runners []*Runner
+	// Sources are the source blocks, in file order (DESIGN-0008).
+	Sources []*Source
 	Apps    []*App
 }
 
@@ -182,6 +184,7 @@ func (c *Config) Capabilities() Capabilities {
 	return Capabilities{
 		Findings: findings,
 		Scans:    findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner(),
+		Imports:  findings && len(c.Sources) > 0,
 	}
 }
 
@@ -540,6 +543,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 	}
 	cfg.Scans = b.scans(raw.Scans)
 	cfg.Runners = b.runners(raw.Runners)
+	cfg.Sources = b.sources(raw.Sources)
 	cfg.Sandbox = b.sandbox(raw.Sandbox, &cfg.Runs)
 	cfg.Profiles = b.profiles(raw.Profiles)
 	for i := range raw.ProfileRules {

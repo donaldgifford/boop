@@ -18,9 +18,10 @@ limitations under the License.
 // 2026-12-02, IMPL-0007 OQ11): the scan worker that discovers and scans
 // repositories with the read-only scan Apps. It ships in this
 // repository's release as its own image, off by default behind the
-// chart's security.enabled. It holds the scan Apps' keys and the
-// boopd_scan role and never a Renovate App's key; boopd never imports
-// its packages.
+// chart's security.enabled. It also runs the import sources
+// (DESIGN-0008): their Schedules, the pulls and the import command. It
+// holds the scan Apps' keys and the boopd_scan role and never a
+// Renovate App's key; boopd never imports its packages.
 package main
 
 import (
@@ -46,6 +47,7 @@ const (
 const usage = `usage:
   boopd-scan [version]
   boopd-scan worker --config <file>
+  boopd-scan import --config <file> --source <name> --file <path|-> [--repo <owner/name|id>]
   boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--tools <dir>] [--max-bytes <n>]
   boopd-scan exec --exit-file <file> [--stdout <file>] -- <command...>
   boopd-scan tools [--dest <dir>]
@@ -72,6 +74,8 @@ var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"match-upload": runMatchUpload,
 	// The database Job's.
 	"tools": runTools,
+	// The importer from a shell (DESIGN-0008).
+	"import": runImport,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

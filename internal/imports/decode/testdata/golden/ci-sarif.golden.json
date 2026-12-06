@@ -1,0 +1,40 @@
+{
+  "Format": "sarif",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "",
+  "SubjectURL": "https://github.com/Acme/API.git",
+  "Generator": "gitleaks",
+  "GeneratorVersion": "8.18.0",
+  "GeneratedAt": "0001-01-01T00:00:00Z",
+  "Components": [],
+  "Findings": [
+    {
+      "fingerprint": "00ecc873356a605abccef99963ef4a34b2e2ecbbdc5ec4f3a95acef8ca5c91b8",
+      "kind": "secret",
+      "rule_id": "github-pat",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "prod.env",
+        "start_line": 3,
+        "end_line": 3
+      },
+      "title": "GitHub Personal Access Token"
+    },
+    {
+      "fingerprint": "9ca1afad9677829f10623fce8bbf86af6d9219ad89599c4560414d9bfb888a7d",
+      "kind": "misconfig",
+      "rule_id": "weak-crypto",
+      "fix_state": "unknown",
+      "severity": "medium",
+      "location": {
+        "file": "src/hash.go",
+        "start_line": 10
+      },
+      "title": "Weak hash"
+    }
+  ],
+  "Advisories": [],
+  "SBOMFormat": "",
+  "Full": false
+}

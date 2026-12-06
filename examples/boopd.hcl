@@ -270,3 +270,18 @@ runner "grype" {
     volume_size = "5Gi"
   }
 }
+
+# Import sources (DESIGN-0008): findings and SBOMs from outside boopd,
+# under the source's name. osv pulls advisories for the stored
+# components; ci-grype is pushed by a pipeline (boopd-scan import).
+source "osv" {
+  adapter = "osv"
+  mode    = "pull"
+  every   = "6h"
+}
+
+source "ci-grype" {
+  adapter     = "cyclonedx"
+  mode        = "push"
+  stale_after = "336h"
+}

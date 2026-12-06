@@ -191,6 +191,9 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | `/advisories/{id}` | One advisory by identifier or alias, with the visible repositories it affects. |
 | `/repositories/{id}/components`, `/scans` | Its components from the current SBOMs (`scope`, `source`, `purl`, `q`), and its scans newest first. |
 | `/repositories/{id}/sbom` | Its current SBOM (`source`, `format`), streamed from the object store as an attachment after its SHA-256 is checked. |
+| `/imports` | Documents the import sources received (DESIGN-0008), newest first: `source`, `outcome` (`applied`, `rejected`), `since`, `until`. Each has its subject (matched or not), counts, whether it was a full set, and a rejection's reason. One tied to no repository is listed only to operators. |
+| `/imports/{id}` | One import; one tied to no repository is 404 to anyone but an operator. |
+| `/sources` | The configured import sources, not paged: adapter, mode, `every` and `stale_after` in seconds, the last applied document and rejection, whether the source is stale, its documents, findings and rejects over the last day, and its open and stale findings (owners `"*"` only). Empty with imports off. |
 | `/status` | Public aggregate status: no owner or repository names, and nothing from the security tables. |
 | `/openapi.yaml` | The contract. |
 

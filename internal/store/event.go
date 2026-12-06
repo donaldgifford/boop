@@ -70,6 +70,12 @@ const (
 	KindSBOMStored      Kind = "sbom.stored"
 	KindFindingsSynced  Kind = "findings.synced"
 	KindAdvisoryUpdated Kind = "advisory.updated"
+
+	// The imports kinds (DESIGN-0008 § Data Model).
+	KindImportReceived Kind = "import.received"
+	KindImportApplied  Kind = "import.applied"
+	KindImportRejected Kind = "import.rejected"
+	KindSourceStale    Kind = "source.stale"
 )
 
 // Source is who wrote an event.
@@ -177,6 +183,11 @@ var kinds = map[Kind]func() Data{
 	KindSBOMStored:      func() Data { return &SBOMStored{} },
 	KindFindingsSynced:  func() Data { return &FindingsSynced{} },
 	KindAdvisoryUpdated: func() Data { return &AdvisoryUpdated{} },
+
+	KindImportReceived: func() Data { return &ImportReceived{} },
+	KindImportApplied:  func() Data { return &ImportApplied{} },
+	KindImportRejected: func() Data { return &ImportRejected{} },
+	KindSourceStale:    func() Data { return &SourceStale{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

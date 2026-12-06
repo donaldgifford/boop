@@ -135,27 +135,29 @@ type EventsDefault struct {
 }
 
 type Finding struct {
-	ID            int64
-	Fingerprint   string
-	RepoID        *int64
-	Source        string
-	Kind          string
-	AdvisoryID    *string
-	RuleID        *string
-	Purl          *string
-	PurlBase      *string
-	Version       *string
-	Distro        *string
-	FixedVersions []string
-	FixState      string
-	Severity      string
-	Location      json.RawMessage
-	Title         string
-	State         string
-	FirstSeenAt   time.Time
-	LastSeenAt    time.Time
-	ResolvedAt    *time.Time
-	ScanID        *string
+	ID             int64
+	Fingerprint    string
+	RepoID         *int64
+	Source         string
+	Kind           string
+	AdvisoryID     *string
+	RuleID         *string
+	Purl           *string
+	PurlBase       *string
+	Version        *string
+	Distro         *string
+	FixedVersions  []string
+	FixState       string
+	Severity       string
+	Location       json.RawMessage
+	Title          string
+	State          string
+	FirstSeenAt    time.Time
+	LastSeenAt     time.Time
+	ResolvedAt     *time.Time
+	ScanID         *string
+	Stale          bool
+	ResolvedReason *string
 }
 
 type FindingSet struct {
@@ -163,6 +165,27 @@ type FindingSet struct {
 	Source     string
 	ObservedAt time.Time
 	ScanID     string
+}
+
+type Import struct {
+	ID           string
+	Source       string
+	Mode         string
+	Format       string
+	ObjectKey    string
+	Sha256       string
+	Size         int64
+	RepoID       *int64
+	Subject      string
+	Unmatched    bool
+	Outcome      string
+	RejectReason string
+	Components   int32
+	Findings     int32
+	Advisories   int32
+	FullSet      bool
+	ReceivedAt   time.Time
+	AppliedAt    *time.Time
 }
 
 type Installation struct {
@@ -250,6 +273,18 @@ type Scan struct {
 	FinishedAt    *time.Time
 	CauseKey      *string
 	UpdatedAt     time.Time
+}
+
+type Source struct {
+	Name           string
+	Adapter        string
+	Mode           string
+	Cursor         string
+	LastOkAt       *time.Time
+	LastError      string
+	LastErrorAt    *time.Time
+	Stale          bool
+	StaleCheckedAt *time.Time
 }
 
 type StoreMetum struct {

@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
@@ -30,6 +31,7 @@ import (
 	"github.com/donaldgifford/boop/internal/activities"
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/imports/importrun"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/observability"
 	_ "github.com/donaldgifford/boop/internal/scan/grype"
@@ -144,15 +146,10 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	}
 	defer closeStore()
 	var rec activities.Recorder
-	var extra []worker.Registrar
 	if st != nil {
 		rec = st
-		extra = append(extra, scanrun.New(&scanrun.Deps{
-			Config: cfg, GitHub: activities.NewGitHub(),
-			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
-			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Matches: st, Logger: log, Metrics: metrics,
-		}))
 	}
+	extra := scanExtras(cfg, st, objects, cs, log, metrics)
 
 	return worker.RunScan(ctx, &worker.ScanOptions{
 		Config:         cfg,
@@ -170,11 +167,34 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	})
 }
 
+// scanExtras are the activities the worker package cannot import: the
+// scan activities with a scan App, the import activities with a source;
+// none without the store.
+func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface,
+	log *slog.Logger, metrics *observability.Metrics,
+) []worker.Registrar {
+	if st == nil {
+		return nil
+	}
+	var extra []worker.Registrar
+	if len(cfg.Sources) > 0 {
+		extra = append(extra, importrun.New(&importrun.Deps{Config: cfg, Store: st, Objects: objects, Logger: log}))
+	}
+	if len(cfg.Apps) > 0 {
+		extra = append(extra, scanrun.New(&scanrun.Deps{
+			Config: cfg, GitHub: activities.NewGitHub(),
+			Runner: kube.NewRunner(cs, cfg.Scans.Namespace),
+			Image:  os.Getenv(envScanImage), Store: st, Objects: objects, Matches: st, Logger: log, Metrics: metrics,
+		}))
+	}
+	return extra
+}
+
 // openScanStore connects as boopd_scan, with the object store, when the
-// file has a scan App; with none the scan worker idles and needs
-// neither. The returned func closes the pool.
-func openScanStore(ctx context.Context, cfg *config.Config, metrics *observability.Metrics) (*store.Store, store.Objects, func(), error) {
-	if len(cfg.Apps) == 0 {
+// file has a scan App or a source; with neither the scan worker idles
+// and needs neither. The returned func closes the pool.
+func openScanStore(ctx context.Context, cfg *config.Config, metrics *observability.Metrics) (*store.Store, *artifacts.Client, func(), error) {
+	if len(cfg.Apps) == 0 && len(cfg.Sources) == 0 {
 		return nil, nil, func() {}, nil
 	}
 	dsn, err := cfg.ReadStoreDSN(cfg.Store.ScanDSNSecretRef, "store.scan_dsn_secret_ref")

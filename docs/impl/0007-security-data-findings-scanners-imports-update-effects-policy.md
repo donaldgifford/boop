@@ -740,34 +740,34 @@ the M2 pull request (22.1).
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 10.1 `internal/imports`: `Adapter`, `Document`, the importer and
+- [x] 10.1 `internal/imports`: `Adapter`, `Document`, the importer and
   subject resolution in the four steps of DESIGN-0008 § Resolving the
   subject.
-- [ ] 10.2 `internal/imports/decode`: decoders `cyclonedx`, `spdx`,
+- [x] 10.2 `internal/imports/decode`: decoders `cyclonedx`, `spdx`,
   `sarif`, `osv` and `boopd` (OQ7). Each is a boopd type that embeds
   the upstream library's document (`cyclonedx-go`, `tools-golang`,
   `go-sarif`) and has one method that returns `imports.Document`. No
   other package imports those libraries; a test checks it. Golden
   documents for each, including the files Syft and Trivy produce, and
   a document the library accepts and boopd must refuse.
-- [ ] 10.3 Hostile-document handling: size, depth and count caps; text
+- [x] 10.3 Hostile-document handling: size, depth and count caps; text
   stored plain and length-capped; a non-purl dropped from the package
   columns; URLs kept only with an `https` scheme.
-- [ ] 10.4 Migration `0011_imports.sql`: `imports`, `sources`; the
+- [x] 10.4 Migration `0011_imports.sql`: `imports`, `sources`; the
   role `boopd_import` (INSERT on `events` and `imports`).
-- [ ] 10.5 Events `import.received`, `import.applied`,
+- [x] 10.5 Events `import.received`, `import.applied`,
   `import.rejected` and `source.stale`, with applies and rebuild.
-- [ ] 10.6 `internal/config`: `source` blocks (adapter, mode, `every`,
+- [x] 10.6 `internal/config`: `source` blocks (adapter, mode, `every`,
   `stale_after`, limits).
-- [ ] 10.7 `boopd-scan import --source <name> --file <path>`.
-- [ ] 10.8 `ImportWorkflow` per source on a Schedule, on the
+- [x] 10.7 `boopd-scan import --source <name> --file <path>`.
+- [x] 10.8 `ImportWorkflow` per source on a Schedule, on the
   `boopd-scan` queue; a cursor in `sources`.
-- [ ] 10.9 The `osv` pull source: queries by the purls boopd already
+- [x] 10.9 The `osv` pull source: queries by the purls boopd already
   has, in batches, and writes a partial result.
-- [ ] 10.10 `stale_after`: a partial source's findings are labelled
+- [x] 10.10 `stale_after`: a partial source's findings are labelled
   stale, then resolved with reason `stale`.
-- [ ] 10.11 `GET /imports`, `/imports/{id}` and `/sources`.
-- [ ] 10.12 Tests: each subject case, a renamed and an unknown
+- [x] 10.11 `GET /imports`, `/imports/{id}` and `/sources`.
+- [x] 10.12 Tests: each subject case, a renamed and an unknown
   repository; full against partial; a silent source drains; boopd's
   own SBOM re-imported under another source gives the same components.
 <!--docz:tasks:end-->
@@ -781,6 +781,24 @@ the M2 pull request (22.1).
   applied.
 - The `osv` source and Grype can both report one advisory for one
   package, and the read groups them as one row with two sources.
+
+Note (2026-12-05): the three hold in integration tests against
+Postgres (`internal/imports/imports_integration_test.go`). The first
+is `TestImport_CycloneDXWithVulnerabilities`: the recorded Grype
+CycloneDX document, imported through the importer the CLI wraps, gives
+components, findings and an SBOM under `ci-grype`, and its object is
+kept. The second is `TestImport_HostileSetLeavesNothing` (oversized,
+over a count cap, deeply nested, not JSON, the wrong format, an unknown
+field, a vulnerability with no advisory: each recorded as rejected and
+nothing applied; script and a `javascript:` URL stored inert), with
+`TestImport_Hostile` in the unit tests. The third is
+`TestImport_OSVAndGrypeOneRow`: Grype's parsed match and the osv pull,
+through `PullSource` against an httptest `/v1/querybatch`, report
+CVE-2021-23337 on lodash@4.17.15 and `store.Findings` reads one row
+with sources `grype` and `osv`. `boopd-scan import` itself, the
+Schedules and a pull against the dev server in k3d are deferred to the
+21.x e2e run. The chart does not render `source` blocks yet, which no
+Phase 10 task covers.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

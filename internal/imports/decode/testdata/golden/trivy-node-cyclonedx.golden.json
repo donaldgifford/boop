@@ -1,0 +1,309 @@
+{
+  "Format": "cyclonedx",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "",
+  "SubjectURL": "",
+  "Generator": "trivy",
+  "GeneratorVersion": "0.77.0",
+  "GeneratedAt": "2026-12-05T21:48:36Z",
+  "Components": [
+    {
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "scope": "transitive"
+    },
+    {
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "scope": "transitive"
+    }
+  ],
+  "Findings": [
+    {
+      "fingerprint": "6495fc1065d52e682dfe191c8e8409d1d67b95cc276f6136d16e64d50dc3ddf0",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2020-28500",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.21"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {},
+      "title": "Lodash versions prior to 4.17.21 are vulnerable to Regular Expression Denial of Service (ReDoS) via the toNumber, trim and trimEnd functions."
+    },
+    {
+      "fingerprint": "7641eedc503c10b29dd6b90065b27d36949c2e40ff1868de875ab46d65c30946",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2020-7598",
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "fixed_versions": [
+        "0.2.1",
+        "1.2.3"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "minimist before 1.2.2 could be tricked into adding or modifying properties of Object.prototype using a \"constructor\" or \"__proto__\" payload."
+    },
+    {
+      "fingerprint": "8665b5d034c62e20f9fa8238094faafbd2983dfb43e037ae6302947fa81db8dc",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2020-8203",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.19"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "Prototype pollution attack when using _.zipObjectDeep in lodash before 4.17.20."
+    },
+    {
+      "fingerprint": "dca0e941d0bcc314c6708688f8f9c7373ef68fb48728d83688b2c670c9c38564",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2021-23337",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.21"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "Lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template function."
+    },
+    {
+      "fingerprint": "c9dbe36b06446466499e1a01d58c9a99b802ee71d96b9478e9964c6e51809b91",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2021-44906",
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "fixed_versions": [
+        "1.2.6",
+        "0.2.4"
+      ],
+      "fix_state": "fixed",
+      "severity": "critical",
+      "location": {},
+      "title": "Minimist \u003c=1.2.5 is vulnerable to Prototype Pollution via file index.js, function setKey() (lines 69-95)."
+    },
+    {
+      "fingerprint": "1bcdbbed1814c6a166aa82e9db484c263782a422dd7010a951e43c24839b8db6",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2025-13465",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.23"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "The _.unset and _.omit functions in Lodash are vulnerable to prototype pollution. An attacker can pass crafted paths which cause Lodash to delete methods from global prototypes. The issue permits deletion of properties but does not allow overwriting their original behavior. The issue is patched from"
+    },
+    {
+      "fingerprint": "a71e44abf09d2e480a4d105e79c644c51d70237f1579b545b9c07eeb1ebef9de",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2026-4800",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.18.0"
+      ],
+      "fix_state": "fixed",
+      "severity": "critical",
+      "location": {},
+      "title": "The fix for CVE-2021-23337 added validation for the variable option in _.template but did not apply the same validation to options.imports key names, and both paths flow into the same Function() constructor sink. When an application passes untrusted input as options.imports key names, an attacker ca"
+    },
+    {
+      "fingerprint": "cd3780086fa1ced758a9ee05676b828500c15caea6af8c73e9d32e0fa04b458e",
+      "kind": "vulnerability",
+      "advisory_id": "NSWG-ECO-516",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "\u003e=4.17.19"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "Prototype pollution attack (lodash)"
+    }
+  ],
+  "Advisories": [
+    {
+      "id": "CVE-2020-28500",
+      "summary": "Lodash versions prior to 4.17.21 are vulnerable to Regular Expression Denial of Service (ReDoS) via the toNumber, trim and trimEnd functions.",
+      "severity": "medium",
+      "cvss": 5.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+      "published_at": "2021-02-15T11:15:12Z",
+      "modified_at": "2026-10-08T22:16:59Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2020-28500",
+        "https://access.redhat.com/security/cve/CVE-2020-28500",
+        "https://cert-portal.siemens.com/productcert/pdf/ssa-637483.pdf",
+        "https://github.com/advisories/GHSA-29mw-wpgm-hmr9",
+        "https://github.com/github/advisory-database/pull/6139",
+        "https://github.com/lodash/lodash",
+        "https://github.com/lodash/lodash/blob/npm/trimEnd.js",
+        "https://github.com/lodash/lodash/blob/npm/trimEnd.js#L8",
+        "https://github.com/lodash/lodash/blob/npm/trimEnd.js%23L8"
+      ]
+    },
+    {
+      "id": "CVE-2020-7598",
+      "summary": "minimist before 1.2.2 could be tricked into adding or modifying properties of Object.prototype using a \"constructor\" or \"__proto__\" payload.",
+      "severity": "high",
+      "cvss": 6.8,
+      "cvss_vector": "AV:N/AC:M/Au:N/C:P/I:P/A:P",
+      "published_at": "2020-03-11T23:15:11Z",
+      "modified_at": "2026-10-08T21:17:30Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2020-7598",
+        "https://access.redhat.com/security/cve/CVE-2020-7598",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=1813344",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=1844929",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=1845247",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=1845256",
+        "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2020-11080",
+        "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2020-7598",
+        "https://cve.mitre.org/cgi-bin/cvename.cgi?name=CVE-2020-8172"
+      ]
+    },
+    {
+      "id": "CVE-2020-8203",
+      "summary": "Prototype pollution attack when using _.zipObjectDeep in lodash before 4.17.20.",
+      "severity": "high",
+      "cvss": 7.4,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H",
+      "published_at": "2020-07-15T17:15:11Z",
+      "modified_at": "2026-11-02T18:18:29Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2020-8203",
+        "https://access.redhat.com/security/cve/CVE-2020-8203",
+        "https://github.com/advisories/GHSA-p6mc-m468-83gw",
+        "https://github.com/github/advisory-database/pull/2884",
+        "https://github.com/lodash/lodash",
+        "https://github.com/lodash/lodash/commit/c84fe82760fb2d3e03a63379b297a1cc1a2fce12",
+        "https://github.com/lodash/lodash/issues/4744",
+        "https://github.com/lodash/lodash/issues/4874",
+        "https://github.com/lodash/lodash/wiki/Changelog#v41719"
+      ]
+    },
+    {
+      "id": "CVE-2021-23337",
+      "summary": "Lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template function.",
+      "severity": "high",
+      "cvss": 7.2,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "published_at": "2021-02-15T13:15:12Z",
+      "modified_at": "2026-10-08T22:17:07Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2021-23337",
+        "https://access.redhat.com/security/cve/CVE-2021-23337",
+        "https://cert-portal.siemens.com/productcert/pdf/ssa-637483.pdf",
+        "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+        "https://github.com/lodash/lodash",
+        "https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/lodash.js",
+        "https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/lodash.js#L14851",
+        "https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/lodash.js%23L14851",
+        "https://github.com/lodash/lodash/commit/3469357cff396a26c363f8c1b5a91dde28ba4b1c"
+      ]
+    },
+    {
+      "id": "CVE-2021-44906",
+      "summary": "Minimist \u003c=1.2.5 is vulnerable to Prototype Pollution via file index.js, function setKey() (lines 69-95).",
+      "severity": "critical",
+      "cvss": 9.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "published_at": "2022-03-17T16:15:07Z",
+      "modified_at": "2026-10-08T21:17:42Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2021-44906",
+        "https://access.redhat.com/errata/RHSA-2023:0321",
+        "https://access.redhat.com/security/cve/CVE-2021-44906",
+        "https://bugzilla.redhat.com/2066009",
+        "https://bugzilla.redhat.com/2130518",
+        "https://bugzilla.redhat.com/2134609",
+        "https://bugzilla.redhat.com/2140911",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=2066009",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=2130518"
+      ]
+    },
+    {
+      "id": "CVE-2025-13465",
+      "summary": "The _.unset and _.omit functions in Lodash are vulnerable to prototype pollution. An attacker can pass crafted paths which cause Lodash to delete methods from global prototypes. The issue permits deletion of properties but does not allow overwriting their original behavior. The issue is patched from 4.17.23 to 4.18.0 depending on the package: lodash, lodash-es, and lodash-amd in 4.17.23, and the standalone lodash.unset and lodash.omit packages in 4.18.0.",
+      "severity": "high",
+      "cvss": 8.2,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:H",
+      "published_at": "2026-01-21T20:16:05Z",
+      "modified_at": "2026-10-15T07:17:53Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2025-13465",
+        "https://access.redhat.com/errata/RHSA-2026:11414",
+        "https://access.redhat.com/errata/RHSA-2026:13542",
+        "https://access.redhat.com/errata/RHSA-2026:13548",
+        "https://access.redhat.com/errata/RHSA-2026:13829",
+        "https://access.redhat.com/errata/RHSA-2026:14774",
+        "https://access.redhat.com/errata/RHSA-2026:14870",
+        "https://access.redhat.com/errata/RHSA-2026:14871",
+        "https://access.redhat.com/errata/RHSA-2026:15091"
+      ]
+    },
+    {
+      "id": "CVE-2026-4800",
+      "summary": "The fix for CVE-2021-23337 added validation for the variable option in _.template but did not apply the same validation to options.imports key names, and both paths flow into the same Function() constructor sink. When an application passes untrusted input as options.imports key names, an attacker can inject default-parameter expressions that execute arbitrary code at template compilation time. Additionally, _.template uses assignInWith to merge imports, which enumerates inherited properties via for..in, so if Object.prototype has been polluted by another vector the polluted keys are copied into the imports object and passed to Function(). The issue is fixed in 4.18.1 for lodash, lodash-es, lodash-amd, and lodash.template. As a workaround, do not pass untrusted input as key names in options.imports; use only developer-controlled, static key names.",
+      "severity": "critical",
+      "cvss": 9.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "published_at": "2026-03-31T20:16:29Z",
+      "modified_at": "2026-10-15T07:18:00Z",
+      "urls": [
+        "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm",
+        "https://avd.aquasec.com/nvd/cve-2026-4800",
+        "https://access.redhat.com/errata/RHBA-2026:21387",
+        "https://access.redhat.com/errata/RHSA-2026:10131",
+        "https://access.redhat.com/errata/RHSA-2026:10175",
+        "https://access.redhat.com/errata/RHSA-2026:10710",
+        "https://access.redhat.com/errata/RHSA-2026:10713",
+        "https://access.redhat.com/errata/RHSA-2026:11454",
+        "https://access.redhat.com/errata/RHSA-2026:11469",
+        "https://access.redhat.com/errata/RHSA-2026:11470"
+      ]
+    },
+    {
+      "id": "NSWG-ECO-516",
+      "summary": "Prototype pollution attack (lodash)",
+      "severity": "high",
+      "urls": [
+        "https://github.com/nodejs/security-wg",
+        "https://www.npmjs.com/advisories/1523",
+        "https://github.com/lodash/lodash/pull/4759",
+        "https://hackerone.com/reports/712065"
+      ]
+    }
+  ],
+  "SBOMFormat": "cyclonedx-json",
+  "Full": true
+}

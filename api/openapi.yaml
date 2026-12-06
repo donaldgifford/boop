@@ -992,6 +992,101 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         default:
           $ref: "#/components/responses/Error"
+  /imports:
+    get:
+      operationId: listImports
+      summary: Imported documents, newest first, with their outcomes.
+      description: |
+        Each document an import source received (DESIGN-0008): applied
+        or rejected with its reason, its subject and its counts. An
+        import tied to no repository, unmatched or rejected before its
+        subject was known, is listed only to operators.
+      tags: [security]
+      parameters:
+        - name: source
+          in: query
+          description: Only imports of this source.
+          schema:
+            type: string
+            maxLength: 63
+        - name: outcome
+          in: query
+          description: Only imports with this ImportOutcome.
+          schema:
+            $ref: "#/components/schemas/ImportOutcome"
+        - $ref: "#/components/parameters/Since"
+        - $ref: "#/components/parameters/Until"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The imports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /imports/{id}:
+    get:
+      operationId: getImport
+      summary: One imported document.
+      description: |
+        Its outcome, counts, rejection reason and subject, matched or
+        not. An import tied to no repository is 404 to anyone but an
+        operator.
+      tags: [security]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: An import id.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /sources:
+    get:
+      operationId: listSources
+      summary: The configured import sources and their status.
+      description: |
+        One row per source in the configuration, in its order: the last
+        applied document and error, whether it is stale, and its counts
+        over the last day. Needs an owner-wide view (`"*"`); others get
+        403. Empty with imports off.
+      tags: [security]
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
   /capabilities:
     get:
       operationId: getCapabilities
@@ -2419,6 +2514,157 @@ components:
           items:
             type: object
             additionalProperties: true
+    ImportOutcome:
+      description: "Open enum: applied, rejected."
+      type: string
+      examples: [applied]
+    ImportList:
+      description: A page of imports.
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Import"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+    Import:
+      description: One document an import source received, and what came of it.
+      type: object
+      required: [id, source, mode, format, outcome, unmatched, components, findings, advisories, full, sha256, size, received_at]
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          description: The source's name, from the configuration.
+          examples: [osv]
+        mode:
+          type: string
+          description: "Open enum: pull, push."
+        format:
+          type: string
+          description: "The adapter that read it. Open enum: cyclonedx, spdx, sarif, osv, boopd."
+        repo_id:
+          type: [integer, "null"]
+          format: int64
+          description: The resolved repository; null when none was.
+        owner:
+          type: [string, "null"]
+        slug:
+          type: [string, "null"]
+        subject:
+          type: [string, "null"]
+          description: How the document named its subject.
+        unmatched:
+          type: boolean
+          description: Set when the document named a repository boopd does not know.
+        outcome:
+          $ref: "#/components/schemas/ImportOutcome"
+        reject_reason:
+          type: [string, "null"]
+          description: Why a rejected document was refused; nothing of it was applied.
+        components:
+          type: integer
+          format: int32
+          minimum: 0
+        findings:
+          type: integer
+          format: int32
+          minimum: 0
+        advisories:
+          type: integer
+          format: int32
+          minimum: 0
+        full:
+          type: boolean
+          description: Set when the document was its source's whole view of the repository, so it resolved what it left out.
+        sha256:
+          type: string
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        received_at:
+          type: string
+          format: date-time
+        applied_at:
+          type: [string, "null"]
+          format: date-time
+    SourceList:
+      description: The configured import sources, in configuration order.
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Source"
+    Source:
+      description: One configured import source and its status.
+      type: object
+      required: [name, adapter, mode, every_seconds, stale_after_seconds, stale, documents, findings, rejects, open_findings, stale_findings]
+      properties:
+        name:
+          type: string
+          examples: [osv]
+        adapter:
+          type: string
+        mode:
+          type: string
+          description: "Open enum: pull, push."
+        every_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How often it is pulled and checked for stale findings.
+        stale_after_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How long a finding goes unseen before it is labelled stale.
+        last_ok_at:
+          type: [string, "null"]
+          format: date-time
+          description: When its last document was applied.
+        last_error:
+          type: [string, "null"]
+          description: Its last rejection's reason.
+        last_error_at:
+          type: [string, "null"]
+          format: date-time
+        stale:
+          type: boolean
+          description: Set when no document was applied within stale_after.
+        stale_checked_at:
+          type: [string, "null"]
+          format: date-time
+        documents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Documents received in the last day.
+        findings:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Findings in the documents applied in the last day.
+        rejects:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Documents rejected in the last day.
+        open_findings:
+          type: integer
+          format: int32
+          minimum: 0
+        stale_findings:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Open findings labelled stale, resolved at the next check unless seen again.
     ScannerList:
       description: The configured scan runners, in configuration order.
       type: object

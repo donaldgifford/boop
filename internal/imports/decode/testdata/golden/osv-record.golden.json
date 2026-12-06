@@ -1,0 +1,28 @@
+{
+  "Format": "osv",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "",
+  "SubjectURL": "",
+  "Generator": "",
+  "GeneratorVersion": "",
+  "GeneratedAt": "0001-01-01T00:00:00Z",
+  "Components": [],
+  "Findings": [],
+  "Advisories": [
+    {
+      "id": "CVE-2021-9999",
+      "aliases": [
+        "GHSA-aaaa-bbbb-cccc",
+        "PYSEC-2021-1"
+      ],
+      "summary": "First line of the details.",
+      "severity": "medium",
+      "modified_at": "2021-06-01T00:00:00Z",
+      "urls": [
+        "https://example.com/advisory"
+      ]
+    }
+  ],
+  "SBOMFormat": "",
+  "Full": false
+}

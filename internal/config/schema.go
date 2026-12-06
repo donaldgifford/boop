@@ -41,6 +41,7 @@ type fileSchema struct {
 	Security        *securityBlock     `hcl:"security,block"`
 	Scans           *scansBlock        `hcl:"scans,block"`
 	Runners         []runnerBlock      `hcl:"runner,block"`
+	Sources         []sourceBlock      `hcl:"source,block"`
 	Apps            []appBlock         `hcl:"app,block"`
 }
 
