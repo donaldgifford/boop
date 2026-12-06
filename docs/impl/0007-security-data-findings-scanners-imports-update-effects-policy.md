@@ -1302,8 +1302,15 @@ the homelab.
   (`policy`, `tick`, `renovate-alert`, `none`) from the plan in force
   when it opened, and a plan applied late recomputes the ones opened
   since, so a rebuild matches. Plans are kept 30 days per repository.
-- [ ] 15.9 API: `/repositories/{id}/policy`, `/policies`, `tier` and
+- [x] 15.9 API: `/repositories/{id}/policy`, `/policies`, `tier` and
   `released_by` as fields and filters.
+  Note (2026-12-06): `/repositories/{id}/policy` is the policy
+  `boopd.hcl` resolves (null for none) and the newest plan (null until
+  one), held entries with `ahead`. `/policies` lists every policy with
+  the onboarded repositories in scope it covers, and a page of
+  repositories with their newest plan (slots in use under gate). A pull
+  request no plan covered has neither field. `schema.gen.ts`
+  regenerated for the UI.
 - [x] 15.10 Metrics: releases by tier and policy, held updates, time
   from finding to pull request and to merge, fallback runs, slots in
   use.

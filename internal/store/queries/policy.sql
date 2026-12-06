@@ -107,15 +107,36 @@ SELECT EXISTS (
 UPDATE pull_requests SET tier = sqlc.narg(tier), released_by = sqlc.narg(released_by)
 WHERE repo_id = @repo_id AND number = @number;
 
--- name: LatestPolicyPlans :many
--- The newest plan of every repository in scope, for /policies.
-SELECT DISTINCT ON (pp.repo_id) pp.repo_id, r.owner, r.slug, pp.planned_at, pp.policy, pp.mode,
-       pp.effective_mode, pp.fallback_reason, pp.not_enforced, pp.slots, pp.overflow, pp.open, pp.free,
-       pp.held_total
-FROM policy_plans pp
-JOIN repositories r ON r.id = pp.repo_id
-WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
-ORDER BY pp.repo_id, pp.planned_at DESC;
+-- name: PolicyRepositories :many
+-- Onboarded repositories in scope by lower(slug), id, each with its
+-- newest plan, for /policies; planned is false for one never planned.
+SELECT r.id, r.owner, r.slug, r.state, lower(r.slug)::text AS sort_slug,
+       (pp.repo_id IS NOT NULL)::boolean AS planned,
+       coalesce(pp.planned_at, 'epoch'::timestamptz)::timestamptz AS planned_at,
+       coalesce(pp.policy, '')::text AS policy, coalesce(pp.mode, '')::text AS mode,
+       coalesce(pp.effective_mode, '')::text AS effective_mode,
+       coalesce(pp.fallback_reason, '')::text AS fallback_reason,
+       coalesce(pp.not_enforced, '')::text AS not_enforced,
+       coalesce(pp.slots, 0)::int AS slots, coalesce(pp.free, 0)::int AS free,
+       coalesce(pp.held_total, 0)::int AS held_total,
+       coalesce(jsonb_array_length(pp.released), 0)::int AS released
+FROM repositories r
+LEFT JOIN LATERAL (
+    SELECT x.* FROM policy_plans x WHERE x.repo_id = r.id ORDER BY x.planned_at DESC LIMIT 1
+) pp ON true
+WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[])) AND r.offboarded_at IS NULL
+  AND (sqlc.narg(after_slug)::text IS NULL OR
+       (lower(r.slug), r.id) > (sqlc.narg(after_slug)::text, sqlc.narg(after_id)::bigint))
+ORDER BY lower(r.slug), r.id
+LIMIT @lim;
+
+-- name: RepositorySlugs :many
+-- The slugs of the onboarded repositories in scope, for counting what
+-- each policy covers.
+SELECT r.slug
+FROM repositories r
+WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[])) AND r.offboarded_at IS NULL
+ORDER BY r.id;
 
 -- name: PullRequestsOpenedSince :many
 -- A repository's pull requests opened at or after @at, whose release a

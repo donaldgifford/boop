@@ -89,6 +89,13 @@ type Reader interface {
 	// status row with its counts since since (DESIGN-0008).
 	Imports(ctx context.Context, scope store.Scope, operator bool, p *db.ListImportsParams) ([]db.ListImportsRow, error)
 	Sources(ctx context.Context, since time.Time) ([]db.ListSourcesRow, error)
+
+	// The policy reads (DESIGN-0010): a repository's newest plan (nil
+	// for none), the onboarded repositories in scope with theirs, and
+	// their slugs, which /policies resolves to count each policy's.
+	LatestPolicyPlan(ctx context.Context, repoID int64) (*store.PlanRecord, error)
+	PolicyRepositories(ctx context.Context, scope store.Scope, p *db.PolicyRepositoriesParams) ([]db.PolicyRepositoriesRow, error)
+	RepositorySlugs(ctx context.Context, scope store.Scope) ([]string, error)
 }
 
 // Options configures the API handler.
@@ -124,6 +131,9 @@ type Options struct {
 	// Sources are the configured import sources /sources lists; empty
 	// with imports off.
 	Sources []Source
+	// Policies are the configured security policies; the zero value is
+	// none.
+	Policies Policies
 
 	Logger *slog.Logger
 	// Metrics records the request and auth-failure metrics; nil records

@@ -344,7 +344,7 @@ func kindCases() []kindCase {
 	})
 
 	cases = append(append(append(cases, findingsKindCases()...), importKindCases()...), effectsKindCases()...)
-	return append(cases, imageKindCases()...)
+	return append(append(cases, imageKindCases()...), policyKindCases()...)
 }
 
 func TestApply_EveryKind(t *testing.T) {

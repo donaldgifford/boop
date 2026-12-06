@@ -251,6 +251,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repositories/{id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository's security policy and its newest plan.
+         * @description The policy boopd.hcl resolves for the repository (the most
+         *     specific policy_rule, else default_security_policy), and the
+         *     newest plan PlanRun recorded under it (DESIGN-0010 § Explaining a
+         *     decision): the slots, the release set, the held queue with each
+         *     entry's position in its tier, and any fallback or not-enforced
+         *     reason. policy is null when no policy covers the repository;
+         *     plan is null until a plan is recorded.
+         */
+        get: operations["getRepositoryPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repositories/{id}/recheck": {
         parameters: {
             query?: never;
@@ -661,6 +687,30 @@ export interface paths {
          *     403. Empty with imports off.
          */
         get: operations["listSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The configured security policies and the repositories under them.
+         * @description Every security_policy in boopd.hcl, in its order, with its
+         *     settings and how many onboarded repositories in the caller's
+         *     scope it covers; and a page of those repositories by slug, each
+         *     with its resolved policy and its newest plan's mode, slots in use
+         *     and any fallback reason (DESIGN-0010, DESIGN-0013 § Policy).
+         */
+        get: operations["listPolicies"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1094,6 +1144,10 @@ export interface components {
             updates: components["schemas"]["Update"][];
             fixes?: components["schemas"]["EffectCounts"];
             introduces?: components["schemas"]["EffectCounts"];
+            /** @description The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it. */
+            tier?: components["schemas"]["PolicyTier"];
+            /** @description What released it under the plan in force when it opened; absent when no plan covered it. */
+            released_by?: components["schemas"]["ReleasedBy"];
         };
         /** @description A pull request with its timeline and, with effects on, the advisories its updates fix and introduce. */
         PullRequestDetail: components["schemas"]["PullRequest"] & {
@@ -1705,6 +1759,141 @@ export interface components {
             policy: boolean;
             /** @description Update assessment (DESIGN-0011). */
             assessment: boolean;
+        };
+        /**
+         * @description Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+         * @example critical
+         */
+        PolicyTier: string;
+        /**
+         * @description Open enum: policy, tick, renovate-alert, none (DESIGN-0010).
+         * @example policy
+         */
+        ReleasedBy: string;
+        /** @description One configured security policy (boopd.hcl security_policy). */
+        Policy: {
+            /** @example default */
+            name: string;
+            /**
+             * @description Open enum: off, annotate, prioritize, gate.
+             * @example gate
+             */
+            mode: string;
+            /**
+             * @description Open enum: keep, disable.
+             * @example disable
+             */
+            renovate_alerts: string;
+            slots: number;
+            reserved_routine: number;
+            overflow: number;
+            min_tier: components["schemas"]["PolicyTier"];
+            /** Format: double */
+            epss_promote: number;
+            introduces_demote: boolean;
+            /** Format: int64 */
+            max_findings_age_seconds: number;
+            /** Format: int64 */
+            max_db_age_seconds: number;
+        };
+        /** @description A configured policy with how many repositories in scope it covers. */
+        PolicySummary: components["schemas"]["Policy"] & {
+            /** @description Onboarded repositories in the caller's scope the policy resolves for. */
+            repositories: number;
+        };
+        /** @description A repository with its resolved policy and its newest plan. */
+        PolicyRepository: {
+            /** Format: int64 */
+            repo_id: number;
+            owner: string;
+            slug: string;
+            /** @description The policy boopd.hcl resolves for the repository; null for none. */
+            policy: string | null;
+            /**
+             * Format: date-time
+             * @description When the newest plan was recorded; absent for none.
+             */
+            planned_at?: string;
+            /** @description The policy the newest plan was made under. */
+            planned_policy?: string;
+            /** @description The newest plan's policy mode. Open enum: prioritize, gate. */
+            mode?: string;
+            /** @description The mode the run took. Open enum: annotate, prioritize, gate. */
+            effective_mode?: string;
+            /** @description Why the run fell back to annotate. Open enum: store-unreachable, findings-stale, db-stale, rule-cap. */
+            fallback_reason?: string;
+            /** @description Why a gate policy ran as prioritize: the repository's own config sets dependencyDashboardApproval. Open enum: top-level, package-rule. */
+            not_enforced?: string;
+            slots?: number;
+            /** @description Under gate, open pull requests plus the branches the plan released. */
+            slots_in_use?: number;
+            /** @description Under gate, how many updates the plan held. */
+            held?: number;
+        };
+        /** @description The configured policies and a page of repositories. */
+        PolicyList: {
+            policies: components["schemas"]["PolicySummary"][];
+            /** @description default_security_policy; absent when unset. */
+            default_policy?: string;
+            items: components["schemas"]["PolicyRepository"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description One branch of a plan, released or held. */
+        PolicyEntry: {
+            /** @example renovate/golang.org-x-crypto-0.x */
+            branch: string;
+            tier: components["schemas"]["PolicyTier"];
+            /** @description The advisories that set the tier, most severe first. */
+            advisories?: string[];
+            /** @description How a released branch was released. Open enum: open, slot, overflow, priority. */
+            via?: string;
+            /** @description Why a held branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher. */
+            reason?: string;
+            /** @description How many wait ahead of a held branch in its tier. */
+            ahead?: number;
+        };
+        /** @description The newest plan PlanRun recorded for a repository (policy.planned). */
+        PolicyPlan: {
+            /** Format: date-time */
+            planned_at: string;
+            /** @description The RepoWorkflow run that planned it. */
+            run_id: string;
+            policy: string;
+            /** @description Open enum: prioritize, gate. */
+            mode: string;
+            /** @description Open enum: annotate, prioritize, gate. */
+            effective_mode: string;
+            /** @description Open enum: store-unreachable, findings-stale, db-stale, rule-cap; absent when the policy applied. */
+            fallback_reason?: string;
+            /** @description Open enum: top-level, package-rule; absent when the gate applied or the mode is not gate. */
+            not_enforced?: string;
+            slots: number;
+            reserved: number;
+            overflow: number;
+            /** @description Branches with an open pull request. */
+            open: number;
+            /** @description Of those, the ones at a security tier or raised by Renovate's alerts. */
+            open_security: number;
+            /** @description Slots left after the plan. */
+            free: number;
+            /** @description The release set, or under prioritize the prioritized branches. */
+            released: components["schemas"]["PolicyEntry"][];
+            /** @description The held queue in rank order, at most 100 entries. */
+            held: components["schemas"]["PolicyEntry"][];
+            /** @description Every held branch, beyond the 100 listed. */
+            held_total: number;
+            /** @description Pull requests opened since the previous gate plan that nothing released. */
+            unplanned: string[];
+        };
+        /** @description A repository's resolved policy and its newest plan. */
+        RepositoryPolicy: {
+            /** Format: int64 */
+            repo_id: number;
+            slug: string;
+            /** @description The policy boopd.hcl resolves for the repository, with its settings; null for none. */
+            policy: components["schemas"]["Policy"] | null;
+            /** @description The newest plan; null until one is recorded. */
+            plan: components["schemas"]["PolicyPlan"] | null;
         };
         /**
          * @description Open enum: critical, high, medium, low, unknown.
@@ -2552,6 +2741,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getRepositoryPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The resolved policy and the newest plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
     recheckRepository: {
         parameters: {
             query?: never;
@@ -2669,6 +2885,10 @@ export interface operations {
                 fixes_severity?: components["schemas"]["Severity"];
                 /** @description Only pull requests that do (true) or do not (false) introduce an advisory. */
                 introduces?: boolean;
+                /** @description Only pull requests a security policy released at this tier (DESIGN-0010). */
+                tier?: components["schemas"]["PolicyTier"];
+                /** @description Only pull requests released this way (DESIGN-0010). */
+                released_by?: components["schemas"]["ReleasedBy"];
                 /** @description opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened. */
                 sort?: "opened" | "severity";
                 /** @description The next_cursor of the previous page. */
@@ -3261,6 +3481,37 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPolicies: {
+        parameters: {
+            query?: {
+                /** @description Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404. */
+                owner?: components["parameters"]["Owner"];
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies and a page of repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Error"];
         };
     };

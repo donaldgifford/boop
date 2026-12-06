@@ -191,7 +191,8 @@ SELECT p.repo_id, r.owner, r.slug, p.number, p.branch, p.state, p.title, p.label
        p.opened_at, p.merged_at, p.closed_at, p.gh_updated_at,
        coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at,
        (CASE WHEN @by_severity::boolean THEN -fx.fix_rank ELSE 0 END)::int AS sort_rank,
-       (CASE WHEN @by_severity::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count
+       (CASE WHEN @by_severity::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count,
+       p.tier, p.released_by
 FROM pull_requests p
 JOIN repositories r ON r.id = p.repo_id
 CROSS JOIN LATERAL (
@@ -225,6 +226,8 @@ WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
   AND (sqlc.narg(introduces)::boolean IS NULL OR EXISTS (
         SELECT 1 FROM update_effects e
         WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'introduces') = sqlc.narg(introduces)::boolean)
+  AND (sqlc.narg(tier)::text IS NULL OR p.tier = sqlc.narg(tier)::text)
+  AND (sqlc.narg(released_by)::text IS NULL OR p.released_by = sqlc.narg(released_by)::text)
   AND (sqlc.narg(after_at)::timestamptz IS NULL OR
        ((CASE WHEN @by_severity::boolean THEN -fx.fix_rank ELSE 0 END),
         (CASE WHEN @by_severity::boolean THEN -fx.fix_count ELSE 0 END),

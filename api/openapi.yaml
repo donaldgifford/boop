@@ -413,6 +413,36 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /repositories/{id}/policy:
+    get:
+      operationId: getRepositoryPolicy
+      summary: The repository's security policy and its newest plan.
+      description: |
+        The policy boopd.hcl resolves for the repository (the most
+        specific policy_rule, else default_security_policy), and the
+        newest plan PlanRun recorded under it (DESIGN-0010 § Explaining a
+        decision): the slots, the release set, the held queue with each
+        entry's position in its tier, and any fallback or not-enforced
+        reason. policy is null when no policy covers the repository;
+        plan is null until a plan is recorded.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/RepositoryID"
+      responses:
+        "200":
+          description: The resolved policy and the newest plan.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositoryPolicy"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /repositories/{id}/recheck:
     post:
       operationId: recheckRepository
@@ -549,6 +579,16 @@ paths:
           description: Only pull requests that do (true) or do not (false) introduce an advisory.
           schema:
             type: boolean
+        - name: tier
+          in: query
+          description: Only pull requests a security policy released at this tier (DESIGN-0010).
+          schema:
+            $ref: "#/components/schemas/PolicyTier"
+        - name: released_by
+          in: query
+          description: Only pull requests released this way (DESIGN-0010).
+          schema:
+            $ref: "#/components/schemas/ReleasedBy"
         - name: sort
           in: query
           description: "opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened."
@@ -1201,6 +1241,36 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+  /policies:
+    get:
+      operationId: listPolicies
+      summary: The configured security policies and the repositories under them.
+      description: |
+        Every security_policy in boopd.hcl, in its order, with its
+        settings and how many onboarded repositories in the caller's
+        scope it covers; and a page of those repositories by slug, each
+        with its resolved policy and its newest plan's mode, slots in use
+        and any fallback reason (DESIGN-0010, DESIGN-0013 § Policy).
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The policies and a page of repositories.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PolicyList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
   /capabilities:
@@ -1977,6 +2047,12 @@ components:
           $ref: "#/components/schemas/EffectCounts"
         introduces:
           $ref: "#/components/schemas/EffectCounts"
+        tier:
+          description: The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it.
+          $ref: "#/components/schemas/PolicyTier"
+        released_by:
+          description: What released it under the plan in force when it opened; absent when no plan covered it.
+          $ref: "#/components/schemas/ReleasedBy"
     PullRequestDetail:
       description: A pull request with its timeline and, with effects on, the advisories its updates fix and introduce.
       allOf:
@@ -3008,6 +3084,223 @@ components:
         assessment:
           type: boolean
           description: Update assessment (DESIGN-0011).
+    PolicyTier:
+      description: "Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers)."
+      type: string
+      examples: [critical]
+    ReleasedBy:
+      description: "Open enum: policy, tick, renovate-alert, none (DESIGN-0010)."
+      type: string
+      examples: [policy]
+    Policy:
+      description: One configured security policy (boopd.hcl security_policy).
+      type: object
+      required: [name, mode, renovate_alerts, slots, reserved_routine, overflow, min_tier, epss_promote, introduces_demote, max_findings_age_seconds, max_db_age_seconds]
+      properties:
+        name:
+          type: string
+          examples: [default]
+        mode:
+          type: string
+          description: "Open enum: off, annotate, prioritize, gate."
+          examples: [gate]
+        renovate_alerts:
+          type: string
+          description: "Open enum: keep, disable."
+          examples: [disable]
+        slots:
+          type: integer
+        reserved_routine:
+          type: integer
+        overflow:
+          type: integer
+        min_tier:
+          $ref: "#/components/schemas/PolicyTier"
+        epss_promote:
+          type: number
+          format: double
+        introduces_demote:
+          type: boolean
+        max_findings_age_seconds:
+          type: integer
+          format: int64
+        max_db_age_seconds:
+          type: integer
+          format: int64
+    PolicySummary:
+      description: A configured policy with how many repositories in scope it covers.
+      allOf:
+        - $ref: "#/components/schemas/Policy"
+        - type: object
+          required: [repositories]
+          properties:
+            repositories:
+              type: integer
+              description: Onboarded repositories in the caller's scope the policy resolves for.
+    PolicyRepository:
+      description: A repository with its resolved policy and its newest plan.
+      type: object
+      required: [repo_id, owner, slug, policy]
+      properties:
+        repo_id:
+          type: integer
+          format: int64
+        owner:
+          type: string
+        slug:
+          type: string
+        policy:
+          type: [string, "null"]
+          description: The policy boopd.hcl resolves for the repository; null for none.
+        planned_at:
+          type: string
+          format: date-time
+          description: When the newest plan was recorded; absent for none.
+        planned_policy:
+          type: string
+          description: The policy the newest plan was made under.
+        mode:
+          type: string
+          description: "The newest plan's policy mode. Open enum: prioritize, gate."
+        effective_mode:
+          type: string
+          description: "The mode the run took. Open enum: annotate, prioritize, gate."
+        fallback_reason:
+          type: string
+          description: "Why the run fell back to annotate. Open enum: store-unreachable, findings-stale, db-stale, rule-cap."
+        not_enforced:
+          type: string
+          description: "Why a gate policy ran as prioritize: the repository's own config sets dependencyDashboardApproval. Open enum: top-level, package-rule."
+        slots:
+          type: integer
+        slots_in_use:
+          type: integer
+          description: Under gate, open pull requests plus the branches the plan released.
+        held:
+          type: integer
+          description: Under gate, how many updates the plan held.
+    PolicyList:
+      description: The configured policies and a page of repositories.
+      type: object
+      required: [policies, items, next_cursor]
+      properties:
+        policies:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/PolicySummary"
+        default_policy:
+          type: string
+          description: default_security_policy; absent when unset.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PolicyRepository"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+    PolicyEntry:
+      description: One branch of a plan, released or held.
+      type: object
+      required: [branch, tier]
+      properties:
+        branch:
+          type: string
+          examples: [renovate/golang.org-x-crypto-0.x]
+        tier:
+          $ref: "#/components/schemas/PolicyTier"
+        advisories:
+          type: array
+          description: The advisories that set the tier, most severe first.
+          items:
+            type: string
+        via:
+          type: string
+          description: "How a released branch was released. Open enum: open, slot, overflow, priority."
+        reason:
+          type: string
+          description: "Why a held branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher."
+        ahead:
+          type: integer
+          description: How many wait ahead of a held branch in its tier.
+    PolicyPlan:
+      description: The newest plan PlanRun recorded for a repository (policy.planned).
+      type: object
+      required: [planned_at, run_id, policy, mode, effective_mode, slots, reserved, overflow, open, open_security, free, released, held, held_total, unplanned]
+      properties:
+        planned_at:
+          type: string
+          format: date-time
+        run_id:
+          type: string
+          description: The RepoWorkflow run that planned it.
+        policy:
+          type: string
+        mode:
+          type: string
+          description: "Open enum: prioritize, gate."
+        effective_mode:
+          type: string
+          description: "Open enum: annotate, prioritize, gate."
+        fallback_reason:
+          type: string
+          description: "Open enum: store-unreachable, findings-stale, db-stale, rule-cap; absent when the policy applied."
+        not_enforced:
+          type: string
+          description: "Open enum: top-level, package-rule; absent when the gate applied or the mode is not gate."
+        slots:
+          type: integer
+        reserved:
+          type: integer
+        overflow:
+          type: integer
+        open:
+          type: integer
+          description: Branches with an open pull request.
+        open_security:
+          type: integer
+          description: Of those, the ones at a security tier or raised by Renovate's alerts.
+        free:
+          type: integer
+          description: Slots left after the plan.
+        released:
+          type: array
+          description: The release set, or under prioritize the prioritized branches.
+          items:
+            $ref: "#/components/schemas/PolicyEntry"
+        held:
+          type: array
+          description: The held queue in rank order, at most 100 entries.
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/PolicyEntry"
+        held_total:
+          type: integer
+          description: Every held branch, beyond the 100 listed.
+        unplanned:
+          type: array
+          description: Pull requests opened since the previous gate plan that nothing released.
+          items:
+            type: string
+    RepositoryPolicy:
+      description: A repository's resolved policy and its newest plan.
+      type: object
+      required: [repo_id, slug, policy, plan]
+      properties:
+        repo_id:
+          type: integer
+          format: int64
+        slug:
+          type: string
+        policy:
+          description: The policy boopd.hcl resolves for the repository, with its settings; null for none.
+          oneOf:
+            - $ref: "#/components/schemas/Policy"
+            - type: "null"
+        plan:
+          description: The newest plan; null until one is recorded.
+          oneOf:
+            - $ref: "#/components/schemas/PolicyPlan"
+            - type: "null"
     Severity:
       description: "Open enum: critical, high, medium, low, unknown."
       type: string

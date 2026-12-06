@@ -809,7 +809,8 @@ SELECT p.repo_id, r.owner, r.slug, p.number, p.branch, p.state, p.title, p.label
        p.opened_at, p.merged_at, p.closed_at, p.gh_updated_at,
        coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at,
        (CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END)::int AS sort_rank,
-       (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count
+       (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count,
+       p.tier, p.released_by
 FROM pull_requests p
 JOIN repositories r ON r.id = p.repo_id
 CROSS JOIN LATERAL (
@@ -843,14 +844,16 @@ WHERE ($2::boolean OR lower(r.owner) = ANY($3::text[]))
   AND ($16::boolean IS NULL OR EXISTS (
         SELECT 1 FROM update_effects e
         WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'introduces') = $16::boolean)
-  AND ($17::timestamptz IS NULL OR
+  AND ($17::text IS NULL OR p.tier = $17::text)
+  AND ($18::text IS NULL OR p.released_by = $18::text)
+  AND ($19::timestamptz IS NULL OR
        ((CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END),
         (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END),
         coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
-       ($18::int, $19::int,
-        $17::timestamptz, $20::bigint, $21::int))
+       ($20::int, $21::int,
+        $19::timestamptz, $22::bigint, $23::int))
 ORDER BY 16, 17, coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
-LIMIT $22
+LIMIT $24
 `
 
 type ListPullRequestsParams struct {
@@ -870,6 +873,8 @@ type ListPullRequestsParams struct {
 	PurlBase     *string
 	FixesRank    *int32
 	Introduces   *bool
+	Tier         *string
+	ReleasedBy   *string
 	AfterAt      *time.Time
 	AfterRank    *int32
 	AfterCount   *int32
@@ -896,6 +901,8 @@ type ListPullRequestsRow struct {
 	SortAt      time.Time
 	SortRank    int32
 	SortCount   int32
+	Tier        *string
+	ReleasedBy  *string
 }
 
 // Pull requests, oldest opened first (GitHub's updated_at when never
@@ -921,6 +928,8 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 		arg.PurlBase,
 		arg.FixesRank,
 		arg.Introduces,
+		arg.Tier,
+		arg.ReleasedBy,
 		arg.AfterAt,
 		arg.AfterRank,
 		arg.AfterCount,
@@ -953,6 +962,8 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 			&i.SortAt,
 			&i.SortRank,
 			&i.SortCount,
+			&i.Tier,
+			&i.ReleasedBy,
 		); err != nil {
 			return nil, err
 		}

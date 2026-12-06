@@ -26,6 +26,7 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/donaldgifford/boop/internal/api"
 	"github.com/donaldgifford/boop/internal/api/gen"
@@ -146,6 +147,7 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 			Capabilities:       caps,
 			Scanners:           apiScanners(cfg),
 			Sources:            apiSources(cfg),
+			Policies:           apiPolicies(cfg),
 			Logger:             log,
 			Metrics:            metrics,
 		},
@@ -205,6 +207,31 @@ func apiSources(cfg *config.Config) []api.Source {
 	out := make([]api.Source, 0, len(cfg.Sources))
 	for _, s := range cfg.Sources {
 		out = append(out, api.Source{Name: s.Name, Adapter: s.Adapter, Mode: s.Mode, Every: s.Every, StaleAfter: s.StaleAfter})
+	}
+	return out
+}
+
+// apiPolicies are the security policies /policies and
+// /repositories/{id}/policy report, resolved as the worker resolves them.
+func apiPolicies(cfg *config.Config) api.Policies {
+	out := api.Policies{Default: cfg.DefaultPolicy}
+	if len(cfg.Policies) == 0 {
+		return out
+	}
+	for _, p := range cfg.Policies {
+		out.Items = append(out.Items, gen.Policy{
+			Name: p.Name, Mode: string(p.Mode), RenovateAlerts: p.RenovateAlerts,
+			Slots: p.Settings.Slots, ReservedRoutine: p.Settings.ReservedRoutine, Overflow: p.Settings.Overflow,
+			MinTier: p.Settings.MinTier.String(), EpssPromote: p.Settings.EPSSPromote,
+			IntroducesDemote:      p.Settings.IntroducesDemote,
+			MaxFindingsAgeSeconds: int64(p.MaxFindingsAge / time.Second), MaxDbAgeSeconds: int64(p.MaxDBAge / time.Second),
+		})
+	}
+	out.Resolve = func(slug string) string {
+		if p := cfg.PolicyFor(slug); p != nil {
+			return p.Name
+		}
+		return ""
 	}
 	return out
 }

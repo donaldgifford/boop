@@ -357,3 +357,28 @@ func (s *Store) LatestPolicyPlan(ctx context.Context, repoID int64) (*PlanRecord
 	}
 	return out, nil
 }
+
+// PolicyRepositories runs PolicyRepositories within scope, which
+// replaces p's own: the onboarded repositories by slug with their newest
+// plans, for /policies.
+func (s *Store) PolicyRepositories(
+	ctx context.Context, scope Scope, p *db.PolicyRepositoriesParams,
+) ([]db.PolicyRepositoriesRow, error) {
+	q := *p
+	q.AllOwners, q.Owners = scope.All, scope.owners()
+	rows, err := db.New(s.pool).PolicyRepositories(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("list policy repositories: %w", err)
+	}
+	return rows, nil
+}
+
+// RepositorySlugs are the slugs of the onboarded repositories in scope,
+// for counting what each policy covers.
+func (s *Store) RepositorySlugs(ctx context.Context, scope Scope) ([]string, error) {
+	slugs, err := db.New(s.pool).RepositorySlugs(ctx, db.RepositorySlugsParams{AllOwners: scope.All, Owners: scope.owners()})
+	if err != nil {
+		return nil, fmt.Errorf("list repository slugs: %w", err)
+	}
+	return slugs, nil
+}

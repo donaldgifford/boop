@@ -524,7 +524,7 @@ func (s *server) ListPullRequests(
 		Manager: nonEmpty(p.Manager), UpdateType: nonEmpty(p.UpdateType),
 		PurlExact: m.exact, PurlBase: m.base, PurlPrefix: m.prefix, Lim: limit + 1,
 		BySeverity: p.Sort != nil && *p.Sort == gen.ListPullRequestsParamsSortSeverity, Introduces: p.Introduces,
-		FixesRank: fixesRank(p.FixesSeverity),
+		FixesRank: fixesRank(p.FixesSeverity), Tier: nonEmpty(p.Tier), ReleasedBy: nonEmpty(p.ReleasedBy),
 	}
 	if p.OlderThan != nil {
 		before := s.opts.Now().Add(-time.Duration(*p.OlderThan) * 24 * time.Hour)

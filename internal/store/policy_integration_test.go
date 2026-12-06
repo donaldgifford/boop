@@ -19,13 +19,34 @@ limitations under the License.
 package store_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/policy"
 	"github.com/donaldgifford/boop/internal/store"
+	"github.com/donaldgifford/boop/internal/store/storetest"
 )
+
+// policyKindCases is policy.planned's apply case. Each plan is its own
+// row, so the view is the newer plan's: an older plan recorded late
+// adds its own row and leaves the newer one as it was.
+func policyKindCases() []kindCase {
+	const repo = 320
+	planned := func(key string, at time.Time, mode string) store.Event {
+		return ev(store.KindPolicyPlanned, key, at, repo, &store.PolicyPlanned{
+			V: 1, RunID: key, Policy: "gated", Mode: "gate", EffectiveMode: mode,
+		})
+	}
+	return []kindCase{{
+		name: "policy.planned", role: storetest.RoleWorker,
+		newer: planned("pp/new", newerAt, "gate"),
+		older: planned("pp/old", olderAt, "annotate"),
+		views: []view{{"policy_plans", fmt.Sprintf("repo_id = %d AND planned_at = '%s'", repo, newerAt.Format(time.RFC3339Nano))}},
+		want:  `"effective_mode": "gate"`,
+	}}
+}
 
 // prRelease reads a pull request's tier and released_by.
 func prRelease(t *testing.T, f *effectFixture, repo int64, number int) (tier, by *string) {

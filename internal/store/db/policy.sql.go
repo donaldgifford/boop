@@ -83,74 +83,6 @@ func (q *Queries) LatestPolicyPlan(ctx context.Context, repoID int64) (PolicyPla
 	return i, err
 }
 
-const latestPolicyPlans = `-- name: LatestPolicyPlans :many
-SELECT DISTINCT ON (pp.repo_id) pp.repo_id, r.owner, r.slug, pp.planned_at, pp.policy, pp.mode,
-       pp.effective_mode, pp.fallback_reason, pp.not_enforced, pp.slots, pp.overflow, pp.open, pp.free,
-       pp.held_total
-FROM policy_plans pp
-JOIN repositories r ON r.id = pp.repo_id
-WHERE ($1::boolean OR lower(r.owner) = ANY($2::text[]))
-ORDER BY pp.repo_id, pp.planned_at DESC
-`
-
-type LatestPolicyPlansParams struct {
-	AllOwners bool
-	Owners    []string
-}
-
-type LatestPolicyPlansRow struct {
-	RepoID         int64
-	Owner          string
-	Slug           string
-	PlannedAt      time.Time
-	Policy         string
-	Mode           string
-	EffectiveMode  string
-	FallbackReason string
-	NotEnforced    string
-	Slots          int32
-	Overflow       int32
-	Open           int32
-	Free           int32
-	HeldTotal      int32
-}
-
-// The newest plan of every repository in scope, for /policies.
-func (q *Queries) LatestPolicyPlans(ctx context.Context, arg LatestPolicyPlansParams) ([]LatestPolicyPlansRow, error) {
-	rows, err := q.db.Query(ctx, latestPolicyPlans, arg.AllOwners, arg.Owners)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []LatestPolicyPlansRow
-	for rows.Next() {
-		var i LatestPolicyPlansRow
-		if err := rows.Scan(
-			&i.RepoID,
-			&i.Owner,
-			&i.Slug,
-			&i.PlannedAt,
-			&i.Policy,
-			&i.Mode,
-			&i.EffectiveMode,
-			&i.FallbackReason,
-			&i.NotEnforced,
-			&i.Slots,
-			&i.Overflow,
-			&i.Open,
-			&i.Free,
-			&i.HeldTotal,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const policyDashboardSeen = `-- name: PolicyDashboardSeen :many
 SELECT branch, min(first_seen_at)::timestamptz AS first_seen_at
 FROM dashboard_items
@@ -348,6 +280,100 @@ func (q *Queries) PolicyPullRequests(ctx context.Context, repoID int64) ([]Polic
 	return items, nil
 }
 
+const policyRepositories = `-- name: PolicyRepositories :many
+SELECT r.id, r.owner, r.slug, r.state, lower(r.slug)::text AS sort_slug,
+       (pp.repo_id IS NOT NULL)::boolean AS planned,
+       coalesce(pp.planned_at, 'epoch'::timestamptz)::timestamptz AS planned_at,
+       coalesce(pp.policy, '')::text AS policy, coalesce(pp.mode, '')::text AS mode,
+       coalesce(pp.effective_mode, '')::text AS effective_mode,
+       coalesce(pp.fallback_reason, '')::text AS fallback_reason,
+       coalesce(pp.not_enforced, '')::text AS not_enforced,
+       coalesce(pp.slots, 0)::int AS slots, coalesce(pp.free, 0)::int AS free,
+       coalesce(pp.held_total, 0)::int AS held_total,
+       coalesce(jsonb_array_length(pp.released), 0)::int AS released
+FROM repositories r
+LEFT JOIN LATERAL (
+    SELECT x.repo_id, x.planned_at, x.run_id, x.policy, x.mode, x.effective_mode, x.fallback_reason, x.not_enforced, x.slots, x.reserved, x.overflow, x.open, x.open_security, x.free, x.released, x.held, x.held_total, x.unplanned FROM policy_plans x WHERE x.repo_id = r.id ORDER BY x.planned_at DESC LIMIT 1
+) pp ON true
+WHERE ($1::boolean OR lower(r.owner) = ANY($2::text[])) AND r.offboarded_at IS NULL
+  AND ($3::text IS NULL OR
+       (lower(r.slug), r.id) > ($3::text, $4::bigint))
+ORDER BY lower(r.slug), r.id
+LIMIT $5
+`
+
+type PolicyRepositoriesParams struct {
+	AllOwners bool
+	Owners    []string
+	AfterSlug *string
+	AfterID   *int64
+	Lim       int32
+}
+
+type PolicyRepositoriesRow struct {
+	ID             int64
+	Owner          string
+	Slug           string
+	State          string
+	SortSlug       string
+	Planned        bool
+	PlannedAt      time.Time
+	Policy         string
+	Mode           string
+	EffectiveMode  string
+	FallbackReason string
+	NotEnforced    string
+	Slots          int32
+	Free           int32
+	HeldTotal      int32
+	Released       int32
+}
+
+// Onboarded repositories in scope by lower(slug), id, each with its
+// newest plan, for /policies; planned is false for one never planned.
+func (q *Queries) PolicyRepositories(ctx context.Context, arg PolicyRepositoriesParams) ([]PolicyRepositoriesRow, error) {
+	rows, err := q.db.Query(ctx, policyRepositories,
+		arg.AllOwners,
+		arg.Owners,
+		arg.AfterSlug,
+		arg.AfterID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PolicyRepositoriesRow
+	for rows.Next() {
+		var i PolicyRepositoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Owner,
+			&i.Slug,
+			&i.State,
+			&i.SortSlug,
+			&i.Planned,
+			&i.PlannedAt,
+			&i.Policy,
+			&i.Mode,
+			&i.EffectiveMode,
+			&i.FallbackReason,
+			&i.NotEnforced,
+			&i.Slots,
+			&i.Free,
+			&i.HeldTotal,
+			&i.Released,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pullRequestsOpenedSince = `-- name: PullRequestsOpenedSince :many
 SELECT number, branch, coalesce(opened_at, gh_updated_at)::timestamptz AS opened_at
 FROM pull_requests
@@ -381,6 +407,40 @@ func (q *Queries) PullRequestsOpenedSince(ctx context.Context, arg PullRequestsO
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const repositorySlugs = `-- name: RepositorySlugs :many
+SELECT r.slug
+FROM repositories r
+WHERE ($1::boolean OR lower(r.owner) = ANY($2::text[])) AND r.offboarded_at IS NULL
+ORDER BY r.id
+`
+
+type RepositorySlugsParams struct {
+	AllOwners bool
+	Owners    []string
+}
+
+// The slugs of the onboarded repositories in scope, for counting what
+// each policy covers.
+func (q *Queries) RepositorySlugs(ctx context.Context, arg RepositorySlugsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, repositorySlugs, arg.AllOwners, arg.Owners)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err != nil {
+			return nil, err
+		}
+		items = append(items, slug)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
