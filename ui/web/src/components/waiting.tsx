@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
 import { daysSince } from "../lib/format";
+import { Fixes, Introduces, itemEffect } from "./effects";
 import type { ListState } from "./ListCard";
 
 type Item = Schemas["DashboardItem"];
@@ -51,8 +52,9 @@ export function dashboardURL(slug: string, url?: string | null): string {
 
 // WaitingSections is a page of Dependency Dashboard items, one card per
 // section. showRepo adds the repository to each row (the estate-wide
-// page); a repository's own tab leaves it out.
-export function WaitingSections({ list, showRepo }: { list: ListState<Item>; showRepo: boolean }) {
+// page); a repository's own tab leaves it out. effects adds what each
+// held branch fixes (DESIGN-0013 § Waiting).
+export function WaitingSections({ list, showRepo, effects = false }: { list: ListState<Item>; showRepo: boolean; effects?: boolean }) {
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (list.isPending) return <InlineLoading />;
   if (list.items.length === 0) return <InlineEmpty>Nothing is waiting on a Dependency Dashboard.</InlineEmpty>;
@@ -70,7 +72,7 @@ export function WaitingSections({ list, showRepo }: { list: ListState<Item>; sho
           <CardContent>
             <List>
               {s.items.map((it) => (
-                <WaitingRow key={`${it.repo_id}:${it.marker}:${it.branch}`} item={it} showRepo={showRepo} />
+                <WaitingRow key={`${it.repo_id}:${it.marker}:${it.branch}`} item={it} showRepo={showRepo} effects={effects} />
               ))}
             </List>
           </CardContent>
@@ -81,7 +83,7 @@ export function WaitingSections({ list, showRepo }: { list: ListState<Item>; sho
   );
 }
 
-function WaitingRow({ item, showRepo }: { item: Item; showRepo: boolean }) {
+function WaitingRow({ item, showRepo, effects }: { item: Item; showRepo: boolean; effects: boolean }) {
   const days = daysSince(item.first_seen_at);
   return (
     <ListRow
@@ -103,6 +105,7 @@ function WaitingRow({ item, showRepo }: { item: Item; showRepo: boolean }) {
       }
       trailing={
         <>
+          {effects ? <ItemFixes item={item} /> : null}
           {item.ticked_at ? (
             <Badge variant="success">
               ticked{item.ticked_by ? ` by ${item.ticked_by}` : ""}
@@ -114,5 +117,24 @@ function WaitingRow({ item, showRepo }: { item: Item; showRepo: boolean }) {
         </>
       }
     />
+  );
+}
+
+// ItemFixes is what a held branch fixes, labelled, and its introduces
+// mark; a dashboard-wide box shows nothing.
+function ItemFixes({ item }: { item: Item }) {
+  if (item.branch === "") return null;
+  const e = itemEffect(item);
+  if (!e.unknown && (e.fixes?.total ?? 0) === 0 && (e.introduces?.total ?? 0) === 0) return null;
+  return (
+    <span className="flex items-center gap-1.5 text-xs">
+      {e.unknown || (e.fixes?.total ?? 0) > 0 ? (
+        <>
+          <span className="text-muted-foreground">fixes</span>
+          <Fixes {...e} />
+        </>
+      ) : null}
+      <Introduces introduces={e.introduces} />
+    </span>
   );
 }

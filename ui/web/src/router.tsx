@@ -8,11 +8,14 @@ import { EstateView } from "./views/estate";
 import { FindingsView, parseFindingsSearch } from "./views/findings";
 import { DeliveriesView, parseDeliveriesSearch } from "./views/deliveries";
 import { EventsView, parseEventsSearch } from "./views/events";
+import { ImportsView, parseImportsSearch } from "./views/imports";
 import { PackagesView, PackageView } from "./views/packages";
 import { parseRepositoriesSearch, RepositoriesView } from "./views/repositories";
 import { parseRunsSearch, RunsView } from "./views/runs";
+import { parsePullSearch, PullView } from "./views/pull";
 import { parsePullsSearch, PullsView } from "./views/pulls";
 import { parseRepositorySearch, RepositoryView } from "./views/repository";
+import { SourcesView } from "./views/sources";
 import { StatusView } from "./views/status";
 import { parseWaitingSearch, WaitingView } from "./views/waiting";
 
@@ -32,6 +35,7 @@ const shellRoute = createRoute({
 
 const estateRoute = createRoute({ getParentRoute: () => shellRoute, path: "/", component: EstateView });
 const pullsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/pulls", validateSearch: parsePullsSearch, component: PullsView });
+const pullRoute = createRoute({ getParentRoute: () => shellRoute, path: "/pulls/$repo/$number", validateSearch: parsePullSearch, component: PullView });
 const repositoryRoute = createRoute({ getParentRoute: () => shellRoute, path: "/repositories/$id", validateSearch: parseRepositorySearch, component: RepositoryView });
 const waitingRoute = createRoute({ getParentRoute: () => shellRoute, path: "/waiting", validateSearch: parseWaitingSearch, component: WaitingView });
 const repositoriesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/repositories", validateSearch: parseRepositoriesSearch, component: RepositoriesView });
@@ -42,6 +46,8 @@ const advisoryRoute = createRoute({ getParentRoute: () => shellRoute, path: "/ad
 const runsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/runs", validateSearch: parseRunsSearch, component: RunsView });
 const eventsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/events", validateSearch: parseEventsSearch, component: EventsView });
 const deliveriesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/deliveries", validateSearch: parseDeliveriesSearch, component: DeliveriesView });
+const importsRoute = createRoute({ getParentRoute: () => shellRoute, path: "/imports", validateSearch: parseImportsSearch, component: ImportsView });
+const sourcesRoute = createRoute({ getParentRoute: () => shellRoute, path: "/sources", component: SourcesView });
 
 // Any other path is not found, inside the frame.
 const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$", component: NotFound });
@@ -50,7 +56,7 @@ const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$",
 // session will be asked for (DESIGN-0004).
 const statusRoute = createRoute({ getParentRoute: () => rootRoute, path: "/status", component: StatusView });
 
-export const routeTree = rootRoute.addChildren([shellRoute.addChildren([estateRoute, pullsRoute, waitingRoute, repositoriesRoute, repositoryRoute, packagesRoute, packageRoute, findingsRoute, advisoryRoute, runsRoute, eventsRoute, deliveriesRoute, notFoundRoute]), statusRoute]);
+export const routeTree = rootRoute.addChildren([shellRoute.addChildren([estateRoute, pullsRoute, pullRoute, waitingRoute, repositoriesRoute, repositoryRoute, packagesRoute, packageRoute, findingsRoute, advisoryRoute, runsRoute, eventsRoute, deliveriesRoute, importsRoute, sourcesRoute, notFoundRoute]), statusRoute]);
 
 export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultNotFoundComponent: NotFound });
 

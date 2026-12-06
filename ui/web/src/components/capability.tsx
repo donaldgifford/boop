@@ -4,6 +4,7 @@ import { IconShieldOff } from "@tabler/icons-react";
 import type { ReactNode } from "react";
 
 import { type Capability, noCapabilities, useCapabilitiesQuery } from "../api/queries";
+import { allows } from "../shell/nav";
 
 // SETTINGS name what turns each capability on, for a stale link's empty
 // state (DESIGN-0013 § Capabilities).
@@ -33,12 +34,12 @@ export function CapabilityOff({ capability }: { capability: Capability }) {
   );
 }
 
-// RequireCapability renders children when the capability is on, a
-// loading line while the capabilities are asked for, and CapabilityOff
-// otherwise (a failed ask counts as off).
-export function RequireCapability({ capability, children }: { capability: Capability; children: ReactNode }) {
+// RequireCapability renders children when the capability is on (any one
+// of a list), a loading line while the capabilities are asked for, and
+// CapabilityOff for the first otherwise (a failed ask counts as off).
+export function RequireCapability({ capability, children }: { capability: Capability | readonly [Capability, ...Capability[]]; children: ReactNode }) {
   const caps = useCapabilitiesQuery();
   if (caps.isPending) return <InlineLoading />;
-  if (!(caps.data ?? noCapabilities)[capability]) return <CapabilityOff capability={capability} />;
+  if (!allows(caps.data ?? noCapabilities, capability)) return <CapabilityOff capability={typeof capability === "string" ? capability : capability[0]} />;
   return <>{children}</>;
 }

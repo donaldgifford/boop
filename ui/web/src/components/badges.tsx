@@ -89,6 +89,13 @@ export function SourceBadge({ source, stale = false }: { source: string; stale?:
   return <Badge variant={stale ? variantOf(SOURCE_VARIANTS, "stale") : "muted"}>{stale ? `${source} stale` : source}</Badge>;
 }
 
+// StaleBadge marks a source, a finding's report or a database as stale.
+export const StaleBadge = () => <Badge variant={variantOf(SOURCE_VARIANTS, "stale")}>stale</Badge>;
+
+// IMPORT_OUTCOME_VARIANTS are an import's outcomes (DESIGN-0008).
+export const IMPORT_OUTCOME_VARIANTS: Readonly<Record<string, Variant>> = { applied: "success", rejected: "destructive" };
+export const ImportOutcomeBadge = ({ outcome }: { outcome: string }) => <MapBadge map={IMPORT_OUTCOME_VARIANTS} value={outcome} />;
+
 // KevBadge marks an advisory in CISA's known-exploited catalogue.
 export function KevBadge() {
   return (

@@ -1,15 +1,17 @@
+import { BarList } from "@donaldgifford/design-system/blocks/bar-list";
 import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
+import { List, ListRow } from "@donaldgifford/design-system/blocks/list-row";
 import { LoadMore } from "@donaldgifford/design-system/blocks/load-more";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { StatStrip } from "@donaldgifford/design-system/blocks/stat-strip";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Button } from "@donaldgifford/design-system/components/button";
-import { Card, CardContent } from "@donaldgifford/design-system/components/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
 import { Input } from "@donaldgifford/design-system/components/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@donaldgifford/design-system/components/tabs";
 import { isApiError } from "@donaldgifford/design-system/lib/errors";
@@ -34,20 +36,24 @@ import {
   useRepositoryEvents,
   useRepositoryRuns,
   useRepositoryScans,
+  useRepositorySecurity,
   useRescan,
 } from "../api/queries";
-import { StateBadge, stateVariant } from "../components/badges";
+import { BucketBadge, KevBadge, SeverityBadge, StateBadge, stateVariant } from "../components/badges";
 import { CapabilityOff } from "../components/capability";
+import { bucketLabel, BUCKETS, FixedBy, severityTally } from "../components/effects";
 import { EventTimeline } from "../components/events";
 import { ListCard } from "../components/ListCard";
 import { Endpoint, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { repositoryRunColumns } from "../components/runs";
+import { SeverityCounts, tally } from "../components/proposed/SeverityCounts";
 import { oneOf, text } from "../components/search";
+import { clip } from "../components/untrusted";
 import { dashboardURL, WaitingSections } from "../components/waiting";
 import { duration } from "../lib/format";
 import { prId, repositoryPullColumns } from "./pulls";
 
-const TABS = ["timeline", "runs", "pulls", "waiting", "dependencies", "scans", "config"] as const;
+const TABS = ["timeline", "security", "runs", "pulls", "waiting", "dependencies", "scans", "config"] as const;
 type Tab = (typeof TABS)[number];
 
 // SCOPES are a component's scope in the SBOM view.
@@ -128,6 +134,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
       <Tabs value={tab} onValueChange={(next) => void navigate({ to: ".", search: (prev: RepositorySearch) => ({ ...prev, tab: next === "timeline" ? undefined : (next as Tab) }) })}>
         <TabsList variant="line">
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          {caps.effects ? <TabsTrigger value="security">Security</TabsTrigger> : null}
           <TabsTrigger value="runs">Runs</TabsTrigger>
           <TabsTrigger value="pulls">Pull requests</TabsTrigger>
           <TabsTrigger value="waiting">Waiting</TabsTrigger>
@@ -138,6 +145,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
         <TabsContent value="timeline">
           <TimelineTab id={repo.id} live={live} />
         </TabsContent>
+        {tab === "security" ? <TabsContent value="security">{caps.effects ? <SecurityTab id={repo.id} /> : <CapabilityOff capability="effects" />}</TabsContent> : null}
         <TabsContent value="runs">
           <RunsTab id={repo.id} live={live} />
         </TabsContent>
@@ -145,7 +153,7 @@ function Repository({ repo }: { repo: Schemas["RepositoryDetail"] }) {
           <PullsTab id={repo.id} />
         </TabsContent>
         <TabsContent value="waiting">
-          <WaitingTab id={repo.id} />
+          <WaitingTab id={repo.id} effects={caps.effects} />
         </TabsContent>
         <TabsContent value="dependencies">{caps.findings ? <SecureDependenciesTab id={repo.id} /> : <DependenciesTab id={repo.id} />}</TabsContent>
         {tab === "scans" ? <TabsContent value="scans">{showScans(caps) ? <ScansTab list={scans} /> : <CapabilityOff capability="scans" />}</TabsContent> : null}
@@ -293,8 +301,111 @@ function PullsTab({ id }: { id: number }) {
   );
 }
 
-function WaitingTab({ id }: { id: number }) {
-  return <WaitingSections list={useDashboardItems({ repo: id })} showRepo={false} />;
+function WaitingTab({ id, effects }: { id: number; effects: boolean }) {
+  return <WaitingSections list={useDashboardItems({ repo: id })} showRepo={false} effects={effects} />;
+}
+
+// SecurityTab is the repository's open findings in the four buckets
+// (DESIGN-0013 § Repository): their counts as a bar list and each
+// bucket's most severe items, every one linking to the findings list.
+function SecurityTab({ id }: { id: number }) {
+  const sec = useRepositorySecurity(id);
+  if (sec.isError) return <ErrorState error={sec.error} onRetry={() => void sec.refetch()} />;
+  if (!sec.data) return <InlineLoading />;
+  const { buckets, computed_at, db_version } = sec.data;
+  const items = buckets.map((b) => ({
+    label: b.bucket,
+    value: b.counts.total,
+    sub: tally(severityTally(b.counts)).short || undefined,
+    render: () => (
+      <Link to="/findings" search={{ repo: id, bucket: b.bucket }} className="underline-offset-2 hover:underline">
+        {bucketLabel(b.bucket)}
+      </Link>
+    ),
+  }));
+  return (
+    <div className="grid gap-3">
+      <Card>
+        <CardHeader>
+          <CardTitle render={<h3 />}>Open findings by bucket</CardTitle>
+          <CardDescription>
+            {computed_at ? (
+              <>
+                where each open vulnerability's fix stands, computed <Time iso={computed_at} style="relative" />
+                {db_version ? (
+                  <>
+                    {" "}
+                    at database <span className="font-mono">{db_version}</span>
+                  </>
+                ) : null}
+              </>
+            ) : (
+              "not computed yet: buckets come with the first effects pass"
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <BarList items={items} share={false} label="Open findings by bucket" />
+        </CardContent>
+      </Card>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {buckets.map((b) => (
+          <BucketCard key={b.bucket} id={id} bucket={b} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BucketCard({ id, bucket }: { id: number; bucket: Schemas["SecurityBucket"] }) {
+  const about = BUCKETS.find((b) => b.key === bucket.bucket);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle render={<h3 />} className="flex items-center gap-2">
+          <BucketBadge bucket={bucket.bucket} />
+          <SeverityCounts counts={severityTally(bucket.counts)} />
+        </CardTitle>
+        {about ? <CardDescription>{about.description}</CardDescription> : null}
+      </CardHeader>
+      <CardContent>
+        {bucket.top.length === 0 ? (
+          <InlineEmpty>None.</InlineEmpty>
+        ) : (
+          <List>
+            {bucket.top.map((f) => (
+              <ListRow
+                key={f.id}
+                title={
+                  <Link to="/findings" search={{ repo: id, open: String(f.id) }} className="font-mono underline-offset-2 hover:underline">
+                    {clip(f.advisory_id ?? f.rule_id ?? f.title, 80)}
+                  </Link>
+                }
+                subtitle={
+                  <span className="font-mono">
+                    {clip(f.purl_base ?? f.purl ?? "", 200)}
+                    {f.version ? `@${clip(f.version, 60)}` : ""}
+                  </span>
+                }
+                trailing={
+                  <>
+                    <FixedBy f={f} />
+                    <SeverityBadge severity={f.severity} />
+                    {f.kev ? <KevBadge /> : null}
+                  </>
+                }
+              />
+            ))}
+          </List>
+        )}
+        {bucket.counts.total > bucket.top.length ? (
+          <Link to="/findings" search={{ repo: id, bucket: bucket.bucket }} className="mt-2 inline-block text-xs underline-offset-2 hover:underline">
+            All {bucket.counts.total} in Findings
+          </Link>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
 }
 
 const depHelper = dataTableColumns<Schemas["Dependency"]>();

@@ -1,5 +1,6 @@
 import type { Schemas } from "../api/client";
 import { UpdateTypeBadge } from "./badges";
+import { Fixes, Introduces, unknownReason } from "./effects";
 
 // UpdateRow is one branch update: package, from → to, type and purl.
 // boop's own (DESIGN-0004 § Independence): it is about Renovate updates.
@@ -14,6 +15,7 @@ export function UpdateRow({ update }: { update: Schemas["Update"] }) {
         <span className="text-muted-foreground">{update.from_version} →</span> {update.to_version}
       </div>
       {update.purl_to ? <div className="mt-1 truncate font-mono text-label text-muted-foreground">{update.purl_to}</div> : null}
+      {update.effect ? <UpdateEffect update={update} effect={update.effect} /> : null}
     </li>
   );
 }
@@ -28,5 +30,18 @@ export function UpdateSummary({ updates, fallback }: { updates: readonly Schemas
       {first.package_name} <span className="text-muted-foreground">{first.from_version} →</span> {first.to_version}
       {rest.length > 0 ? <span className="text-muted-foreground"> +{rest.length}</span> : null}
     </span>
+  );
+}
+
+// UpdateEffect is what one update fixes and introduces, with effects on
+// (DESIGN-0009).
+function UpdateEffect({ update, effect }: { update: Schemas["Update"]; effect: Schemas["UpdateEffect"] }) {
+  const unknown = effect.state !== "known";
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-muted-foreground">fixes</span>
+      <Fixes fixes={effect.fixes} unknown={unknown} reason={unknown ? unknownReason([update]) : undefined} empty="nothing known" />
+      <Introduces introduces={effect.introduces} />
+    </div>
   );
 }

@@ -5,10 +5,12 @@ import { Card, CardHeader, CardTitle } from "@donaldgifford/design-system/compon
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
-import { useDependencies, usePackages, useUpdates } from "../api/queries";
-import { UpdateTypeBadge } from "../components/badges";
+import { useCapabilities, useDependencies, useFindings, usePackages, useUpdates } from "../api/queries";
+import { BucketBadge, KevBadge, SeverityBadge, UpdateTypeBadge } from "../components/badges";
+import { FixedBy } from "../components/effects";
 import { ListCard } from "../components/ListCard";
 import { PageControls, type ScopeSearch } from "../components/PageControls";
+import { clip } from "../components/untrusted";
 
 const versions = (v: readonly string[]) => (v.length > 3 ? `${v.slice(0, 3).join(", ")} +${v.length - 3}` : v.join(", "));
 
@@ -84,9 +86,11 @@ export function PackageView() {
   const { purl } = useParams({ strict: false }) as { purl: string };
   const updates = useUpdates(purl);
   const deps = useDependencies(purl);
+  const caps = useCapabilities();
   return (
     <>
       <PageHeader title={<span className="font-mono">{purl}</span>} description="Pending updates and the repositories that use it" />
+      {caps.findings ? <PackageFindings purl={purl} effects={caps.effects} /> : null}
       <Card className="gap-0 py-0">
         <CardHeader className="py-3">
           <CardTitle>Pending updates</CardTitle>
@@ -112,6 +116,74 @@ export function PackageView() {
         noun="dependencies"
         getRowId={(d) => `${d.repo_id}:${d.package_file}:${d.package_name}`}
         empty={<InlineEmpty>No repository reports this package.</InlineEmpty>}
+      />
+    </>
+  );
+}
+
+type Finding = Schemas["Finding"];
+
+const findingHelper = dataTableColumns<Finding>();
+const findingColumnList = [
+  findingHelper.accessor((f) => f.slug ?? "", {
+    id: "repository",
+    header: "Repository",
+    cell: ({ row }) => (row.original.repo_id && row.original.slug ? repoLink({ repo_id: row.original.repo_id, slug: row.original.slug }) : <span className="text-muted-foreground">unattached</span>),
+  }),
+  findingHelper.accessor((f) => f.version ?? "", { id: "version", header: "Version", cell: ({ getValue }) => <span className="font-mono text-xs">{clip(getValue() || "—", 60)}</span> }),
+  findingHelper.accessor((f) => f.advisory_id ?? "", {
+    id: "advisory",
+    header: "Advisory",
+    cell: ({ row }) => (
+      <span className="flex items-center gap-1">
+        <SeverityBadge severity={row.original.severity} />
+        {row.original.advisory_id ? (
+          <Link to="/advisories/$id" params={{ id: row.original.advisory_id }} className="font-mono text-xs underline-offset-2 hover:underline">
+            {clip(row.original.advisory_id, 80)}
+          </Link>
+        ) : null}
+        {row.original.kev ? <KevBadge /> : null}
+      </span>
+    ),
+  }),
+];
+const findingColumns = findingHelper.columns(findingColumnList);
+// With effects on, the update that fixes each (DESIGN-0013 § Packages).
+const findingEffectColumns = findingHelper.columns([
+  ...findingColumnList,
+  findingHelper.accessor((f) => f.bucket ?? "", {
+    id: "fix",
+    header: "Fixed by",
+    cell: ({ row }) =>
+      row.original.bucket ? (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <BucketBadge bucket={row.original.bucket} />
+          <FixedBy f={row.original} />
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  }),
+]);
+
+// PackageFindings is the Findings card: the repositories this package's
+// open vulnerabilities are in, at which version, and what fixes each.
+function PackageFindings({ purl, effects }: { purl: string; effects: boolean }) {
+  const list = useFindings({ purl, kind: "vulnerability", state: "open" });
+  return (
+    <>
+      <Card className="gap-0 py-0">
+        <CardHeader className="py-3">
+          <CardTitle>Findings</CardTitle>
+        </CardHeader>
+      </Card>
+      <ListCard
+        list={list}
+        columns={effects ? findingEffectColumns : findingColumns}
+        label={`Open findings in ${purl}`}
+        noun="findings"
+        getRowId={(f) => String(f.id)}
+        empty={<InlineEmpty>No open findings in this package.</InlineEmpty>}
       />
     </>
   );
