@@ -222,6 +222,12 @@ boopd:
   securityPolicies: {}
   policyRules: []
   defaultSecurityPolicy: ""
+  # Update assessment (DESIGN-0011), rendered with security.enabled:
+  # `enabled` runs AssessWorkflow on boopd-scan (which needs
+  # scan.enabled) and adds each pull request's signals and outcome to
+  # the API. Off renders nothing.
+  assessment:
+    enabled: false
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and

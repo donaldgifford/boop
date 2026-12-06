@@ -282,6 +282,33 @@ tests:
           path: data["boopd.hcl"]
           pattern: '(?m)^(security_policy|policy_rule|default_security_policy)'
 
+  - it: renders the assessment block with security on
+    values: [values/security.yaml]
+    set:
+      boopd.assessment.enabled: true
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\nassessment \{\n  enabled = true\n\}'
+
+  - it: renders no assessment block by default
+    values: [values/security.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^assessment'
+
+  - it: renders no assessment block with security off
+    set:
+      boopd.assessment.enabled: true
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^assessment'
+
   - it: refuses an unknown policy mode
     values: [values/security.yaml]
     set:

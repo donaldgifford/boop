@@ -280,6 +280,14 @@ policy_rule {
 
 default_security_policy = {{ include "boopd.hclValue" . }}
 {{- end }}
+{{- with $c.assessment }}
+{{- if .enabled }}
+
+assessment {
+  enabled = true
+}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- with .Values.sandbox }}
 {{- if .enabled }}

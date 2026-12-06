@@ -910,6 +910,17 @@
           "type": "string",
           "description": "default_security_policy: the policy for a repository no rule matches; empty for none."
         },
+        "assessment": {
+          "type": "object",
+          "description": "Update assessment (DESIGN-0011), rendered with security.enabled.",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Runs AssessWorkflow on boopd-scan and adds the assessment to the API."
+            }
+          }
+        },
         "sources": {
           "type": "object",
           "description": "Import sources (DESIGN-0008), rendered with security.enabled.",
