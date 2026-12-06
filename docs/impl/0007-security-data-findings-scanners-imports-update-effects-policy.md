@@ -1937,19 +1937,86 @@ state. The pinned screenshots (`just ui-visual`) did not run.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 21.1 `test/e2e/scan_test.go`: a fixture repository with one
+- [x] 21.1 `test/e2e/scan_test.go`: a fixture repository with one
   known-vulnerable dependency, one planted fake secret and one
   misconfigured Terraform file gives three findings, and the secret's
   text is nowhere.
-- [ ] 21.2 `test/e2e/effects_test.go` and `policy_test.go`: the
+  Note (2026-12-06): `TestSecurity` installs the chart with security
+  on, Garage in the namespace as the bucket, and the stub scanner as
+  syft, trivy and grype. The fixture is the new `mixed` tree in
+  `internal/scan/testdata/trees.txtar` (minimist 1.2.5, an SSH rule
+  open to the world, and a `prod.env` with a token planted fresh each
+  run), recorded from the real scanners. The stub puts the scanned
+  file's secret line back into Trivy's redacted recording, so the test
+  shows boopd's own redaction. `Scan_FindingOfEachKind`: one scan Job,
+  no runner reading a Secret, an SBOM object and `sbom.stored`, and
+  after the match pass exactly one open vulnerability
+  (CVE-2021-44906, the canonical id of GHSA-xvch-5gv4-984h), one secret
+  and one misconfiguration. `Scan_SecretNowhere` searches every table
+  in the store and every object in the bucket for the token. On the
+  way: the scan worker crashlooped on the Redis secret, which its role
+  never mounts (`ForRole(RoleScan)` now drops the Redis settings, with
+  `TestScans_ForRoleRedis`); and the stub GitHub panicked on the
+  tarball redirect, which assumed an httptest server (it now uses the
+  request's host).
+- [x] 21.2 `test/e2e/effects_test.go` and `policy_test.go`: the
   scenarios of phases 12, 13 and 15 against the chart.
-- [ ] 21.3 `test/e2e/import_test.go`: a pushed SARIF document.
-- [ ] 21.4 `TestUI_Playwright`: the seeded store gains findings,
+  Note (2026-12-06): the stub Renovate's new `security` fixture
+  proposes minimist 1.2.5 to 1.2.6 (PR 12) and a pending
+  actions/checkout major. `Effects_FixedByOpenPR`: the effect pass
+  records `fixes` critical for minimist only, the finding is in
+  `fixed-by-open-pr`, and `/pull-requests` shows PR 12 with
+  `fixes.critical` 1. `Annotation_And_PolicyPlan`: an operator recheck
+  runs with a rule for minimist alone, carrying `security` and
+  `security:critical` and a note naming the advisory, and no rule for
+  the checkout major. The plan is `gate` with no fallback, releases
+  minimist (as open, so no release rule) and holds the checkout major.
+  `Effects_ClosedUnmerged`: after the pull request closes unmerged,
+  the finding is in `fix-not-proposed` at the next effect pass, here
+  started by an operator rescan. Closing the pull request does not ask
+  for a pass, and the stub Renovate's next run reports the same
+  updates, so that run does not ask for one either. Whether a pull
+  request's closing should ask for a pass is still open.
+  Blocked: 14.12's e2e with two fixture images in an in-cluster
+  registry, and the layer that expands past the limit. `fetch-image`
+  and `config validate` refuse cluster-local hosts by design, and no
+  test-only escape is built into shipped code. It needs a registry
+  behind a public name in the k3d network, or a decision to accept an
+  e2e build.
+  Blocked: 15.11's run against GitHub stays a person's check, like 7.9.
+- [x] 21.3 `test/e2e/import_test.go`: a pushed SARIF document.
+  Note (2026-12-06): `Import_PushedSARIF` posts a two-result SARIF
+  document to the `boopd-import-api` Service as the `ci` writer, whose
+  mock-OIDC token carries `repository_owner` for the repository's owner.
+  The answer is 202, the import is `applied`, and the repository has
+  two open findings from the `ci` source. Another owner's push is 403
+  and records no import. The mock issuer gained per-user claims for it
+  (`ui/server/testing/mock-issuer.ts`).
+- [x] 21.4 `TestUI_Playwright`: the seeded store gains findings,
   effects, a policy plan and an assessment; the four flows of
   DESIGN-0013 § Testing Strategy.
-- [ ] 21.5 `.github/workflows/ci.yml`: the stub scanner image in the
+  Note (2026-12-06): `TestUI` installs the security stack
+  (`installSecurity`) and seeds it. The scan and match give the three
+  findings, PR 12 puts minimist in `fixed-by-open-pr`, a recheck
+  records a gate plan, and the assessment pass records PR 12's signals.
+  `BOOP_E2E_ADVISORY` names CVE-2021-44906. The flows no longer skip
+  without scans or effects. They cover findings by kind, finding to
+  fixing pull request, pull request to the advisory it fixes, the
+  Security tab with axe, the rescan, and the new Assessment tab. The
+  pages list adds `/findings` and the advisory. `just e2e-ui`: 32
+  passed, none skipped.
+- [x] 21.5 `.github/workflows/ci.yml`: the stub scanner image in the
   e2e jobs; a job that runs the real scanner images against the
   fixture trees and does not gate merges (OQ5).
+  Note (2026-12-06): "E2E Tests" and "UI E2E Tests" bake and import
+  `boopd-scan` and `stub-scanner`. "Real Scanners (non-gating)",
+  `continue-on-error` and filtered to scanner paths, bakes `boop-trivy`
+  and runs `TestRealScanners` (`internal/scan`, build tag `scanners`;
+  `just test-scanners`). That test runs the pinned syft and grype
+  images and boop-trivy over every fixture tree with boopd's own
+  arguments, sanitizes and parses the output, and checks the mixed
+  tree's answer and that no parsed result holds the planted token. It
+  passes locally; CI has not run, since nothing was pushed.
 - [ ] 21.6 `release.yml` and `docker-bake.hcl`: the `boopd-scan` and
   `boop-trivy` images, signed and attested as `boopd` is, at the same
   version.
