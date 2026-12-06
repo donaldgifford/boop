@@ -129,6 +129,14 @@ linters:
               desc: Kubernetes is reached only through activities
             - pkg: github.com/donaldgifford/boop/internal/store
               desc: the store is reached only through the RecordRun and RecordEvents activities
+            - pkg: github.com/donaldgifford/boop/internal/classify
+              desc: models are reached only through the ClassifyUpdate activity
+        classify:
+          files:
+            - "**/internal/classify/*.go"
+          deny:
+            - pkg: github.com/donaldgifford/boop/internal/store
+              desc: the classifier sees an update and its notes, never the store (DESIGN-0011 § Privacy)
         ingest:
           files:
             - "**/internal/ingest/*.go"
