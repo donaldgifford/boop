@@ -11,7 +11,8 @@
 // The `users` option lets a browser pick who signs in: /authorize reads
 // the issuer's own `mock_user` cookie and signs that user's subject, name
 // and groups instead of the defaults (the Playwright suite's operator and
-// viewer).
+// viewer). A user's `claims` go into its access token as they are, as a
+// CI identity token's repository_owner does (the push API's e2e).
 import { createHash, randomBytes } from "node:crypto";
 
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
@@ -41,6 +42,8 @@ export interface MockUser {
   sub: string;
   name: string;
   groups: string[];
+  // claims are extra access-token claims; the standard ones above win.
+  claims?: Record<string, unknown>;
 }
 
 export interface MockIssuer {
@@ -102,7 +105,7 @@ export async function startMockIssuer(opts: MockIssuerOptions = {}): Promise<Moc
     if (aud.length === 0) {
       return Promise.resolve(`at-${randomBytes(8).toString("hex")}`);
     }
-    return sign(user.sub, { azp: clientId, groups: user.groups, name: user.name, preferred_username: "grace" }, "at+jwt", aud, `${ttl}s`);
+    return sign(user.sub, { ...user.claims, azp: clientId, groups: user.groups, name: user.name, preferred_username: "grace" }, "at+jwt", aud, `${ttl}s`);
   };
 
   const issue = async (nonce: string | undefined, audience: string | undefined, user: MockUser) => {

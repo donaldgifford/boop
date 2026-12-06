@@ -2,7 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { type BrowserContext, expect, type Page } from "@playwright/test";
 
 // The deployed stack the suite runs against (IMPL-0005 14.3): the UI, the
-// mock issuer it signs in through, and the seeded store's fixtures.
+// mock issuer it signs in through, and the seeded store's fixtures. The
+// stack runs boopd's scanners, and its store has findings, effects, a
+// policy plan and an assessment (IMPL-0007 21.4), so the security flows
+// always run.
 export const stack = {
   issuer: process.env.BOOP_ISSUER_URL ?? "http://localhost:9090",
   // repoId is a repository the operator and the viewer both see.
@@ -10,20 +13,13 @@ export const stack = {
   // hiddenRepoId is a repository under an owner the viewer cannot see.
   hiddenRepoId: process.env.BOOP_E2E_HIDDEN_REPO_ID ?? "9",
   purl: process.env.BOOP_E2E_PURL ?? "pkg:npm/react",
-  // advisory is a seeded advisory; set when the stack runs with findings
-  // on (IMPL-0007 21.4). Unset, the advisory page is not visited.
+  // advisory is the seeded advisory the scan found (IMPL-0007 21.4).
+  // Unset, the advisory page is not visited.
   advisory: process.env.BOOP_E2E_ADVISORY ?? "",
-  // scans is whether the stack runs boopd's scanners, so an operator gets
-  // Rescan (BOOP_E2E_SCANS=1).
-  scans: process.env.BOOP_E2E_SCANS === "1",
   // pull is a seeded pull request as "<repo id>/<number>"; unset, its
-  // page is not visited.
+  // page is not visited. The stack seeds it with an effect, a tier from
+  // the policy plan and an assessment (IMPL-0007 21.4).
   pull: process.env.BOOP_E2E_PULL ?? "",
-  // effects is whether the seeded store has update effects and finding
-  // buckets (IMPL-0007 21.4, BOOP_E2E_EFFECTS=1), so the flows from a
-  // pull request to its advisory and from a finding to its pull request
-  // have something to follow.
-  effects: process.env.BOOP_E2E_EFFECTS === "1",
 };
 
 // Who signs in: the mock issuer's users (server/testing/mock-issuer.ts),
