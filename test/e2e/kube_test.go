@@ -24,7 +24,8 @@ import (
 )
 
 const (
-	runSlug  = "boop-e2e/scratch"
+	runOwner = "boop-e2e"
+	runSlug  = runOwner + "/scratch"
 	stubSlug = "boop-bot/scratch"
 )
 

@@ -37,12 +37,15 @@ const (
 	viewerGroup   = "team-web"
 )
 
-// The four Postgres roles; each password is the role name.
+// The Postgres roles: the four of the store and boopd-scan's two, which
+// only security uses; each password is the role name.
 var storeRoles = map[string]string{
 	"owner-dsn":  "boopd_owner",
 	"worker-dsn": "boopd_worker",
 	"ingest-dsn": "boopd_ingest",
 	"ro-dsn":     "boopd_ro",
+	"scan-dsn":   "boopd_scan",
+	"import-dsn": "boopd_import",
 }
 
 // storeHarness is the ingest harness with the store and the API on.
@@ -159,7 +162,7 @@ func installStore(ctx context.Context, t *testing.T, opts ...chartOption) *store
 	return sh
 }
 
-// deployPostgres runs the pinned Postgres with the four roles, the
+// deployPostgres runs the pinned Postgres with storeRoles, the
 // database owned by boopd_owner as the store expects, and writes the
 // boopd-store Secret with one DSN per role.
 func deployPostgres(ctx context.Context, t *testing.T, h *chartHarness) {
@@ -234,6 +237,16 @@ func deployMockOIDC(ctx context.Context, t *testing.T, h *chartHarness) string {
 	users, err := json.Marshal(map[string]any{
 		"operator": map[string]any{"sub": "operator-1", "name": "Ops", "groups": []string{operatorGroup}},
 		"viewer":   map[string]any{"sub": "viewer-1", "name": "Viewer", "groups": []string{viewerGroup}},
+		// CI identities for the push API (import_test.go): a pipeline
+		// of the main repository's owner, and one of another owner.
+		ciUser: map[string]any{
+			"sub": "ci-1", "name": "CI", "groups": []string{},
+			"claims": map[string]any{importClaim: runOwner},
+		},
+		ciOtherUser: map[string]any{
+			"sub": "ci-2", "name": "CI elsewhere", "groups": []string{},
+			"claims": map[string]any{importClaim: "someone-else"},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
