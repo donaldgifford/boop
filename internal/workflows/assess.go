@@ -17,6 +17,7 @@ limitations under the License.
 package workflows
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -46,7 +47,20 @@ const (
 	// RecordAssessmentStartToClose one page's append.
 	ComputeSignalsStartToClose   = 5 * time.Minute
 	RecordAssessmentStartToClose = 2 * time.Minute
+	// ClassifyBatch is how many updates one ClassifyUpdate asks for,
+	// ClassifyHold how many one pass keeps, the first by priority.
+	ClassifyBatch = 10
+	ClassifyHold  = 500
+	// ClassifyUpdateStartToClose bounds one batch: each update may try
+	// every endpoint of every classifier, each up to its timeout; it
+	// heartbeats after each update.
+	ClassifyUpdateStartToClose = 30 * time.Minute
+	ClassifyUpdateHeartbeat    = 5 * time.Minute
 )
+
+// assessClassifyChange is the GetVersion change ID of the classification
+// stage at the end of a pass (IMPL-0007 17.6).
+const assessClassifyChange = "assess-classify"
 
 // AssessRequest asks AssessWorkflow for a pass over the pull requests of
 // some repositories, or of every one.
@@ -98,12 +112,61 @@ type PRAssessment struct {
 	Signals *assess.Signals `json:",omitempty"`
 	Digest  string          `json:",omitempty"`
 	Outcome *assess.Outcome `json:",omitempty"`
+	// Classification is the pointer recorded with Signals: the lead
+	// update's shown classification, or why there is none.
+	Classification *assess.ClassificationRef `json:",omitempty"`
+}
+
+// ClassifyRequest asks for one update's classifications (DESIGN-0011 §
+// Classification): by the classifiers that have none recorded under the
+// prompt version and budget left today. It names the pull request whose
+// release notes are read; that is never sent to a model.
+type ClassifyRequest struct {
+	PurlFrom, PurlTo string
+	// From, To and UpdateType are the update's, as the model is given
+	// them.
+	From, To, UpdateType string
+	// Public is a package from a public registry; any other goes to
+	// local endpoints only.
+	Public      bool
+	Classifiers []string
+	// RepoID and Number are the pull request whose notes are read.
+	RepoID int64
+	Number int
+	// RepoIDs are the repositories whose pull requests carry it, for the
+	// pass that records the classification's pointer.
+	RepoIDs []int64
+	// Fixes and Repos order the requests when the budget is short: the
+	// advisories the update fixes, then the repositories it reaches.
+	Fixes, Repos int
+}
+
+// ClassifyUpdateInput is one batch of requests, in priority order.
+type ClassifyUpdateInput struct {
+	Requests []ClassifyRequest
+}
+
+// ClassifyUpdateResult is what a batch recorded.
+type ClassifyUpdateResult struct {
+	// Classified and Failed count the classifications recorded.
+	Classified, Failed int
+	// RepoIDs are the repositories whose pull requests' pointers moved:
+	// a classification recorded, or the budget spent.
+	RepoIDs []int64 `json:",omitempty"`
+	// BudgetSpent is a classifier out of calls for the day; Stop is
+	// every classifier the batch asked for out of calls or unreachable,
+	// so the pass asks no more.
+	BudgetSpent bool `json:",omitempty"`
+	Stop        bool `json:",omitempty"`
 }
 
 // ComputeSignalsResult is one page: the changed assessments, how many
 // pull requests it read, and where the next page starts when More.
 type ComputeSignalsResult struct {
 	Assessed []PRAssessment `json:",omitempty"`
+	// Classify are the page's updates that need a classification, with a
+	// classifier configured.
+	Classify []ClassifyRequest `json:",omitempty"`
 	Examined int
 	// ComputedAt is the page's time, for its events' keys and guards.
 	ComputedAt  time.Time
@@ -132,6 +195,15 @@ func computeSignalsOptions(ctx workflow.Context) workflow.Context {
 	})
 }
 
+func classifyUpdateOptions(ctx workflow.Context) workflow.Context {
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: ClassifyUpdateStartToClose,
+		HeartbeatTimeout:    ClassifyUpdateHeartbeat,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 2},
+		Priority:            TaskPriority(PriorityLow, 0),
+	})
+}
+
 func recordAssessmentOptions(ctx workflow.Context) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: RecordAssessmentStartToClose,
@@ -153,6 +225,13 @@ func recordAssessmentOptions(ctx workflow.Context) workflow.Context {
 // window and an open pull request's 60 days end with no event. A failed
 // page is logged and ends the pass. It never completes on its own, and
 // continues as new after AssessContinueAfter passes.
+//
+// With a classifier (IMPL-0007 Phase 17) ComputeSignals also returns the
+// updates that need a classification. After the pages, the pass asks
+// ClassifyUpdate for them in batches, those that fix the most advisories
+// first, then those in the most repositories, and stops when the budget
+// or the endpoints give out. The repositories whose classifications
+// moved get a pass of their own next, which records the pointers.
 func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 	ch := workflow.GetSignalChannel(ctx, AssessSignal)
 	pending, lastSweep := in.Pending, in.LastSweep
@@ -182,29 +261,35 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 		if req.All {
 			lastSweep = workflow.Now(ctx)
 		}
-		assessPass(ctx, &req)
+		if again := assessPass(ctx, &req); len(again) > 0 {
+			pending.Merge(&AssessRequest{RepoIDs: again})
+		}
 	}
 }
 
-// assessPass is one pass over req, a page at a time.
-func assessPass(ctx workflow.Context, req *AssessRequest) {
+// assessPass is one pass over req, a page at a time, then the
+// classification of what the pages asked for. It returns the
+// repositories to pass over again for the classifications' pointers.
+func assessPass(ctx workflow.Context, req *AssessRequest) []int64 {
 	log := workflow.GetLogger(ctx)
 	in := ComputeSignalsInput{AssessRequest: *req, Limit: AssessPage}
 	examined, assessed, outcomes := 0, 0, 0
+	var classify []ClassifyRequest
 	for {
 		var page ComputeSignalsResult
 		if err := workflow.ExecuteActivity(computeSignalsOptions(ctx), ComputeSignalsActivity, &in).Get(ctx, &page); err != nil {
 			log.Warn("compute signals failed", "all", req.All, "repositories", len(req.RepoIDs), "error", err)
-			return
+			return nil
 		}
 		examined += page.Examined
+		classify = holdClassify(classify, page.Classify)
 		if len(page.Assessed) > 0 {
 			var rec RecordAssessmentResult
 			if err := workflow.ExecuteActivity(recordAssessmentOptions(ctx), RecordAssessmentActivity, &RecordAssessmentInput{
 				Assessed: page.Assessed, ComputedAt: page.ComputedAt,
 			}).Get(ctx, &rec); err != nil {
 				log.Warn("record assessment failed", "pull_requests", len(page.Assessed), "error", err)
-				return
+				return nil
 			}
 			assessed, outcomes = assessed+rec.Assessed, outcomes+rec.Outcomes
 		}
@@ -215,6 +300,80 @@ func assessPass(ctx workflow.Context, req *AssessRequest) {
 	}
 	log.Info("assess-pass", "all", req.All, "repositories", len(req.RepoIDs), "examined", examined,
 		"assessed", assessed, "outcomes", outcomes)
+	if len(classify) == 0 {
+		return nil
+	}
+	return classifyPass(ctx, classify)
+}
+
+// classifyPass asks ClassifyUpdate for reqs, in priority order, a batch
+// at a time, until they are done or a batch says stop. It returns the
+// repositories whose pointers moved: those of each recorded
+// classification and, once the budget is spent, those of every update
+// left, so their pull requests are marked skipped.
+func classifyPass(ctx workflow.Context, reqs []ClassifyRequest) []int64 {
+	if workflow.GetVersion(ctx, assessClassifyChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return nil
+	}
+	log := workflow.GetLogger(ctx)
+	var again []int64
+	classified, failed := 0, 0
+	for start := 0; start < len(reqs); start += ClassifyBatch {
+		batch := reqs[start:min(start+ClassifyBatch, len(reqs))]
+		var res ClassifyUpdateResult
+		if err := workflow.ExecuteActivity(classifyUpdateOptions(ctx), ClassifyUpdateActivity,
+			&ClassifyUpdateInput{Requests: batch}).Get(ctx, &res); err != nil {
+			log.Warn("classify update failed", "updates", len(batch), "error", err)
+			break
+		}
+		classified, failed = classified+res.Classified, failed+res.Failed
+		again = append(again, res.RepoIDs...)
+		if res.Stop {
+			if res.BudgetSpent {
+				for i := start + len(batch); i < len(reqs); i++ {
+					again = append(again, reqs[i].RepoIDs...)
+				}
+			}
+			break
+		}
+	}
+	slices.Sort(again)
+	again = slices.Compact(again)
+	log.Info("assess-classify", "updates", len(reqs), "classified", classified, "failed", failed, "repositories", len(again))
+	return again
+}
+
+// holdClassify adds a page's requests to held: one request per update,
+// with every repository that carries it, ordered and cut to
+// ClassifyHold (DESIGN-0011 § Budget).
+func holdClassify(held, page []ClassifyRequest) []ClassifyRequest {
+	for i := range page {
+		r := page[i]
+		j := slices.IndexFunc(held, func(h ClassifyRequest) bool { return h.PurlFrom == r.PurlFrom && h.PurlTo == r.PurlTo })
+		if j < 0 {
+			r.RepoIDs = slices.Clone(r.RepoIDs)
+			held = append(held, r)
+			continue
+		}
+		h := &held[j]
+		h.RepoIDs = append(h.RepoIDs, r.RepoIDs...)
+		slices.Sort(h.RepoIDs)
+		h.RepoIDs = slices.Compact(h.RepoIDs)
+		h.Fixes, h.Repos = max(h.Fixes, r.Fixes), max(h.Repos, r.Repos, len(h.RepoIDs))
+		for _, c := range r.Classifiers {
+			if !slices.Contains(h.Classifiers, c) {
+				h.Classifiers = append(h.Classifiers, c)
+			}
+		}
+	}
+	slices.SortStableFunc(held, func(a, b ClassifyRequest) int {
+		return cmp.Or(cmp.Compare(b.Fixes, a.Fixes), cmp.Compare(b.Repos, a.Repos),
+			cmp.Compare(a.PurlFrom, b.PurlFrom), cmp.Compare(a.PurlTo, b.PurlTo))
+	})
+	if len(held) > ClassifyHold {
+		held = held[:ClassifyHold]
+	}
+	return held
 }
 
 // waitForAssess waits up to d for a request and merges it into

@@ -65,7 +65,9 @@ limitations under the License.
 // RunRenovate (IMPL-0007 Phase 15). AssessWorkflow (assess.go), one
 // execution signal-started by ingest and the reconcile, computes pull
 // requests' signals and outcomes (ComputeSignals) and records them
-// (RecordAssessment; IMPL-0007 Phase 16).
+// (RecordAssessment; IMPL-0007 Phase 16); with a classifier it asks for
+// the updates' classifications after each pass (ClassifyUpdate; Phase
+// 17).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -190,6 +192,11 @@ const (
 	// RecordAssessmentActivity appends them as update.assessed and
 	// update.outcome.
 	RecordAssessmentActivity = "RecordAssessment"
+	// ClassifyUpdateActivity asks the classifiers for some updates'
+	// classifications and records them (IMPL-0007 17.6). The name keeps
+	// clear of internal/activities/classify.go, which classifies run
+	// outcomes.
+	ClassifyUpdateActivity = "ClassifyUpdate"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,

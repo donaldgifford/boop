@@ -171,3 +171,170 @@ func TestAssessWorkflow_FailedPage(t *testing.T) {
 		t.Errorf("last pass %+v, recorded %d; want repository 5 after the failed sweep", last, len(e.recorded))
 	}
 }
+
+// holdClassify keeps one request per update with every repository that
+// carries it, most fixes first, then most repositories, cut to
+// ClassifyHold (IMPL-0007 17.8).
+func TestHoldClassify(t *testing.T) {
+	t.Parallel()
+	req := func(to string, fixes, repos int, repo int64, cls ...string) ClassifyRequest {
+		return ClassifyRequest{
+			PurlFrom:    "pkg:npm/a@1",
+			PurlTo:      "pkg:npm/a@" + to,
+			Fixes:       fixes,
+			Repos:       repos,
+			RepoIDs:     []int64{repo},
+			Classifiers: cls,
+		}
+	}
+	held := holdClassify(nil, []ClassifyRequest{req("2", 0, 1, 1, "jev"), req("3", 0, 5, 2, "jev"), req("4", 2, 1, 3, "jev")})
+	held = holdClassify(held, []ClassifyRequest{req("2", 0, 1, 7, "haiku"), req("2", 0, 1, 8, "jev")})
+	order := make([]string, 0, len(held))
+	for _, h := range held {
+		order = append(order, h.PurlTo)
+	}
+	if !slices.Equal(order, []string{"pkg:npm/a@4", "pkg:npm/a@3", "pkg:npm/a@2"}) {
+		t.Fatalf("order = %v", order)
+	}
+	if m := held[2]; !slices.Equal(m.RepoIDs, []int64{1, 7, 8}) || m.Repos != 3 || !slices.Equal(m.Classifiers, []string{"jev", "haiku"}) {
+		t.Errorf("merged = %+v", m)
+	}
+	many := make([]ClassifyRequest, 0, ClassifyHold+20)
+	for i := range ClassifyHold + 20 {
+		many = append(many, req(fmt.Sprint(i), i%3, 1, int64(i)))
+	}
+	if got := holdClassify(nil, many); len(got) != ClassifyHold || got[0].Fixes != 2 {
+		t.Errorf("held %d, first %+v", len(got), got[0])
+	}
+}
+
+// classifyEnv is an assessEnv whose ComputeSignals asks for a
+// classification of each update in todo, and whose ClassifyUpdate is
+// classify.
+func classifyEnv(
+	t *testing.T,
+	todo []ClassifyRequest,
+	classify func(*ClassifyUpdateInput) *ClassifyUpdateResult,
+) (*assessEnv, *[]ClassifyUpdateInput) {
+	t.Helper()
+	var batches []ClassifyUpdateInput
+	e := newAssessEnv(t, func(in *ComputeSignalsInput) (*ComputeSignalsResult, error) {
+		if !in.All {
+			// The follow-up pass finds the classifications recorded.
+			return &ComputeSignalsResult{Examined: len(in.RepoIDs)}, nil
+		}
+		return &ComputeSignalsResult{Examined: len(todo), Classify: todo}, nil
+	})
+	e.env.RegisterActivityWithOptions(func(_ context.Context, in *ClassifyUpdateInput) (*ClassifyUpdateResult, error) {
+		batches = append(batches, *in)
+		return classify(in), nil
+	}, activity.RegisterOptions{Name: ClassifyUpdateActivity})
+	return e, &batches
+}
+
+func requests(n int) []ClassifyRequest {
+	out := make([]ClassifyRequest, 0, n)
+	for i := range n {
+		out = append(out, ClassifyRequest{
+			PurlFrom: "pkg:npm/p@1", PurlTo: fmt.Sprintf("pkg:npm/p@%03d", i), Classifiers: []string{"jev"},
+			RepoIDs: []int64{int64(100 + i)}, Fixes: i % 2, Repos: 1,
+		})
+	}
+	return out
+}
+
+// After the pages the pass asks ClassifyUpdate in batches, fixes first,
+// and passes again over the repositories whose classifications were
+// recorded (IMPL-0007 17.6).
+func TestAssessWorkflow_Classifies(t *testing.T) {
+	t.Parallel()
+	todo := requests(2*ClassifyBatch + 3)
+	e, batches := classifyEnv(t, todo, func(in *ClassifyUpdateInput) *ClassifyUpdateResult {
+		res := &ClassifyUpdateResult{Classified: len(in.Requests)}
+		for _, r := range in.Requests[:1] {
+			res.RepoIDs = append(res.RepoIDs, r.RepoIDs...)
+		}
+		return res
+	})
+	e.env.RegisterDelayedCallback(e.env.CancelWorkflow, time.Hour)
+	e.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if err := e.env.GetWorkflowError(); !isCanceled(err) {
+		t.Fatalf("workflow error = %v", err)
+	}
+	if len(*batches) != 3 || len((*batches)[0].Requests) != ClassifyBatch || len((*batches)[2].Requests) != 3 {
+		t.Fatalf("batches = %d", len(*batches))
+	}
+	for _, r := range (*batches)[0].Requests {
+		if r.Fixes != 1 {
+			t.Errorf("first batch has %+v; the updates with fixes come first", r)
+		}
+	}
+	// The follow-up pass is over the three batches' first repositories.
+	var follow *ComputeSignalsInput
+	for i := range e.computed {
+		if !e.computed[i].All {
+			follow = &e.computed[i]
+		}
+	}
+	if follow == nil || len(follow.RepoIDs) != 3 {
+		t.Errorf("follow-up = %+v", follow)
+	}
+}
+
+// A batch that spends the budget stops the pass; the updates it did not
+// reach are passed over again, so their pull requests are marked
+// skipped. No request, no ClassifyUpdate (IMPL-0007 17.8).
+func TestAssessWorkflow_ClassifyBudgetSpent(t *testing.T) {
+	t.Parallel()
+	todo := requests(3 * ClassifyBatch)
+	e, batches := classifyEnv(t, todo, func(in *ClassifyUpdateInput) *ClassifyUpdateResult {
+		return &ClassifyUpdateResult{Classified: 2, RepoIDs: in.Requests[0].RepoIDs, BudgetSpent: true, Stop: true}
+	})
+	e.env.RegisterDelayedCallback(e.env.CancelWorkflow, time.Hour)
+	e.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if err := e.env.GetWorkflowError(); !isCanceled(err) {
+		t.Fatalf("workflow error = %v", err)
+	}
+	if len(*batches) != 1 {
+		t.Fatalf("batches = %d, want 1", len(*batches))
+	}
+	var follow []int64
+	for i := range e.computed {
+		if !e.computed[i].All {
+			follow = e.computed[i].RepoIDs
+		}
+	}
+	// The first batch's first repository and every repository after the
+	// batch.
+	if len(follow) != 1+2*ClassifyBatch {
+		t.Errorf("follow-up over %d repositories", len(follow))
+	}
+
+	none, noBatches := classifyEnv(t, nil, func(*ClassifyUpdateInput) *ClassifyUpdateResult {
+		t.Error("ClassifyUpdate ran with no request")
+		return &ClassifyUpdateResult{}
+	})
+	none.env.RegisterDelayedCallback(none.env.CancelWorkflow, time.Hour)
+	none.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if len(*noBatches) != 0 {
+		t.Error("ClassifyUpdate ran")
+	}
+}
+
+// Unreachable endpoints stop the pass without a follow-up: nothing moved.
+func TestAssessWorkflow_ClassifyUnavailable(t *testing.T) {
+	t.Parallel()
+	e, batches := classifyEnv(t, requests(2*ClassifyBatch), func(*ClassifyUpdateInput) *ClassifyUpdateResult {
+		return &ClassifyUpdateResult{Stop: true}
+	})
+	e.env.RegisterDelayedCallback(e.env.CancelWorkflow, time.Hour)
+	e.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if len(*batches) != 1 {
+		t.Errorf("batches = %d, want 1", len(*batches))
+	}
+	for _, c := range e.computed {
+		if !c.All {
+			t.Errorf("a follow-up pass %+v with nothing recorded", c)
+		}
+	}
+}

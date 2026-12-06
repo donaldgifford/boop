@@ -20,6 +20,13 @@ limitations under the License.
 // internal/assess, and RecordAssessment appends the ones that changed.
 // Neither reaches the network. boopd-scan registers them, with the
 // assessment capability on; boopd never links this package.
+//
+// With a classifier configured (IMPL-0007 Phase 17, classify.go),
+// ComputeSignals also decides each open pull request's classification
+// pointer and asks for the classifications its lead update lacks, and
+// ClassifyUpdate, the only activity with egress to a model endpoint,
+// asks the classifiers within the daily budget and records what they
+// answer.
 package assessrun
 
 import (
@@ -54,6 +61,9 @@ type Deps struct {
 	Logger *slog.Logger
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// Classify is the classifiers and their store; nil classifies
+	// nothing and registers no ClassifyUpdate.
+	Classify *Classifying
 }
 
 // Activities are AssessWorkflow's activities.
@@ -76,6 +86,9 @@ func New(d *Deps) *Activities {
 func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.ComputeSignals, activity.RegisterOptions{Name: workflows.ComputeSignalsActivity})
 	r.RegisterActivityWithOptions(a.RecordAssessment, activity.RegisterOptions{Name: workflows.RecordAssessmentActivity})
+	if a.d.Classify != nil {
+		r.RegisterActivityWithOptions(a.ClassifyUpdate, activity.RegisterOptions{Name: workflows.ClassifyUpdateActivity})
+	}
 }
 
 // ComputeSignals computes one page of pull requests' signals and
@@ -107,16 +120,58 @@ func (a *Activities) ComputeSignals(ctx context.Context, in *workflows.ComputeSi
 	if err := p.load(ctx, cands); err != nil {
 		return nil, err
 	}
+	xs := make([]*assessed, 0, len(cands))
 	for i := range cands {
-		pa, err := p.assess(ctx, &cands[i])
+		x, err := p.assess(ctx, &cands[i])
 		if err != nil {
 			return nil, err
 		}
-		if pa != nil {
+		xs = append(xs, x)
+	}
+	if a.d.Classify != nil {
+		reqs, err := p.classify(ctx, xs)
+		if err != nil {
+			return nil, err
+		}
+		res.Classify = reqs
+	}
+	for _, x := range xs {
+		if pa := x.changed(); pa != nil {
 			res.Assessed = append(res.Assessed, *pa)
 		}
 	}
 	return res, nil
+}
+
+// assessed is what a pass computed for one pull request, before it is
+// compared with what is recorded.
+type assessed struct {
+	c *store.AssessCandidate
+	// sig and digest are its signals, nil when the pass computed none.
+	sig    *assess.Signals
+	digest string
+	// ref is its classification pointer: the stored one, unless the
+	// classifiers decided another.
+	ref     *assess.ClassificationRef
+	outcome *assess.Outcome
+}
+
+// changed is the assessment to record: signals, with their pointer, when
+// either differs from the recorded ones, and an outcome that differs.
+// Nil when nothing does.
+func (x *assessed) changed() *workflows.PRAssessment {
+	c := x.c
+	pa := &workflows.PRAssessment{RepoID: c.RepoID, Number: c.Number, Branch: c.Branch}
+	if x.sig != nil && (x.digest != c.SignalsDigest || !x.ref.Equal(c.Classification)) {
+		pa.Signals, pa.Digest, pa.Classification = x.sig, x.digest, x.ref
+	}
+	if x.outcome != nil && !sameOutcome(x.outcome, c.Outcome) {
+		pa.Outcome = x.outcome
+	}
+	if pa.Signals == nil && pa.Outcome == nil {
+		return nil
+	}
+	return pa
 }
 
 // page is one ComputeSignals' reads, shared by its pull requests.
@@ -151,8 +206,8 @@ func (p *page) load(ctx context.Context, cands []store.AssessCandidate) error {
 	return err
 }
 
-func (p *page) assess(ctx context.Context, c *store.AssessCandidate) (*workflows.PRAssessment, error) {
-	pa := &workflows.PRAssessment{RepoID: c.RepoID, Number: c.Number, Branch: c.Branch}
+func (p *page) assess(ctx context.Context, c *store.AssessCandidate) (*assessed, error) {
+	x := &assessed{c: c, ref: c.Classification}
 	updates := c.StoredUpdates
 	if needsSignals(c) {
 		ups, err := p.updatesOf(ctx, c)
@@ -164,21 +219,14 @@ func (p *page) assess(ctx context.Context, c *store.AssessCandidate) (*workflows
 			return nil, err
 		}
 		updates = sig.Updates
-		if d := sig.Digest(); d != c.SignalsDigest {
-			pa.Signals, pa.Digest = sig, d
-		}
+		x.sig, x.digest = sig, sig.Digest()
 	}
 	o, err := p.outcome(ctx, c, updates)
 	if err != nil {
 		return nil, err
 	}
-	if o != nil && !sameOutcome(o, c.Outcome) {
-		pa.Outcome = o
-	}
-	if pa.Signals == nil && pa.Outcome == nil {
-		return nil, nil //nolint:nilnil // nil is "nothing changed", not an error
-	}
-	return pa, nil
+	x.outcome = o
+	return x, nil
 }
 
 // updatesOf are the updates a pull request carries: an open one's from
@@ -318,7 +366,10 @@ func (a *Activities) RecordAssessment(ctx context.Context, in *workflows.RecordA
 					pa.Signals.DiffShape,
 					pa.Signals.CI,
 				),
-				Data: &store.UpdateAssessed{V: 1, Number: pa.Number, Branch: pa.Branch, ComputedAt: at, Digest: pa.Digest, Signals: *pa.Signals},
+				Data: &store.UpdateAssessed{
+					V: 1, Number: pa.Number, Branch: pa.Branch, ComputedAt: at, Digest: pa.Digest, Signals: *pa.Signals,
+					Classification: pa.Classification,
+				},
 			})
 			res.Assessed++
 		}

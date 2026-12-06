@@ -31,6 +31,7 @@ import (
 	"github.com/donaldgifford/boop/internal/activities"
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/assess/assessrun"
+	"github.com/donaldgifford/boop/internal/classify"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/imports/importrun"
 	"github.com/donaldgifford/boop/internal/kube"
@@ -97,6 +98,13 @@ func loadScanConfig(path string, stderr io.Writer) (*config.Config, error) {
 			return nil, err
 		}
 	}
+	if cfg.Capabilities().Assessment && cfg.Assessment.Classifying() {
+		// The classifiers' keys; only ClassifyUpdate sends them
+		// (IMPL-0007 17.11).
+		if err := cfg.ReadClassifierSecrets(); err != nil {
+			return nil, err
+		}
+	}
 	return cfg, nil
 }
 
@@ -157,7 +165,10 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	if st != nil {
 		rec = st
 	}
-	extra := scanExtras(cfg, st, objects, cs, c, log, metrics)
+	extra, err := scanExtras(cfg, st, objects, cs, c, log, metrics)
+	if err != nil {
+		return err
+	}
 
 	return worker.RunScan(ctx, &worker.ScanOptions{
 		Config:         cfg,
@@ -180,12 +191,13 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 // none without the store. With the effects capability the scan
 // activities run the effect pass, and both ask EffectWorkflow for one
 // after a findings set (IMPL-0007 12.4, 12.5). With the assessment
-// capability, AssessWorkflow's activities (IMPL-0007 16.6).
+// capability, AssessWorkflow's activities (IMPL-0007 16.6), with
+// ClassifyUpdate when the file names classifiers (17.6).
 func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c temporalClient,
 	log *slog.Logger, metrics *observability.Metrics,
-) []worker.Registrar {
+) ([]worker.Registrar, error) {
 	if st == nil {
-		return nil
+		return nil, nil
 	}
 	var (
 		notify  activities.EffectNotifier
@@ -217,10 +229,19 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 		extra = append(extra, scanrun.New(d))
 	}
 	if cfg.Capabilities().Assessment {
-		// AssessWorkflow reads the store only (IMPL-0007 16.6).
-		extra = append(extra, assessrun.New(&assessrun.Deps{Store: st, Logger: log}))
+		// AssessWorkflow reads the store only (IMPL-0007 16.6), and
+		// with classifiers asks them about release notes (17.6).
+		d := &assessrun.Deps{Store: st, Logger: log}
+		set, err := classify.FromConfig(&cfg.Assessment, nil)
+		if err != nil {
+			return nil, err
+		}
+		if set != nil {
+			d.Classify = &assessrun.Classifying{Set: set, Store: st}
+		}
+		extra = append(extra, assessrun.New(d))
 	}
-	return extra
+	return extra, nil
 }
 
 // temporalClient is what the scan activities send to other workflows

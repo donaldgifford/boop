@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -807,6 +808,84 @@ func TestRecordAssessHistories(t *testing.T) {
 	}
 	time.Sleep(time.Second)
 	write(ctx, t, srv.Client, run, "assess.json")
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.AssessWorkflowID, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRecordAssessClassifyHistories writes the classification baseline
+// (IMPL-0007 17.6): a request's pass whose page asks for two updates'
+// classifications, one ClassifyUpdate batch that records them, then the
+// follow-up pass over the repositories whose pointers moved, and the
+// wait. It takes twice AssessSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordAssessClassifyHistories ./internal/workflows/
+func TestRecordAssessClassifyHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*workflows.AssessSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.AssessWorkflow, workflow.RegisterOptions{Name: workflows.AssessWorkflowName})
+	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
+	ref := &assess.ClassificationRef{PurlFrom: "pkg:npm/lodash@4.17.20", PurlTo: "pkg:npm/lodash@4.17.21", Classifier: "jev", PromptVersion: "v1"}
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.ComputeSignalsInput) (*workflows.ComputeSignalsResult, error) {
+		pending, done := *ref, *ref
+		pending.Status, done.Status = assess.ClassPending, assess.ClassClassified
+		pr := workflows.PRAssessment{
+			RepoID: 11, Number: 1, Branch: "renovate/lodash-4.x",
+			Signals: &assess.Signals{UpdateType: "patch", CI: assess.CISuccess, DiffShape: assess.ShapeLockfile}, Digest: "d1",
+			Classification: &pending,
+		}
+		res := &workflows.ComputeSignalsResult{Assessed: []workflows.PRAssessment{pr}, Examined: 1, ComputedAt: at}
+		if slices.Contains(in.RepoIDs, 12) {
+			// The first pass asks; the follow-up finds them recorded.
+			res.Classify = []workflows.ClassifyRequest{
+				{
+					PurlFrom: ref.PurlFrom, PurlTo: ref.PurlTo, From: "4.17.20", To: "4.17.21", UpdateType: "patch", Public: true,
+					Classifiers: []string{"jev", "haiku"}, RepoID: 11, Number: 1, RepoIDs: []int64{11}, Repos: 1,
+				},
+				{
+					PurlFrom: "pkg:npm/left-pad@1.0.0", PurlTo: "pkg:npm/left-pad@2.0.0", From: "1.0.0", To: "2.0.0", UpdateType: "major",
+					Public: true, Classifiers: []string{"jev"}, RepoID: 12, Number: 4, RepoIDs: []int64{12}, Fixes: 1, Repos: 1,
+				},
+			}
+			return res, nil
+		}
+		res.Assessed[0].Classification = &done
+		return res, nil
+	}, activity.RegisterOptions{Name: workflows.ComputeSignalsActivity})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.RecordAssessmentInput) (*workflows.RecordAssessmentResult, error) {
+		return &workflows.RecordAssessmentResult{Assessed: len(in.Assessed)}, nil
+	}, activity.RegisterOptions{Name: workflows.RecordAssessmentActivity})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.ClassifyUpdateInput) (*workflows.ClassifyUpdateResult, error) {
+		res := &workflows.ClassifyUpdateResult{}
+		for _, r := range in.Requests {
+			res.Classified += len(r.Classifiers)
+			res.RepoIDs = append(res.RepoIDs, r.RepoIDs...)
+		}
+		return res, nil
+	}, activity.RegisterOptions{Name: workflows.ClassifyUpdateActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	opts := client.StartWorkflowOptions{ID: workflows.AssessWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	if _, err := srv.Client.SignalWithStartWorkflow(ctx, workflows.AssessWorkflowID, workflows.AssessSignal,
+		&workflows.AssessRequest{RepoIDs: []int64{11, 12}}, opts, workflows.AssessWorkflowName,
+		&workflows.AssessWorkflowInput{LastSweep: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	run := srv.Client.GetWorkflow(ctx, workflows.AssessWorkflowID, "")
+	// compute, record, classify; then the follow-up's compute and record.
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 5 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "assess-classify.json")
 	if err := srv.Client.TerminateWorkflow(ctx, workflows.AssessWorkflowID, "", "recorded"); err != nil {
 		t.Fatal(err)
 	}
