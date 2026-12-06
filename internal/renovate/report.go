@@ -57,6 +57,8 @@ type reportUpgrade struct {
 	CurrentValue   string `json:"currentValue"`
 	NewVersion     string `json:"newVersion"`
 	NewValue       string `json:"newValue"`
+	CurrentDigest  string `json:"currentDigest"`
+	NewDigest      string `json:"newDigest"`
 }
 
 type reportPackageFile struct {
@@ -124,6 +126,8 @@ func (rep *repositoryReport) tuples() []UpdateTuple {
 				NewVersion:     firstNonEmpty(u.NewVersion, u.NewValue),
 				CurrentValue:   u.CurrentValue,
 				NewValue:       u.NewValue,
+				CurrentDigest:  u.CurrentDigest,
+				NewDigest:      u.NewDigest,
 			})
 		}
 	}

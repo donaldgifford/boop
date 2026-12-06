@@ -137,20 +137,46 @@ type Input struct {
 	// effects do not depend on it; RecordEffects reads it for urgent
 	// fixes (IMPL-0007 13.5).
 	KEV map[string]bool
+	// Images is what the pass knows of each image update, by update
+	// (DESIGN-0012); nil with security.images off, when an image update
+	// is unknown as before.
+	Images map[UpdateKey]*ImageUpdate
 }
 
-// Effect is what one update does to one advisory.
+// Effect is what one update does to one advisory, or for an image
+// update (Subject image, no advisory) how many matches of one severity
+// it fixes or introduces.
 type Effect struct {
 	UpdateKey
 	AdvisoryID string            `json:"advisory_id"`
 	Kind       Kind              `json:"effect"`
 	Severity   findings.Severity `json:"severity"`
+	// Subject is empty for a package effect, as events before images
+	// carry it.
+	Subject Subject `json:"subject,omitempty"`
+	// Count is an image row's matches; Base how many of them are in OS
+	// packages; Remains, on a fixes row, the matches of that severity
+	// both images have.
+	Count   int `json:"count,omitempty"`
+	Base    int `json:"base,omitempty"`
+	Remains int `json:"remains,omitempty"`
 }
+
+// Image reports an image row.
+func (e *Effect) Image() bool { return e.Subject == SubjectImage }
 
 // UpdateState is whether one update's effect is known.
 type UpdateState struct {
 	UpdateKey
 	State State `json:"state"`
+	// Subject is SubjectImage for an image update; empty for a package.
+	Subject Subject `json:"subject,omitempty"`
+	// Reason says why an image update's effect is unknown.
+	Reason Reason `json:"unknown_reason,omitempty"`
+	// DigestFrom and DigestTo are the platform digests an image effect
+	// was computed from.
+	DigestFrom string `json:"digest_from,omitempty"`
+	DigestTo   string `json:"digest_to,omitempty"`
 }
 
 // Bucket places one open issue, every source's report of it.
@@ -195,6 +221,12 @@ func Compute(in *Input) *Result {
 	covering := make(map[issueKey][]*Update)
 	for i := range in.Updates {
 		u := &in.Updates[i]
+		if iu, ok := in.Images[u.UpdateKey]; ok && iu != nil {
+			st, es := computeImage(u.UpdateKey, iu)
+			res.Updates = append(res.Updates, st)
+			res.Effects = append(res.Effects, es...)
+			continue
+		}
 		from, okFrom := in.advisories(u.PurlFrom)
 		to, okTo := in.advisories(u.PurlTo)
 		if !okFrom || !okTo {
@@ -375,7 +407,9 @@ func compareKey(a, b *UpdateKey) int {
 func sortResult(r *Result) {
 	slices.SortFunc(r.Updates, func(a, b UpdateState) int { return compareKey(&a.UpdateKey, &b.UpdateKey) })
 	slices.SortFunc(r.Effects, func(a, b Effect) int {
-		return cmp.Or(compareKey(&a.UpdateKey, &b.UpdateKey), cmp.Compare(a.AdvisoryID, b.AdvisoryID))
+		return cmp.Or(compareKey(&a.UpdateKey, &b.UpdateKey), cmp.Compare(a.Subject, b.Subject),
+			cmp.Compare(a.AdvisoryID, b.AdvisoryID), cmp.Compare(a.Kind, b.Kind),
+			cmp.Compare(severityRank(a.Severity), severityRank(b.Severity)))
 	})
 	slices.SortFunc(r.Buckets, func(a, b Bucket) int { return cmp.Compare(a.Fingerprint, b.Fingerprint) })
 }
@@ -426,15 +460,15 @@ func (c *SeverityCounts) Add(s findings.Severity) {
 // Total is the sum.
 func (c *SeverityCounts) Total() int { return c.Critical + c.High + c.Medium + c.Low + c.Unknown }
 
-// Tally counts the distinct advisories of kind among effects, by
-// severity: a grouped branch's effect is the union of its updates'
-// (DESIGN-0009 § Limits).
+// Tally counts the distinct advisories of kind among the package
+// effects, by severity: a grouped branch's effect is the union of its
+// updates' (DESIGN-0009 § Limits). TallyImage counts the image rows.
 func Tally(es []Effect, kind Kind) SeverityCounts {
 	var out SeverityCounts
 	seen := make(map[string]bool)
 	for i := range es {
 		e := &es[i]
-		if e.Kind != kind || seen[e.AdvisoryID] {
+		if e.Kind != kind || e.Image() || seen[e.AdvisoryID] {
 			continue
 		}
 		seen[e.AdvisoryID] = true

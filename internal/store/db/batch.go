@@ -21,11 +21,12 @@ var (
 const insertBranchUpdate = `-- name: InsertBranchUpdate :batchexec
 INSERT INTO branch_updates
     (repo_id, branch, package_file, package_name, run_id, pr_number, manager, datasource,
-     dep_name, update_type, from_version, to_version, purl_from, purl_to, current_value, new_value)
+     dep_name, update_type, from_version, to_version, purl_from, purl_to, current_value, new_value,
+     current_digest, new_digest)
 VALUES
     ($1, $2, $3, $4, $5, $6, $7, $8,
      $9, $10, $11, $12, $13, $14,
-     $15, $16)
+     $15, $16, $17, $18)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO NOTHING
 `
 
@@ -36,22 +37,24 @@ type InsertBranchUpdateBatchResults struct {
 }
 
 type InsertBranchUpdateParams struct {
-	RepoID       int64
-	Branch       string
-	PackageFile  string
-	PackageName  string
-	RunID        string
-	PrNumber     *int32
-	Manager      string
-	Datasource   string
-	DepName      string
-	UpdateType   string
-	FromVersion  string
-	ToVersion    string
-	PurlFrom     *string
-	PurlTo       *string
-	CurrentValue string
-	NewValue     string
+	RepoID        int64
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	RunID         string
+	PrNumber      *int32
+	Manager       string
+	Datasource    string
+	DepName       string
+	UpdateType    string
+	FromVersion   string
+	ToVersion     string
+	PurlFrom      *string
+	PurlTo        *string
+	CurrentValue  string
+	NewValue      string
+	CurrentDigest string
+	NewDigest     string
 }
 
 func (q *Queries) InsertBranchUpdate(ctx context.Context, arg []InsertBranchUpdateParams) *InsertBranchUpdateBatchResults {
@@ -74,6 +77,8 @@ func (q *Queries) InsertBranchUpdate(ctx context.Context, arg []InsertBranchUpda
 			a.PurlTo,
 			a.CurrentValue,
 			a.NewValue,
+			a.CurrentDigest,
+			a.NewDigest,
 		}
 		batch.Queue(insertBranchUpdate, vals...)
 	}
@@ -168,10 +173,10 @@ func (b *InsertComponentBatchResults) Close() error {
 const insertDependency = `-- name: InsertDependency :batchexec
 INSERT INTO dependencies
     (repo_id, manager, package_file, package_name, run_id, dep_name, datasource,
-     current_value, current_version, purl)
+     current_value, current_version, purl, dep_type)
 VALUES
     ($1, $2, $3, $4, $5, $6, $7,
-     $8, $9, $10)
+     $8, $9, $10, $11)
 ON CONFLICT (repo_id, manager, package_file, package_name) DO NOTHING
 `
 
@@ -192,6 +197,7 @@ type InsertDependencyParams struct {
 	CurrentValue   string
 	CurrentVersion string
 	Purl           *string
+	DepType        string
 }
 
 func (q *Queries) InsertDependency(ctx context.Context, arg []InsertDependencyParams) *InsertDependencyBatchResults {
@@ -208,6 +214,7 @@ func (q *Queries) InsertDependency(ctx context.Context, arg []InsertDependencyPa
 			a.CurrentValue,
 			a.CurrentVersion,
 			a.Purl,
+			a.DepType,
 		}
 		batch.Queue(insertDependency, vals...)
 	}
@@ -237,12 +244,20 @@ func (b *InsertDependencyBatchResults) Close() error {
 }
 
 const insertEffectUpdate = `-- name: InsertEffectUpdate :batchexec
-INSERT INTO effect_updates (repo_id, branch, package_file, package_name, state, db_version, computed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO effect_updates
+    (repo_id, branch, package_file, package_name, state, db_version, computed_at,
+     subject, unknown_reason, digest_from, digest_to)
+VALUES
+    ($1, $2, $3, $4, $5, $6, $7,
+     $8, $9, $10, $11)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO UPDATE SET
-    state       = EXCLUDED.state,
-    db_version  = EXCLUDED.db_version,
-    computed_at = EXCLUDED.computed_at
+    state          = EXCLUDED.state,
+    db_version     = EXCLUDED.db_version,
+    computed_at    = EXCLUDED.computed_at,
+    subject        = EXCLUDED.subject,
+    unknown_reason = EXCLUDED.unknown_reason,
+    digest_from    = EXCLUDED.digest_from,
+    digest_to      = EXCLUDED.digest_to
 `
 
 type InsertEffectUpdateBatchResults struct {
@@ -252,13 +267,17 @@ type InsertEffectUpdateBatchResults struct {
 }
 
 type InsertEffectUpdateParams struct {
-	RepoID      int64
-	Branch      string
-	PackageFile string
-	PackageName string
-	State       string
-	DbVersion   string
-	ComputedAt  time.Time
+	RepoID        int64
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	State         string
+	DbVersion     string
+	ComputedAt    time.Time
+	Subject       string
+	UnknownReason string
+	DigestFrom    string
+	DigestTo      string
 }
 
 func (q *Queries) InsertEffectUpdate(ctx context.Context, arg []InsertEffectUpdateParams) *InsertEffectUpdateBatchResults {
@@ -272,6 +291,10 @@ func (q *Queries) InsertEffectUpdate(ctx context.Context, arg []InsertEffectUpda
 			a.State,
 			a.DbVersion,
 			a.ComputedAt,
+			a.Subject,
+			a.UnknownReason,
+			a.DigestFrom,
+			a.DigestTo,
 		}
 		batch.Queue(insertEffectUpdate, vals...)
 	}
@@ -302,14 +325,17 @@ func (b *InsertEffectUpdateBatchResults) Close() error {
 
 const insertUpdateEffect = `-- name: InsertUpdateEffect :batchexec
 INSERT INTO update_effects
-    (repo_id, branch, package_file, package_name, advisory_id, effect, severity, db_version, computed_at)
+    (repo_id, branch, package_file, package_name, advisory_id, effect, severity, db_version, computed_at,
+     subject, count, base_count, remains)
 VALUES
-    ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-ON CONFLICT (repo_id, branch, package_file, package_name, advisory_id) DO UPDATE SET
-    effect      = EXCLUDED.effect,
-    severity    = EXCLUDED.severity,
+    ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+     $10, $11, $12, $13)
+ON CONFLICT (repo_id, branch, package_file, package_name, subject, effect, severity, advisory_id) DO UPDATE SET
     db_version  = EXCLUDED.db_version,
-    computed_at = EXCLUDED.computed_at
+    computed_at = EXCLUDED.computed_at,
+    count       = EXCLUDED.count,
+    base_count  = EXCLUDED.base_count,
+    remains     = EXCLUDED.remains
 `
 
 type InsertUpdateEffectBatchResults struct {
@@ -328,8 +354,15 @@ type InsertUpdateEffectParams struct {
 	Severity    string
 	DbVersion   string
 	ComputedAt  time.Time
+	Subject     string
+	Count       int32
+	BaseCount   int32
+	Remains     int32
 }
 
+// A package effect is one row per advisory (count 1); an image effect
+// one row per effect and severity with no advisory (DESIGN-0012 § The
+// effect).
 func (q *Queries) InsertUpdateEffect(ctx context.Context, arg []InsertUpdateEffectParams) *InsertUpdateEffectBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {
@@ -343,6 +376,10 @@ func (q *Queries) InsertUpdateEffect(ctx context.Context, arg []InsertUpdateEffe
 			a.Severity,
 			a.DbVersion,
 			a.ComputedAt,
+			a.Subject,
+			a.Count,
+			a.BaseCount,
+			a.Remains,
 		}
 		batch.Queue(insertUpdateEffect, vals...)
 	}
@@ -533,6 +570,86 @@ func (b *UpsertFindingBatchResults) Exec(f func(int, error)) {
 }
 
 func (b *UpsertFindingBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const upsertImageRef = `-- name: UpsertImageRef :batchexec
+
+INSERT INTO image_refs
+    (repository, reference, platform, index_digest, digest, size_bytes, unknown_reason, retry_at, resolved_at)
+VALUES
+    ($1, $2, $3, $4, $5, $6, $7,
+     $8, $9)
+ON CONFLICT (repository, reference, platform) DO UPDATE SET
+    index_digest   = EXCLUDED.index_digest,
+    digest         = EXCLUDED.digest,
+    size_bytes     = EXCLUDED.size_bytes,
+    unknown_reason = EXCLUDED.unknown_reason,
+    retry_at       = EXCLUDED.retry_at,
+    resolved_at    = EXCLUDED.resolved_at
+WHERE image_refs.resolved_at <= EXCLUDED.resolved_at
+`
+
+type UpsertImageRefBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type UpsertImageRefParams struct {
+	Repository    string
+	Reference     string
+	Platform      string
+	IndexDigest   string
+	Digest        string
+	SizeBytes     int64
+	UnknownReason string
+	RetryAt       *time.Time
+	ResolvedAt    time.Time
+}
+
+// Image update effects (DESIGN-0012, IMPL-0007 Phase 14): the applies of
+// image.resolved, image.scanned and image.matched, the effect pass's
+// reads as boopd_scan, and the API's.
+// A newer resolution of a reference replaces an older one.
+func (q *Queries) UpsertImageRef(ctx context.Context, arg []UpsertImageRefParams) *UpsertImageRefBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.Repository,
+			a.Reference,
+			a.Platform,
+			a.IndexDigest,
+			a.Digest,
+			a.SizeBytes,
+			a.UnknownReason,
+			a.RetryAt,
+			a.ResolvedAt,
+		}
+		batch.Queue(upsertImageRef, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &UpsertImageRefBatchResults{br, len(arg), false}
+}
+
+func (b *UpsertImageRefBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *UpsertImageRefBatchResults) Close() error {
 	b.closed = true
 	return b.br.Close()
 }

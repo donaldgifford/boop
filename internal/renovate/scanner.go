@@ -83,6 +83,12 @@ type UpdateTuple struct {
 	// after; a generated package rule matches by them (INV-0007).
 	CurrentValue string
 	NewValue     string
+	// CurrentDigest and NewDigest are the image digests before and
+	// after, present only where the file pins a digest or the result
+	// will be pinned (INV-0006); an image update resolves from them and
+	// from the values (DESIGN-0012 § From an update to two digests).
+	CurrentDigest string
+	NewDigest     string
 }
 
 // Problem is a repository-level problem from the report.

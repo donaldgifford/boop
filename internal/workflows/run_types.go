@@ -148,6 +148,10 @@ type UpdateTuple struct {
 	// newValue; histories from before them decode them empty.
 	CurrentValue string `json:",omitempty"`
 	NewValue     string `json:",omitempty"`
+	// CurrentDigest and NewDigest are the report's image digests, where
+	// the file pins one or the result will be (INV-0006).
+	CurrentDigest string `json:",omitempty"`
+	NewDigest     string `json:",omitempty"`
 }
 
 // MaxDependencies caps RunResult.Dependencies, which lives in workflow

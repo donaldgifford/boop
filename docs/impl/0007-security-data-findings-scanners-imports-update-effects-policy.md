@@ -1007,17 +1007,34 @@ The tasks below follow the amended design.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 14.1 `internal/renovate/report.go` reads `currentValue`,
+- [x] 14.1 `internal/renovate/report.go` reads `currentValue`,
   `newValue`, `currentDigest` and `newDigest` into `UpdateTuple`;
   `branch_updates` stores them as `value_from`, `value_to`,
   `digest_from` and `digest_to`. The purls are unchanged. A golden
   test over `testdata/renovate-44-image-digests.log` pins all nine
   upgrades, `debian:12-slim` keeping its `-slim`. First, because the
   rest of the phase resolves from these fields.
-- [ ] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
+  Note (2026-12-06): Phase 13 already stored the values as
+  `current_value` and `new_value` (migration 0013, for the generated
+  rules' matchers), so they are reused, and the digests follow the same
+  naming: `current_digest` and `new_digest`. `TestScanner_Renovate44ImageDigests`
+  is the golden test.
+- [x] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
   `image_refs` keyed by repository, reference and platform; `images`;
   `image_matches` with counts by severity and package type; `subject`, `count`, `remains` and `unknown_reason`
   on `update_effects`.
+  Note (2026-12-06): the migration is `0014_images.sql`, since 0013 is
+  Phase 13's `update_values`; it adds only the two digest columns. It
+  also adds `dep_type` to `dependencies`, which DESIGN-0012 § From an
+  update to two digests assumed boopd stored and it did not. An image
+  row of `update_effects` has no advisory, so the primary key gains
+  `subject`, `effect` and `severity`; it carries `count`, `base_count`
+  (the OS-package share, for 14.10) and, on a fixes row, `remains`.
+  `unknown_reason` is a per-update fact, so it sits on `effect_updates`
+  with `subject` and the two platform digests the effect was computed
+  from, which `/images/{digest}` scopes by and retention keeps. The
+  three image tables are projections of `image.resolved`,
+  `image.scanned` and `image.matched`, rebuilt with the rest.
 - [ ] 14.3 `internal/config`: `security.images` (platforms,
   `max_image_size`, `max_concurrent`, `tag_ttl`, `retention`, `allow`,
   `registry` blocks with a credential, a `mirror` or both, for private
@@ -1039,8 +1056,15 @@ The tasks below follow the amended design.
   and `RecordImage`.
 - [ ] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
   digests still referred to.
-- [ ] 14.8 The keyed difference in `internal/effects`; one
+- [x] 14.8 The keyed difference in `internal/effects`; one
   `update_effects` row per severity for an image.
+  Note (2026-12-06): `effects.ImageDiff` and `CountImage`, keyed by
+  advisory and component; `Compute` takes the image branch for an
+  update in `Input.Images` and leaves the rest as before, so with images
+  off the effects and their digest are unchanged. Per severity there is
+  a fixes row (count, base count, what remains) and an introduces row
+  when something is introduced. Image rows set no rank (`sort=severity`,
+  `fixes_rank`) and are never urgent.
 - [ ] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
   fields; `/images/{digest}` and its SBOM.
 - [ ] 14.10 The effect summary by package type: "N fixes, M in the

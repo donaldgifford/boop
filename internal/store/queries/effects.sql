@@ -52,6 +52,7 @@ ORDER BY 1;
 -- A repository's proposed updates with the state of their pull request:
 -- '' when the update has none, or the store has not seen it.
 SELECT b.branch, b.package_file, b.package_name, b.pr_number, b.purl_from, b.purl_to,
+       b.current_value, b.new_value, b.current_digest, b.new_digest,
        coalesce(p.state, '')::text AS pr_state
 FROM branch_updates b
 LEFT JOIN pull_requests p ON p.repo_id = b.repo_id AND p.number = b.pr_number
@@ -88,26 +89,40 @@ ON CONFLICT (repo_id, computed_at) DO UPDATE SET
 DELETE FROM update_effects WHERE repo_id = @repo_id;
 
 -- name: InsertUpdateEffect :batchexec
+-- A package effect is one row per advisory (count 1); an image effect
+-- one row per effect and severity with no advisory (DESIGN-0012 § The
+-- effect).
 INSERT INTO update_effects
-    (repo_id, branch, package_file, package_name, advisory_id, effect, severity, db_version, computed_at)
+    (repo_id, branch, package_file, package_name, advisory_id, effect, severity, db_version, computed_at,
+     subject, count, base_count, remains)
 VALUES
-    (@repo_id, @branch, @package_file, @package_name, @advisory_id, @effect, @severity, @db_version, @computed_at)
-ON CONFLICT (repo_id, branch, package_file, package_name, advisory_id) DO UPDATE SET
-    effect      = EXCLUDED.effect,
-    severity    = EXCLUDED.severity,
+    (@repo_id, @branch, @package_file, @package_name, @advisory_id, @effect, @severity, @db_version, @computed_at,
+     @subject, @count, @base_count, @remains)
+ON CONFLICT (repo_id, branch, package_file, package_name, subject, effect, severity, advisory_id) DO UPDATE SET
     db_version  = EXCLUDED.db_version,
-    computed_at = EXCLUDED.computed_at;
+    computed_at = EXCLUDED.computed_at,
+    count       = EXCLUDED.count,
+    base_count  = EXCLUDED.base_count,
+    remains     = EXCLUDED.remains;
 
 -- name: DeleteEffectUpdates :exec
 DELETE FROM effect_updates WHERE repo_id = @repo_id;
 
 -- name: InsertEffectUpdate :batchexec
-INSERT INTO effect_updates (repo_id, branch, package_file, package_name, state, db_version, computed_at)
-VALUES (@repo_id, @branch, @package_file, @package_name, @state, @db_version, @computed_at)
+INSERT INTO effect_updates
+    (repo_id, branch, package_file, package_name, state, db_version, computed_at,
+     subject, unknown_reason, digest_from, digest_to)
+VALUES
+    (@repo_id, @branch, @package_file, @package_name, @state, @db_version, @computed_at,
+     @subject, @unknown_reason, @digest_from, @digest_to)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO UPDATE SET
-    state       = EXCLUDED.state,
-    db_version  = EXCLUDED.db_version,
-    computed_at = EXCLUDED.computed_at;
+    state          = EXCLUDED.state,
+    db_version     = EXCLUDED.db_version,
+    computed_at    = EXCLUDED.computed_at,
+    subject        = EXCLUDED.subject,
+    unknown_reason = EXCLUDED.unknown_reason,
+    digest_from    = EXCLUDED.digest_from,
+    digest_to      = EXCLUDED.digest_to;
 
 -- name: PruneEffectsOfGoneUpdates :exec
 -- Drops the effects of updates a newer run.finished already replaced:
@@ -143,18 +158,19 @@ WHERE repo_id = @repo_id AND fingerprint = @fingerprint AND state = 'open';
 -- The effects of the updates on the given (repository, branch) pairs,
 -- with each advisory's KEV flag and EPSS score where it is known.
 SELECT e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id, e.effect, e.severity,
-       e.db_version, e.computed_at,
+       e.db_version, e.computed_at, e.subject, e.count, e.base_count, e.remains,
        coalesce(a.kev, false)::boolean AS kev, a.epss
 FROM update_effects e
 JOIN (SELECT unnest(@repo_ids::bigint[]) AS repo_id, unnest(@branches::text[]) AS branch) k
   ON k.repo_id = e.repo_id AND k.branch = e.branch
 LEFT JOIN advisories a ON a.id = e.advisory_id
-ORDER BY e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id;
+ORDER BY e.repo_id, e.branch, e.package_file, e.package_name, e.subject, e.effect, e.severity, e.advisory_id;
 
 -- name: BranchEffectStates :many
 -- Whether the effects of the updates on the given (repository, branch)
 -- pairs are known.
-SELECT s.repo_id, s.branch, s.package_file, s.package_name, s.state, s.db_version, s.computed_at
+SELECT s.repo_id, s.branch, s.package_file, s.package_name, s.state, s.db_version, s.computed_at,
+       s.subject, s.unknown_reason, s.digest_from, s.digest_to
 FROM effect_updates s
 JOIN (SELECT unnest(@repo_ids::bigint[]) AS repo_id, unnest(@branches::text[]) AS branch) k
   ON k.repo_id = s.repo_id AND k.branch = s.branch
@@ -216,18 +232,25 @@ WHERE es.computed_at < @before::timestamptz
 -- package rule matches by, one row per update and advisory it fixes, or
 -- one row with no advisory for an update that fixes nothing
 -- (IMPL-0007 13.3). The boopd worker reads it as boopd_worker.
+-- An image update's fixes come as one row per severity, subject image,
+-- with no advisory: its count, how many are in OS packages, and what
+-- remains at that severity (DESIGN-0012 § Surfaces).
 SELECT b.branch, b.package_file, b.package_name, b.update_type, b.from_version,
        b.current_value, b.new_value,
+       coalesce(e.subject, 'package')::text AS subject,
        coalesce(e.advisory_id, '')::text AS advisory_id,
        coalesce(e.severity, '')::text AS severity,
+       coalesce(e.count, 0)::int AS count,
+       coalesce(e.base_count, 0)::int AS base_count,
+       coalesce(e.remains, 0)::int AS remains,
        coalesce(a.kev, false)::boolean AS kev
 FROM branch_updates b
 LEFT JOIN update_effects e
        ON e.repo_id = b.repo_id AND e.branch = b.branch AND e.package_file = b.package_file
       AND e.package_name = b.package_name AND e.effect = 'fixes'
-LEFT JOIN advisories a ON a.id = e.advisory_id
+LEFT JOIN advisories a ON a.id = e.advisory_id AND e.subject = 'package'
 WHERE b.repo_id = @repo_id
-ORDER BY b.branch, b.package_file, b.package_name, e.advisory_id;
+ORDER BY b.branch, b.package_file, b.package_name, e.subject, e.severity, e.advisory_id;
 
 -- name: RecordedFixes :many
 -- A repository's recorded fixes with their advisories' known-exploited
@@ -237,5 +260,5 @@ SELECT e.branch, e.package_file, e.package_name, e.advisory_id, e.severity,
        coalesce(a.kev, false)::boolean AS kev
 FROM update_effects e
 LEFT JOIN advisories a ON a.id = e.advisory_id
-WHERE e.repo_id = @repo_id AND e.effect = 'fixes'
+WHERE e.repo_id = @repo_id AND e.effect = 'fixes' AND e.subject = 'package'
 ORDER BY e.branch, e.package_file, e.package_name, e.advisory_id;

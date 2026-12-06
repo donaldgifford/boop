@@ -189,8 +189,11 @@ func (s *Store) BranchUpdatesChanged(ctx context.Context, repoID int64, updates 
 	if err != nil {
 		return false, fmt.Errorf("branch updates of %d: %w", repoID, err)
 	}
+	// An image update's effect follows its values and digests, which a
+	// rebuilt tag changes with the purls unchanged (DESIGN-0012).
 	type row struct {
 		branch, file, name, from, to string
+		values, digests              [2]string
 		pr                           int
 	}
 	have := make(map[row]bool, len(rows))
@@ -200,14 +203,22 @@ func (s *Store) BranchUpdatesChanged(ctx context.Context, repoID int64, updates 
 		if r.PrNumber != nil {
 			pr = int(*r.PrNumber)
 		}
-		have[row{r.Branch, r.PackageFile, r.PackageName, deref(r.PurlFrom), deref(r.PurlTo), pr}] = true
+		have[row{
+			r.Branch, r.PackageFile, r.PackageName, deref(r.PurlFrom), deref(r.PurlTo),
+			[2]string{r.CurrentValue, r.NewValue},
+			[2]string{r.CurrentDigest, r.NewDigest},
+			pr,
+		}] = true
 	}
 	want := make(map[row]bool, len(updates))
 	for i := range updates {
 		u := &updates[i]
 		want[row{
 			u.Branch, u.PackageFile, u.PackageName,
-			deref(purlOf(u.Datasource, u.PackageName, u.FromVersion)), deref(purlOf(u.Datasource, u.PackageName, u.ToVersion)), u.PRNumber,
+			deref(purlOf(u.Datasource, u.PackageName, u.FromVersion)), deref(purlOf(u.Datasource, u.PackageName, u.ToVersion)),
+			[2]string{u.CurrentValue, u.NewValue},
+			[2]string{u.CurrentDigest, u.NewDigest},
+			u.PRNumber,
 		}] = true
 	}
 	return !maps.Equal(have, want), nil
@@ -231,11 +242,26 @@ func (s *Store) AnnotationUpdates(ctx context.Context, repoID int64) ([]effects.
 				CurrentValue: r.CurrentValue, NewValue: r.NewValue,
 			})
 		}
-		if r.AdvisoryID != "" {
-			p := &out[len(out)-1]
+		p := &out[len(out)-1]
+		switch {
+		case effects.Subject(r.Subject) == effects.SubjectImage:
+			// One row per severity, counted; it fixes something when a
+			// count is positive (DESIGN-0012 § Surfaces).
+			if p.Image == nil {
+				p.Image = &effects.ImageFixes{}
+			}
+			p.Image.Fixes.AddN(findings.ParseSeverity(r.Severity), int(r.Count))
+			p.Image.Base += int(r.BaseCount)
+			p.Image.Remains += int(r.Remains)
+		case r.AdvisoryID != "":
 			p.Fixes = append(p.Fixes, effects.Fix{
 				AdvisoryID: r.AdvisoryID, Severity: findings.ParseSeverity(r.Severity), KEV: r.Kev,
 			})
+		}
+	}
+	for i := range out {
+		if im := out[i].Image; im != nil && im.Fixes.Total() == 0 {
+			out[i].Image = nil
 		}
 	}
 	return out, nil
