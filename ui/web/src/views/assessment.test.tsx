@@ -9,6 +9,7 @@ import type { Middleware } from "openapi-fetch";
 
 import { api } from "../api/client";
 import { type Capabilities, keys } from "../api/queries";
+import { stripBidi } from "../components/proposed/ModelOutput";
 import { ClassificationSummary, CONFLICT_MARK, confidenceText, distanceText, fleetText, isRisk, sizeText } from "../components/assessment";
 import { navFor } from "../shell/nav";
 import { AppHarness, appRouter, seededClient, ShellHarness, shellRouter, testMe } from "../../testing/app";
@@ -58,7 +59,8 @@ const user = () => userEvent.setup({ pointerEventsCheck: 0, document });
 
 // fragments are pieces of every model statement long enough to be
 // recognised and short enough to survive the cut at 200 characters.
-const fragments = d.modelText.map((t) => t.slice(0, 30));
+// Compared as ModelOutput shows them: bidi controls stripped.
+const fragments = d.modelText.map((t) => stripBidi(t).slice(0, 30));
 
 // textNodesWith is every text node in root holding a piece of model text.
 function textNodesWith(root: Node): Text[] {
@@ -219,7 +221,8 @@ describe("pull request page", () => {
     const { findByRole, container } = mount("/pulls/7/42?tab=assessment", seedDetail);
     await findByRole("table", { name: "Each update's signals" });
     const ps = [...container.querySelectorAll('[data-slot="model-output"] p')].map((p) => p.textContent);
-    expect(ps).toEqual([d.INJECTION.markup, d.INJECTION.bidi, `${"x".repeat(199)}…`, d.INJECTION.link, d.INJECTION.newlines, d.INJECTION.direct]);
+    expect(ps).toEqual([d.INJECTION.markup, "safe evil text", `${"x".repeat(199)}…`, d.INJECTION.link, d.INJECTION.newlines, d.INJECTION.direct]);
+    expect(ps.join("")).not.toMatch(/[\u202a-\u202e\u2066-\u2069]/);
     expectModelTextOnlyInFrame();
     // The heading is the pull request, never the model.
     expect(container.querySelector("h1")?.textContent).toContain("acme-web/site #42");
