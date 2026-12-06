@@ -820,7 +820,7 @@ Phase 10 task covers.
   which needs `Dependabot alerts: read`; `config validate` checks the
   App's role.
 - [x] 11.5 `test/fakegithub`: the Dependabot alerts endpoint.
-- [ ] 11.6 Chart: the `importApi` Deployment, its Service and its
+- [x] 11.6 Chart: the `importApi` Deployment, its Service and its
   Ingress or HTTPRoute, separate from the read API; its DSN mount.
 - [x] 11.7 Tests: a token for one owner cannot write for another; a
   token for source A cannot write as source B; an over-limit push is

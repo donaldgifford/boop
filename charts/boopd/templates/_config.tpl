@@ -144,6 +144,7 @@ store {
 {{- include "boopd.hclSecretRef" (list "ro_dsn_secret_ref" (merge (dict "key" .keys.ro) $ref) 2) }}
 {{- if $.Values.security.enabled }}
 {{- include "boopd.hclSecretRef" (list "scan_dsn_secret_ref" (merge (dict "key" .keys.scan) $ref) 2) }}
+{{- include "boopd.hclSecretRef" (list "import_dsn_secret_ref" (merge (dict "key" .keys.import) $ref) 2) }}
 {{- end }}
 {{- with ($c.store | default dict).retention }}
 
@@ -211,6 +212,26 @@ runner {{ include "boopd.hclValue" $name }} {
 }
 {{- end }}
 {{- end }}
+{{- range $name, $s := $c.sources }}
+{{- if $s }}
+
+source {{ include "boopd.hclValue" $name }} {
+{{- include "boopd.hclAttrs" (list $s (list "adapter:adapter" "mode:mode" "every:every" "staleAfter:stale_after" "endpoint:endpoint" "app:app") 2) }}
+{{- range $s.writers }}
+
+  writer {
+{{- include "boopd.hclAttrs" (list . (list "issuer:issuer" "audience:audience" "claim:claim" "owners:owners" "formats:formats") 4) }}
+  }
+{{- end }}
+{{- with $s.limits }}
+
+  limits {
+{{- include "boopd.hclAttrs" (list . (list "maxDocument:max_document" "maxComponents:max_components" "maxFindings:max_findings" "perHour:per_hour") 4) }}
+  }
+{{- end }}
+}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- with .Values.sandbox }}
 {{- if .enabled }}
@@ -270,7 +291,7 @@ profile_rule {
 {{- range $name, $a := $c.apps }}
 
 app {{ include "boopd.hclValue" $name }} {
-{{- include "boopd.hclAttrs" (list $a (list "role:role" "endpoint:endpoint" "appId:app_id" "installations:installations" "cadence:cadence") 2) }}
+{{- include "boopd.hclAttrs" (list $a (list "role:role" "endpoint:endpoint" "appId:app_id" "installations:installations" "cadence:cadence" "permissions:permissions") 2) }}
 {{ include "boopd.hclSecretRef" (list "private_key_secret_ref" (required (printf "boopd.apps.%s.privateKeySecretRef is required" $name) $a.privateKeySecretRef) 2) }}
 {{- with $a.discovery }}
 

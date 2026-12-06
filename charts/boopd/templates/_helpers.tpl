@@ -1031,3 +1031,40 @@ Render guards for security.enabled: the store and its object store.
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+The push API (IMPL-0007 11.6): a root context for its Temporal env and
+credentials, the worker's with importApi.temporalOidc's client when set,
+and its render guard. The binary refuses to start without a push source
+that names a writer, so the chart fails first.
+*/}}
+{{- define "boopd.importApi.temporalValues" -}}
+{{- $v := deepCopy .Values -}}
+{{- with .Values.importApi.temporalOidc.clientId -}}
+{{- $_ := set $v.temporal.auth.oidc "clientId" . -}}
+{{- end -}}
+{{- with .Values.importApi.temporalOidc.existingSecret -}}
+{{- $_ := set $v.temporal.auth.oidc "existingSecret" . -}}
+{{- end -}}
+{{- toJson $v -}}
+{{- end }}
+
+{{- define "boopd.importApi.validate" -}}
+{{- if .Values.importApi.enabled -}}
+{{- if not .Values.security.enabled -}}
+{{- fail "importApi.enabled needs security.enabled: imported findings are security data" -}}
+{{- end -}}
+{{- $writers := false -}}
+{{- range $_, $s := .Values.boopd.sources -}}
+{{- if and $s (eq ($s.mode | default "") "push") $s.writers -}}
+{{- $writers = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $writers -}}
+{{- fail "importApi.enabled needs a source in boopd.sources with mode push and a writer" -}}
+{{- end -}}
+{{- end -}}
+{{- if and (or .Values.importApi.ingress.enabled .Values.importApi.httpRoute.enabled) (not .Values.importApi.enabled) -}}
+{{- fail "importApi.ingress and importApi.httpRoute need importApi.enabled" -}}
+{{- end -}}
+{{- end }}

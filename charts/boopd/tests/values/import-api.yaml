@@ -1,0 +1,71 @@
+---
+# security.yaml plus the push API, a push source with a writer and a
+# github-dependabot source, for import_api_test.yaml (and
+# `just helm-config-validate`).
+temporal:
+  address: temporal-frontend:7233
+boopd:
+  apps:
+    boop-bot:
+      appId: 123456
+      privateKeySecretRef: {name: boop-bot-app, key: private-key.pem}
+      webhook:
+        secretRef: {name: boop-bot-webhook, key: secret}
+    boop-scan:
+      role: scan
+      appId: 654321
+      permissions: {contents: read, metadata: read, vulnerability_alerts: read}
+      privateKeySecretRef: {name: boop-scan-app, key: private-key.pem}
+      webhook:
+        secretRef: {name: boop-scan-webhook, key: secret}
+  store:
+    retention: {events: 9600h, findingsResolved: 9600h, scanObjects: 2160h}
+    artifacts:
+      bucket: boopd-artifacts
+      endpoint: https://garage.example.internal
+      region: garage
+      pathStyle: true
+      requestChecksum: when_required
+      responseChecksum: when_required
+      credentialsSecretRef: {name: boopd-artifacts}
+  scans:
+    namespace: boopd-scans
+    maxConcurrent: 5
+    exclude:
+      repos: [donaldgifford/large-fixtures]
+  sources:
+    ci-grype:
+      adapter: sarif
+      mode: push
+      writers:
+        - issuer: https://token.actions.githubusercontent.com
+          audience: boopd
+          claim: repository_owner
+          owners: [donaldgifford]
+          formats: [sarif, cyclonedx]
+      limits: {maxDocument: 20Mi, perHour: 120}
+    dependabot:
+      adapter: github-dependabot
+      mode: pull
+      app: boop-scan
+      every: 6h
+  api:
+    auth:
+      issuer: https://keycloak.example/realms/fartlab
+      audience: boopd-api
+ingest:
+  enabled: true
+store:
+  enabled: true
+  existingSecret: boopd-store
+api:
+  enabled: true
+  authz:
+    owners: {platform: ["*"]}
+    operators: [platform]
+security:
+  enabled: true
+  vulnDB:
+    storageClassName: fast
+importApi:
+  enabled: true
