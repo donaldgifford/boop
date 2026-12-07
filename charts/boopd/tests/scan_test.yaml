@@ -1,0 +1,563 @@
+---
+suite: scanning (security.enabled)
+templates:
+  - templates/scan-worker.yaml
+  - templates/scan-resources.yaml
+  - templates/deployment.yaml
+  - templates/api.yaml
+  - templates/ingest.yaml
+  - templates/config.yaml
+  - templates/servicemonitor.yaml
+# Each test loads values/security.yaml except those about it off.
+tests:
+  - it: renders nothing for scanning by default
+    templates:
+      - templates/scan-worker.yaml
+      - templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no security block into boopd.hcl by default
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^(security|scans|runner) '
+
+  - it: renders the scan worker's ServiceAccount, Deployment, Service, Role and RoleBinding
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    asserts:
+      - hasDocuments:
+          count: 5
+      - isKind:
+          of: Deployment
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-scan
+        documentIndex: 1
+
+  - it: runs boopd-scan at the chart's version, which its scan Jobs run too
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/boopd-scan:1.2.3
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [worker, --config, /etc/boopd/boopd.hcl]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: BOOPD_SCAN_IMAGE, value: ghcr.io/donaldgifford/boopd-scan:1.2.3}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: TEMPORAL_BUILD_ID, value: 1.2.3}
+
+  - it: mounts the scan App's key, the artifacts credential and the scan DSN only
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: store-dsn, mountPath: /etc/boopd/secrets/boopd-store, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: store-dsn
+            secret:
+              secretName: boopd-store
+              defaultMode: 0440
+              items: [{key: scan-dsn, path: scan-dsn}]
+      - matchRegex:
+          path: spec.template.spec.containers[0].volumeMounts[1].mountPath
+          pattern: ^/etc/boopd/secrets/(boop-scan-app|boopd-artifacts)$
+      - matchRegex:
+          path: spec.template.spec.containers[0].volumeMounts[2].mountPath
+          pattern: ^/etc/boopd/secrets/(boop-scan-app|boopd-artifacts)$
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {mountPath: /etc/boopd/secrets/boop-bot-app}
+          any: true
+
+  - it: never mounts a renovate App's key in the scan worker
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.volumes[1].secret.secretName
+          pattern: ^boop-bot-app$
+      - notMatchRegex:
+          path: spec.template.spec.volumes[2].secret.secretName
+          pattern: ^boop-bot-app$
+
+  - it: never mounts the scan App's key in the Renovate worker
+    values: [values/security.yaml]
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/boopd/secrets/boop-bot-app
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/boopd/secrets/boop-scan-app
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/boopd/secrets/boopd-artifacts
+          any: true
+
+  - it: mounts the artifacts credential in the API for SBOM downloads
+    values: [values/security.yaml]
+    template: templates/api.yaml
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/boopd/secrets/boopd-artifacts
+          any: true
+
+  - it: mounts the scan App's webhook secret in ingest
+    values: [values/security.yaml]
+    template: templates/ingest.yaml
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/boopd/secrets/boop-scan-webhook
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /etc/boopd/secrets/boop-scan-app
+          any: true
+
+  - it: grants the scan worker Jobs, pods, logs and Secrets in the scan namespace
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 3
+    asserts:
+      - isKind:
+          of: Role
+      - equal:
+          path: metadata.namespace
+          value: boopd-scans
+      - equal:
+          path: rules
+          value:
+            - {apiGroups: [batch], resources: [jobs], verbs: [create, get, list, watch, patch, delete]}
+            - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+            - {apiGroups: [""], resources: [pods/log], verbs: [get]}
+            - {apiGroups: [""], resources: [secrets], verbs: [create, get, delete]}
+
+  - it: renders grype's database volume and the two scan egress policies
+    values: [values/security.yaml]
+    template: templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+      - isKind:
+          of: PersistentVolumeClaim
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: boopd-scan-grype-db
+        documentIndex: 0
+      - equal:
+          path: spec.resources.requests.storage
+          value: 5Gi
+        documentIndex: 0
+      - equal:
+          path: spec.storageClassName
+          value: fast
+        documentIndex: 0
+      - equal:
+          path: spec.podSelector.matchLabels
+          value: {boopd.dev/scan-egress: restricted}
+        documentIndex: 1
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress, Egress]
+        documentIndex: 1
+      - equal:
+          path: spec.podSelector.matchLabels
+          value: {boopd.dev/scan-egress: vulndb}
+        documentIndex: 2
+      - equal:
+          path: metadata.namespace
+          value: boopd-scans
+        documentIndex: 2
+
+  - it: drops the egress policies when turned off
+    values: [values/security.yaml]
+    set:
+      security.networkPolicy.enabled: false
+    template: templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: renders the security, scans and runner blocks and the scan store refs
+    values: [values/security.yaml]
+    template: templates/config.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^security \{\n  enabled = true\n\}'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^scans \{\n  namespace = "boopd-scans"\n  max_concurrent = 5'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'runner "trivy" \{\n  image = "ghcr.io/donaldgifford/boop-trivy:1.2.3"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'scan_dsn_secret_ref \{\n    name = "boopd-store"\n    key  = "scan-dsn"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'artifacts \{\n    bucket = "boopd-artifacts"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'app "boop-scan" \{\n  role = "scan"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'findings_resolved = "9600h"'
+
+  - it: renders security.effects and security.annotate from boopd.security
+    values: [values/security.yaml, values/effects.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^security \{\n  enabled = true\n\n  effects \{\n    enabled = true\n    max_rules = 50\n  \}\n\n  annotate \{\n    private = "full"\n    public = "labels"\n    label = "boop-security"\n  \}\n\}'
+
+  - it: leaves security.effects and security.annotate out with security off
+    values: [values/effects.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^(security|  effects|  annotate) '
+
+  - it: renders the security policies, rules and default
+    values: [values/security.yaml, values/effects.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\nsecurity_policy "default" \{\n  mode = "prioritize"\n\}\n'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\nsecurity_policy "gated" \{\n  mode = "gate"\n  slots = 4\n  reserved_routine = 1\n  overflow = 2\n  min_tier = "high"\n  epss_promote = 0.4\n  introduces_demote = false\n  renovate_alerts = "disable"\n  max_findings_age = "96h"\n  max_db_age = "48h"\n\}\n'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\npolicy_rule \{\n  owners = \["acme"\]\n  repos = \["acme/api-\*"\]\n  policy = "gated"\n\}\n'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\ndefault_security_policy = "default"'
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'security_policy "dropped"'
+
+  - it: renders no policy without the values, or with security off
+    values: [values/effects.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^(security_policy|policy_rule|default_security_policy)'
+
+  - it: renders the assessment block with security on
+    values: [values/security.yaml]
+    set:
+      boopd.assessment.enabled: true
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\nassessment \{\n  enabled = true\n\}'
+
+  - it: renders the classifiers, their endpoints in use order and keys
+    values: [values/security.yaml, values/classifier.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\n  use_public = "jev"\n  use_private = "jev"\n  shadow = \["haiku"\]\n  max_per_day = 200\n  public_registries = \["npm","pypi","golang"\]'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'classifier "haiku" \{\n    provider = "anthropic"\n    model    = "claude-haiku-5-5"\n    api_key_secret_ref \{\n      name = "boopd-classifiers"\n      key  = "anthropic"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'use = \["in-cluster","hosted"\]\n\n    endpoint "in-cluster" \{\n      url = "http://jev.models.svc:8080/v1"\n      local = true\n    \}'
+
+  - it: mounts the classifier keys on the scan worker only
+    values: [values/security.yaml, values/classifier.yaml]
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-4e58ce00ef
+            secret:
+              secretName: boopd-classifiers
+              defaultMode: 0440
+              items: [{key: anthropic, path: anthropic}, {key: jev, path: jev}]
+        template: templates/scan-worker.yaml
+        documentIndex: 1
+      - notMatchRegex:
+          path: spec.template.spec.volumes[*].secret.secretName
+          pattern: boopd-classifiers
+        template: templates/deployment.yaml
+
+  - it: renders the scan worker's egress to each classifier host with worker on
+    values: [values/security.yaml, values/classifier.yaml]
+    template: templates/scan-worker.yaml
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+        documentIndex: 5
+      - equal:
+          path: spec.policyTypes
+          value: [Egress]
+        documentIndex: 5
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: models}}}]
+            ports: [{port: 8080, protocol: TCP}]
+        documentIndex: 5
+      - contains:
+          path: spec.egress
+          content: {ports: [{port: 7233, protocol: TCP}]}
+        documentIndex: 5
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+        documentIndex: 5
+
+  - it: renders no scan worker egress policy by default
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    asserts:
+      - hasDocuments:
+          count: 5
+
+  - it: refuses an unknown classifier provider
+    values: [values/security.yaml, values/classifier.yaml]
+    set:
+      boopd.assessment.classifiers.jev.provider: openai
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
+  - it: renders no assessment block by default
+    values: [values/security.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^assessment'
+
+  - it: renders no assessment block with security off
+    set:
+      boopd.assessment.enabled: true
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^assessment'
+
+  - it: refuses an unknown policy mode
+    values: [values/security.yaml]
+    set:
+      boopd.securityPolicies.x.mode: block
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
+  - it: refuses an unknown disclosure
+    values: [values/security.yaml]
+    set:
+      boopd.security.annotate.public: everything
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
+  - it: refuses max_rules outside 1 to 500
+    values: [values/security.yaml]
+    set:
+      boopd.security.effects.maxRules: 0
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
+  - it: leaves a runner out when its value is null
+    values: [values/security.yaml]
+    set:
+      boopd.runners.trivy: null
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'runner "trivy"'
+
+  - it: refuses security without the store
+    set:
+      security.enabled: true
+    template: templates/scan-worker.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "security.enabled needs store.enabled: findings are recorded in the store"
+
+  - it: refuses security without an artifacts bucket
+    set:
+      security.enabled: true
+      store.enabled: true
+      store.existingSecret: boopd-store
+    template: templates/scan-worker.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "security.enabled needs boopd.store.artifacts.bucket: SBOMs and scanner output are kept in the object store"
+
+  - it: refuses BOOPD_SCAN_IMAGE in extraEnv
+    values: [values/security.yaml]
+    set:
+      extraEnv:
+        - {name: BOOPD_SCAN_IMAGE, value: x}
+    template: templates/deployment.yaml
+    asserts:
+      - failedTemplate: {}
+
+  - it: scrapes the scan worker with the ServiceMonitors
+    values: [values/security.yaml]
+    set:
+      serviceMonitor.enabled: true
+    template: templates/servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: boopd-scan
+            app.kubernetes.io/instance: RELEASE-NAME
+        documentIndex: 3
+
+  - it: renders security.images with its registry blocks
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\n  images \{\n    enabled = true\n    platforms = \["linux/amd64"\]\n    max_image_size = "2Gi"\n    max_concurrent = 3\n    tag_ttl = "12h"\n    retention = "720h"\n    allow = \["docker.io","ghcr.io"\]\n'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '    registry "docker.io" \{\n      mirror = "registry.example.internal/dockerhub"\n      credentials_secret_ref \{\n        name = "boopd-image-pull"\n        key  = "docker.io"\n      \}\n    \}'
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'registry "quay.io"'
+
+  - it: leaves security.images out with security off
+    values: [values/effects.yaml, values/images.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^  images '
+
+  - it: mounts the registry pull Secrets in the scan worker with images on
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: secret-a70769ad56, mountPath: /etc/boopd/secrets/boopd-image-pull, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-a70769ad56
+            secret:
+              secretName: boopd-image-pull
+              defaultMode: 0440
+              items:
+                - {key: docker.io, path: docker.io}
+                - {key: registry.example.internal, path: registry.example.internal}
+
+  - it: never mounts the registry pull Secrets in the Renovate worker
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {secret: {secretName: boopd-image-pull}}
+          any: true
+
+  - it: mounts no registry Secret with images off
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      boopd.security.images.enabled: false
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {secret: {secretName: boopd-image-pull}}
+          any: true
+
+  - it: renders the images egress policy with images on
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.podSelector.matchLabels
+          value: {boopd.dev/scan-egress: images}
+        documentIndex: 3
+      - equal:
+          path: spec.ingress
+          value: []
+        documentIndex: 3
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+                  except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+            ports:
+              - {port: 443, protocol: TCP}
+        documentIndex: 3
+
+  - it: renders no images egress policy with images off
+    values: [values/security.yaml, values/effects.yaml]
+    template: templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+
+  - it: refuses a registry credential without a key
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      boopd.security.images.registries.docker\.io.credentialsSecretRef: {name: boopd-image-pull}
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate: {}

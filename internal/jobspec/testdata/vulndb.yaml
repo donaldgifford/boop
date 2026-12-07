@@ -1,0 +1,132 @@
+metadata:
+  annotations:
+    boopd.dev/run-id: run-1
+    boopd.dev/workflow-id: match
+  labels:
+    app.kubernetes.io/component: vulndb
+    app.kubernetes.io/managed-by: boopd
+    app.kubernetes.io/name: boopd
+    boopd.dev/scan-egress: vulndb
+  name: vulndb-grype-20261205t1200
+  namespace: boopd-scan
+spec:
+  activeDeadlineSeconds: 900
+  backoffLimit: 0
+  template:
+    metadata:
+      annotations:
+        boopd.dev/run-id: run-1
+        boopd.dev/workflow-id: match
+      labels:
+        app.kubernetes.io/component: vulndb
+        app.kubernetes.io/managed-by: boopd
+        app.kubernetes.io/name: boopd
+        boopd.dev/scan-egress: vulndb
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - db
+        - status
+        - -o
+        - json
+        command:
+        - /tools/boopd-scan
+        - exec
+        - --exit-file
+        - /tmp/status.exit
+        - --stdout
+        - /dev/termination-log
+        - --
+        - /grype
+        env:
+        - name: HOME
+          value: /tmp
+        - name: GRYPE_CHECK_FOR_APP_UPDATE
+          value: "false"
+        - name: GRYPE_DB_CACHE_DIR
+          value: /db
+        image: ghcr.io/anchore/grype:v0.122.1@sha256:00
+        name: status
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /db
+          name: db
+          readOnly: true
+        - mountPath: /tools
+          name: tools
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      initContainers:
+      - args:
+        - tools
+        - --dest
+        - /tools
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: tools
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tools
+          name: tools
+        - mountPath: /tmp
+          name: tmp
+      - args:
+        - db
+        - update
+        command:
+        - /grype
+        env:
+        - name: HOME
+          value: /tmp
+        - name: GRYPE_CHECK_FOR_APP_UPDATE
+          value: "false"
+        - name: GRYPE_DB_CACHE_DIR
+          value: /db
+        image: ghcr.io/anchore/grype:v0.122.1@sha256:00
+        name: update
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /db
+          name: db
+        - mountPath: /tmp
+          name: tmp
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - emptyDir: {}
+        name: tools
+      - emptyDir: {}
+        name: tmp
+      - name: db
+        persistentVolumeClaim:
+          claimName: boopd-scan-grype-db
+  ttlSecondsAfterFinished: 3600
+status: {}

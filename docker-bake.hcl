@@ -4,8 +4,15 @@
 //   - default: local single-arch build (used by `docker buildx bake`)
 //   - ci:      linux/amd64 build + push of `:dev-ci` for PR validation
 //   - release: multi-arch build + push to GHCR (CI only, gated on tag)
+//   - boopd-scan-release, boop-trivy-release: the same for the two
+//     security images, each built, signed and attested by its own job in
+//     the release workflow, with the same tag as boopd
 //   - ui-dev, ui-ci, ui-release: the same three for boopd-ui (ui/), with
 //     the same tag as boopd
+//   - boopd-scan, boopd-scan-ci: boopd-scan's image (the Dockerfile's
+//     boopd-scan stage), in the default and ci groups
+//   - boop-trivy, boop-trivy-ci: Trivy with its checks bundle baked in
+//     (images/boop-trivy), in the default and ci groups
 //
 // CI workflow consumes this via docker/bake-action@v6 with the `targets`
 // input. The release workflow merges in tag-derived image refs from
@@ -13,6 +20,14 @@
 
 variable "REGISTRY" {
   default = "ghcr.io/donaldgifford/boopd"
+}
+
+variable "SCAN_REGISTRY" {
+  default = "ghcr.io/donaldgifford/boopd-scan"
+}
+
+variable "TRIVY_REGISTRY" {
+  default = "ghcr.io/donaldgifford/boop-trivy"
 }
 
 variable "UI_REGISTRY" {
@@ -36,11 +51,11 @@ variable "DATE" {
 }
 
 group "default" {
-  targets = ["boopd"]
+  targets = ["boopd", "boopd-scan", "boop-trivy"]
 }
 
 group "ci" {
-  targets = ["boopd-ci"]
+  targets = ["boopd-ci", "boopd-scan-ci", "boop-trivy-ci"]
 }
 
 group "release" {
@@ -95,10 +110,94 @@ target "boopd-ci" {
   platforms = ["linux/amd64"]
 }
 
+// boopd-scan (ADR-0010 as amended 2026-12-02): the Dockerfile's
+// boopd-scan stage, from the same build and with the same tag as boopd.
+// Released by boopd-scan-release below (IMPL-0007 21.6).
+target "boopd-scan" {
+  inherits = ["_common"]
+  target   = "boopd-scan"
+  tags     = ["${SCAN_REGISTRY}:${TAG}"]
+}
+
+target "boopd-scan-ci" {
+  inherits  = ["_common"]
+  target    = "boopd-scan"
+  tags      = ["${SCAN_REGISTRY}:${TAG}-ci"]
+  platforms = ["linux/amd64"]
+}
+
+// boop-trivy (DESIGN-0007 § Databases and offline operation): the
+// trivy runner's image, with the same tag as boopd. Released by
+// boop-trivy-release below (IMPL-0007 21.6). Trivy is upstream's binary,
+// so VERSION/COMMIT/DATE are stamped as labels, not build args.
+target "_trivy" {
+  context    = "images/boop-trivy"
+  dockerfile = "Dockerfile"
+  labels = {
+    "org.opencontainers.image.source"      = "https://github.com/donaldgifford/boop"
+    "org.opencontainers.image.licenses"    = "Apache-2.0"
+    "org.opencontainers.image.description" = "Trivy with its checks bundle, for boopd-scan"
+    "org.opencontainers.image.version"     = "${VERSION}"
+    "org.opencontainers.image.revision"    = "${COMMIT}"
+    "org.opencontainers.image.created"     = "${DATE}"
+  }
+}
+
+target "boop-trivy" {
+  inherits = ["_trivy"]
+  tags     = ["${TRIVY_REGISTRY}:${TAG}"]
+}
+
+target "boop-trivy-ci" {
+  inherits  = ["_trivy"]
+  tags      = ["${TRIVY_REGISTRY}:${TAG}-ci"]
+  platforms = ["linux/amd64"]
+}
+
 target "boopd-release" {
   inherits = ["_common", "docker-metadata-action"]
   // tags intentionally omitted — they come from docker-metadata-action
   // (defaults for local bake; CI overrides via metadata-action).
+  platforms = [
+    "linux/amd64",
+    "linux/arm64",
+  ]
+  output = ["type=registry"]
+}
+
+// The security images' release targets (IMPL-0007 21.6). Not in the
+// release group: the release workflow's image job builds that group and
+// reads boopd-release's digest from it, while image-scan and image-trivy
+// build these with their own tags from docker/metadata-action
+// (bake-target docker-metadata-action-scan / -trivy), sign the digest
+// with cosign and attest it with SLSA, as for boopd. The defaults below
+// serve a local `docker buildx bake --print`.
+target "docker-metadata-action-scan" {
+  tags = [
+    "${SCAN_REGISTRY}:${TAG}",
+    "${SCAN_REGISTRY}:latest",
+  ]
+}
+
+target "boopd-scan-release" {
+  inherits = ["_common", "docker-metadata-action-scan"]
+  target   = "boopd-scan"
+  platforms = [
+    "linux/amd64",
+    "linux/arm64",
+  ]
+  output = ["type=registry"]
+}
+
+target "docker-metadata-action-trivy" {
+  tags = [
+    "${TRIVY_REGISTRY}:${TAG}",
+    "${TRIVY_REGISTRY}:latest",
+  ]
+}
+
+target "boop-trivy-release" {
+  inherits = ["_trivy", "docker-metadata-action-trivy"]
   platforms = [
     "linux/amd64",
     "linux/arm64",
@@ -190,5 +289,18 @@ target "stub-oidc" {
   context    = "."
   dockerfile = "test/stub-oidc/Dockerfile"
   tags       = ["${STUB_OIDC_IMAGE}"]
+  output     = ["type=docker"]
+}
+
+// The stub scanner for the scan e2e (IMPL-0007 1.11): replays recorded
+// Syft, Grype and Trivy output. Like the other stubs, never pushed.
+variable "STUB_SCANNER_IMAGE" {
+  default = "ghcr.io/donaldgifford/boopd-stub-scanner:dev"
+}
+
+target "stub-scanner" {
+  context    = "."
+  dockerfile = "test/stub-scanner/Dockerfile"
+  tags       = ["${STUB_SCANNER_IMAGE}"]
   output     = ["type=docker"]
 }

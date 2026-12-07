@@ -31,6 +31,8 @@ const (
 	actionDeleted   = "deleted"
 	actionSuspend   = "suspend"
 	actionUnsuspend = "unsuspend"
+	actionCreated   = "created"
+	actionNewPerms  = "new_permissions_accepted"
 )
 
 // PushCommitCap is the most commits GitHub lists in a push payload. A
@@ -65,6 +67,9 @@ type Action struct {
 	// Start is the RepoWorkflow input for KindSignalWithStart. The
 	// handler sets LastSeen.
 	Start *workflows.RepoState
+	// TaskQueue overrides the handler's queue for KindStartDiscovery: a
+	// scan App's discovery runs on boopd-scan's.
+	TaskQueue string
 }
 
 // Own reports whether p was sent by app's own bot: such an event is
@@ -79,6 +84,9 @@ func Own(p *Payload, app *config.App) bool {
 func Route(event string, p *Payload, app *config.App, paths []string) []Action {
 	if event == "ping" || Own(p, app) {
 		return nil
+	}
+	if app.Role == config.RoleScan {
+		return routeScan(p, app)
 	}
 	bot := app.Webhook.Bot
 	switch e := p.Typed.(type) {
@@ -204,7 +212,7 @@ func routeRepository(e *github.RepositoryEvent, p *Payload) []Action {
 // routeInstallation is the installation rows.
 func routeInstallation(e *github.InstallationEvent, p *Payload, app *config.App) []Action {
 	switch p.Action {
-	case "created", "new_permissions_accepted":
+	case actionCreated, actionNewPerms:
 		return discovery(app, p.InstallationID)
 	case actionSuspend, actionUnsuspend:
 		acts := []Action{{
@@ -221,6 +229,60 @@ func routeInstallation(e *github.InstallationEvent, p *Payload, app *config.App)
 		return changedEach(e.Repositories, p, workflows.ChangedReasonInstallationDeleted)
 	}
 	return nil
+}
+
+// routeScan is a scan App's routing table (DESIGN-0007 § Triggers): a
+// push to the default branch is an event to the repository's
+// ScanWorkflow; a new or newly visible installation starts a scan
+// discovery on boopd-scan's queue; suspend and unsuspend reach the scan
+// installation's budget. Repository lifecycle rows wait for
+// ScanWorkflow's changed handling; until then a discovery pass catches
+// them.
+func routeScan(p *Payload, app *config.App) []Action {
+	switch e := p.Typed.(type) {
+	case *github.PushEvent:
+		if p.Repo == nil || p.Repo.DefaultBranch == "" || e.GetRef() != "refs/heads/"+p.Repo.DefaultBranch {
+			return nil
+		}
+		return []Action{{
+			Kind:       KindSignal,
+			WorkflowID: workflows.ScanWorkflowID(p.Repo.ID),
+			Signal:     workflows.EventSignal,
+			Arg:        workflows.Event{Reason: workflows.EventReasonPush, Priority: workflows.PriorityNormal, DeliveryID: p.DeliveryID},
+		}}
+	case *github.InstallationRepositoriesEvent:
+		if p.Action == "added" {
+			return scanDiscovery(app, p.InstallationID)
+		}
+	case *github.InstallationEvent:
+		switch p.Action {
+		case actionCreated, actionNewPerms:
+			return scanDiscovery(app, p.InstallationID)
+		case actionSuspend, actionUnsuspend:
+			acts := []Action{{
+				Kind:       KindSignal,
+				WorkflowID: workflows.InstallationWorkflowID(p.InstallationID),
+				Signal:     workflows.SuspendSignal,
+				Arg:        workflows.Suspend{Suspended: p.Action == actionSuspend},
+			}}
+			if p.Action == actionUnsuspend {
+				acts = append(acts, scanDiscovery(app, p.InstallationID)...)
+			}
+			return acts
+		}
+	}
+	return nil
+}
+
+// scanDiscovery starts a scan DiscoveryWorkflow for one installation on
+// boopd-scan's queue.
+func scanDiscovery(app *config.App, installationID int64) []Action {
+	acts := discovery(app, installationID)
+	for i := range acts {
+		acts[i].Arg = workflows.DiscoveryInput{App: app.Name, Installations: []int64{installationID}, Scan: true}
+		acts[i].TaskQueue = workflows.ScanTaskQueue
+	}
+	return acts
 }
 
 // discovery starts DiscoveryWorkflow for one installation.

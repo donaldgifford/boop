@@ -49,6 +49,10 @@ func TestStore_DefaultsOff(t *testing.T) {
 		Events:           config.DefaultRetainEvents,
 		DeliveryPayloads: config.DefaultRetainDeliveryPayloads,
 		Offboarded:       config.DefaultRetainOffboarded,
+		FindingsResolved: config.DefaultRetainFindingsResolved,
+		Scans:            config.DefaultRetainScans,
+		SBOMObjects:      config.DefaultRetainSBOMObjects,
+		ScanObjects:      config.DefaultRetainScanObjects,
 	}}
 	if cfg.Store != want {
 		t.Errorf("store = %+v, want disabled with default retention %+v", cfg.Store, want)
@@ -153,5 +157,144 @@ func TestReadStoreDSN(t *testing.T) {
 	_, err = cfg.ReadStoreDSN(nil, "store.ro_dsn_secret_ref")
 	if !errors.Is(err, config.ErrNoStoreDSN) || !strings.Contains(err.Error(), "store.ro_dsn_secret_ref") {
 		t.Errorf("err = %v, want ErrNoStoreDSN naming the ref", err)
+	}
+}
+
+func TestStore_Artifacts(t *testing.T) {
+	t.Parallel()
+	src := minimalApp + `
+store {
+  artifacts {
+    endpoint = "https://garage.example.internal"
+    bucket   = "boopd-artifacts"
+    region   = "garage"
+    credentials_secret_ref {
+      name = "boopd-artifacts"
+    }
+    path_style        = true
+    request_checksum  = "when_required"
+    response_checksum = "when_required"
+  }
+  retention {
+    sbom_objects = "48h"
+  }
+}
+` + storeApp
+	cfg, diags := config.Parse("store.hcl", []byte(src))
+	if diags.HasErrors() {
+		var b strings.Builder
+		_, _ = diags.WriteTo(&b)
+		t.Fatalf("Parse diagnostics:\n%s", b.String())
+	}
+	want := config.Artifacts{
+		Endpoint:             "https://garage.example.internal",
+		Bucket:               "boopd-artifacts",
+		Region:               "garage",
+		CredentialsSecretRef: &config.SecretRef{Name: "boopd-artifacts"},
+		PathStyle:            true,
+		RequestChecksum:      "when_required",
+		ResponseChecksum:     "when_required",
+	}
+	a := cfg.Store.Artifacts
+	if a == nil || a.Endpoint != want.Endpoint || a.Bucket != want.Bucket || a.Region != want.Region ||
+		a.CredentialsSecretRef == nil || *a.CredentialsSecretRef != *want.CredentialsSecretRef ||
+		a.PathStyle != want.PathStyle || a.RequestChecksum != want.RequestChecksum ||
+		a.ResponseChecksum != want.ResponseChecksum {
+		t.Errorf("artifacts = %+v, want %+v", a, want)
+	}
+	if r := cfg.Store.Retention; r.SBOMObjects != 48*time.Hour || r.ScanObjects != config.DefaultRetainScanObjects {
+		t.Errorf("retention = %+v", r)
+	}
+
+	// Unset client settings stay the SDK's defaults.
+	cfg, diags = config.Parse("store.hcl", []byte(minimalApp+`
+store {
+  artifacts {
+    bucket = "b"
+  }
+}
+`+storeApp))
+	if diags.HasErrors() {
+		t.Fatalf("Parse: %v", diags)
+	}
+	if a := cfg.Store.Artifacts; a.PathStyle || a.RequestChecksum != "" || a.ResponseChecksum != "" ||
+		a.Endpoint != "" || a.Region != config.DefaultArtifactsRegion || a.CredentialsSecretRef != nil {
+		t.Errorf("defaulted artifacts = %+v", a)
+	}
+}
+
+func TestStore_ArtifactsValidation(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct{ block, want string }{
+		"no bucket":       {`artifacts {}`, "bucket"},
+		"empty bucket":    {`artifacts { bucket = " " }`, "store.artifacts.bucket must not be empty"},
+		"endpoint scheme": {"artifacts {\nbucket = \"b\"\nendpoint = \"s3://x\"\n}", "store.artifacts.endpoint"},
+		"request checksum": {
+			"artifacts {\nbucket = \"b\"\nrequest_checksum = \"always\"\n}", "store.artifacts.request_checksum",
+		},
+		"response checksum": {
+			"artifacts {\nbucket = \"b\"\nresponse_checksum = \"never\"\n}", "store.artifacts.response_checksum",
+		},
+		"credentials name": {
+			`artifacts {
+  bucket = "b"
+  credentials_secret_ref {
+    name = "Not_A_Name"
+  }
+}`, "store.artifacts.credentials_secret_ref.name",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, diags := config.Parse("store.hcl", []byte(minimalApp+"store {\n"+tt.block+"\n}\n"+storeApp))
+			if !diags.HasErrors() {
+				t.Fatalf("Parse succeeded, want an error mentioning %q", tt.want)
+			}
+			var b strings.Builder
+			_, _ = diags.WriteTo(&b)
+			if !strings.Contains(b.String(), tt.want) {
+				t.Errorf("diagnostics do not mention %q:\n%s", tt.want, b.String())
+			}
+		})
+	}
+}
+
+func TestArtifactsConfig(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for key, value := range map[string]string{
+		config.ArtifactsAccessKeyIDKey:     "GKexample\n",
+		config.ArtifactsSecretAccessKeyKey: "s3cr3t\n",
+	} {
+		path := filepath.Join(dir, "boopd-artifacts", key)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	cfg := &config.Config{SecretsDir: dir}
+	if ac, err := cfg.ArtifactsConfig(); ac != nil || err != nil {
+		t.Errorf("ArtifactsConfig without a block = %+v, %v; want nil", ac, err)
+	}
+
+	cfg.Store.Artifacts = &config.Artifacts{
+		Bucket: "b", Region: "garage", PathStyle: true,
+		CredentialsSecretRef: &config.SecretRef{Name: "boopd-artifacts"},
+	}
+	ac, err := cfg.ArtifactsConfig()
+	if err != nil {
+		t.Fatalf("ArtifactsConfig: %v", err)
+	}
+	if ac.AccessKeyID != "GKexample" || ac.SecretAccessKey != "s3cr3t" || ac.Bucket != "b" || !ac.PathStyle {
+		t.Errorf("ArtifactsConfig = %+v", ac)
+	}
+
+	cfg.Store.Artifacts.CredentialsSecretRef.Name = "missing"
+	if _, err := cfg.ArtifactsConfig(); err == nil {
+		t.Error("ArtifactsConfig with a missing Secret succeeded")
 	}
 }

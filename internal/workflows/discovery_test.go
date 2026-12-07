@@ -262,3 +262,53 @@ func TestDiscoveryWorkflow_RecordsThePass(t *testing.T) {
 		}
 	}
 }
+
+// TestDiscoveryWorkflow_ScanPass: a pass for an App of role scan asks
+// DiscoverInstallation for a scan pass and neither reconciles nor
+// records, even with Record set (IMPL-0007 5.4).
+func TestDiscoveryWorkflow_ScanPass(t *testing.T) {
+	t.Parallel()
+	var suite testsuite.WorkflowTestSuite
+	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterWorkflowWithOptions(DiscoveryWorkflow, workflow.RegisterOptions{Name: DiscoveryWorkflowName})
+	env.RegisterActivityWithOptions(func(context.Context, *ListInstallationsInput) ([]InstallationInfo, error) {
+		return []InstallationInfo{{ID: 1, Account: "acme"}, {ID: 2, Account: "beta"}}, nil
+	}, activity.RegisterOptions{Name: ListInstallationsActivity})
+	var (
+		mu     sync.Mutex
+		inputs []DiscoverInput
+	)
+	env.RegisterActivityWithOptions(func(_ context.Context, in *DiscoverInput) (*DiscoverSummary, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		inputs = append(inputs, *in)
+		return &DiscoverSummary{InstallationID: in.InstallationID, Seen: 3, Onboarded: 3}, nil
+	}, activity.RegisterOptions{Name: DiscoverInstallationActivity})
+	env.RegisterActivityWithOptions(func(context.Context, *ReconcilePRsInput) (*ReconcilePRsResult, error) {
+		t.Error("a scan pass reconciled pull requests")
+		return &ReconcilePRsResult{}, nil
+	}, activity.RegisterOptions{Name: ReconcilePullRequestsActivity})
+	env.RegisterActivityWithOptions(func(context.Context, *RecordEventsInput) error {
+		t.Error("a scan pass recorded events")
+		return nil
+	}, activity.RegisterOptions{Name: RecordEventsActivity})
+	env.OnSignalExternalWorkflow(mock.Anything, mock.Anything, "", SuspendSignal, mock.Anything).Return(nil)
+
+	env.ExecuteWorkflow(DiscoveryWorkflowName, &DiscoveryInput{App: "boop-scan", Record: true, Scan: true})
+	if err := env.GetWorkflowError(); err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+	var res DiscoveryResult
+	if err := env.GetWorkflowResult(&res); err != nil {
+		t.Fatal(err)
+	}
+	if res.Onboarded != 6 || len(inputs) != 2 {
+		t.Errorf("result = %+v, inputs = %+v", res, inputs)
+	}
+	for _, in := range inputs {
+		if !in.Scan || in.App != "boop-scan" {
+			t.Errorf("DiscoverInput = %+v, want a scan pass", in)
+		}
+	}
+}

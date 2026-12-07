@@ -65,7 +65,36 @@ const (
 	APIRequestsTotal     = "boopd_api_requests_total"
 	APIRequestSeconds    = "boopd_api_request_seconds"
 	APIAuthFailuresTotal = "boopd_api_auth_failures_total"
+	// boopd-scan's (DESIGN-0007 § Observability).
+	ScansTotal          = "boopd_scans_total"
+	ScanDurationSeconds = "boopd_scan_duration_seconds"
+	ScanTarballBytes    = "boopd_scan_tarball_bytes"
+	SBOMComponents      = "boopd_sbom_components"
+	VulnDBAgeSeconds    = "boopd_vulndb_age_seconds"
+	MatchDurationSecs   = "boopd_match_duration_seconds"
+	FindingsTotal       = "boopd_findings_total"
+	// The security policy's (DESIGN-0010 § Metrics).
+	PolicyReleasesTotal    = "boopd_policy_releases_total"
+	PolicyHeldUpdates      = "boopd_policy_held_updates"
+	PolicySlotsInUse       = "boopd_policy_slots_in_use"
+	PolicyFallbackTotal    = "boopd_policy_fallback_total"
+	PolicyNotEnforcedTotal = "boopd_policy_not_enforced_total"
+	PolicyUnplannedTotal   = "boopd_policy_unplanned_total"
+	PolicyFindingToPR      = "boopd_policy_finding_to_pr_seconds"
 )
+
+// slotBuckets span a policy's slots, overflow included.
+var slotBuckets = []float64{0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 100}
+
+// latencyBuckets span a fix released within the hour to one that waits
+// a quarter.
+var latencyBuckets = []float64{3600, 6 * 3600, 86400, 3 * 86400, 7 * 86400, 14 * 86400, 30 * 86400, 90 * 86400}
+
+// tarballBuckets span a small repository's tarball to the 2 GiB cap.
+var tarballBuckets = []float64{1 << 16, 1 << 20, 1 << 22, 1 << 24, 1 << 26, 1 << 28, 1 << 30, 1 << 31}
+
+// componentBuckets span an SBOM of a handful of components to a monorepo's.
+var componentBuckets = []float64{10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 50000}
 
 // runBuckets span a pod start of seconds to a run of the full hour.
 var runBuckets = []float64{1, 5, 10, 30, 60, 120, 300, 600, 1200, 1800, 2700, 3600}
@@ -75,7 +104,7 @@ var temporalBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5
 
 // Metrics records the boopd metric set. It implements
 // activities.Metrics, kube.RequestRecorder, ingest.Metrics,
-// store.Metrics and api.Metrics. The budget gauges and
+// store.Metrics, api.Metrics and scanrun.Metrics. The budget gauges and
 // the repository counters come from workflow code through the
 // Temporal SDK's metrics handler (internal/workflows).
 type Metrics struct {
@@ -104,6 +133,21 @@ type Metrics struct {
 	apiReqs     metric.Int64Counter
 	apiTime     metric.Float64Histogram
 	apiAuth     metric.Int64Counter
+	scans       metric.Int64Counter
+	scanTime    metric.Float64Histogram
+	tarball     metric.Int64Histogram
+	components  metric.Int64Histogram
+	vulnDBAge   metric.Float64Gauge
+	matchTime   metric.Float64Histogram
+	findings    metric.Int64Counter
+
+	policyReleases    metric.Int64Counter
+	policyHeld        metric.Int64Histogram
+	policySlots       metric.Int64Histogram
+	policyFallback    metric.Int64Counter
+	policyNotEnforced metric.Int64Counter
+	policyUnplanned   metric.Int64Counter
+	policyLatency     metric.Float64Histogram
 }
 
 // NewMetrics creates the instruments on mp's boopd meter. Call it once
@@ -156,21 +200,145 @@ func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
 	add(err)
 	out.temporal = temporal
 	out.appends = counter(StoreAppendTotal, "Events appended to the store, by role, kind and outcome (applied, duplicate, error).")
-	appendTime, err := m.Float64Histogram(StoreAppendSeconds, metric.WithDescription("Append transactions, event inserts and applies, by role."),
+	out.appendTime, err = m.Float64Histogram(StoreAppendSeconds, metric.WithDescription("Append transactions, event inserts and applies, by role."),
 		metric.WithExplicitBucketBoundaries(temporalBuckets...))
 	add(err)
-	out.appendTime = appendTime
 	out.dashParse = counter(DashboardParseTotal, "Dependency dashboard bodies parsed, by outcome (parsed, unknown-marker, not-dashboard).")
 	out.apiReqs = counter(APIRequestsTotal, "API requests by route pattern and status code.")
-	apiTime, err := m.Float64Histogram(APIRequestSeconds, metric.WithDescription("API request latency by route pattern."),
+	out.apiTime, err = m.Float64Histogram(APIRequestSeconds, metric.WithDescription("API request latency by route pattern."),
 		metric.WithExplicitBucketBoundaries(temporalBuckets...))
 	add(err)
-	out.apiTime = apiTime
 	out.apiAuth = counter(APIAuthFailuresTotal, "API bearer tokens refused, by reason.")
+	add(out.scanInstruments(m, counter, hist))
+	add(out.policyInstruments(m, counter))
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// policyInstruments creates the security policy's instruments
+// (DESIGN-0010 § Metrics).
+func (m *Metrics) policyInstruments(meter metric.Meter, counter func(name, desc string) metric.Int64Counter) error {
+	m.policyReleases = counter(PolicyReleasesTotal, "Branches a security policy newly released, by policy and tier.")
+	m.policyFallback = counter(PolicyFallbackTotal, "Runs a security policy fell back to annotate for, by policy and reason.")
+	m.policyNotEnforced = counter(PolicyNotEnforcedTotal,
+		"Gate plans of repositories whose own config sets dependencyDashboardApproval, run as prioritize, by policy and where it is set.")
+	m.policyUnplanned = counter(PolicyUnplannedTotal, "Pull requests opened that the gate plan before them did not release, by policy.")
+	errs := make([]error, 0, 3)
+	var err error
+	m.policyHeld, err = meter.Int64Histogram(PolicyHeldUpdates, metric.WithDescription("Branches a gate plan held, per plan, by policy and tier."),
+		metric.WithExplicitBucketBoundaries(slotBuckets...))
+	errs = append(errs, err)
+	m.policySlots, err = meter.Int64Histogram(PolicySlotsInUse,
+		metric.WithDescription("A gate plan's open pull requests plus its new releases, per plan, by policy."),
+		metric.WithExplicitBucketBoundaries(slotBuckets...))
+	errs = append(errs, err)
+	m.policyLatency, err = meter.Float64Histogram(PolicyFindingToPR,
+		metric.WithDescription("From a fix's oldest open finding to its pull request opening or merging, by tier and stage."),
+		metric.WithExplicitBucketBoundaries(latencyBuckets...))
+	errs = append(errs, err)
+	return errors.Join(errs...)
+}
+
+// PolicyReleased implements activities.Metrics.
+func (m *Metrics) PolicyReleased(policy, tier string, n int) {
+	m.policyReleases.Add(context.Background(), int64(n),
+		metric.WithAttributes(attribute.String("policy", policy), attribute.String("tier", tier)))
+}
+
+// PolicyHeld implements activities.Metrics.
+func (m *Metrics) PolicyHeld(policy, tier string, n int) {
+	m.policyHeld.Record(context.Background(), int64(n),
+		metric.WithAttributes(attribute.String("policy", policy), attribute.String("tier", tier)))
+}
+
+// PolicySlotsInUse implements activities.Metrics.
+func (m *Metrics) PolicySlotsInUse(policy string, n int) {
+	m.policySlots.Record(context.Background(), int64(n), metric.WithAttributes(attribute.String("policy", policy)))
+}
+
+// PolicyFallback implements activities.Metrics.
+func (m *Metrics) PolicyFallback(policy, reason string) {
+	m.policyFallback.Add(context.Background(), 1,
+		metric.WithAttributes(attribute.String("policy", policy), attribute.String("reason", reason)))
+}
+
+// PolicyNotEnforced implements activities.Metrics.
+func (m *Metrics) PolicyNotEnforced(policy, reason string) {
+	m.policyNotEnforced.Add(context.Background(), 1,
+		metric.WithAttributes(attribute.String("policy", policy), attribute.String("reason", reason)))
+}
+
+// PolicyUnplanned implements activities.Metrics.
+func (m *Metrics) PolicyUnplanned(policy string, n int) {
+	m.policyUnplanned.Add(context.Background(), int64(n), metric.WithAttributes(attribute.String("policy", policy)))
+}
+
+// PolicyLatency implements activities.Metrics.
+func (m *Metrics) PolicyLatency(tier, stage string, d time.Duration) {
+	m.policyLatency.Record(context.Background(), d.Seconds(),
+		metric.WithAttributes(attribute.String("tier", tier), attribute.String("stage", stage)))
+}
+
+// scanInstruments creates boopd-scan's instruments (DESIGN-0007 §
+// Observability).
+func (m *Metrics) scanInstruments(
+	meter metric.Meter, counter func(name, desc string) metric.Int64Counter, hist func(name, desc string) metric.Float64Histogram,
+) error {
+	m.scans = counter(ScansTotal, "Scan runner results by runner and outcome (Succeeded, Failed, Skipped).")
+	m.scanTime = hist(ScanDurationSeconds, "Scan Job start to finish, by outcome.")
+	var err1, err2 error
+	m.tarball, err1 = meter.Int64Histogram(ScanTarballBytes, metric.WithDescription("Size of the repository tarballs scans fetched."),
+		metric.WithExplicitBucketBoundaries(tarballBuckets...))
+	m.components, err2 = meter.Int64Histogram(SBOMComponents, metric.WithDescription("Components per stored SBOM, by runner."),
+		metric.WithExplicitBucketBoundaries(componentBuckets...))
+	var err3 error
+	m.vulnDBAge, err3 = meter.Float64Gauge(VulnDBAgeSeconds,
+		metric.WithDescription("Age of each match runner's vulnerability database at its last check, by runner."))
+	m.matchTime = hist(MatchDurationSecs, "Match Job creation to its end, by runner.")
+	m.findings = counter(FindingsTotal, "Findings each source reported, by source, kind and severity.")
+	return errors.Join(err1, err2, err3)
+}
+
+// MatchFinished implements scanrun.Metrics.
+func (m *Metrics) MatchFinished(runner string, d time.Duration, _ int) {
+	m.matchTime.Record(context.Background(), d.Seconds(), metric.WithAttributes(attribute.String("runner", runner)))
+}
+
+// Finding implements scanrun.Metrics.
+func (m *Metrics) Finding(source, kind, severity string) {
+	m.findings.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("source", source), attribute.String("kind", kind), attribute.String("severity", severity)))
+}
+
+// VulnDBAge implements scanrun.Metrics.
+func (m *Metrics) VulnDBAge(runner string, age time.Duration) {
+	m.vulnDBAge.Record(context.Background(), age.Seconds(), metric.WithAttributes(attribute.String("runner", runner)))
+}
+
+// ScanRunner implements scanrun.Metrics: one runner's result of a scan.
+func (m *Metrics) ScanRunner(runner, outcome string) {
+	m.scans.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("runner", runner), attribute.String("outcome", outcome)))
+}
+
+// ScanFinished implements scanrun.Metrics: the scan's duration by
+// outcome and, when known, its tarball's size.
+func (m *Metrics) ScanFinished(outcome string, duration time.Duration, tarballBytes int64) {
+	ctx := context.Background()
+	if duration > 0 {
+		m.scanTime.Record(ctx, duration.Seconds(), metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
+	if tarballBytes > 0 {
+		m.tarball.Record(ctx, tarballBytes)
+	}
+}
+
+// SBOMStored implements scanrun.Metrics: one stored SBOM's component
+// count.
+func (m *Metrics) SBOMStored(runner string, components int) {
+	m.components.Record(context.Background(), int64(components), metric.WithAttributes(attribute.String("runner", runner)))
 }
 
 // RunStarted implements activities.Metrics.

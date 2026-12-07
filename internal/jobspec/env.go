@@ -61,6 +61,7 @@ const (
 	homeDir          = workDir + "/home"
 	reportTypeLog    = "logging"
 	valueFalse       = "false"
+	valueTrue        = "true"
 	binarySourceGlob = "global"
 
 	optExtends                 = "extends"
@@ -68,9 +69,12 @@ const (
 	optCustomEnvVariables      = "customEnvVariables"
 	optAllowedUnsafeExecutions = "allowedUnsafeExecutions"
 	optForce                   = "force"
-	presetGitHubPrefix         = "github>"
-	presetJSONSuffix           = ".json"
-	presetJSON5Suffix          = ".json5"
+	optPackageRules            = "packageRules"
+
+	optDependencyDashboardApproval = "dependencyDashboardApproval"
+	presetGitHubPrefix             = "github>"
+	presetJSONSuffix               = ".json"
+	presetJSON5Suffix              = ".json5"
 )
 
 // forbiddenOptions are rejected in global config and in profile overrides:
@@ -135,7 +139,7 @@ func BuildEnv(in *BuildInput) ([]corev1.EnvVar, error) {
 	}
 	out = append(out,
 		corev1.EnvVar{Name: envReportType, Value: reportTypeLog},
-		corev1.EnvVar{Name: envExitCodeForErrors, Value: "true"},
+		corev1.EnvVar{Name: envExitCodeForErrors, Value: valueTrue},
 	)
 	if in.App.GitAuthor != "" {
 		out = append(out, corev1.EnvVar{Name: envGitAuthor, Value: in.App.GitAuthor})
@@ -196,6 +200,10 @@ func renovateConfig(in *BuildInput) (string, error) {
 	if err := addTierOptions(merged, in); err != nil {
 		return "", err
 	}
+	if err := addPackageRules(merged, in.PackageRules); err != nil {
+		return "", err
+	}
+	addPolicy(merged, in)
 	if len(merged) == 0 {
 		return "", nil
 	}
@@ -224,6 +232,41 @@ func addTierOptions(merged map[string]any, in *BuildInput) error {
 		return err
 	}
 	merged[optForce] = force
+	return nil
+}
+
+// addPolicy sets the security policy's gate in the global config and
+// merges its forced options into force, beside any floor managers there.
+func addPolicy(merged map[string]any, in *BuildInput) {
+	if in.PolicyGate {
+		merged[optDependencyDashboardApproval] = true
+	}
+	if len(in.ForceOptions) == 0 {
+		return
+	}
+	force, ok := merged[optForce].(map[string]any)
+	if !ok {
+		force = make(map[string]any, len(in.ForceOptions))
+	}
+	maps.Copy(force, in.ForceOptions)
+	merged[optForce] = force
+}
+
+// addPackageRules appends generated rules to the merged packageRules,
+// into a new slice: the App's and the profile's maps are shared.
+func addPackageRules(merged map[string]any, rules []any) error {
+	if len(rules) == 0 {
+		return nil
+	}
+	var existing []any
+	if v, ok := merged[optPackageRules]; ok {
+		if existing, ok = v.([]any); !ok {
+			return fmt.Errorf("jobspec: %s is %T, not a list", optPackageRules, v)
+		}
+	}
+	out := make([]any, 0, len(existing)+len(rules))
+	out = append(out, existing...)
+	merged[optPackageRules] = append(out, rules...)
 	return nil
 }
 

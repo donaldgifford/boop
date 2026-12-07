@@ -146,10 +146,108 @@ boopd:
   apps: {}
   # The store's retention (DESIGN-0004 § Retention), rendered into the
   # `store` block when store.enabled: `events`, `deliveryPayloads`,
-  # `offboarded` as durations. Empty keeps the config's defaults (400,
-  # 30 and 90 days).
+  # `offboarded` and, with security.enabled, `findingsResolved`, `scans`,
+  # `sbomObjects`, `scanObjects`, as durations. Empty keeps the config's
+  # defaults. `artifacts` is the object store (DESIGN-0006), rendered
+  # with security.enabled: `bucket` (required), `endpoint`, `region`,
+  # `credentialsSecretRef.name` (a Secret with `access_key_id` and
+  # `secret_access_key`), `pathStyle`, `requestChecksum`,
+  # `responseChecksum`.
   store:
     retention: {}
+    artifacts: {}
+  # Update effects and the pull-request annotation (DESIGN-0009), the
+  # `security` block's `effects` and `annotate`, rendered with
+  # security.enabled: `effects.enabled`, `effects.maxRules` (package
+  # rules per run, 1 to 500, default 100); `annotate.private` and
+  # `annotate.public` (`off`, `labels` or `full`; an annotate block
+  # defaults them to full and labels), `annotate.label` (default
+  # `security`). Empty renders neither: effects off, nothing annotated,
+  # and the run config unchanged. `images` is image effects
+  # (DESIGN-0012), the `images` block: `enabled`, `platforms`,
+  # `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and
+  # `registries` keyed by host, each with `mirror` and
+  # `credentialsSecretRef` (`name`, `key`). A registry's Secret is
+  # mounted in the scan worker only; the image Job's fetch step gets a
+  # copy in a Secret the Job owns. With `images.enabled` the chart also
+  # renders the images egress policy (`security.networkPolicy.images`).
+  security:
+    effects: {}
+    annotate: {}
+    images: {}
+  # boopd-scan's scan Jobs (DESIGN-0007), the `scans` block, rendered
+  # with security.enabled: `namespace` (empty: the release namespace),
+  # `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`,
+  # `minInterval`, `maxTarball`, `includeForks`, `exclude.owners`,
+  # `exclude.repos`.
+  scans: {}
+  # The scanners, `runner` blocks keyed by name, rendered with
+  # security.enabled: `image` (pinned by digest), `phase`, `format`,
+  # `scanners`, and for grype `db` (`checkEvery`, `maxAge`,
+  # `volumeSize`). An App with `role: scan` is boopd-scan's.
+  # @default -- syft, trivy (boop-trivy) and grype at the pinned images
+  runners:
+    syft:
+      image: ghcr.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a
+      format: cyclonedx-json
+    trivy:
+      # Empty: boop-trivy at the chart's version.
+      image: ""
+      scanners: [misconfig, secret, license]
+    grype:
+      image: ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
+      db:
+        checkEvery: 1h
+        maxAge: 48h
+        volumeSize: 5Gi
+  # Import sources (DESIGN-0008), `source` blocks keyed by name, rendered
+  # with security.enabled: `adapter`, `mode`, `every`, `staleAfter`,
+  # `endpoint`, `app` (a scan App, for `github-dependabot`), `writers`
+  # (a list of `issuer`, `audience`, `claim`, `owners`, `formats`: who
+  # may push through importApi) and `limits` (`maxDocument`,
+  # `maxComponents`, `maxFindings`, `perHour`). A null value leaves a
+  # source out.
+  sources: {}
+  # Security policies (DESIGN-0010), rendered with security.enabled:
+  # `securityPolicies` are `security_policy` blocks keyed by name, each
+  # with `mode` (`off`, `annotate`, `prioritize`, `gate`), `slots`,
+  # `reservedRoutine`, `overflow`, `minTier`, `epssPromote`,
+  # `introducesDemote`, `renovateAlerts` (`keep`, `disable`),
+  # `maxFindingsAge` and `maxDBAge`; a null value leaves a policy out.
+  # `policyRules` are `policy_rule` blocks in order, each with `owners`,
+  # `repos` (globs) and `policy`; `defaultSecurityPolicy` names the
+  # policy for every other repository. A policy other than `off` needs
+  # `security.effects.enabled`. Empty renders none, and the run config
+  # is unchanged.
+  securityPolicies: {}
+  policyRules: []
+  defaultSecurityPolicy: ""
+  # Update assessment (DESIGN-0011), rendered with security.enabled:
+  # `enabled` runs AssessWorkflow on boopd-scan (which needs
+  # scan.enabled) and adds each pull request's signals and outcome to
+  # the API. Off renders nothing.
+  #
+  # The classifier (IMPL-0007 Phase 17) reads each open pull request's
+  # release notes with a model, shown beside the signals and never acted
+  # on. `classifiers` are `classifier` blocks by name, each with
+  # `provider` (`openai-compatible`, `anthropic`), `model`, and either
+  # `url`, `local` and `apiKeySecretRef` ({name, key}) or `endpoints`
+  # (a list of {name, url, model, local, apiKeySecretRef}) tried in
+  # `use` order. `usePublic` and `usePrivate` name the classifier shown
+  # for a public package and for any other (private ones reach `local`
+  # endpoints only); `shadow` run and are stored, not shown;
+  # `publicRegistries`, `maxPerDay` and `maxInputBytes` as in
+  # docs/config.md. With nothing in use, shown or shadow, no classifier
+  # runs. Only the scan worker mounts the keys.
+  assessment:
+    enabled: false
+    classifiers: {}
+    usePublic: ""
+    usePrivate: ""
+    shadow: []
+    publicRegistries: null
+    maxPerDay: null
+    maxInputBytes: null
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and
@@ -446,13 +544,16 @@ store:
   enabled: false
   # -- Secret with the four DSNs (keys below). Required with enabled.
   existingSecret: ""
-  # -- The Secret's key per Postgres role.
-  # @default -- owner-dsn, worker-dsn, ingest-dsn, ro-dsn
+  # -- The Secret's key per Postgres role; `scan` and `import` are
+  # boopd-scan's, read only with security.enabled.
+  # @default -- owner-dsn, worker-dsn, ingest-dsn, ro-dsn, scan-dsn, import-dsn
   keys:
     owner: owner-dsn
     worker: worker-dsn
     ingest: ingest-dsn
     ro: ro-dsn
+    scan: scan-dsn
+    import: import-dsn
   migrate:
     # -- `helm` (pre-install/pre-upgrade hooks), `argocd` (a PreSync
     # hook) or `argocd-sync` (a Sync hook at `syncWave`, which lets the
@@ -546,6 +647,22 @@ store:
         usernameKey: username
         # -- Key of the password.
         passwordKey: password
+      scan:
+        # -- Secret with boopd_scan's credentials. Required with
+        # security.enabled.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_scan`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
+      import:
+        # -- Secret with boopd_import's credentials. Required with
+        # security.enabled.
+        existingSecret: ""
+        # -- Key of the username, which must be `boopd_import`.
+        usernameKey: username
+        # -- Key of the password.
+        passwordKey: password
     # A role-level `statement_timeout`, as a Postgres duration (`30s`,
     # `500ms`, `2min`). Empty resets the role's setting. Set one for a
     # role whose DSN goes through RDS Proxy, which cannot cancel a query.
@@ -597,6 +714,79 @@ store:
     ro:
       - ports:
           - {port: 5432, protocol: TCP}
+
+# The push API, `boopd-scan import-api` (DESIGN-0008 § The push API):
+# POST /api/v1/imports for the push sources' writers. Separate from the
+# read API: it appends to the store as boopd_import, puts documents in
+# the object store and signals Temporal; it reads no App key. Needs
+# security.enabled and a source in boopd.sources with a writer.
+importApi:
+  # -- Render the push API's Deployment, ServiceAccount, Service and PDB.
+  enabled: false
+  # -- Push API replicas; stateless.
+  replicaCount: 2
+  # -- Above the push API's 30s drain of pushes in flight.
+  terminationGracePeriodSeconds: 45
+  # -- Push API container resources.
+  resources: {}
+  pdb:
+    # -- Render a PodDisruptionBudget for the push API pods.
+    enabled: true
+    # -- PDB maxUnavailable.
+    maxUnavailable: 1
+  service:
+    # -- Push API Service type.
+    type: ClusterIP
+    # -- Push API Service port, to the listen port.
+    port: 8080
+  # Temporal OIDC client for the push API; empty uses the worker's
+  # temporal.auth.oidc clientId and existingSecret.
+  temporalOidc:
+    # -- OIDC client ID for the push API.
+    clientId: ""
+    # -- Secret with key `client-secret` for the push API's OIDC client.
+    existingSecret: ""
+  ingress:
+    # -- Render an Ingress for the push API (pipelines outside the
+    # cluster).
+    enabled: false
+    # -- Ingress class.
+    className: ""
+    # -- Ingress annotations.
+    annotations: {}
+    # -- Hosts: `[{host: boop-imports.example.com}]`; each routes
+    # /api/v1/imports only.
+    hosts: []
+    # -- Ingress TLS entries.
+    tls: []
+  httpRoute:
+    # -- Render a Gateway API HTTPRoute for /api/v1/imports.
+    enabled: false
+    # -- Gateways to attach to.
+    parentRefs: []
+    # -- HTTPRoute hostnames.
+    hostnames: []
+    # -- HTTPRoute annotations.
+    annotations: {}
+  # With networkPolicies.enabled, the push API pods take ingress on the
+  # listen port from `from`, and reach DNS, Postgres (store.networkPolicy.rw),
+  # Temporal, the writers' issuers and the object store only.
+  networkPolicy:
+    # -- Peers allowed to the listen port (an ingress controller).
+    from: []
+    # -- Peers allowed to the metrics port: Prometheus.
+    metricsFrom: []
+    # -- Egress rules reaching Temporal.
+    # @default -- TCP 7233 to anywhere
+    temporal:
+      - ports:
+          - {port: 7233, protocol: TCP}
+    # -- Egress rules reaching the writers' issuers (discovery and JWKS)
+    # and the object store.
+    # @default -- TCP 443 to anywhere
+    https:
+      - ports:
+          - {port: 443, protocol: TCP}
 
 # The API role, `boopd api` (DESIGN-0004 § The API): reads the store as
 # boopd_ro and signals Temporal for a recheck. boopd.api.auth configures
@@ -851,8 +1041,8 @@ secrets:
   existingSecret: ""
 
 serviceMonitor:
-  # -- Create Prometheus ServiceMonitors: the worker's, and ingest's and
-  # the API's when those roles are enabled. The UI serves no metrics.
+  # -- Create Prometheus ServiceMonitors: the worker's, and ingest's, the
+  # API's and the scan worker's when those roles are enabled. The UI serves no metrics.
   enabled: false
   # -- Scrape interval
   interval: 30s
@@ -867,7 +1057,8 @@ prometheusRule:
   # BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox
   # and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied
   # from Hubble's hubble_drop_total (needs the drop metric with
-  # labelsContext=source_namespace).
+  # labelsContext=source_namespace). With security.enabled:
+  # BoopdVulnDBStale.
   enabled: false
   # -- Additional labels (e.g., to match Prometheus operator
   # `ruleSelector`).
@@ -875,9 +1066,83 @@ prometheusRule:
   # -- Per-alert overrides: keys `replicasUnavailable`,
   # `containerRestarting`, `runResourceExhausted`, `runOOMKilled`,
   # `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`,
-  # `runsNeedSandbox` and `sandboxEgressDenied`, each accepting
+  # `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled,
+  # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting
   # `enabled`, `for`, `severity`, and `threshold`.
   alerts: {}
+
+# Security data and boopd-scan (ADR-0010, IMPL-0007 Phase 9), off by
+# default: with it off the chart renders exactly the Renovate service.
+# On, it renders the `security`, `scans` and `runner` blocks into
+# boopd.hcl, the boopd-scan worker, its Role in the scan namespace, the
+# scan Jobs' egress policies and the vulnerability database volumes.
+# Needs store.enabled with boopd.store.artifacts.
+security:
+  # -- Turn the security data and the scanners on.
+  enabled: false
+  image:
+    # -- The boopd-scan image; its tag follows the chart's version.
+    repository: ghcr.io/donaldgifford/boopd-scan
+    # -- Overrides the chart's appVersion.
+    tag: ""
+    pullPolicy: IfNotPresent
+  # -- boop-trivy, the trivy runner's default image (tag: the chart's
+  # version) when boopd.runners.trivy.image is empty.
+  trivyImage: ghcr.io/donaldgifford/boop-trivy
+  # -- Scan worker replicas: a fixed small count, as the Renovate worker.
+  replicaCount: 2
+  # -- Above the scan activity's StartToClose (58m), so a draining pod
+  # finishes its scan.
+  terminationGracePeriodSeconds: 3600
+  # -- Scan worker container resources.
+  resources: {}
+  # -- The vulnerability database volumes, one per match runner with a
+  # `db` block (`boopd-scan-<runner>-db`), sized by its `volumeSize`.
+  vulnDB:
+    # -- StorageClass; empty uses the cluster default.
+    storageClassName: ""
+  networkPolicy:
+    # -- Render the scan Jobs' egress policies (DESIGN-0007 §
+    # Components): pods labelled boopd.dev/scan-egress=restricted (scan
+    # and match Jobs: GitHub and the object store) and =vulndb (the
+    # database Job: also the database host). Each denies ingress and
+    # allows DNS plus the rules below.
+    enabled: true
+    # -- Egress rules for scan and match Jobs. Narrow to GitHub's and
+    # the object store's addresses where the provider allows.
+    restricted:
+      - ports:
+          - {port: 443, protocol: TCP}
+    # -- Egress rules for the database Job.
+    vulndb:
+      - ports:
+          - {port: 443, protocol: TCP}
+    # -- Egress rules for image Jobs (DESIGN-0012), rendered with
+    # boopd.security.images.enabled: registries over 443 at public
+    # addresses only. Add a rule for the object store, or for a
+    # registry mirror, at a private address.
+    images:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 10.0.0.0/8
+                - 100.64.0.0/10
+                - 127.0.0.0/8
+                - 169.254.0.0/16
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
+          - {port: 443, protocol: TCP}
+    # -- The scan worker's own egress policy (IMPL-0007 17.11), off by
+    # default: with `enabled`, DNS, the rules in `egress`, and each
+    # classifier endpoint's port at its host (an in-cluster Service's
+    # namespace, an IP address, else public addresses) and nothing else.
+    worker:
+      enabled: false
+      # -- What else the scan worker reaches: Temporal, Postgres, the
+      # object store, GitHub and the Kubernetes API.
+      egress: []
 
 # -- Extra manifests rendered with the release (passed through `tpl`),
 # e.g. the App key Secret in a dev cluster.

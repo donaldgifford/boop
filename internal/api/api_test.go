@@ -271,6 +271,12 @@ func TestAuthz_Matrix(t *testing.T) {
 	}{
 		{name: "no visible owner: list is 403", method: http.MethodGet, path: "/repositories", token: nobody, want: http.StatusForbidden},
 		{name: "no visible owner: status answers", method: http.MethodGet, path: "/status", token: nobody, want: http.StatusOK},
+		{
+			name: "no visible owner: capabilities answers", method: http.MethodGet, path: "/capabilities", token: nobody,
+			want: http.StatusOK,
+		},
+		{name: "no visible owner: findings is 403", method: http.MethodGet, path: "/findings", token: nobody, want: http.StatusForbidden},
+		{name: "capabilities needs a token", method: http.MethodGet, path: "/capabilities", token: "", want: http.StatusUnauthorized},
 		{name: "visible owner: list passes", method: http.MethodGet, path: "/repositories", token: team, want: http.StatusOK},
 		{
 			name: "invisible owner filter is 404", method: http.MethodGet, path: "/repositories?owner=acme-pay", token: team,
@@ -293,6 +299,15 @@ func TestAuthz_Matrix(t *testing.T) {
 		},
 		{
 			name: "operator recheck passes the gates", method: http.MethodPost, path: "/repositories/1/recheck", token: platform,
+			want: http.StatusServiceUnavailable,
+		},
+		{name: "non-operator rescan is 403", method: http.MethodPost, path: "/repositories/1/rescan", token: team, want: http.StatusForbidden},
+		{
+			name: "operator rescan of an unknown repository is 404", method: http.MethodPost, path: "/repositories/9/rescan",
+			token: platform, want: http.StatusNotFound,
+		},
+		{
+			name: "operator rescan passes the gates", method: http.MethodPost, path: "/repositories/1/rescan", token: platform,
 			want: http.StatusServiceUnavailable,
 		},
 	}

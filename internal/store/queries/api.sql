@@ -183,12 +183,27 @@ LIMIT @lim;
 
 -- name: ListPullRequests :many
 -- Pull requests, oldest opened first (GitHub's updated_at when never
--- seen opened).
+-- seen opened); with @by_severity, those whose branch fixes the most
+-- severe finding first, then the most fixes (DESIGN-0009 § Surfaces in
+-- boopd). fix_rank and fix_count are of the branch's package fixes,
+-- distinct advisories (image effects set no rank, DESIGN-0012); negated, so the keyset compares ascending throughout.
+-- With @risk, only those whose shown classification (one of
+-- @risk_classifiers) has that breaking_risk (DESIGN-0011).
 SELECT p.repo_id, r.owner, r.slug, p.number, p.branch, p.state, p.title, p.labels, p.automerge, p.url,
        p.opened_at, p.merged_at, p.closed_at, p.gh_updated_at,
-       coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at
+       coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at,
+       (CASE WHEN @by_severity::boolean THEN -fx.fix_rank ELSE 0 END)::int AS sort_rank,
+       (CASE WHEN @by_severity::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count,
+       p.tier, p.released_by
 FROM pull_requests p
 JOIN repositories r ON r.id = p.repo_id
+CROSS JOIN LATERAL (
+    SELECT coalesce(max(CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
+                                        WHEN 'low' THEN 1 ELSE 0 END), -1)::int AS fix_rank,
+           count(DISTINCT e.advisory_id)::int AS fix_count
+    FROM update_effects e
+    WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'fixes' AND e.subject = 'package'
+) fx
 WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
   AND (sqlc.narg(repo_id)::bigint IS NULL OR p.repo_id = sqlc.narg(repo_id)::bigint)
   AND (sqlc.narg(number)::int IS NULL OR p.number = sqlc.narg(number)::int)
@@ -209,14 +224,32 @@ WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
         SELECT 1 FROM branch_updates b
         WHERE b.repo_id = p.repo_id AND b.branch = p.branch
           AND (b.purl_from = sqlc.narg(purl_base)::text OR b.purl_from LIKE sqlc.narg(purl_prefix)::text)))
+  AND (sqlc.narg(fixes_rank)::int IS NULL OR fx.fix_rank >= sqlc.narg(fixes_rank)::int)
+  AND (sqlc.narg(introduces)::boolean IS NULL OR EXISTS (
+        SELECT 1 FROM update_effects e
+        WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'introduces') = sqlc.narg(introduces)::boolean)
+  AND (sqlc.narg(tier)::text IS NULL OR p.tier = sqlc.narg(tier)::text)
+  AND (sqlc.narg(released_by)::text IS NULL OR p.released_by = sqlc.narg(released_by)::text)
+  AND (sqlc.narg(risk)::text IS NULL OR EXISTS (
+        SELECT 1 FROM pr_signals s
+        JOIN update_classifications c
+          ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+         AND c.classifier = s.classification->>'classifier' AND c.prompt_version = s.classification->>'prompt_version'
+        WHERE s.repo_id = p.repo_id AND s.number = p.number AND c.status = 'classified'
+          AND c.breaking_risk = sqlc.narg(risk)::text AND c.classifier = ANY(@risk_classifiers::text[])))
   AND (sqlc.narg(after_at)::timestamptz IS NULL OR
-       (coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
-       (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_repo)::bigint, sqlc.narg(after_number)::int))
-ORDER BY coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
+       ((CASE WHEN @by_severity::boolean THEN -fx.fix_rank ELSE 0 END),
+        (CASE WHEN @by_severity::boolean THEN -fx.fix_count ELSE 0 END),
+        coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
+       (sqlc.narg(after_rank)::int, sqlc.narg(after_count)::int,
+        sqlc.narg(after_at)::timestamptz, sqlc.narg(after_repo)::bigint, sqlc.narg(after_number)::int))
+ORDER BY 16, 17, coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
 LIMIT @lim;
 
 -- name: ListDashboardItems :many
--- Dependency Dashboard items, oldest first seen first.
+-- Dependency Dashboard items, oldest first seen first; with @fixes_rank,
+-- only those whose branch fixes a finding of that severity rank or worse
+-- (DESIGN-0013 § Waiting).
 SELECT d.repo_id, r.owner, r.slug, d.marker, d.branch, d.section, d.title, d.deps, d.first_seen_at,
        d.last_seen_at, d.ticked_at, d.ticked_by
 FROM dashboard_items d
@@ -225,6 +258,12 @@ WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
   AND (sqlc.narg(repo_id)::bigint IS NULL OR d.repo_id = sqlc.narg(repo_id)::bigint)
   AND (sqlc.narg(section)::text IS NULL OR d.section = sqlc.narg(section)::text)
   AND (sqlc.narg(seen_before)::timestamptz IS NULL OR d.first_seen_at < sqlc.narg(seen_before)::timestamptz)
+  AND (sqlc.narg(fixes_rank)::int IS NULL OR EXISTS (
+        SELECT 1 FROM update_effects e
+        WHERE e.repo_id = d.repo_id AND e.branch = d.branch AND d.branch <> '' AND e.effect = 'fixes'
+          AND e.subject = 'package'
+          AND (CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
+                               WHEN 'low' THEN 1 ELSE 0 END) >= sqlc.narg(fixes_rank)::int))
   AND (sqlc.narg(after_at)::timestamptz IS NULL OR
        (d.first_seen_at, d.repo_id, d.marker, d.branch) >
        (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_repo)::bigint, sqlc.narg(after_marker)::text, sqlc.narg(after_branch)::text))

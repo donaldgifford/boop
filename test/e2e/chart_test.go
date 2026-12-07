@@ -216,6 +216,18 @@ func installChart(ctx context.Context, t *testing.T, opts ...chartOption) *chart
 // deployStubGitHub serves the fake GitHub over TLS at
 // stub-github.<ns>.svc:8443 with a certificate from a CA the worker
 // trusts through SSL_CERT_FILE.
+// baseRepos is the stub's repositories as it starts: the main one with
+// a config, which the run tests onboard, and one without.
+func baseRepos(repoID int64) []fakegithub.Repo {
+	return []fakegithub.Repo{
+		{
+			ID: repoID, NodeID: "R_on", Slug: runSlug, DefaultBranch: "main",
+			HasConfig: true, ConfigPath: ".github/renovate.json5", Config: `{extends: ["config:recommended",],}`,
+		},
+		{ID: repoID + 1, NodeID: "R_off", Slug: "boop-e2e/no-config", DefaultBranch: "main"},
+	}
+}
+
 func (h *chartHarness) deployStubGitHub(ctx context.Context, t *testing.T) {
 	t.Helper()
 	ns := h.env.Namespace
@@ -228,13 +240,7 @@ func (h *chartHarness) deployStubGitHub(ctx context.Context, t *testing.T) {
 
 	fixture, err := json.Marshal(map[string]any{
 		"installations": []fakegithub.Installation{{ID: 1, Account: "acme"}},
-		"repos": []fakegithub.Repo{
-			{
-				ID: h.repoID, NodeID: "R_on", Slug: runSlug, DefaultBranch: "main",
-				HasConfig: true, ConfigPath: ".github/renovate.json5", Config: `{extends: ["config:recommended",],}`,
-			},
-			{ID: h.repoID + 1, NodeID: "R_off", Slug: "boop-e2e/no-config", DefaultBranch: "main"},
-		},
+		"repos":         baseRepos(h.repoID),
 	})
 	if err != nil {
 		t.Fatal(err)

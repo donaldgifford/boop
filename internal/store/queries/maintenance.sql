@@ -39,3 +39,17 @@ DELETE FROM dashboards WHERE repo_id = ANY(@ids::bigint[]);
 
 -- name: DeleteRepositories :execrows
 DELETE FROM repositories WHERE id = ANY(@ids::bigint[]);
+
+-- name: DeleteResolvedFindingsBefore :execrows
+DELETE FROM findings WHERE state = 'resolved' AND resolved_at < @before::timestamptz;
+
+-- name: DeleteScansBefore :execrows
+DELETE FROM scans WHERE started_at < @before::timestamptz;
+
+-- name: ListSBOMObjectKeys :many
+-- ListSBOMObjectKeys is every current SBOM's object, which retention
+-- keeps whatever its age: the repositories' and the images' (IMPL-0007
+-- 14.5), which go with their image row.
+SELECT object_key FROM sboms
+UNION ALL
+SELECT sbom_key FROM images WHERE sbom_key IS NOT NULL;

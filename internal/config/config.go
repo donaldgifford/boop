@@ -27,6 +27,13 @@ limitations under the License.
 //
 // A Config is read-only once built. It never travels as a workflow
 // input or result: it carries secrets.
+//
+// AnnotationRules turns a repository's proposed updates and their fixes
+// into Renovate package rules for the global config (DESIGN-0009 §
+// Surfaces on GitHub, INV-0007): one rule per update, matched by
+// package, current version and new value (or current value and update
+// type for a digest or pin), labelled and, with the full disclosure,
+// noted. RuleOptions makes them RENOVATE_CONFIG entries.
 package config
 
 import (
@@ -66,6 +73,20 @@ const (
 	DefaultRetainEvents           = 400 * 24 * time.Hour
 	DefaultRetainDeliveryPayloads = 30 * 24 * time.Hour
 	DefaultRetainOffboarded       = 90 * 24 * time.Hour
+
+	// The findings rules (DESIGN-0006 § Retention).
+	DefaultRetainFindingsResolved = 400 * 24 * time.Hour
+	DefaultRetainScans            = 400 * 24 * time.Hour
+	DefaultRetainSBOMObjects      = 90 * 24 * time.Hour
+	DefaultRetainScanObjects      = 90 * 24 * time.Hour
+)
+
+// store.artifacts defaults and the keys of its credentials Secret.
+const (
+	DefaultArtifactsRegion = "us-east-1"
+
+	ArtifactsAccessKeyIDKey     = "access_key_id"
+	ArtifactsSecretAccessKeyKey = "secret_access_key"
 )
 
 // API defaults (DESIGN-0004 § boopd.hcl).
@@ -120,8 +141,84 @@ type Config struct {
 	Store Store
 	// API is the api block, defaulted when absent; API.Auth is nil then,
 	// and `boopd api` refuses to start.
-	API  API
-	Apps []*App
+	API API
+	// Security is the security block, defaulted (and off) when absent.
+	Security Security
+	// Scans is the scans block; nil when the file has none.
+	Scans *Scans
+	// Runners are the runner blocks, in file order.
+	Runners []*Runner
+	// Sources are the source blocks, in file order (DESIGN-0008).
+	Sources []*Source
+	Apps    []*App
+	// Policies are the security_policy blocks, in file order, and
+	// PolicyRules the policy_rule blocks (DESIGN-0010). DefaultPolicy
+	// is default_security_policy; empty leaves unmatched repositories
+	// without a policy.
+	Policies      []*SecurityPolicy
+	PolicyRules   []PolicyRule
+	DefaultPolicy string
+	// Assessment is the assessment block (DESIGN-0011): off by default.
+	Assessment Assessment
+}
+
+// Security is the security block (ADR-0010): off by default, behind the
+// chart's security.enabled.
+type Security struct {
+	// Enabled turns on findings, SBOMs and the features built on them.
+	// It needs the store and its artifacts bucket.
+	Enabled bool
+	// Effects is security.effects (DESIGN-0009): off by default.
+	Effects Effects
+	// Annotate is security.annotate: off for every repository when the
+	// block is absent.
+	Annotate Annotate
+	// Images is security.images (DESIGN-0012): off by default.
+	Images Images
+}
+
+// Capabilities is which optional features this deployment runs, as
+// /api/v1/capabilities reports them (DESIGN-0013 § Capabilities). Each
+// is on only when the configuration that runs it is present; the zero
+// value is every feature off.
+type Capabilities struct {
+	// Findings is DESIGN-0006: findings, advisories, components and
+	// SBOMs. On with security, the store and its artifacts bucket.
+	Findings bool
+	// Scans is DESIGN-0007, boopd's own scanners: on with findings, a
+	// scan App, the scans block and a tree runner.
+	Scans bool
+	// Imports is DESIGN-0008, external finding sources.
+	Imports bool
+	// Effects is DESIGN-0009, which findings an update fixes: on with
+	// security.effects, scans and a match runner, whose database the
+	// purls are matched against.
+	Effects bool
+	// Images is DESIGN-0012, image update effects.
+	Images bool
+	// Policy is DESIGN-0010, security-prioritised pull requests.
+	Policy bool
+	// Assessment is DESIGN-0011, update assessment: on with scans and
+	// assessment { enabled = true }. boopd-scan computes it from the
+	// store, so it needs boopd-scan running with the store.
+	Assessment bool
+}
+
+// Capabilities computes the features this configuration runs. The
+// features after findings turn on as their configuration lands.
+func (c *Config) Capabilities() Capabilities {
+	findings := c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil
+	scans := findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner()
+	effects := scans && c.Security.Effects.Enabled && c.hasMatchRunner()
+	return Capabilities{
+		Findings:   findings,
+		Scans:      scans,
+		Imports:    findings && len(c.Sources) > 0,
+		Effects:    effects,
+		Images:     effects && c.Security.Images.Enabled,
+		Policy:     effects && c.policiesAct(),
+		Assessment: scans && c.Assessment.Enabled,
+	}
 }
 
 // Store is the store block: the Postgres product store (DESIGN-0004).
@@ -138,7 +235,33 @@ type Store struct {
 	IngestDSNSecretRef *SecretRef
 	// RODSNSecretRef is the API's read-only DSN.
 	RODSNSecretRef *SecretRef
-	Retention      Retention
+	// ScanDSNSecretRef is boopd-scan's, as boopd_scan.
+	ScanDSNSecretRef *SecretRef
+	// ImportDSNSecretRef is the push API's (boopd-scan import-api), as
+	// boopd_import.
+	ImportDSNSecretRef *SecretRef
+	Retention          Retention
+	// Artifacts is store.artifacts; nil when the file has none.
+	Artifacts *Artifacts
+}
+
+// Artifacts is store.artifacts: the S3-compatible bucket for raw
+// artifacts. The client settings are empty, meaning the SDK's default,
+// unless the file sets them (IMPL-0007 OQ3).
+type Artifacts struct {
+	// Endpoint is the store's URL; empty is AWS S3.
+	Endpoint string
+	Bucket   string
+	Region   string
+	// CredentialsSecretRef names the Secret holding the access key pair
+	// under ArtifactsAccessKeyIDKey and ArtifactsSecretAccessKeyKey; nil
+	// uses the SDK's default credential chain.
+	CredentialsSecretRef *SecretRef
+	PathStyle            bool
+	// RequestChecksum and ResponseChecksum are when_supported or
+	// when_required; empty is the SDK's default, when_supported.
+	RequestChecksum  string
+	ResponseChecksum string
 }
 
 // API is the api block: the API role (DESIGN-0004 § The API).
@@ -167,6 +290,15 @@ type Retention struct {
 	DeliveryPayloads time.Duration
 	// Offboarded is how long an offboarded repository's projections stay.
 	Offboarded time.Duration
+	// FindingsResolved is how long a resolved finding stays.
+	FindingsResolved time.Duration
+	// Scans is how long scans rows stay.
+	Scans time.Duration
+	// SBOMObjects is how long an SBOM object that is no longer current
+	// stays.
+	SBOMObjects time.Duration
+	// ScanObjects is how long raw scanner output stays.
+	ScanObjects time.Duration
 }
 
 // Ingest is the ingest block: webhook ingest's path and the timings
@@ -266,6 +398,12 @@ type ProfileRule struct {
 // App is one configured GitHub App.
 type App struct {
 	Name string
+	// Role is RoleRenovate or RoleScan.
+	Role string
+	// Permissions is what a scan App's installation tokens ask for, all
+	// read; nil for a renovate App, whose tokens ask for what it was
+	// granted.
+	Permissions map[string]string
 	// Endpoint is the API base URL; https://api.github.com by default.
 	Endpoint            string
 	AppID               int64
@@ -436,6 +574,10 @@ func (b *builder) build(raw *fileSchema) *Config {
 	cfg.Ingest = b.ingest(raw.Ingest)
 	cfg.Store = b.store(raw.Store)
 	cfg.API = buildAPI(raw.API)
+	cfg.Security = b.security(raw.Security)
+	cfg.Scans = b.scans(raw.Scans)
+	cfg.Runners = b.runners(raw.Runners)
+	cfg.Sources = b.sources(raw.Sources)
 	cfg.Sandbox = b.sandbox(raw.Sandbox, &cfg.Runs)
 	cfg.Profiles = b.profiles(raw.Profiles)
 	for i := range raw.ProfileRules {
@@ -449,6 +591,8 @@ func (b *builder) build(raw *fileSchema) *Config {
 	for i := range raw.Apps {
 		cfg.Apps = append(cfg.Apps, b.app(&raw.Apps[i]))
 	}
+	b.policies(cfg, raw)
+	cfg.Assessment = b.buildAssessment(raw.Assessment)
 	return cfg
 }
 
@@ -501,6 +645,7 @@ func (b *builder) app(a *appBlock) *App {
 		Installations: b.intList(a.Installations),
 		Cadence:       b.duration(a.Cadence, DefaultCadence),
 	}
+	b.appRole(a, out)
 	d := a.Discovery
 	if d == nil {
 		d = &discoveryBlock{}
@@ -558,12 +703,37 @@ func (b *builder) store(in *storeBlock) Store {
 		DSNSecretRef:       secretRef(in.DSNSecretRef),
 		IngestDSNSecretRef: secretRef(in.IngestDSNSecretRef),
 		RODSNSecretRef:     secretRef(in.RODSNSecretRef),
+		ScanDSNSecretRef:   secretRef(in.ScanDSNSecretRef),
+		ImportDSNSecretRef: secretRef(in.ImportDSNSecretRef),
 		Retention: Retention{
 			Events:           b.duration(r.Events, DefaultRetainEvents),
 			DeliveryPayloads: b.duration(r.DeliveryPayloads, DefaultRetainDeliveryPayloads),
 			Offboarded:       b.duration(r.Offboarded, DefaultRetainOffboarded),
+			FindingsResolved: b.duration(r.FindingsResolved, DefaultRetainFindingsResolved),
+			Scans:            b.duration(r.Scans, DefaultRetainScans),
+			SBOMObjects:      b.duration(r.SBOMObjects, DefaultRetainSBOMObjects),
+			ScanObjects:      b.duration(r.ScanObjects, DefaultRetainScanObjects),
 		},
+		Artifacts: buildArtifacts(in.Artifacts),
 	}
+}
+
+func buildArtifacts(in *artifactsBlock) *Artifacts {
+	if in == nil {
+		return nil
+	}
+	out := &Artifacts{
+		Endpoint:         derefOr(in.Endpoint, ""),
+		Bucket:           in.Bucket,
+		Region:           derefOr(in.Region, DefaultArtifactsRegion),
+		PathStyle:        derefOr(in.PathStyle, false),
+		RequestChecksum:  derefOr(in.RequestChecksum, ""),
+		ResponseChecksum: derefOr(in.ResponseChecksum, ""),
+	}
+	if in.CredentialsSecretRef != nil {
+		out.CredentialsSecretRef = &SecretRef{Name: in.CredentialsSecretRef.Name}
+	}
+	return out
 }
 
 func buildAPI(in *apiBlock) API {

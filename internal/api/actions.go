@@ -144,16 +144,45 @@ func (d *rechecks) sent(id int64, now time.Time, requestID string) {
 func (s *server) RecheckRepository(
 	ctx context.Context, req gen.RecheckRepositoryRequestObject,
 ) (gen.RecheckRepositoryResponseObject, error) {
+	a, err := s.signalAction(ctx, req.Id, &s.rechecks, workflows.RepoWorkflowID(req.Id), workflows.RecheckSignal)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RecheckRepository202JSONResponse{RepoId: req.Id, RequestId: a.requestID, Deduplicated: a.deduplicated}, nil
+}
+
+// RescanRepository signals the repository's ScanWorkflow for a scan now
+// (DESIGN-0007 § Triggers), as RecheckRepository does for a run.
+func (s *server) RescanRepository(
+	ctx context.Context, req gen.RescanRepositoryRequestObject,
+) (gen.RescanRepositoryResponseObject, error) {
+	a, err := s.signalAction(ctx, req.Id, &s.rescans, workflows.ScanWorkflowID(req.Id), workflows.RescanSignal)
+	if err != nil {
+		return nil, err
+	}
+	return gen.RescanRepository202JSONResponse{RepoId: req.Id, RequestId: a.requestID, Deduplicated: a.deduplicated}, nil
+}
+
+// accepted is a signalled action's answer.
+type accepted struct {
+	requestID    string
+	deduplicated bool
+}
+
+// signalAction sends signal to workflowID for a visible repository, with
+// the caller as actor and the request ID, at most once per repository
+// per minute on this replica (sent tracks it).
+func (s *server) signalAction(ctx context.Context, id int64, sent *rechecks, workflowID, signal string) (*accepted, error) {
 	p, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.visibleRepo(ctx, req.Id); err != nil {
+	if _, err := s.visibleRepo(ctx, id); err != nil {
 		return nil, err
 	}
 	now := s.opts.Now()
-	if id, ok := s.rechecks.recent(req.Id, now); ok {
-		return gen.RecheckRepository202JSONResponse{RepoId: req.Id, RequestId: id, Deduplicated: true}, nil
+	if rid, ok := sent.recent(id, now); ok {
+		return &accepted{requestID: rid, deduplicated: true}, nil
 	}
 	if s.opts.Temporal == nil {
 		return nil, typedError(http.StatusServiceUnavailable, problemTemporal, "Temporal is not configured")
@@ -165,16 +194,15 @@ func (s *server) RecheckRepository(
 	}
 	sctx, cancel := context.WithTimeout(ctx, recheckTimeout)
 	defer cancel()
-	err = s.opts.Temporal.SignalWorkflow(sctx, workflows.RepoWorkflowID(req.Id), "", workflows.RecheckSignal,
-		workflows.Recheck{Actor: actor, RequestID: requestID})
+	err = s.opts.Temporal.SignalWorkflow(sctx, workflowID, "", signal, workflows.Recheck{Actor: actor, RequestID: requestID})
 	if notFound := new(serviceerror.NotFound); errors.As(err, &notFound) {
 		return nil, typedError(http.StatusConflict, problemWorkflowMissing, "the repository has no running workflow")
 	}
 	if err != nil {
-		s.opts.Logger.WarnContext(ctx, "recheck signal failed", "repo_id", req.Id, "error", err)
+		s.opts.Logger.WarnContext(ctx, signal+" signal failed", "repo_id", id, "error", err)
 		return nil, typedError(http.StatusServiceUnavailable, problemTemporal, "Temporal is unreachable")
 	}
-	s.rechecks.sent(req.Id, now, requestID)
-	s.opts.Logger.InfoContext(ctx, "recheck signalled", "repo_id", req.Id, "actor", actor, "request_id", requestID)
-	return gen.RecheckRepository202JSONResponse{RepoId: req.Id, RequestId: requestID}, nil
+	sent.sent(id, now, requestID)
+	s.opts.Logger.InfoContext(ctx, signal+" signalled", "repo_id", id, "actor", actor, "request_id", requestID)
+	return &accepted{requestID: requestID}, nil
 }

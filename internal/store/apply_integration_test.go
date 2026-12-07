@@ -342,7 +342,9 @@ func kindCases() []kindCase {
 		older: ev(store.KindActionRecheck, "ar/old", olderAt, 190, &store.Recheck{V: 1, RequestID: "b"}),
 		views: []view{repoView(190)},
 	})
-	return cases
+
+	cases = append(append(append(cases, findingsKindCases()...), importKindCases()...), effectsKindCases()...)
+	return append(append(append(cases, imageKindCases()...), policyKindCases()...), assessKindCases()...)
 }
 
 func TestApply_EveryKind(t *testing.T) {
@@ -351,6 +353,7 @@ func TestApply_EveryKind(t *testing.T) {
 	stores := map[string]*store.Store{
 		storetest.RoleWorker: store.New(pool(t, srv.RoleDSN(storetest.RoleWorker)), storetest.RoleWorker, nil),
 		storetest.RoleIngest: store.New(pool(t, srv.RoleDSN(storetest.RoleIngest)), storetest.RoleIngest, nil),
+		storetest.RoleScan:   store.New(pool(t, srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil),
 	}
 
 	cases := kindCases()
@@ -463,7 +466,7 @@ func TestApply_ScheduleBeforeOnboarding(t *testing.T) {
 		t.Fatalf("side by side: %d repositories with next_due, want %d", got, 1+n)
 	}
 
-	if _, err := store.Rebuild(t.Context(), owner, 4, quiet); err != nil {
+	if _, err := store.Rebuild(t.Context(), owner, nil, 4, quiet); err != nil {
 		t.Fatalf("Rebuild: %v", err)
 	}
 	if got := scheduled(); got != 1+n {

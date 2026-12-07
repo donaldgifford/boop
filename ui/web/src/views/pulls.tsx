@@ -2,30 +2,32 @@ import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table
 import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { FilterBar } from "@donaldgifford/design-system/blocks/filter-bar";
-import { FilterChip } from "@donaldgifford/design-system/blocks/filter-chip";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
-import { OptionHeading, OptionItem } from "@donaldgifford/design-system/blocks/option-rows";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Button } from "@donaldgifford/design-system/components/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@donaldgifford/design-system/components/popover";
 import { useMediaQuery } from "@donaldgifford/design-system/hooks/use-media-query";
 import { cn } from "@donaldgifford/design-system/lib/utils";
 import { DETAIL_INLINE_QUERY, DetailPanel, DetailSection } from "@donaldgifford/design-system/shell/detail-panel";
-import { IconExternalLink } from "@tabler/icons-react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { IconArrowRight } from "@tabler/icons-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useMemo } from "react";
 
 import type { Schemas } from "../api/client";
-import { type PullRequestFilters, usePullRequest, usePullRequests } from "../api/queries";
+import { type PullRequestFilters, useCapabilities, usePullRequest, usePullRequests } from "../api/queries";
+import { AssessmentSummary, isRisk } from "../components/assessment";
 import { StateBadge } from "../components/badges";
+import { AddFilter, type Preset, RemovableChip } from "../components/chips";
+import { Fixes, Introduces, prEffect } from "../components/effects";
 import { EventTimeline } from "../components/events";
 import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
+import { ReleaseInfo, TierCell } from "../components/policy";
 import { UpdateRow, UpdateSummary } from "../components/updates";
 import { daysSince } from "../lib/format";
+import { AdvisoryEffects, GitHubButton } from "./pull";
 
 const STATES = ["open", "merged", "closed"] as const;
 
@@ -39,12 +41,25 @@ export interface PullsSearch extends ScopeSearch {
   automerge?: boolean | undefined;
   label?: string | undefined;
   purl?: string | undefined;
+  // fixes_severity, introduces and sort need effects (DESIGN-0013 § Pull
+  // requests list).
+  fixes_severity?: string | undefined;
+  introduces?: boolean | undefined;
+  sort?: "severity" | undefined;
+  // tier and released_by need a security policy (DESIGN-0010).
+  tier?: string | undefined;
+  released_by?: string | undefined;
+  // risk needs assessment (DESIGN-0011): breaking_risk's values only.
+  risk?: Schemas["BreakingRisk"] | undefined;
   open?: string | undefined;
 }
 
-// The filters a chip shows and removes. state has its own control.
-const CHIP_FILTERS = ["manager", "update_type", "older_than", "automerge", "label", "purl"] as const;
-type ChipFilter = (typeof CHIP_FILTERS)[number];
+// The filters a chip shows and removes. state and sort have their own
+// controls.
+const CHIP_FILTERS = ["manager", "update_type", "older_than", "automerge", "label", "purl", "fixes_severity", "introduces", "tier", "released_by", "risk"] as const;
+const EFFECT_CHIPS: readonly string[] = ["fixes_severity", "introduces"];
+const POLICY_CHIPS: readonly string[] = ["tier", "released_by"];
+const ASSESSMENT_CHIPS: readonly string[] = ["risk"];
 
 const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
@@ -52,7 +67,7 @@ export function parsePullsSearch(search: Record<string, unknown>): PullsSearch {
   const out: PullsSearch = parseScopeSearch(search);
   const state = str(search.state);
   if (state && (STATES as readonly string[]).includes(state)) out.state = state;
-  for (const k of ["manager", "update_type", "label", "purl", "open"] as const) {
+  for (const k of ["manager", "update_type", "label", "purl", "fixes_severity", "tier", "released_by", "open"] as const) {
     const v = str(search[k]);
     if (v) out[k] = v;
   }
@@ -60,18 +75,53 @@ export function parsePullsSearch(search: Record<string, unknown>): PullsSearch {
   if (Number.isInteger(older) && older > 0) out.older_than = older;
   if (search.automerge === true || search.automerge === "true") out.automerge = true;
   if (search.automerge === false || search.automerge === "false") out.automerge = false;
+  if (search.introduces === true || search.introduces === "true") out.introduces = true;
+  if (search.introduces === false || search.introduces === "false") out.introduces = false;
+  if (search.sort === "severity") out.sort = "severity";
+  if (isRisk(search.risk)) out.risk = search.risk;
   return out;
 }
 
 // PRESETS are the filters "Add filter" offers.
-const PRESETS: readonly { label: string; patch: Partial<PullsSearch> }[] = [
+const PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
   { label: "major updates", patch: { update_type: "major" } },
   { label: "not automerged", patch: { automerge: false } },
   { label: "open over 30 days", patch: { older_than: 30 } },
   { label: "open over 90 days", patch: { older_than: 90 } },
 ];
 
-export function filtersOf(s: PullsSearch): PullRequestFilters {
+// EFFECT_PRESETS are offered with effects on.
+const EFFECT_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
+  { label: "fixes a critical", patch: { fixes_severity: "critical" } },
+  { label: "fixes high or worse", patch: { fixes_severity: "high" } },
+  { label: "fixes anything", patch: { fixes_severity: "unknown" } },
+  { label: "introduces an advisory", patch: { introduces: true } },
+];
+
+// POLICY_PRESETS are offered with a security policy.
+const POLICY_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
+  { label: "tier kev", patch: { tier: "kev" } },
+  { label: "tier critical", patch: { tier: "critical" } },
+  { label: "tier high", patch: { tier: "high" } },
+  { label: "released by the policy", patch: { released_by: "policy" } },
+  { label: "released by a tick", patch: { released_by: "tick" } },
+  { label: "raised by a Renovate alert", patch: { released_by: "renovate-alert" } },
+];
+
+// ASSESSMENT_PRESETS are offered with assessment on: the model's risk,
+// for reading, never a decision.
+const ASSESSMENT_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
+  { label: "risk high (model)", patch: { risk: "high" } },
+  { label: "risk medium (model)", patch: { risk: "medium" } },
+  { label: "risk low (model)", patch: { risk: "low" } },
+  { label: "risk unknown (model)", patch: { risk: "unknown" } },
+];
+
+// filtersOf is the page's query. The effect filters and the sort reach
+// the API only with effects on, and tier and released_by only with a
+// policy, and risk only with assessment, so a stale link with them is
+// today's list.
+export function filtersOf(s: PullsSearch, effects = false, policy = false, assessment = false): PullRequestFilters {
   return {
     state: s.state ?? "open",
     owner: s.owner,
@@ -81,6 +131,11 @@ export function filtersOf(s: PullsSearch): PullRequestFilters {
     automerge: s.automerge,
     label: s.label,
     purl: s.purl,
+    ...(effects ? { fixes_severity: s.fixes_severity, introduces: s.introduces, sort: s.sort } : {}),
+    ...(policy ? { tier: s.tier, released_by: s.released_by } : {}),
+    // The router keeps a value parsePullsSearch dropped, so the enum is
+    // checked again here: only breaking_risk's values reach the API.
+    ...(assessment && isRisk(s.risk) ? { risk: s.risk } : {}),
   };
 }
 
@@ -100,19 +155,70 @@ const pullDetailColumns = [
   helper.accessor("opened_at", { header: "Age", cell: ({ getValue }) => <AgeCell iso={getValue()} />, meta: { numeric: true } }),
 ];
 
+// effectColumns are Fixes and Introduces, with effects on (DESIGN-0013 §
+// Pull requests list). Fixes links to the pull request's Security tab,
+// which names each advisory.
+const effectColumns = [
+  helper.accessor((pr) => pr.fixes?.total ?? 0, { id: "fixes", header: "Fixes", cell: ({ row }) => <FixesCell pr={row.original} /> }),
+  helper.accessor((pr) => pr.introduces?.total ?? 0, { id: "introduces", header: "Introduces", cell: ({ row }) => <Introduces introduces={row.original.introduces} />, meta: { hideBelow: "lg" } }),
+];
+
+const repositoryColumn = helper.accessor("slug", {
+  header: "Repository",
+  cell: ({ row }) => (
+    <span className="font-mono text-xs">
+      {row.original.slug} <span className="text-muted-foreground">#{row.original.number}</span>
+    </span>
+  ),
+});
+
 // pullColumns are the pull request list's: the repository and number
 // first.
-export const pullColumns = helper.columns([
-  helper.accessor("slug", {
-    header: "Repository",
-    cell: ({ row }) => (
-      <span className="font-mono text-xs">
-        {row.original.slug} <span className="text-muted-foreground">#{row.original.number}</span>
-      </span>
-    ),
-  }),
-  ...pullDetailColumns,
-]);
+export const pullColumns = helper.columns([repositoryColumn, ...pullDetailColumns]);
+
+// tierColumn is the tier the policy gave the branch, with what released
+// it, with a security policy (DESIGN-0013 § Pull requests list).
+const tierColumn = helper.accessor((pr) => pr.tier ?? "", { id: "tier", header: "Tier", cell: ({ row }) => <TierCell pr={row.original} />, meta: { hideBelow: "lg" } });
+
+// assessmentColumn is the compact assessment, with assessment on
+// (DESIGN-0013 § Pull requests list): size, fleet and the model's risk
+// as schema values only; it collapses first on a narrow screen.
+const assessmentColumn = helper.accessor((pr) => pr.assessment?.classification?.breaking_risk ?? "", {
+  id: "assessment",
+  header: "Assessment",
+  cell: ({ row }) => <AssessmentSummary a={row.original.assessment} />,
+  meta: { hideBelow: "xl" },
+});
+
+// columnsFor adds Fixes and Introduces after the update with effects on,
+// Tier after them with a policy, and Assessment after that.
+export const columnsFor = (effects: boolean, policy: boolean, assessment = false) =>
+  helper.columns([
+    repositoryColumn,
+    ...pullDetailColumns.slice(0, 1),
+    ...(effects ? effectColumns : []),
+    ...(policy ? [tierColumn] : []),
+    ...(assessment ? [assessmentColumn] : []),
+    ...pullDetailColumns.slice(1),
+  ]);
+
+// FixesCell is a row's Fixes: the counts, or "?" with its reason, as a
+// link to the pull request's Security tab; empty when it fixes nothing.
+function FixesCell({ pr }: { pr: Schemas["PullRequest"] }) {
+  const e = prEffect(pr);
+  if (!e.unknown && (e.fixes?.total ?? 0) === 0) return null;
+  return (
+    <Link
+      to="/pulls/$repo/$number"
+      params={{ repo: String(pr.repo_id), number: String(pr.number) }}
+      search={{ tab: "security" }}
+      className="relative z-10 underline-offset-2 hover:underline"
+    >
+      <Fixes {...e} />
+      <span className="sr-only"> in {pr.slug} #{pr.number}: open its security tab</span>
+    </Link>
+  );
+}
 
 // repositoryPullColumns are a repository's tab: the page names the
 // repository, so a row starts at its number.
@@ -126,19 +232,31 @@ function AgeCell({ iso }: { iso: string | null | undefined }) {
   return d === undefined ? <span className="text-muted-foreground">—</span> : <>{d} d</>;
 }
 
+// SORTS are the list's orders: oldest first (the default) or the most
+// severe fix first (DESIGN-0013 OQ9).
+const SORTS = [
+  { value: "opened", label: "Oldest" },
+  { value: "severity", label: "Most severe fix" },
+] as const;
+
 export function PullsView() {
   const search = useSearch({ strict: false }) as PullsSearch;
   const navigate = useNavigate();
   const inline = useMediaQuery(DETAIL_INLINE_QUERY);
-  const list = usePullRequests(filtersOf(search));
+  const { effects, policy, assessment } = useCapabilities();
+  const list = usePullRequests(filtersOf(search, effects, policy, assessment));
+  const columns = useMemo(() => columnsFor(effects, policy, assessment), [effects, policy, assessment]);
   const selected = parsePrId(search.open);
   const patch = (next: Partial<PullsSearch>) => void navigate({ to: ".", search: (prev: PullsSearch) => ({ ...prev, ...next }) });
-  const active = CHIP_FILTERS.filter((k) => search[k] !== undefined);
-  const clearAll = Object.fromEntries(CHIP_FILTERS.map((k) => [k, undefined])) as Partial<PullsSearch>;
+  const chips = CHIP_FILTERS.filter((k) => (effects || !EFFECT_CHIPS.includes(k)) && (policy || !POLICY_CHIPS.includes(k)) && (assessment || !ASSESSMENT_CHIPS.includes(k)));
+  const active = chips.filter((k) => search[k] !== undefined);
+  const clearAll = Object.fromEntries(chips.map((k) => [k, undefined])) as Partial<PullsSearch>;
+  const bySeverity = effects && search.sort === "severity";
+  const order = bySeverity ? "most severe fix first" : "oldest first";
 
   return (
     <>
-      <PageHeader title="Pull requests" description="Renovate's pull requests, oldest first" actions={<PageControls range={false} />} />
+      <PageHeader title="Pull requests" description={`Renovate's pull requests, ${order}`} actions={<PageControls range={false} />} />
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl
           label="State"
@@ -146,73 +264,47 @@ export function PullsView() {
           options={STATES.map((s) => ({ value: s, label: s[0]?.toUpperCase() + s.slice(1) }))}
           onValueChange={(next) => patch({ state: next, open: undefined })}
         />
+        {effects ? <SegmentedControl label="Sort" value={bySeverity ? "severity" : "opened"} options={SORTS} onValueChange={(next) => patch({ sort: next === "severity" ? "severity" : undefined })} /> : null}
         <FilterBar className="flex-1" count={list.isPending ? undefined : `${list.items.length}${list.hasNextPage ? "+" : ""} shown`} {...(active.length > 0 ? { onClear: () => patch(clearAll) } : {})}>
           {active.map((k) => (
             <RemovableChip key={k} name={k} value={String(search[k])} onRemove={() => patch({ [k]: undefined } as Partial<PullsSearch>)} />
           ))}
-          <AddFilter onAdd={patch} />
+          <AddFilter presets={[...PRESETS, ...(effects ? EFFECT_PRESETS : []), ...(policy ? POLICY_PRESETS : []), ...(assessment ? ASSESSMENT_PRESETS : [])]} onAdd={patch} />
         </FilterBar>
       </div>
 
       <div className={cn("grid items-start gap-4", selected && inline && "grid-cols-[minmax(0,1fr)_minmax(0,28rem)]")}>
         <ListCard
           list={list}
-          columns={pullColumns}
-          label="Pull requests, oldest first"
+          columns={columns}
+          label={`Pull requests, ${order}`}
           noun="pull requests"
           getRowId={prId}
           onRowClick={(row) => patch({ open: prId(row) })}
           selectedId={search.open}
           compact={Boolean(selected && inline)}
         />
-        <PullDrawer selected={selected} inline={inline} onClose={() => patch({ open: undefined })} />
+        <PullDrawer selected={selected} inline={inline} effects={effects} policy={policy} assessment={assessment} onClose={() => patch({ open: undefined })} />
       </div>
     </>
   );
 }
 
-function RemovableChip({ name, value, onRemove }: { name: ChipFilter; value: string; onRemove: () => void }) {
-  return (
-    <FilterChip
-      name={name}
-      value={
-        <>
-          {value}{" "}
-          <span aria-hidden="true" className="ml-0.5 opacity-70">
-            ×
-          </span>
-        </>
-      }
-      aria-label={`Remove filter ${name} = ${value}`}
-      onClick={onRemove}
-    />
-  );
-}
-
-function AddFilter({ onAdd }: { onAdd: (patch: Partial<PullsSearch>) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<FilterChip />} />
-      <PopoverContent align="start" className="w-56 gap-0 p-1">
-        <OptionHeading>Add filter</OptionHeading>
-        {PRESETS.map((p) => (
-          <OptionItem
-            key={p.label}
-            onClick={() => {
-              setOpen(false);
-              onAdd(p.patch);
-            }}
-          >
-            {p.label}
-          </OptionItem>
-        ))}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function PullDrawer({ selected, inline, onClose }: { selected: { repoId: number; number: number } | undefined; inline: boolean; onClose: () => void }) {
+function PullDrawer({
+  selected,
+  inline,
+  effects,
+  policy,
+  assessment,
+  onClose,
+}: {
+  selected: { repoId: number; number: number } | undefined;
+  inline: boolean;
+  effects: boolean;
+  policy: boolean;
+  assessment: boolean;
+  onClose: () => void;
+}) {
   const detail = usePullRequest(selected?.repoId, selected?.number);
   const pr = detail.data;
   return (
@@ -226,20 +318,23 @@ function PullDrawer({ selected, inline, onClose }: { selected: { repoId: number;
       title={pr ? `${pr.slug} #${pr.number}` : selected ? `#${selected.number}` : ""}
       description={pr?.title}
       footer={
-        pr ? (
-          <Button variant="outline" size="sm" nativeButton={false} render={<a href={pr.url} target="_blank" rel="noopener noreferrer" />}>
-            Open on GitHub
-            <IconExternalLink aria-hidden="true" className="size-3.5" />
-          </Button>
+        selected ? (
+          <span className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/pulls/$repo/$number" params={{ repo: String(selected.repoId), number: String(selected.number) }} />}>
+              Open
+              <IconArrowRight aria-hidden="true" className="size-3.5" />
+            </Button>
+            {pr ? <GitHubButton url={pr.url} /> : null}
+          </span>
         ) : null
       }
     >
-      {detail.isError ? <ErrorState error={detail.error} /> : pr ? <PullDetail pr={pr} /> : selected ? <InlineLoading /> : null}
+      {detail.isError ? <ErrorState error={detail.error} /> : pr ? <PullDetail pr={pr} effects={effects} policy={policy} assessment={assessment} /> : selected ? <InlineLoading /> : null}
     </DetailPanel>
   );
 }
 
-function PullDetail({ pr }: { pr: Schemas["PullRequestDetail"] }) {
+function PullDetail({ pr, effects, policy, assessment }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean }) {
   const age = daysSince(pr.opened_at);
   return (
     <>
@@ -252,8 +347,17 @@ function PullDetail({ pr }: { pr: Schemas["PullRequestDetail"] }) {
           { label: "Age", value: age === undefined ? "—" : `${age} days` },
           { label: "Branch", value: <span className="font-mono text-xs">{pr.branch}</span> },
           { label: "Labels", value: pr.labels.length > 0 ? pr.labels.join(", ") : "—" },
+          ...(policy && (pr.tier || pr.released_by) ? [{ label: "Tier", value: <ReleaseInfo pr={pr} /> }] : []),
+          // The compact assessment: the model's statements are on the
+          // page's Assessment tab, framed, never here.
+          ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} /> }] : []),
         ]}
       />
+      {effects && pr.effects ? (
+        <DetailSection title="Security">
+          <AdvisoryEffects pr={pr} compact />
+        </DetailSection>
+      ) : null}
       <DetailSection title="Updates">
         {pr.updates.length > 0 ? (
           <ul className="grid gap-2">

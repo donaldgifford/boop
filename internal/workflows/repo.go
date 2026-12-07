@@ -59,6 +59,18 @@ const (
 	// attribute (IMPL-0006 task 8.3), so RepoWorkflows started before it
 	// replay as they ran: a NeedsSandbox error backs off like any failure.
 	sandboxChange = "sandbox-1"
+
+	// annotateChange gates the generated package rules (IMPL-0007 13.2):
+	// an execution at version 1 asks the plan before each run for them
+	// and passes them to the run. RepoWorkflows started before it replay
+	// as they ran; the change adds no command to their sequence.
+	annotateChange = "annotate-rules"
+
+	// policyChange gates the security policy (IMPL-0007 15.3): an
+	// execution at version 1 asks the plan before each run for its
+	// policy decision and passes it to the run. Earlier executions replay
+	// as they ran; the change adds no command to their sequence.
+	policyChange = "security-policy"
 )
 
 // repo is RepoWorkflow's state within one execution.
@@ -114,6 +126,16 @@ type repo struct {
 	// continues as new, and the new execution backfills.
 	backfillV workflow.Version
 	adopt     bool
+
+	// annotateV is annotateChange's version; rules are the last run
+	// plan's generated package rules.
+	annotateV workflow.Version
+	rules     []PackageRule
+
+	// policyV is policyChange's version; policy is the last run plan's
+	// policy decision.
+	policyV workflow.Version
+	policy  *RunPolicy
 }
 
 // RepoWorkflow owns one repository: it waits for its due time, a
@@ -143,7 +165,9 @@ func RepoWorkflow(ctx workflow.Context, in *RepoState) error {
 	r.sandboxV = workflow.GetVersion(ctx, sandboxChange, workflow.DefaultVersion, 1)
 	r.recordV = workflow.GetVersion(ctx, storeRecordChange, workflow.DefaultVersion, 1)
 	r.backfillV = workflow.GetVersion(ctx, storeBackfillChange, workflow.DefaultVersion, 1)
-	if err := r.plan(ctx, PriorityNormal); err != nil {
+	r.annotateV = workflow.GetVersion(ctx, annotateChange, workflow.DefaultVersion, 1)
+	r.policyV = workflow.GetVersion(ctx, policyChange, workflow.DefaultVersion, 1)
+	if err := r.plan(ctx, PriorityNormal, false); err != nil {
 		return err
 	}
 	r.firstDue(ctx)
@@ -236,13 +260,19 @@ func firstDueJitter(repoID int64, cadence time.Duration) time.Duration {
 }
 
 // plan asks PlanRun for the profile and cadence: config never travels in
-// a payload, so resolution runs in an activity.
-func (r *repo) plan(ctx workflow.Context, p Priority) error {
+// a payload, so resolution runs in an activity. forRun is the plan just
+// before a run, which also asks for the generated package rules.
+func (r *repo) plan(ctx workflow.Context, p Priority, forRun bool) error {
 	var plan RunPlan
-	err := workflow.ExecuteActivity(shortOptions(ctx, p, r.s.InstallationID), PlanRunActivity, &PlanRunInput{
+	in := &PlanRunInput{
 		InstallationID: r.s.InstallationID, Extends: r.s.Extends, Managers: r.s.Managers,
 		RepoID: r.s.RepoID, DefaultBranch: r.s.DefaultBranch,
-	}).Get(ctx, &plan)
+		Annotate: forRun && r.annotateV >= 1,
+	}
+	if forRun && r.policyV >= 1 {
+		in.Policy, in.Slug, in.OwnApproval = true, r.s.Slug, r.s.OwnApproval
+	}
+	err := workflow.ExecuteActivity(shortOptions(ctx, p, r.s.InstallationID), PlanRunActivity, in).Get(ctx, &plan)
 	if err != nil {
 		return fmt.Errorf("plan run: %w", err)
 	}
@@ -251,6 +281,12 @@ func (r *repo) plan(ctx workflow.Context, p Priority) error {
 	r.sandboxed = plan.Sandboxed
 	r.floorManagers, r.wouldSandbox = plan.FloorManagers, plan.FloorRaised && !plan.Sandboxed
 	r.record = plan.Record
+	if r.annotateV >= 1 {
+		r.rules = plan.PackageRules
+	}
+	if r.policyV >= 1 {
+		r.policy = plan.Policy
+	}
 	return nil
 }
 
@@ -350,6 +386,7 @@ func (r *repo) applyDiscovered(d *Discovered, now time.Time) {
 		r.s.DiscoveryInterval = d.DiscoveryInterval
 	}
 	r.s.Extends = d.Extends
+	r.s.OwnApproval = d.OwnApproval
 	r.s.LastSeen = now
 	r.nextCheck = time.Time{}
 	if d.Record && !r.s.Recorded {
@@ -394,6 +431,7 @@ func (r *repo) checkRepo(ctx workflow.Context) (gone bool) {
 			r.s.Slug, r.s.DefaultBranch = res.Slug, res.DefaultBranch
 		}
 		r.s.Extends = res.Extends
+		r.s.OwnApproval = res.OwnApproval
 		r.s.LastSeen = now
 		r.nextCheck = time.Time{}
 		return false
@@ -422,7 +460,7 @@ func (r *repo) runOnce(ctx workflow.Context, prio Priority) (end bool, err error
 	r.clearEvent()
 	r.needsSandbox = false
 	countEventRun(ctx, r.runReason)
-	if err := r.plan(ctx, prio); err != nil {
+	if err := r.plan(ctx, prio, true); err != nil {
 		return false, err
 	}
 	backoffs := 0
@@ -440,7 +478,7 @@ func (r *repo) runOnce(ctx workflow.Context, prio Priority) (end bool, err error
 		runErr := workflow.ExecuteActivity(runOptions(ctx, prio, r.s.InstallationID), RunRenovateActivity, &RunInput{
 			RepoID: r.s.RepoID, Slug: r.s.Slug, DefaultBranch: r.s.DefaultBranch, InstallationID: r.s.InstallationID,
 			Profile: r.s.Profile, LeaseID: l.installation, Attempt: r.s.Iterations,
-			FloorManagers: r.floorManagers, WouldSandbox: r.wouldSandbox,
+			FloorManagers: r.floorManagers, WouldSandbox: r.wouldSandbox, PackageRules: r.rules, Policy: r.policy,
 		}).Get(ctx, &res)
 
 		a := attemptOf(runErr, &res)

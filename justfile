@@ -28,7 +28,7 @@ go_package        := "github.com/" + project_owner + "/" + project_name
 build_dir         := "build"
 bin_dir           := build_dir + "/bin"
 coverage_out      := "coverage.out"
-allowed_licenses  := "Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0"
+allowed_licenses  := "Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0,Unlicense"
 # Modules go-licenses cannot classify. nexus-proto-annotations (via
 # go.temporal.io/api) is MIT upstream, but its v0.1.0 module zip carries
 # no LICENSE file. Keep in step with .github/workflows/license-check.yml.
@@ -127,12 +127,13 @@ test-renovate:
 # GitHub images, and the boopd image the chart e2e installs
 [group('test')]
 e2e: k3d-up
-    @docker buildx bake --load boopd stub-renovate stub-github stub-oidc
+    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner
     @docker pull --quiet {{ e2e_postgres_image }}
     @docker pull --quiet {{ e2e_setup_image }}
     @# One image per import: a batch import has left stale images in the node.
     @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} \
-        {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev; do \
+        {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev \
+        ghcr.io/donaldgifford/boopd-scan:dev ghcr.io/donaldgifford/boopd-stub-scanner:dev; do \
         k3d image import "$image" --cluster {{ project_name }}; done
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" \
         go test -v -count=1 -timeout 15m -tags e2e ./test/e2e/...
@@ -145,6 +146,32 @@ e2e-ui: k3d-up ui-docker-build
     @k3d image import ghcr.io/donaldgifford/boopd-ui:dev --cluster {{ project_name }}
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" BOOPD_E2E_UI=1 \
         go test -v -count=1 -timeout 25m -tags e2e -run TestUI_Playwright ./test/e2e/...
+
+# TestRenovate_GeneratedRuleDryRun (IMPL-0007 13.7) and
+# TestRenovate_PolicyGateDryRun (15.11): the chart's pinned Renovate, in
+# dry run on its local platform, proves a generated package rule labels
+# exactly its update, and a gate policy's config releases exactly its
+# release set past the repository's own limit. Needs Docker and the npm
+# registry; no cluster, and nothing is written to GitHub.
+# Run the pinned Renovate over a fixture with boopd's generated rules
+[group('test')]
+e2e-renovate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    image="$(sed -n 's/^    image: \(ghcr.io\/renovatebot\/renovate:.*\)$/\1/p' charts/boopd/values.yaml)"
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
+    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate)DryRun' ./test/e2e/...
+
+# The real scanner images over the fixture trees (build tag `scanners`,
+# IMPL-0007 21.5): the runners examples/boopd.hcl pins and boop-trivy,
+# run as boopd runs them, parsed by boopd's parsers. Needs Docker and the
+# network (Grype's database); CI's "Real Scanners" job, which does not
+# gate merges.
+# Run the real scanners over the fixture trees
+[group('test')]
+test-scanners:
+    @docker buildx bake --load boop-trivy
+    @go test -v -count=1 -timeout 20m -tags scanners -run TestRealScanners ./internal/scan/
 
 # Delete the k3d cluster the e2e suite runs in
 [group('test')]

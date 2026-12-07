@@ -233,6 +233,53 @@ tests:
           path: spec.template.spec.automountServiceAccountToken
           value: false
 
+  - it: sets boopd-scan's roles up only with security enabled
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_SECURITY, value: "true"}
+
+  - it: takes the scan and import roles' credentials from their Secrets with security enabled
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    documentIndex: 1
+    set:
+      security.enabled: true
+      store.setup.roles.scan.existingSecret: boopd-db-scan
+      store.setup.roles.import.existingSecret: boopd-db-import
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: SETUP_SECURITY, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_SCAN_USERNAME
+            valueFrom: {secretKeyRef: {name: boopd-db-scan, key: username}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_SCAN_PASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-scan, key: password}}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SETUP_IMPORT_PASSWORD
+            valueFrom: {secretKeyRef: {name: boopd-db-import, key: password}}
+
+  - it: fails with security enabled and no scan role Secret
+    values: [values/store-setup.yaml]
+    template: templates/store-setup-job.yaml
+    set:
+      security.enabled: true
+      store.setup.roles.import.existingSecret: boopd-db-import
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.setup.enabled needs store.setup.roles.scan.existingSecret"
+
   - it: runs hardened, with only /tmp writable
     values: [values/store-setup.yaml]
     template: templates/store-setup-job.yaml
@@ -289,7 +336,7 @@ tests:
     asserts:
       - equal:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
 
   - it: keeps the name across a chart release
     values: [values/store-setup.yaml]
@@ -300,7 +347,7 @@ tests:
     asserts:
       - equal:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
 
   - it: keeps the name when an unrelated value changes
     values: [values/store-setup.yaml]
@@ -312,7 +359,7 @@ tests:
     asserts:
       - equal:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
 
   - it: renames the Job when rotation changes
     values: [values/store-setup.yaml]
@@ -322,7 +369,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
       - matchRegex:
           path: metadata.name
           pattern: ^RELEASE-NAME-boopd-store-setup-[0-9a-f]{8}$
@@ -339,7 +386,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
 
   - it: renames the Job when a role's Secret changes
     values: [values/store-setup.yaml]
@@ -349,7 +396,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
 
   - it: renames the Job when a statement timeout or the resources change
     values: [values/store-setup.yaml]
@@ -361,7 +408,7 @@ tests:
     asserts:
       - notEqual:
           path: metadata.name
-          value: RELEASE-NAME-boopd-store-setup-3f41a361
+          value: RELEASE-NAME-boopd-store-setup-dbf9c86a
       - equal:
           path: spec.template.spec.containers[0].resources
           value:

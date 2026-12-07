@@ -179,3 +179,234 @@ app "boop-bot" {
     }
   }
 }
+
+# The product store (DESIGN-0004), off by default; on here for the
+# security blocks below. artifacts is the object store boopd-scan writes
+# SBOMs and scanner output to (DESIGN-0006); the client settings below
+# are the ones Garage needs.
+store {
+  enabled = true
+
+  owner_dsn_secret_ref { # migrate, rebuild
+    name = "boopd-store"
+    key  = "owner-dsn"
+  }
+  dsn_secret_ref { # worker
+    name = "boopd-store"
+    key  = "worker-dsn"
+  }
+  ingest_dsn_secret_ref { # ingest
+    name = "boopd-store"
+    key  = "ingest-dsn"
+  }
+  ro_dsn_secret_ref { # api
+    name = "boopd-store"
+    key  = "ro-dsn"
+  }
+  scan_dsn_secret_ref { # boopd-scan
+    name = "boopd-store"
+    key  = "scan-dsn"
+  }
+
+  artifacts {
+    endpoint = "https://garage.example.internal"
+    bucket   = "boopd-artifacts"
+    region   = "garage"
+    credentials_secret_ref {
+      name = "boopd-artifacts"
+    }
+    path_style        = true
+    request_checksum  = "when_required"
+    response_checksum = "when_required"
+  }
+
+  retention {
+    findings_resolved = "9600h" # 400 days
+    scans             = "9600h" # 400 days
+    sbom_objects      = "2160h" # 90 days
+    scan_objects      = "2160h" # 90 days
+  }
+}
+
+# Security data and boopd-scan (ADR-0010), off by default. The runner
+# images are the pins the parsers' golden files were recorded from
+# (internal/scan/testdata): bump one and re-record together, or
+# TestRunnerPins fails.
+security {
+  enabled = true
+
+  # Which findings each proposed update fixes (DESIGN-0009), and what
+  # the pull request says about it: Renovate package rules in the run's
+  # global config. Private repositories get labels and a note naming the
+  # advisories, public ones a single label.
+  effects {
+    enabled   = true
+    max_rules = 100
+  }
+
+  annotate {
+    private = "full"
+    public  = "labels"
+    label   = "security"
+  }
+
+  # What each image update fixes inside the image (DESIGN-0012): both
+  # sides resolved to a platform digest, scanned once for the fleet, and
+  # matched. boopd-scan fetches only from the allowed hosts; Docker Hub
+  # needs a credential or a mirror, as anonymous pulls run out.
+  images {
+    enabled        = true
+    platforms      = ["linux/amd64"]
+    max_image_size = "4Gi"
+    max_concurrent = 2
+    tag_ttl        = "24h"
+    retention      = "720h"
+
+    allow = [
+      "docker.io", "ghcr.io", "quay.io", "gcr.io",
+      "registry.k8s.io", "mcr.microsoft.com", "public.ecr.aws",
+    ]
+
+    registry "docker.io" {
+      credentials_secret_ref {
+        name = "boopd-image-pull"
+        key  = "docker.io"
+      }
+    }
+  }
+}
+
+# Security policy (DESIGN-0010): which proposed updates become pull
+# requests. Every repository is prioritized by tier; the two named here
+# are gated to five open pull requests, one kept for routine updates.
+security_policy "default" {
+  mode            = "prioritize"
+  renovate_alerts = "keep"
+}
+
+security_policy "gated" {
+  mode              = "gate"
+  slots             = 5
+  reserved_routine  = 1
+  overflow          = 2
+  min_tier          = "high"
+  epss_promote      = 0.5
+  introduces_demote = true
+  renovate_alerts   = "disable"
+
+  max_findings_age = "168h"
+  max_db_age       = "72h"
+}
+
+policy_rule {
+  owners = ["donaldgifford"]
+  repos  = ["donaldgifford/boop", "donaldgifford/repo-guardian"]
+  policy = "gated"
+}
+
+default_security_policy = "default"
+
+# Update assessment (DESIGN-0011): each pull request's signals and
+# outcome, computed by boopd-scan from the store. Needs security and
+# boopd-scan.
+assessment {
+  enabled = true
+
+  # The classifier (IMPL-0007 Phase 17) reads each open pull request's
+  # release notes with a model; its answer is shown, never acted on.
+  # With use_public, use_private and shadow empty, as here, no
+  # classifier runs: the endpoints below are placeholders until the
+  # real ones are known. To turn it on:
+  #
+  #   use_public  = "jev"     # shown for public packages
+  #   use_private = "jev"     # shown for the rest; local endpoints only
+  #   shadow      = ["haiku"] # run and stored, not shown
+  use_public        = ""
+  use_private       = ""
+  shadow            = []
+  public_registries = ["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]
+  max_per_day       = 500
+  max_input_bytes   = 16384
+
+  classifier "jev" {
+    provider = "openai-compatible"
+    model    = "jev"
+    use      = ["in-cluster", "hosted"]
+
+    endpoint "in-cluster" {
+      url   = "http://jev.models.svc.cluster.local:8080/v1"
+      local = true
+    }
+
+    endpoint "hosted" {
+      url   = "https://jev.example/v1"
+      model = "jev-hosted"
+
+      api_key_secret_ref {
+        name = "boopd-classifiers"
+        key  = "jev"
+      }
+    }
+  }
+
+  classifier "haiku" {
+    provider = "anthropic"
+    model    = "claude-haiku-5-5"
+    # url defaults to https://api.anthropic.com; local defaults to false.
+
+    api_key_secret_ref {
+      name = "boopd-classifiers"
+      key  = "anthropic"
+    }
+  }
+}
+
+app "boop-scan" {
+  role   = "scan"
+  app_id = 654321
+
+  private_key_secret_ref {
+    name = "boop-scan-app"
+    key  = "private-key.pem"
+  }
+}
+
+scans {
+  namespace = "boopd"
+}
+
+runner "syft" {
+  image  = "ghcr.io/anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+  format = "cyclonedx-json"
+}
+
+runner "trivy" {
+  # boop-trivy (images/boop-trivy) is this Trivy with its checks bundle.
+  image    = "ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+  scanners = ["misconfig", "secret", "license"]
+}
+
+runner "grype" {
+  image = "ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
+
+  db {
+    check_every = "1h"
+    max_age     = "48h"
+    volume_size = "5Gi"
+  }
+}
+
+# Import sources (DESIGN-0008): findings and SBOMs from outside boopd,
+# under the source's name. osv pulls advisories for the stored
+# components; ci-grype is pushed by a pipeline (boopd-scan import).
+source "osv" {
+  adapter = "osv"
+  mode    = "pull"
+  every   = "6h"
+}
+
+source "ci-grype" {
+  adapter     = "cyclonedx"
+  mode        = "push"
+  stale_after = "336h"
+}

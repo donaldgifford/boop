@@ -67,6 +67,9 @@ func (a *Activities) DiscoverInstallation(ctx context.Context, in *workflows.Dis
 	prog := resume
 	sum := &workflows.DiscoverSummary{InstallationID: in.InstallationID}
 	filter := platform.DiscoveryFilter{SkipForks: app.Discovery.SkipForks, SkipArchived: app.Discovery.SkipArchived}
+	if in.Scan {
+		filter = a.scanFilter()
+	}
 	err = api.DiscoverPages(ctx, filter, func(p github.Page) error {
 		sum.Pages = p.Number
 		if p.Number <= resume.Page {
@@ -79,7 +82,13 @@ func (a *Activities) DiscoverInstallation(ctx context.Context, in *workflows.Dis
 		// so the attempt outlives them. The progress is the last page's, so
 		// a retry still resumes at this one.
 		beat := func() { activity.RecordHeartbeat(ctx, prog) }
-		onboarded, cost, err := a.discoverPage(ctx, api, app, in.InstallationID, p, beat)
+		var onboarded, cost int
+		var err error
+		if in.Scan {
+			onboarded, err = a.discoverScanPage(ctx, app, in.InstallationID, p)
+		} else {
+			onboarded, cost, err = a.discoverPage(ctx, api, app, in.InstallationID, p, beat)
+		}
 		if err != nil {
 			return err
 		}
@@ -189,7 +198,7 @@ func (a *Activities) discoverPage(ctx context.Context, api InstallationAPI, app 
 		default:
 			a.metrics.ConfigProbed(installationID, ConfigPresent)
 		}
-		if err := a.signalDiscovered(ctx, app, installationID, repo, probe.Extends, now); err != nil {
+		if err := a.signalDiscovered(ctx, app, installationID, repo, &probe, now); err != nil {
 			return onboarded, res.Cost, err
 		}
 		onboarded++
@@ -197,11 +206,52 @@ func (a *Activities) discoverPage(ctx context.Context, api InstallationAPI, app 
 	return onboarded, res.Cost, nil
 }
 
+// scanFilter is the scan onboarding rules' listing filter (DESIGN-0007
+// § The scan App): archived repositories never, forks only with
+// scans.include_forks.
+func (a *Activities) scanFilter() platform.DiscoveryFilter {
+	f := platform.DiscoveryFilter{SkipForks: true, SkipArchived: true}
+	if s := a.cfg.Scans; s != nil {
+		f.SkipForks = !s.IncludeForks
+	}
+	return f
+}
+
+// discoverScanPage signals each repository of a scan App's page that the
+// onboarding rules keep to its ScanWorkflow. There is no config probe:
+// every repository is scanned unless excluded. It returns how many it
+// signalled.
+func (a *Activities) discoverScanPage(ctx context.Context, app *config.App, installationID int64, page github.Page) (int, error) {
+	onboarded := 0
+	for i := range page.Repos {
+		repo := &page.Repos[i]
+		if s := a.cfg.Scans; s != nil && s.Excluded(repo.Slug) {
+			a.log.DebugContext(ctx, "excluded from scanning", "app", app.Name, "repo", repo.Slug)
+			continue
+		}
+		sig := workflows.ScanDiscovered{
+			App: app.Name, InstallationID: installationID, Slug: repo.Slug, DefaultBranch: repo.DefaultBranch,
+		}
+		state := &workflows.ScanState{
+			Platform: workflows.Platform, RepoID: repo.ID, Slug: repo.Slug, DefaultBranch: repo.DefaultBranch,
+		}
+		id := workflows.ScanWorkflowID(repo.ID)
+		opts := client.StartWorkflowOptions{ID: id, TaskQueue: a.taskQueue}
+		if _, err := a.temporal.SignalWithStartWorkflow(ctx, id, workflows.DiscoveredSignal, sig, opts,
+			workflows.ScanWorkflowName, state); err != nil {
+			return onboarded, fmt.Errorf("signal %s: %w", id, err)
+		}
+		onboarded++
+	}
+	return onboarded, nil
+}
+
 // signalDiscovered starts repo/github/<id> if it is not running and
 // sends it discovered.
 func (a *Activities) signalDiscovered(ctx context.Context, app *config.App, installationID int64,
-	repo *platform.Repository, extends []string, now time.Time,
+	repo *platform.Repository, probe *github.ConfigProbe, now time.Time,
 ) error {
+	extends := probe.Extends
 	sig := workflows.Discovered{
 		Slug:              repo.Slug,
 		DefaultBranch:     repo.DefaultBranch,
@@ -209,6 +259,7 @@ func (a *Activities) signalDiscovered(ctx context.Context, app *config.App, inst
 		DiscoveryInterval: app.Discovery.Every,
 		Extends:           extends,
 		Record:            a.store != nil,
+		OwnApproval:       probe.OwnApproval,
 	}
 	state := &workflows.RepoState{
 		Platform:          workflows.Platform,
@@ -219,6 +270,7 @@ func (a *Activities) signalDiscovered(ctx context.Context, app *config.App, inst
 		DiscoveryInterval: app.Discovery.Every,
 		Extends:           extends,
 		LastSeen:          now,
+		OwnApproval:       probe.OwnApproval,
 	}
 	id := workflows.RepoWorkflowID(repo.ID)
 	opts := client.StartWorkflowOptions{ID: id, TaskQueue: a.taskQueue}

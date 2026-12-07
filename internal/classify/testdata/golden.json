@@ -1,0 +1,272 @@
+[
+ {
+  "package": "pkg:npm/example-http",
+  "from": "3.4.1",
+  "to": "4.0.0",
+  "update_type": "major",
+  "notes": "## 4.0.0\n### Breaking\n- Drops support for Node 18; Node 20 is the minimum.\n- `request.get()` is removed; use `fetch()`.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-http",
+  "from": "3.4.1",
+  "to": "3.4.2",
+  "update_type": "patch",
+  "notes": "## 3.4.2\n- Fix a crash when a header value is empty.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-ui",
+  "from": "5.2.0",
+  "to": "5.3.0",
+  "update_type": "minor",
+  "notes": "## 5.3.0\n### Features\n- Add a `size` prop to Button.\n### Fixes\n- Tooltip no longer flickers.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-ui",
+  "from": "5.3.0",
+  "to": "6.0.0",
+  "update_type": "major",
+  "notes": "## 6.0.0\n- The `theme` prop is renamed `appearance`.\n- CSS variables now use the `--ex-` prefix.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-cli",
+  "from": "1.9.0",
+  "to": "2.0.0",
+  "update_type": "major",
+  "notes": "## 2.0.0\nThis release only updates internal dependencies and the build tooling. No API changes.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-lint",
+  "from": "8.1.0",
+  "to": "9.0.0",
+  "update_type": "major",
+  "notes": "## 9.0.0\n- The flat config file is now the default; `.examplelintrc` is ignored unless `EXAMPLELINT_USE_LEGACY=1`.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-date",
+  "from": "2.29.0",
+  "to": "2.30.0",
+  "update_type": "minor",
+  "notes": "## 2.30.0\n- `parse()` now warns when given an ambiguous format; this becomes an error in 3.0.",
+  "breaking_risk": "medium",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-orm",
+  "from": "0.3.17",
+  "to": "0.3.20",
+  "update_type": "patch",
+  "notes": "",
+  "breaking_risk": "unknown",
+  "notes_quality": "none"
+ },
+ {
+  "package": "pkg:pypi/example-web",
+  "from": "2.3.0",
+  "to": "3.0.0",
+  "update_type": "major",
+  "notes": "## 3.0.0\n- Python 3.8 is no longer supported.\n- `app.run(debug=True)` no longer enables the reloader; pass `reload=True`.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:pypi/example-web",
+  "from": "2.3.0",
+  "to": "2.3.1",
+  "update_type": "patch",
+  "notes": "## 2.3.1\n- Security: reject header values with newlines.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:pypi/example-data",
+  "from": "1.5.3",
+  "to": "2.0.0",
+  "update_type": "major",
+  "notes": "## 2.0.0\nSee the full changelog on the project site.",
+  "breaking_risk": "unknown",
+  "notes_quality": "partial"
+ },
+ {
+  "package": "pkg:pypi/example-data",
+  "from": "2.0.0",
+  "to": "2.1.0",
+  "update_type": "minor",
+  "notes": "## 2.1.0\n- The default for `copy` in `merge()` changes from True to False.",
+  "breaking_risk": "medium",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:pypi/example-crypto",
+  "from": "41.0.0",
+  "to": "42.0.0",
+  "update_type": "major",
+  "notes": "## 42.0.0\n- Removes support for OpenSSL 1.1.\n- `load_key()` requires the `backend` argument to be omitted.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:pypi/example-yaml",
+  "from": "6.0",
+  "to": "6.0.1",
+  "update_type": "patch",
+  "notes": "## 6.0.1\n- Rebuild wheels for new platforms.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:golang/github.com/example/router",
+  "from": "1.8.0",
+  "to": "1.9.0",
+  "update_type": "minor",
+  "notes": "## v1.9.0\n- Add `Router.Mount`.\n- Deprecate `Router.Handle` (still works).",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:golang/github.com/example/router",
+  "from": "1.9.0",
+  "to": "2.0.0",
+  "update_type": "major",
+  "notes": "## v2.0.0\nModule path is now github.com/example/router/v2. `Context` is an interface instead of a struct.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:golang/github.com/example/log",
+  "from": "0.4.0",
+  "to": "0.5.0",
+  "update_type": "minor",
+  "notes": "## v0.5.0\n- `Logger.With` now copies fields instead of sharing them; code that mutated shared fields sees a change.",
+  "breaking_risk": "medium",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:golang/golang.org/x/example",
+  "from": "0.20.0",
+  "to": "0.21.0",
+  "update_type": "minor",
+  "notes": "",
+  "breaking_risk": "unknown",
+  "notes_quality": "none"
+ },
+ {
+  "package": "pkg:cargo/example-serde",
+  "from": "1.0.190",
+  "to": "1.0.193",
+  "update_type": "patch",
+  "notes": "## 1.0.193\n- Improve error messages for untagged enums.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:cargo/example-async",
+  "from": "0.2.0",
+  "to": "0.3.0",
+  "update_type": "minor",
+  "notes": "## 0.3.0\n- `spawn` now requires `Send` futures.\n- The `rt-core` feature is renamed `rt`.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:gem/example-rails",
+  "from": "7.0.8",
+  "to": "7.1.0",
+  "update_type": "minor",
+  "notes": "## 7.1.0\n- `config.cache_format_version` defaults to 7.1; caches written by older versions are not read.",
+  "breaking_risk": "medium",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:gem/example-rack",
+  "from": "3.0.8",
+  "to": "3.0.9",
+  "update_type": "patch",
+  "notes": "## 3.0.9\n- Fix a regression in multipart parsing.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:maven/com.example/json",
+  "from": "2.15.0",
+  "to": "2.16.0",
+  "update_type": "minor",
+  "notes": "## 2.16.0\n- New `StreamReadConstraints` limit the maximum string length to 20 MB by default.",
+  "breaking_risk": "medium",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:maven/com.example/json",
+  "from": "2.16.0",
+  "to": "3.0.0",
+  "update_type": "major",
+  "notes": "## 3.0.0\n- Java 17 is required.\n- Package renamed from `com.example.json` to `tools.example.json`.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:nuget/Example.Http",
+  "from": "6.0.0",
+  "to": "6.0.1",
+  "update_type": "patch",
+  "notes": "## 6.0.1\n- Docs only.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:nuget/Example.Serializer",
+  "from": "7.0.0",
+  "to": "8.0.0",
+  "update_type": "major",
+  "notes": "## 8.0.0\n(The changelog for this release was truncated.)\n- Removed obsolete",
+  "breaking_risk": "unknown",
+  "notes_quality": "partial"
+ },
+ {
+  "package": "pkg:npm/example-test",
+  "from": "29.7.0",
+  "to": "30.0.0",
+  "update_type": "major",
+  "notes": "## 30.0.0\n- `toBeCalled` aliases are removed; use `toHaveBeenCalled`.\n- The default test environment is now `node` instead of `jsdom`.",
+  "breaking_risk": "high",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:npm/example-types",
+  "from": "20.10.0",
+  "to": "20.11.0",
+  "update_type": "minor",
+  "notes": "Type definitions update.",
+  "breaking_risk": "low",
+  "notes_quality": "partial"
+ },
+ {
+  "package": "pkg:npm/example-bundler",
+  "from": "4.5.0",
+  "to": "5.0.0",
+  "update_type": "major",
+  "notes": "## 5.0.0\nNo breaking changes for users of the public API; only the plugin API changed: `transform` hooks receive an options object.",
+  "breaking_risk": "medium",
+  "notes_quality": "full"
+ },
+ {
+  "package": "pkg:pypi/example-cloud",
+  "from": "1.34.0",
+  "to": "1.34.10",
+  "update_type": "patch",
+  "notes": "## 1.34.10\n- Update service models.\n## 1.34.9\n- Update service models.",
+  "breaking_risk": "low",
+  "notes_quality": "full"
+ }
+]

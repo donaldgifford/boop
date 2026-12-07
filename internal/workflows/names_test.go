@@ -29,6 +29,25 @@ func TestWorkflowIDs(t *testing.T) {
 	}
 }
 
+// TestScanNames pins the names of phases 5 to 8 (IMPL-0007 5.11): they
+// are part of every execution's identity once one runs.
+func TestScanNames(t *testing.T) {
+	t.Parallel()
+	for got, want := range map[string]string{
+		ScanWorkflowName: "ScanWorkflow", MatchWorkflowName: "MatchWorkflow",
+		PlanScanActivity: "PlanScan", RunScanActivity: "RunScan", RecordScanActivity: "RecordScan",
+		CheckVulnDBActivity: "CheckVulnDB", MatchSBOMsActivity: "MatchSBOMs", MaintainFindingsActivity: "MaintainFindings",
+		ImportWorkflowName: "ImportWorkflow", PullSourceActivity: "PullSource", CheckSourceStaleActivity: "CheckSourceStale",
+		ImportScheduleID("osv"): "import/osv",
+		RescanSignal:            "rescan", MatchScheduleID: "match", ScanTaskQueue: "boopd-scan",
+		ScanWorkflowID(42): "scan/github/42", ScanCapacityWorkflowID: "capacity/scans", CapacityWorkflowID: "capacity/runs",
+	} {
+		if got != want {
+			t.Errorf("name = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestTaskPriority(t *testing.T) {
 	t.Parallel()
 

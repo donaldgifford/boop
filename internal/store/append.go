@@ -51,6 +51,7 @@ type Store struct {
 	pool    *pgxpool.Pool
 	role    string
 	metrics Metrics
+	objects Objects
 }
 
 // New returns a Store on pool. role is the database role the pool logs in
@@ -100,6 +101,28 @@ var applies = map[Kind]applyFunc{
 	KindInstallationRemove: applyInstallation,
 
 	KindDiscoveryFinished: applyDiscoveryFinished,
+
+	KindScanStarted:     applyScan,
+	KindScanFinished:    applyScan,
+	KindSBOMStored:      applySBOMStored,
+	KindFindingsSynced:  applyFindingsSynced,
+	KindAdvisoryUpdated: applyAdvisoryUpdated,
+
+	KindImportReceived: applyImportReceived,
+	KindImportApplied:  applyImportApplied,
+	KindImportRejected: applyImportRejected,
+	KindSourceStale:    applySourceStale,
+
+	KindEffectsComputed: applyEffectsComputed,
+
+	KindImageResolved: applyImageResolved,
+	KindImageScanned:  applyImageScanned,
+	KindImageMatched:  applyImageMatched,
+
+	KindPolicyPlanned: applyPolicyPlanned,
+
+	KindUpdateAssessed: applyUpdateAssessed,
+	KindUpdateOutcome:  applyUpdateOutcome,
 }
 
 // apply runs e's apply, if its kind has one.
@@ -148,6 +171,9 @@ func (s *Store) Append(ctx context.Context, events ...Event) (err error) {
 		return err
 	}
 	for i := range events {
+		if err := load(ctx, s.objects, &events[i]); err != nil {
+			return err
+		}
 		appended, err := appendOne(ctx, tx, &events[i])
 		if err != nil {
 			return err

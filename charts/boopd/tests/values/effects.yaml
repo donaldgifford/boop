@@ -1,0 +1,33 @@
+---
+# Layered on values/security.yaml: update effects and the pull-request
+# annotation (DESIGN-0009) and two security policies (DESIGN-0010), for
+# scan_test.yaml and `just helm-config-validate`.
+boopd:
+  security:
+    effects:
+      enabled: true
+      maxRules: 50
+    annotate:
+      private: full
+      public: labels
+      label: boop-security
+  securityPolicies:
+    default:
+      mode: prioritize
+    gated:
+      mode: gate
+      slots: 4
+      reservedRoutine: 1
+      overflow: 2
+      minTier: high
+      epssPromote: 0.4
+      introducesDemote: false
+      renovateAlerts: disable
+      maxFindingsAge: 96h
+      maxDBAge: 48h
+    dropped: null
+  policyRules:
+    - owners: [acme]
+      repos: [acme/api-*]
+      policy: gated
+  defaultSecurityPolicy: default

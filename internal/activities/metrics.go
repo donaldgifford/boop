@@ -61,7 +61,35 @@ type Metrics interface {
 	// per reason. manager is a floor manager, FloorUnknownManagers or
 	// FloorTruncatedTree.
 	FloorRaised(app, manager, mode string)
+	// PolicyReleased adds n branches newly released in tier to
+	// boopd_policy_releases_total{policy,tier} (DESIGN-0010 § Metrics).
+	PolicyReleased(policy, tier string, n int)
+	// PolicyHeld records one gate plan's held branches in tier in
+	// boopd_policy_held_updates{policy,tier}.
+	PolicyHeld(policy, tier string, n int)
+	// PolicySlotsInUse records one gate plan's open pull requests plus
+	// its new releases in boopd_policy_slots_in_use{policy}.
+	PolicySlotsInUse(policy string, n int)
+	// PolicyFallback is boopd_policy_fallback_total{policy,reason}.
+	PolicyFallback(policy, reason string)
+	// PolicyNotEnforced is boopd_policy_not_enforced_total{policy,reason}:
+	// a gate plan for a repository whose own config sets
+	// dependencyDashboardApproval.
+	PolicyNotEnforced(policy, reason string)
+	// PolicyUnplanned adds n pull requests the gate plan before them did
+	// not release to boopd_policy_unplanned_total{policy}.
+	PolicyUnplanned(policy string, n int)
+	// PolicyLatency is boopd_policy_finding_to_pr_seconds{tier,stage}:
+	// from a fix's oldest finding to its pull request opening or merging
+	// (stage opened or merged).
+	PolicyLatency(tier, stage string, d time.Duration)
 }
+
+// Stages of boopd_policy_finding_to_pr_seconds.
+const (
+	PolicyStageOpened = "opened"
+	PolicyStageMerged = "merged"
+)
 
 // Values of boopd_floor_raised_total's manager attribute when no floor
 // manager was seen.
@@ -89,6 +117,27 @@ type NopMetrics struct{}
 
 // RunStarted implements Metrics.
 func (NopMetrics) RunStarted(string) {}
+
+// PolicyReleased implements Metrics.
+func (NopMetrics) PolicyReleased(string, string, int) {}
+
+// PolicyHeld implements Metrics.
+func (NopMetrics) PolicyHeld(string, string, int) {}
+
+// PolicySlotsInUse implements Metrics.
+func (NopMetrics) PolicySlotsInUse(string, int) {}
+
+// PolicyFallback implements Metrics.
+func (NopMetrics) PolicyFallback(string, string) {}
+
+// PolicyNotEnforced implements Metrics.
+func (NopMetrics) PolicyNotEnforced(string, string) {}
+
+// PolicyUnplanned implements Metrics.
+func (NopMetrics) PolicyUnplanned(string, int) {}
+
+// PolicyLatency implements Metrics.
+func (NopMetrics) PolicyLatency(string, string, time.Duration) {}
 
 // RunEnded implements Metrics.
 func (NopMetrics) RunEnded(string) {}

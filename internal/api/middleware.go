@@ -31,6 +31,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/donaldgifford/boop/internal/observability"
 )
 
 const requestIDHeader = "X-Request-Id"
@@ -114,7 +116,8 @@ func requestLog(logger *slog.Logger, metrics Metrics) func(http.Handler) http.Ha
 
 			metrics.APIRequest(route.pattern, strconv.Itoa(rec.status), elapsed)
 			logger.InfoContext(r.Context(), "api request",
-				"request_id", id, "method", r.Method, "path", r.URL.Path, "route", route.pattern,
+				"request_id", observability.LogSafe(id), "method", observability.LogSafe(r.Method),
+				"path", observability.LogSafe(r.URL.Path), "route", route.pattern,
 				"status", rec.status, "duration", elapsed)
 		})
 	}

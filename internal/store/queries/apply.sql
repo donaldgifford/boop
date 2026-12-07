@@ -30,11 +30,16 @@ WHERE webhook_deliveries.audited_at IS NULL
    OR webhook_deliveries.audited_at <= excluded.audited_at;
 
 -- name: UpsertPullRequest :exec
+-- The size, checks and author keep their last value when an event does
+-- not carry them: the webhook has no checks, events from before them
+-- have none of the three.
 INSERT INTO pull_requests
-    (repo_id, number, branch, state, title, labels, automerge, url, opened_at, merged_at, closed_at, gh_updated_at)
+    (repo_id, number, branch, state, title, labels, automerge, url, opened_at, merged_at, closed_at, gh_updated_at,
+     additions, deletions, changed_files, checks, author)
 VALUES
     (@repo_id, @number, @branch, @state, @title, @labels::text[], @automerge, @url,
-     sqlc.narg(opened_at), sqlc.narg(merged_at), sqlc.narg(closed_at), @gh_updated_at)
+     sqlc.narg(opened_at), sqlc.narg(merged_at), sqlc.narg(closed_at), @gh_updated_at,
+     sqlc.narg(additions), sqlc.narg(deletions), sqlc.narg(changed_files), sqlc.narg(checks), sqlc.narg(author))
 ON CONFLICT (repo_id, number) DO UPDATE SET
     branch = excluded.branch,
     state = excluded.state,
@@ -45,7 +50,12 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
     opened_at = excluded.opened_at,
     merged_at = excluded.merged_at,
     closed_at = excluded.closed_at,
-    gh_updated_at = excluded.gh_updated_at
+    gh_updated_at = excluded.gh_updated_at,
+    additions = coalesce(excluded.additions, pull_requests.additions),
+    deletions = coalesce(excluded.deletions, pull_requests.deletions),
+    changed_files = coalesce(excluded.changed_files, pull_requests.changed_files),
+    checks = coalesce(excluded.checks, pull_requests.checks),
+    author = coalesce(excluded.author, pull_requests.author)
 WHERE pull_requests.gh_updated_at <= excluded.gh_updated_at;
 
 -- name: AdvanceDashboard :one
@@ -187,10 +197,12 @@ DELETE FROM branch_updates WHERE repo_id = @repo_id;
 -- name: InsertBranchUpdate :batchexec
 INSERT INTO branch_updates
     (repo_id, branch, package_file, package_name, run_id, pr_number, manager, datasource,
-     dep_name, update_type, from_version, to_version, purl_from, purl_to)
+     dep_name, update_type, from_version, to_version, purl_from, purl_to, current_value, new_value,
+     current_digest, new_digest)
 VALUES
     (@repo_id, @branch, @package_file, @package_name, @run_id, sqlc.narg(pr_number), @manager, @datasource,
-     @dep_name, @update_type, @from_version, @to_version, sqlc.narg(purl_from), sqlc.narg(purl_to))
+     @dep_name, @update_type, @from_version, @to_version, sqlc.narg(purl_from), sqlc.narg(purl_to),
+     @current_value, @new_value, @current_digest, @new_digest)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO NOTHING;
 
 -- name: DeleteDependencies :exec
@@ -199,10 +211,10 @@ DELETE FROM dependencies WHERE repo_id = @repo_id;
 -- name: InsertDependency :batchexec
 INSERT INTO dependencies
     (repo_id, manager, package_file, package_name, run_id, dep_name, datasource,
-     current_value, current_version, purl)
+     current_value, current_version, purl, dep_type)
 VALUES
     (@repo_id, @manager, @package_file, @package_name, @run_id, @dep_name, @datasource,
-     @current_value, @current_version, sqlc.narg(purl))
+     @current_value, @current_version, sqlc.narg(purl), @dep_type)
 ON CONFLICT (repo_id, manager, package_file, package_name) DO NOTHING;
 
 -- name: UpsertInstallation :exec

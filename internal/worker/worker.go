@@ -61,6 +61,21 @@ type Options struct {
 	// Store records runs and decisions; nil when store.enabled is false.
 	// The caller owns its pool.
 	Store activities.Recorder
+	// Effects asks EffectWorkflow for a pass after a run changed a
+	// repository's proposed updates (IMPL-0007 12.5): the effects
+	// capability, computed before the file was narrowed to the renovate
+	// Apps.
+	Effects bool
+	// Assess asks AssessWorkflow for a pass after the reconcile synced a
+	// repository's pull requests (IMPL-0007 16.6): the assessment
+	// capability, computed before the file was narrowed.
+	Assess bool
+	// Annotations reads what PlanRun generates package rules from
+	// (IMPL-0007 13.2); nil with effects or security.annotate off.
+	Annotations activities.AnnotationReader
+	// Policy reads what PlanRun decides a security policy from (IMPL-0007
+	// 15.3); nil with the policy capability off.
+	Policy activities.PolicyReader
 
 	// ListenAddr serves /healthz and /readyz; MetricsAddr serves
 	// MetricsHandler at /metrics. Empty skips the server.
@@ -93,7 +108,10 @@ func Run(ctx context.Context, o *Options) error {
 	runner := kube.NewRunner(o.Clientset, o.Config.Runs.Namespace)
 	acts := activities.New(&activities.Deps{
 		Config: o.Config, GitHub: o.GitHub, Temporal: o.Temporal, TaskQueue: tq, Runner: runner,
-		Metrics: metrics, Logger: log, RunLog: o.RunLog, Timings: o.Timings, Store: o.Store,
+		Metrics: metrics, Logger: log, RunLog: o.RunLog, Timings: o.Timings, Store: o.Store, Effects: effectNotifier(o),
+		Annotations: o.Annotations,
+		Policy:      o.Policy,
+		Assess:      assessNotifier(o),
 	})
 	budget := activities.NewBudget(o.Temporal, tq, budgetConfig(o.Config))
 	capacity := activities.NewCapacity(o.Temporal, tq, activities.CapacityConfig{
@@ -220,4 +238,22 @@ func canCreateJobs(ctx context.Context, cs kubernetes.Interface, namespace strin
 		return fmt.Errorf("may not create jobs in %s: %s", namespace, review.Status.Reason)
 	}
 	return nil
+}
+
+// effectNotifier asks EffectWorkflow for passes with the effects
+// capability and the store on; nil otherwise.
+func effectNotifier(o *Options) activities.EffectNotifier {
+	if !o.Effects || o.Store == nil {
+		return nil
+	}
+	return &activities.Effects{Temporal: o.Temporal}
+}
+
+// assessNotifier asks AssessWorkflow for passes with the assessment
+// capability and the store on; nil otherwise.
+func assessNotifier(o *Options) activities.AssessNotifier {
+	if !o.Assess || o.Store == nil {
+		return nil
+	}
+	return &activities.Assess{Temporal: o.Temporal}
 }

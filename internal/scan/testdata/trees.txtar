@@ -1,0 +1,151 @@
+Fixture repository trees for the scanner recordings (IMPL-0007 1.12).
+Kept as one txtar archive so this repository's own dependency tooling
+never reads the manifests: record.sh unpacks it. Every version is old
+on purpose, so Grype has something to report.
+
+-- go/go.mod --
+module example.com/boop-fixture
+
+go 1.21
+
+require (
+	github.com/gin-gonic/gin v1.6.0
+	golang.org/x/text v0.3.5
+)
+-- go/main.go --
+package main
+
+import "github.com/gin-gonic/gin"
+
+func main() {
+	r := gin.Default()
+	_ = r.Run()
+}
+-- node/package.json --
+{
+  "name": "boop-fixture",
+  "version": "1.0.0",
+  "license": "MIT",
+  "dependencies": {
+    "lodash": "4.17.15",
+    "minimist": "1.2.0"
+  }
+}
+-- node/package-lock.json --
+{
+  "name": "boop-fixture",
+  "version": "1.0.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "boop-fixture",
+      "version": "1.0.0",
+      "license": "MIT",
+      "dependencies": {
+        "lodash": "4.17.15",
+        "minimist": "1.2.0"
+      }
+    },
+    "node_modules/lodash": {
+      "version": "4.17.15",
+      "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz",
+      "integrity": "sha512-8xOcRHvCjnocdS5cpwXQXVzmmh5e5+saE2QGoeQmbKmRS6J3VQppPOIt0MnmE+4xlZoumy0GPG0D0MVIQbNA1A==",
+      "license": "MIT"
+    },
+    "node_modules/minimist": {
+      "version": "1.2.0",
+      "resolved": "https://registry.npmjs.org/minimist/-/minimist-1.2.0.tgz",
+      "integrity": "sha512-7Wl+Jz+IGWuSdgsQEJ4JunV0si/iMhg42MnQQG6h1R6TNeVenp4U9x5CC5v/gYqz/fENLQITAWXidNtVL0NNbw==",
+      "license": "MIT"
+    }
+  }
+}
+-- node/LICENSE --
+MIT License
+
+Copyright (c) 2026 boop fixtures
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+-- python/requirements.txt --
+requests==2.19.0
+django==3.2.0
+pyyaml==5.3
+-- python/app.py --
+import requests
+
+print(requests.get("https://example.com").status_code)
+-- terraform/main.tf --
+resource "aws_s3_bucket" "fixture" {
+  bucket = "boop-fixture"
+}
+
+resource "aws_s3_bucket_acl" "fixture" {
+  bucket = aws_s3_bucket.fixture.id
+  acl    = "public-read"
+}
+
+resource "aws_security_group" "fixture" {
+  name = "boop-fixture"
+
+  ingress {
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+-- terraform/Dockerfile --
+FROM alpine:3.12
+RUN apk add --no-cache curl
+-- mixed/package.json --
+{
+  "name": "boop-fixture-mixed",
+  "version": "1.0.0",
+  "dependencies": {
+    "minimist": "1.2.5"
+  }
+}
+-- mixed/package-lock.json --
+{
+  "name": "boop-fixture-mixed",
+  "version": "1.0.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "boop-fixture-mixed",
+      "version": "1.0.0",
+      "dependencies": {
+        "minimist": "1.2.5"
+      }
+    },
+    "node_modules/minimist": {
+      "version": "1.2.5",
+      "resolved": "https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz",
+      "integrity": "sha512-FM9nNUYrRBAELZQT3xeZQ7fmMOBg6nWNmJKTcgsJeaLstP/UODVpGsr5OhXhhXg6f+qtJ8uiZ+PUxkDWcgIXLw=="
+    }
+  }
+}
+-- mixed/main.tf --
+resource "aws_security_group_rule" "ssh" {
+  type              = "ingress"
+  description       = "SSH from anywhere"
+  security_group_id = "sg-0123456789abcdef0"
+  from_port         = 22
+  to_port           = 22
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+}

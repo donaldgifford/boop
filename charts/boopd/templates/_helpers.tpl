@@ -99,7 +99,7 @@ entry would shadow the operator's attempt (explicit `env` beats
 Returns a space-separated string for has-element style checks.
 */}}
 {{- define "boopd.reservedEnvVars" -}}
-LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_TLS_DISABLED TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE
+LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME BOOPD_SCAN_IMAGE TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_TLS_DISABLED TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE
 {{- end }}
 
 {{/*
@@ -252,16 +252,18 @@ would refuse at startup (or silently misapply) fails here instead.
 {{- end }}
 
 {{/*
-The Secrets boopd.hcl names (each App's private key, the Redis URL or
-password),
+The Secrets the Renovate worker reads (each renovate App's private key,
+the Redis URL or password; never a scan App's key),
 as a dict of Secret name -> list of keys. Each is mounted at
 <secretsDir>/<name>/<key>, the path internal/config reads.
 */}}
 {{- define "boopd.configSecrets" -}}
 {{- $out := dict -}}
 {{- range $name, $a := .Values.boopd.apps -}}
+{{- if ne ($a.role | default "renovate") "scan" -}}
 {{- with $a.privateKeySecretRef -}}
 {{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- with include "boopd.redisSecretRef" . | fromJson -}}
@@ -807,6 +809,23 @@ template:
                 name: {{ $r.existingSecret | quote }}
                 key: {{ $r.passwordKey | quote }}
           {{- end }}
+          {{- if $.Values.security.enabled }}
+          - name: SETUP_SECURITY
+            value: "true"
+          {{- range $role := list "scan" "import" }}
+          {{- $r := index $s.roles $role }}
+          - name: SETUP_{{ upper $role }}_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.usernameKey | quote }}
+          - name: SETUP_{{ upper $role }}_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: {{ $r.existingSecret | quote }}
+                key: {{ $r.passwordKey | quote }}
+          {{- end }}
+          {{- end }}
           {{- range $role := list "worker" "ingest" "ro" }}
           - name: SETUP_{{ upper $role }}_STATEMENT_TIMEOUT
             value: {{ index $s.statementTimeout $role | quote }}
@@ -897,7 +916,11 @@ the orderings that would run migrate before the roles exist.
 {{- if not $s.admin.existingSecret -}}
 {{- fail "store.setup.enabled needs store.setup.admin.existingSecret: the Secret with the admin's username and password" -}}
 {{- end -}}
-{{- range $role := list "owner" "worker" "ingest" "ro" -}}
+{{- $roles := list "owner" "worker" "ingest" "ro" -}}
+{{- if .Values.security.enabled -}}
+{{- $roles = concat $roles (list "scan" "import") -}}
+{{- end -}}
+{{- range $role := $roles -}}
 {{- if not (index $s.roles $role).existingSecret -}}
 {{- fail (printf "store.setup.enabled needs store.setup.roles.%s.existingSecret: the Secret with boopd_%s's username and password" $role $role) -}}
 {{- end -}}
@@ -906,5 +929,240 @@ the orderings that would run migrate before the roles exist.
 {{- if and (eq .Values.store.migrate.hook "argocd-sync") (ge (int $s.syncWave) (int $migrateConfigWave)) -}}
 {{- fail (printf "store.setup.syncWave (%d) must be below the migrate ConfigMap's wave (%d): store.migrate.syncWave minus one" (int $s.syncWave) $migrateConfigWave) -}}
 {{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+boopd-scan (IMPL-0007 Phase 9): its namespace for scan Jobs, its image,
+a runner's image, and the Secrets it reads.
+*/}}
+{{- define "boopd.scan.namespace" -}}
+{{- (.Values.boopd.scans | default dict).namespace | default .Release.Namespace -}}
+{{- end }}
+
+{{- define "boopd.scan.image" -}}
+{{- printf "%s:%s" .Values.security.image.repository (.Values.security.image.tag | default (include "boopd.appVersion" .)) -}}
+{{- end }}
+
+{{/*
+A runner's image: (list <root> <name> <runner>). trivy's defaults to
+boop-trivy at the chart's version.
+*/}}
+{{- define "boopd.scan.runnerImage" -}}
+{{- $ := index . 0 -}}
+{{- $r := index . 2 -}}
+{{- if $r.image -}}
+{{- $r.image -}}
+{{- else if eq (index . 1) "trivy" -}}
+{{- printf "%s:%s" $.Values.security.trivyImage (include "boopd.appVersion" $) -}}
+{{- else -}}
+{{- fail (printf "boopd.runners.%s.image is required" (index . 1)) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The artifacts credential Secret, as a dict of name -> keys; empty
+without security or a credentialsSecretRef. The scan worker and the API
+mount it.
+*/}}
+{{- define "boopd.artifactsSecrets" -}}
+{{- $out := dict -}}
+{{- if .Values.security.enabled -}}
+{{- with (((.Values.boopd.store | default dict).artifacts | default dict).credentialsSecretRef | default dict).name -}}
+{{- $_ := set $out . (list "access_key_id" "secret_access_key") -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The Secrets the scan worker reads: each scan App's private key, the
+artifacts credential and, with image effects on, each registry's pull
+credential (the worker resolves tags with it and copies it into the
+image Job's own Secret). Never a renovate App's key.
+*/}}
+{{- define "boopd.scan.configSecrets" -}}
+{{- $out := include "boopd.artifactsSecrets" . | fromJson -}}
+{{- range $name, $a := .Values.boopd.apps -}}
+{{- if eq ($a.role | default "renovate") "scan" -}}
+{{- with $a.privateKeySecretRef -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if include "boopd.scan.imagesEnabled" . -}}
+{{- range $host, $r := .Values.boopd.security.images.registries -}}
+{{- with ($r | default dict).credentialsSecretRef -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range $ref := include "boopd.scan.classifierKeys" . | fromJsonArray -}}
+{{- $_ := set $out $ref.name (append (get $out $ref.name | default list) $ref.key | uniq) -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The classifiers' api_key_secret_refs, with assessment on (security.enabled
+and boopd.assessment.enabled), as a JSON list of {name, key}; only the
+scan worker mounts them (IMPL-0007 17.11).
+*/}}
+{{- define "boopd.scan.classifierKeys" -}}
+{{- $out := list -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- if and .Values.security.enabled $a.enabled -}}
+{{- range $name, $cl := $a.classifiers -}}
+{{- with ($cl | default dict).apiKeySecretRef -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- range $e := ($cl | default dict).endpoints -}}
+{{- with $e.apiKeySecretRef -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The classifiers' endpoint URLs, with assessment on, as a JSON list of
+{url, local}: the scan worker's egress policy allows each one's host.
+*/}}
+{{- define "boopd.scan.classifierEndpoints" -}}
+{{- $out := list -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- if and .Values.security.enabled $a.enabled -}}
+{{- range $name, $cl := $a.classifiers -}}
+{{- $cl = $cl | default dict -}}
+{{- if $cl.endpoints -}}
+{{- range $e := $cl.endpoints -}}
+{{- $out = append $out (dict "url" $e.url "local" ($e.local | default false)) -}}
+{{- end -}}
+{{- else if $cl.url -}}
+{{- $out = append $out (dict "url" $cl.url "local" ($cl.local | default false)) -}}
+{{- else if eq $cl.provider "anthropic" -}}
+{{- $out = append $out (dict "url" "https://api.anthropic.com" "local" false) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The scan worker's egress rules to the classifier endpoints, a JSON list
+of NetworkPolicy egress rules, one per distinct host and port: a
+`<service>.<namespace>.svc` host by its namespace, an IP address by
+itself, any other host at the public addresses only.
+*/}}
+{{- define "boopd.scan.classifierEgress" -}}
+{{- $out := list -}}
+{{- range $e := include "boopd.scan.classifierEndpoints" . | fromJsonArray -}}
+{{- $u := urlParse $e.url -}}
+{{- $host := $u.hostname | default (first (splitList ":" $u.host)) -}}
+{{- $port := 443 -}}
+{{- if eq $u.scheme "http" }}{{ $port = 80 }}{{ end -}}
+{{- $parts := splitList ":" $u.host -}}
+{{- if gt (len $parts) 1 }}{{ $port = last $parts | int }}{{ end -}}
+{{- $labels := splitList "." $host -}}
+{{- $to := list -}}
+{{- if and (ge (len $labels) 3) (eq (index $labels 2) "svc") -}}
+{{- $to = list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" (index $labels 1)))) -}}
+{{- else if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$" $host -}}
+{{- $to = list (dict "ipBlock" (dict "cidr" (printf "%s/32" $host))) -}}
+{{- else -}}
+{{- $to = list (dict "ipBlock" (dict "cidr" "0.0.0.0/0" "except" (list "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16"))) -}}
+{{- end -}}
+{{- $out = append $out (dict "to" $to "ports" (list (dict "port" $port "protocol" "TCP"))) -}}
+{{- end -}}
+{{- toJson ($out | uniq) -}}
+{{- end }}
+
+{{/*
+"true" when image effects are on (security.enabled and
+boopd.security.images.enabled), else empty.
+*/}}
+{{- define "boopd.scan.imagesEnabled" -}}
+{{- if and .Values.security.enabled ((((.Values.boopd.security | default dict).images) | default dict).enabled) -}}
+true
+{{- end -}}
+{{- end }}
+
+{{/*
+Secret volumes and mounts for a dict of name -> keys:
+(list <root> <json dict>).
+*/}}
+{{- define "boopd.secretVolumes" -}}
+{{- range $name, $keys := index . 1 | fromJson }}
+- name: {{ include "boopd.secretVolumeName" $name }}
+  secret:
+    secretName: {{ $name }}
+    defaultMode: 0440
+    items:
+      {{- range $keys }}
+      - key: {{ . }}
+        path: {{ . }}
+      {{- end }}
+{{- end }}
+{{- end }}
+
+{{- define "boopd.secretMounts" -}}
+{{- $dir := (index . 0).Values.boopd.secretsDir -}}
+{{- range $name, $_ := index . 1 | fromJson }}
+- name: {{ include "boopd.secretVolumeName" $name }}
+  mountPath: {{ printf "%s/%s" $dir $name }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{/*
+Render guards for security.enabled: the store and its object store.
+*/}}
+{{- define "boopd.scan.validate" -}}
+{{- if .Values.security.enabled -}}
+{{- if not .Values.store.enabled -}}
+{{- fail "security.enabled needs store.enabled: findings are recorded in the store" -}}
+{{- end -}}
+{{- if not ((.Values.boopd.store | default dict).artifacts | default dict).bucket -}}
+{{- fail "security.enabled needs boopd.store.artifacts.bucket: SBOMs and scanner output are kept in the object store" -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The push API (IMPL-0007 11.6): a root context for its Temporal env and
+credentials, the worker's with importApi.temporalOidc's client when set,
+and its render guard. The binary refuses to start without a push source
+that names a writer, so the chart fails first.
+*/}}
+{{- define "boopd.importApi.temporalValues" -}}
+{{- $v := deepCopy .Values -}}
+{{- with .Values.importApi.temporalOidc.clientId -}}
+{{- $_ := set $v.temporal.auth.oidc "clientId" . -}}
+{{- end -}}
+{{- with .Values.importApi.temporalOidc.existingSecret -}}
+{{- $_ := set $v.temporal.auth.oidc "existingSecret" . -}}
+{{- end -}}
+{{- toJson $v -}}
+{{- end }}
+
+{{- define "boopd.importApi.validate" -}}
+{{- if .Values.importApi.enabled -}}
+{{- if not .Values.security.enabled -}}
+{{- fail "importApi.enabled needs security.enabled: imported findings are security data" -}}
+{{- end -}}
+{{- $writers := false -}}
+{{- range $_, $s := .Values.boopd.sources -}}
+{{- if and $s (eq ($s.mode | default "") "push") $s.writers -}}
+{{- $writers = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $writers -}}
+{{- fail "importApi.enabled needs a source in boopd.sources with mode push and a writer" -}}
+{{- end -}}
+{{- end -}}
+{{- if and (or .Values.importApi.ingress.enabled .Values.importApi.httpRoute.enabled) (not .Values.importApi.enabled) -}}
+{{- fail "importApi.ingress and importApi.httpRoute need importApi.enabled" -}}
 {{- end -}}
 {{- end }}

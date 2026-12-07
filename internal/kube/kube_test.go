@@ -258,3 +258,85 @@ func TestContainerStarted(t *testing.T) {
 		})
 	}
 }
+
+// scanJob is a Job in ns.
+func scanJob(name string) *batchv1.Job {
+	j := job(name)
+	j.Namespace = ns
+	return j
+}
+
+// scanPod is a scan Job's pod: fetch, two runners, upload.
+func scanPod(jobName string, phase corev1.PodPhase, inits []corev1.ContainerStatus, main ...corev1.ContainerStatus) *corev1.Pod {
+	p := pod(jobName, phase, nil)
+	p.Status.InitContainerStatuses = inits
+	p.Status.ContainerStatuses = main
+	return p
+}
+
+func terminated(name string, code int32, msg string) corev1.ContainerStatus {
+	return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+		ExitCode: code, Reason: "Completed", Message: msg,
+	}}}
+}
+
+func waiting(name string) corev1.ContainerStatus {
+	return corev1.ContainerStatus{Name: name, State: corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "PodInitializing"}}}
+}
+
+// Exits reports every container of a multi-container Job: a finished
+// scan, and one whose fetch refused the tarball (IMPL-0007 6.5).
+func TestRunner_Exits(t *testing.T) {
+	t.Parallel()
+	t.Run("finished", func(t *testing.T) {
+		t.Parallel()
+		p := scanPod("scan-1-0", corev1.PodSucceeded,
+			[]corev1.ContainerStatus{terminated("fetch", 0, ""), terminated("syft", 0, ""), terminated("trivy", 0, "")},
+			terminated("upload", 0, `{"exits":{"syft":0,"trivy":1}}`))
+		exits, err := kube.NewRunner(fake.NewClientset(scanJob("scan-1-0"), p), ns).Exits(t.Context(), "scan-1-0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(exits.Containers) != 4 || !exits.Containers[0].Init || exits.Containers[3].Init {
+			t.Fatalf("exits = %+v", exits)
+		}
+		if up, ok := exits.Container("upload"); !ok || up.Code != 0 || up.Message != `{"exits":{"syft":0,"trivy":1}}` {
+			t.Errorf("upload = %+v", up)
+		}
+	})
+	t.Run("fetch refused", func(t *testing.T) {
+		t.Parallel()
+		p := scanPod("scan-2-0", corev1.PodFailed,
+			[]corev1.ContainerStatus{terminated("fetch", 3, "tarball over the size cap"), waiting("syft")},
+			waiting("upload"))
+		exits, err := kube.NewRunner(fake.NewClientset(scanJob("scan-2-0"), p), ns).Exits(t.Context(), "scan-2-0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f, _ := exits.Container("fetch"); f.Code != 3 || !f.Terminated {
+			t.Errorf("fetch = %+v", f)
+		}
+		if s, _ := exits.Container("syft"); s.Terminated || s.Code != -1 {
+			t.Errorf("syft = %+v, want never run", s)
+		}
+	})
+	t.Run("init running counts as started", func(t *testing.T) {
+		t.Parallel()
+		p := scanPod("scan-3-0", corev1.PodPending, []corev1.ContainerStatus{{
+			Name: "fetch", State: corev1.ContainerState{Running: &corev1.ContainerStateRunning{}},
+		}})
+		if _, err := kube.NewRunner(fake.NewClientset(p), ns).WaitRunning(t.Context(), "scan-3-0", time.Second); err != nil {
+			t.Errorf("WaitRunning = %v, want the pod with its fetch running", err)
+		}
+	})
+	t.Run("waits while running", func(t *testing.T) {
+		t.Parallel()
+		p := scanPod("scan-4-0", corev1.PodRunning, nil, corev1.ContainerStatus{Name: "upload"})
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+		defer cancel()
+		r := kube.NewRunner(fake.NewClientset(scanJob("scan-4-0"), p), ns, kube.WithPollInterval(50*time.Millisecond))
+		if _, err := r.Exits(ctx, "scan-4-0"); err == nil {
+			t.Error("Exits returned before the pod finished")
+		}
+	})
+}

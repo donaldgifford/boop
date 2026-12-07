@@ -1,0 +1,232 @@
+{{- include "boopd.scan.validate" . -}}
+{{- if .Values.security.enabled -}}
+{{- $v := deepCopy .Values -}}
+{{- $_ := set $v.worker "buildId" (.Values.security.image.tag | default (include "boopd.appVersion" .)) -}}
+{{- $tv := dict "Values" $v "Chart" .Chart -}}
+{{- $ns := include "boopd.scan.namespace" . -}}
+{{- $secrets := include "boopd.scan.configSecrets" . -}}
+# The boopd-scan worker (ADR-0010, DESIGN-0007): the boopd-scan task
+# queue, the scan Apps' keys, the boopd_scan DSN and the object store.
+# It never mounts a renovate App's key; the Renovate worker never mounts
+# a scan App's.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "boopd.role.fullname" (list . "scan") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . "scan") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "boopd.role.fullname" (list . "scan") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . "scan") | nindent 4 }}
+spec:
+  replicas: {{ .Values.security.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "boopd.role.selectorLabels" (list . "scan") | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include "boopd.configFile" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "boopd.role.labels" (list . "scan") | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "boopd.role.fullname" (list . "scan") }}
+      terminationGracePeriodSeconds: {{ .Values.security.terminationGracePeriodSeconds }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: boopd-scan
+          image: {{ include "boopd.scan.image" . | quote }}
+          imagePullPolicy: {{ .Values.security.image.pullPolicy }}
+          args:
+            - worker
+            - --config
+            - /etc/boopd/boopd.hcl
+          ports:
+            - containerPort: {{ .Values.config.port }}
+              name: http
+              protocol: TCP
+            - containerPort: {{ .Values.config.metricsPort }}
+              name: metrics
+              protocol: TCP
+          env:
+            - name: LISTEN_ADDR
+              value: ":{{ .Values.config.port }}"
+            - name: METRICS_ADDR
+              value: ":{{ .Values.config.metricsPort }}"
+            - name: LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # The scan Jobs' fetch and upload steps run this image.
+            - name: BOOPD_SCAN_IMAGE
+              value: {{ include "boopd.scan.image" . | quote }}
+            {{- include "boopd.temporalEnv" $tv | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/boopd/boopd.hcl
+              subPath: boopd.hcl
+              readOnly: true
+            {{- include "boopd.secretMounts" (list . $secrets) | nindent 12 }}
+            {{- include "boopd.storeDSNMount" (list . .Values.store.keys.scan) | nindent 12 }}
+            {{- include "boopd.temporalMounts" $tv | nindent 12 }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.security.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "boopd.fullname" . }}-config
+        {{- include "boopd.secretVolumes" (list . $secrets) | nindent 8 }}
+        {{- include "boopd.storeDSNVolume" (list . .Values.store.keys.scan) | nindent 8 }}
+        {{- include "boopd.temporalVolumes" $tv | nindent 8 }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "boopd.role.fullname" (list . "scan") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . "scan") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.config.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- include "boopd.role.selectorLabels" (list . "scan") | nindent 4 }}
+{{- if .Values.rbac.create }}
+---
+# The scan worker's Kubernetes rights in the scan namespace, as the
+# Renovate worker's in the runs namespace: create, unsuspend and follow
+# scan, match and database Jobs, read their pods and logs, and own each
+# scan's token Secret, by name only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "boopd.role.fullname" (list . "scan") }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "boopd.role.labels" (list . "scan") | nindent 4 }}
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "boopd.role.fullname" (list . "scan") }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "boopd.role.labels" (list . "scan") | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "boopd.role.fullname" (list . "scan") }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "boopd.role.fullname" (list . "scan") }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- with .Values.security.networkPolicy.worker }}
+{{- if .enabled }}
+---
+# The scan worker's egress, opt-in (DESIGN-0011 § Providers, IMPL-0007
+# 17.11): DNS, security.networkPolicy.worker.egress (Temporal, Postgres,
+# the object store, GitHub, the Kubernetes API), and each classifier
+# endpoint's port at its host: an in-cluster Service's namespace, an IP
+# address, or for any other external host the public addresses. A
+# NetworkPolicy cannot name a DNS host, so two external endpoints on one
+# port share a rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "boopd.role.fullname" (list $ "scan") }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list $ "scan") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "boopd.role.selectorLabels" (list $ "scan") | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - ports:
+        - {port: 53, protocol: UDP}
+        - {port: 53, protocol: TCP}
+    {{- with .egress }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- range $rule := include "boopd.scan.classifierEgress" $ | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

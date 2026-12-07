@@ -29,6 +29,8 @@ import (
 	"time"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
+	"github.com/donaldgifford/boop/internal/assess"
+	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/store/db"
 )
@@ -59,6 +61,51 @@ type Reader interface {
 	Estate(ctx context.Context, scope store.Scope, now, rangeStart time.Time) (*store.Estate, error)
 	Series(ctx context.Context, scope store.Scope, metric string, origin, last time.Time, step time.Duration) ([]store.SeriesPoint, error)
 	Status(ctx context.Context, now time.Time) (*store.StatusNumbers, error)
+
+	// The security reads (DESIGN-0006). A finding with no repository is
+	// read only when operator is set. Components, Scans and SBOM read one
+	// repository the caller has checked is visible.
+	Findings(ctx context.Context, scope store.Scope, operator bool, p *db.ListFindingsParams) ([]db.ListFindingsRow, error)
+
+	// The effect reads (DESIGN-0009): a page's branch effects, the open
+	// findings by bucket and severity, and a repository's newest effect
+	// set (store.ErrNotFound for none).
+	BranchEffects(ctx context.Context, repoIDs []int64, branches []string) (*store.BranchEffects, error)
+	BucketCounts(ctx context.Context, scope store.Scope, repoID *int64) ([]db.BucketCountsRow, error)
+	EffectSet(ctx context.Context, repoID int64) (*db.LatestEffectSetRow, error)
+	FindingReports(ctx context.Context, scope store.Scope, operator bool, id int64) ([]db.ListFindingReportsRow, error)
+	Advisory(ctx context.Context, scope store.Scope, name string) (*store.AdvisoryDetail, error)
+	Components(ctx context.Context, p *db.ListComponentsParams) ([]db.Component, error)
+	Scans(ctx context.Context, p *db.ListScansParams) ([]db.ListScansRow, error)
+	SBOM(ctx context.Context, p *db.GetSBOMParams) (*db.Sbom, error)
+	// ImageDetail reads an image a repository in scope refers to
+	// (store.ErrNotFound otherwise); ImageMatchesFor the matches of
+	// digests at a database build (DESIGN-0012).
+	ImageDetail(ctx context.Context, scope store.Scope, digest string) (*store.ImageDetail, error)
+	ImageMatchesFor(ctx context.Context, dbVersion string, digests []string) (map[string][]effects.ImageMatch, error)
+	// ScannerRuns is each scan source's last success, for /scanners.
+	ScannerRuns(ctx context.Context) ([]db.ScannerRunsRow, error)
+	// Imports reads imported documents within scope; one tied to no
+	// repository only when operator is set. Sources is every source's
+	// status row with its counts since since (DESIGN-0008).
+	Imports(ctx context.Context, scope store.Scope, operator bool, p *db.ListImportsParams) ([]db.ListImportsRow, error)
+	Sources(ctx context.Context, since time.Time) ([]db.ListSourcesRow, error)
+
+	// The policy reads (DESIGN-0010): a repository's newest plan (nil
+	// for none), the onboarded repositories in scope with theirs, and
+	// their slugs, which /policies resolves to count each policy's.
+	LatestPolicyPlan(ctx context.Context, repoID int64) (*store.PlanRecord, error)
+	PolicyRepositories(ctx context.Context, scope store.Scope, p *db.PolicyRepositoriesParams) ([]db.PolicyRepositoriesRow, error)
+	RepositorySlugs(ctx context.Context, scope store.Scope) ([]string, error)
+	// LatestGatePlans are the newest plans of repoIDs that ran under
+	// gate, for the held positions on /dashboard-items.
+	LatestGatePlans(ctx context.Context, repoIDs []int64) (map[int64]*store.GatePlan, error)
+	// PullRequestAssessments are the signals and outcomes of refs, for
+	// the assessment on pull requests and updates (IMPL-0007 16.7).
+	PullRequestAssessments(ctx context.Context, refs []store.PRRef) (map[store.PRRef]*store.Assessment, error)
+	// EvalSamples are the decided pull requests with a classification
+	// of their lead update, for /assessments/eval (IMPL-0007 17.10).
+	EvalSamples(ctx context.Context) ([]assess.EvalSample, error)
 }
 
 // Options configures the API handler.
@@ -82,12 +129,47 @@ type Options struct {
 	// a valid token like every other route, though no visible owner.
 	StatusRequiresAuth bool
 
+	// Objects reads SBOMs from the object store for
+	// /repositories/{id}/sbom; nil answers it 404.
+	Objects store.Objects
+	// Capabilities is what /capabilities reports; the zero value is
+	// every feature off.
+	Capabilities gen.Capabilities
+	// Scanners are the configured scan runners /scanners lists; empty
+	// with scans off.
+	Scanners []Scanner
+	// Sources are the configured import sources /sources lists; empty
+	// with imports off.
+	Sources []Source
+	// Policies are the configured security policies; the zero value is
+	// none.
+	Policies Policies
+	// Classifiers are the configured classifiers' names by role; the
+	// zero value is none.
+	Classifiers Classifiers
+
 	Logger *slog.Logger
 	// Metrics records the request and auth-failure metrics; nil records
 	// nothing.
 	Metrics Metrics
 	// Now overrides the clock in tests.
 	Now func() time.Time
+}
+
+// Classifiers are the classifiers boopd.hcl names (DESIGN-0011 §
+// Providers): Shown are use_public and use_private, whose answers the
+// assessment shows and the risk filter reads; Shadow run and are stored,
+// not shown.
+type Classifiers struct {
+	Shown, Shadow []string
+}
+
+// Scanner is one configured scan runner, as /scanners reports it.
+type Scanner struct {
+	Name, Image, Phase string
+	// MaxAge is a match runner's database max_age; zero for a tree
+	// runner.
+	MaxAge time.Duration
 }
 
 // New returns the API handler, middleware outermost first (DESIGN-0004
@@ -192,7 +274,7 @@ func anonymous(next http.Handler) http.Handler {
 
 // ownerFree operations answer a caller who sees no owner: /me says so,
 // and the status page is aggregate-only.
-var ownerFree = map[string]bool{"GetMe": true, "GetStatus": true}
+var ownerFree = map[string]bool{"GetMe": true, "GetStatus": true, "GetCapabilities": true}
 
 // requireVisibleOwners refuses a principal that can see no owner on
 // every operation but the ownerFree ones; /me tells the UI to show "ask

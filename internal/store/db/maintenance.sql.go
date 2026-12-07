@@ -82,6 +82,18 @@ func (q *Queries) DeleteRepositories(ctx context.Context, ids []int64) (int64, e
 	return result.RowsAffected(), nil
 }
 
+const deleteResolvedFindingsBefore = `-- name: DeleteResolvedFindingsBefore :execrows
+DELETE FROM findings WHERE state = 'resolved' AND resolved_at < $1::timestamptz
+`
+
+func (q *Queries) DeleteResolvedFindingsBefore(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteResolvedFindingsBefore, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteRunsBefore = `-- name: DeleteRunsBefore :execrows
 DELETE FROM runs WHERE started_at < $1::timestamptz
 `
@@ -100,6 +112,18 @@ DELETE FROM runs WHERE repo_id = ANY($1::bigint[])
 
 func (q *Queries) DeleteRunsOf(ctx context.Context, ids []int64) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteRunsOf, ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteScansBefore = `-- name: DeleteScansBefore :execrows
+DELETE FROM scans WHERE started_at < $1::timestamptz
+`
+
+func (q *Queries) DeleteScansBefore(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteScansBefore, before)
 	if err != nil {
 		return 0, err
 	}
@@ -129,6 +153,35 @@ func (q *Queries) EnsurePartitions(ctx context.Context, monthsAhead int32) (int3
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const listSBOMObjectKeys = `-- name: ListSBOMObjectKeys :many
+SELECT object_key FROM sboms
+UNION ALL
+SELECT sbom_key FROM images WHERE sbom_key IS NOT NULL
+`
+
+// ListSBOMObjectKeys is every current SBOM's object, which retention
+// keeps whatever its age: the repositories' and the images' (IMPL-0007
+// 14.5), which go with their image row.
+func (q *Queries) ListSBOMObjectKeys(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSBOMObjectKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var object_key string
+		if err := rows.Scan(&object_key); err != nil {
+			return nil, err
+		}
+		items = append(items, object_key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nullDeliveryPayloads = `-- name: NullDeliveryPayloads :execrows

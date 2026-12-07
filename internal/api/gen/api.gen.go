@@ -25,6 +25,251 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ListPullRequestsParamsSort.
+const (
+	ListPullRequestsParamsSortOpened   ListPullRequestsParamsSort = "opened"
+	ListPullRequestsParamsSortSeverity ListPullRequestsParamsSort = "severity"
+)
+
+// Valid indicates whether the value is a known member of the ListPullRequestsParamsSort enum.
+func (e ListPullRequestsParamsSort) Valid() bool {
+	switch e {
+	case ListPullRequestsParamsSortOpened:
+		return true
+	case ListPullRequestsParamsSortSeverity:
+		return true
+	default:
+		return false
+	}
+}
+
+// Advisory One vulnerability under its canonical identifier.
+type Advisory struct {
+	Aliases    []string `json:"aliases"`
+	Cvss       *float64 `json:"cvss,omitempty"`
+	CvssVector string   `json:"cvss_vector"`
+
+	// Epss The exploit prediction score, 0 to 1.
+	Epss *float64 `json:"epss,omitempty"`
+
+	// Id CVE, then GHSA, then the source's own.
+	Id          string     `json:"id"`
+	Kev         bool       `json:"kev"`
+	ModifiedAt  *time.Time `json:"modified_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+
+	// RangeText The affected range as a source wrote it, for display.
+	RangeText string `json:"range_text"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+	Summary  string   `json:"summary"`
+	Urls     []string `json:"urls"`
+}
+
+// AdvisoryDetail An advisory with the visible repositories it affects, by slug, at most 1000.
+type AdvisoryDetail struct {
+	Aliases    []string `json:"aliases"`
+	Cvss       *float64 `json:"cvss,omitempty"`
+	CvssVector string   `json:"cvss_vector"`
+
+	// Epss The exploit prediction score, 0 to 1.
+	Epss *float64 `json:"epss,omitempty"`
+
+	// Id CVE, then GHSA, then the source's own.
+	Id          string     `json:"id"`
+	Kev         bool       `json:"kev"`
+	ModifiedAt  *time.Time `json:"modified_at,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+
+	// RangeText The affected range as a source wrote it, for display.
+	RangeText    string               `json:"range_text"`
+	Repositories []AffectedRepository `json:"repositories"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+	Summary  string   `json:"summary"`
+	Urls     []string `json:"urls"`
+}
+
+// AdvisoryEffect One advisory's effect of one update.
+type AdvisoryEffect struct {
+	AdvisoryId string `json:"advisory_id"`
+
+	// Effect Open enum: fixes, fixes-unreported, introduces, remains.
+	//
+	// Examples: fixes
+	Effect Effect `json:"effect"`
+
+	// Epss The advisory's EPSS probability, 0 to 1; null when unknown.
+	Epss *float64 `json:"epss,omitempty"`
+
+	// Kev Whether the advisory is in CISA's KEV catalogue; false when boopd has no record of it.
+	Kev         bool   `json:"kev"`
+	PackageFile string `json:"package_file"`
+	PackageName string `json:"package_name"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+}
+
+// AdvisoryUpdatedData advisory.updated.
+type AdvisoryUpdatedData struct {
+	Advisories []map[string]interface{} `json:"advisories"`
+	ObservedAt time.Time                `json:"observed_at"`
+	Source     string                   `json:"source"`
+	V          int                      `json:"v"`
+}
+
+// AffectedRepository A repository an advisory affects.
+type AffectedRepository struct {
+	// FindingId The lowest id of its findings of the advisory.
+	FindingId int64  `json:"finding_id"`
+	Owner     string `json:"owner"`
+
+	// Purls The affected packages, sorted.
+	Purls  []string `json:"purls"`
+	RepoId int64    `json:"repo_id"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+	Slug     string   `json:"slug"`
+
+	// State Open enum: open, resolved, suppressed.
+	//
+	// Examples: open
+	State FindingState `json:"state"`
+}
+
+// AssessedUpdate One update on a pull request's branch with its own distance and fleet history.
+type AssessedUpdate struct {
+	Datasource string  `json:"datasource"`
+	DepName    *string `json:"dep_name,omitempty"`
+
+	// Distance How far an update moves, per its ecosystem's versioning; `other` when the versions differ past the numbers (a suffix, a pre-release).
+	Distance *Distance `json:"distance,omitempty"`
+
+	// Fleet What became of the same update (datasource, package, versions) in the other repositories.
+	Fleet       Fleet   `json:"fleet"`
+	FromVersion string  `json:"from_version"`
+	Manager     string  `json:"manager"`
+	PackageFile string  `json:"package_file"`
+	PackageName string  `json:"package_name"`
+	PurlFrom    *string `json:"purl_from,omitempty"`
+	PurlTo      *string `json:"purl_to,omitempty"`
+	ToVersion   string  `json:"to_version"`
+	UpdateType  *string `json:"update_type,omitempty"`
+}
+
+// AssessmentCompact An update's or pull request's assessment without a model
+// (DESIGN-0011): the lead update's type and distance, the size,
+// shape and CI of the pull request, the fleet history, and the
+// outcome once decided. A field is absent when it is not known.
+type AssessmentCompact struct {
+	Additions    *int `json:"additions,omitempty"`
+	ChangedFiles *int `json:"changed_files,omitempty"`
+
+	// Ci Open enum: success, failure, pending, none, unknown.
+	//
+	// Examples: success
+	Ci string `json:"ci"`
+
+	// Classification With a classifier, the model's reading of the lead update's
+	// release notes; on an update's row only for the lead update.
+	// Absent before the classifier first decides.
+	Classification *Classification `json:"classification,omitempty"`
+	ComputedAt     *time.Time      `json:"computed_at,omitempty"`
+	Deletions      *int            `json:"deletions,omitempty"`
+
+	// DiffShape Open enum: lockfile-only, manifest-only, manifest-and-lockfile, other, unknown.
+	//
+	// Examples: lockfile-only
+	DiffShape string `json:"diff_shape"`
+
+	// Distance How far an update moves, per its ecosystem's versioning; `other` when the versions differ past the numbers (a suffix, a pre-release).
+	Distance *Distance `json:"distance,omitempty"`
+
+	// Fixes With effects on, the advisories the branch fixes.
+	Fixes *int `json:"fixes,omitempty"`
+
+	// Fleet What became of the same update (datasource, package, versions) in the other repositories.
+	Fleet Fleet `json:"fleet"`
+
+	// Introduces With effects on, the advisories the branch introduces.
+	Introduces *int `json:"introduces,omitempty"`
+
+	// Outcome What became of a pull request; provisional until `final`.
+	Outcome    *AssessmentOutcome `json:"outcome,omitempty"`
+	UpdateType *string            `json:"update_type,omitempty"`
+}
+
+// AssessmentDetail A pull request's full assessment.
+type AssessmentDetail struct {
+	Additions    *int `json:"additions,omitempty"`
+	ChangedFiles *int `json:"changed_files,omitempty"`
+
+	// Ci Open enum: success, failure, pending, none, unknown.
+	//
+	// Examples: success
+	Ci string `json:"ci"`
+
+	// Classification With a classifier, the model's reading of the lead update's
+	// release notes; on an update's row only for the lead update.
+	// Absent before the classifier first decides.
+	Classification *Classification `json:"classification,omitempty"`
+	ComputedAt     *time.Time      `json:"computed_at,omitempty"`
+	Deletions      *int            `json:"deletions,omitempty"`
+
+	// DiffShape Open enum: lockfile-only, manifest-only, manifest-and-lockfile, other, unknown.
+	//
+	// Examples: lockfile-only
+	DiffShape string `json:"diff_shape"`
+
+	// Distance How far an update moves, per its ecosystem's versioning; `other` when the versions differ past the numbers (a suffix, a pre-release).
+	Distance *Distance `json:"distance,omitempty"`
+
+	// Fixes With effects on, the advisories the branch fixes.
+	Fixes *int `json:"fixes,omitempty"`
+
+	// Fleet What became of the same update (datasource, package, versions) in the other repositories.
+	Fleet Fleet `json:"fleet"`
+
+	// Introduces With effects on, the advisories the branch introduces.
+	Introduces *int `json:"introduces,omitempty"`
+
+	// Outcome What became of a pull request; provisional until `final`.
+	Outcome    *AssessmentOutcome `json:"outcome,omitempty"`
+	UpdateType *string            `json:"update_type,omitempty"`
+	Updates    []AssessedUpdate   `json:"updates"`
+}
+
+// AssessmentOutcome What became of a pull request; provisional until `final`.
+type AssessmentOutcome struct {
+	DecidedAt time.Time `json:"decided_at"`
+
+	// Evidence Detail only. The keys of the events it was decided from.
+	Evidence *[]string `json:"evidence,omitempty"`
+
+	// Final False while it can still change, inside a merge's 14 days or for an open pull request.
+	Final bool `json:"final"`
+
+	// HumanCommits Pushes to the branch by someone other than the bot.
+	HumanCommits *int `json:"human_commits,omitempty"`
+
+	// Outcome Open enum: clean, fixed-up, reverted, abandoned.
+	//
+	// Examples: clean
+	Outcome Outcome `json:"outcome"`
+}
+
 // BranchUpdateData One update of run.finished.
 type BranchUpdateData struct {
 	Branch      string  `json:"branch"`
@@ -39,10 +284,26 @@ type BranchUpdateData struct {
 	UpdateType  *string `json:"update_type,omitempty"`
 }
 
+// BreakingRisk Open enum: low, medium, high, unknown. Model output (DESIGN-0011 § Untrusted input).
+//
+// Examples: low
+type BreakingRisk = string
+
 // Bucket A labelled count.
 type Bucket struct {
 	Count int    `json:"count"`
 	Label string `json:"label"`
+}
+
+// BucketCounts One bucket's open findings by severity.
+type BucketCounts struct {
+	// Bucket Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding).
+	//
+	// Examples: fixed-by-open-pr
+	Bucket FindingBucket `json:"bucket"`
+
+	// Counts Distinct advisories by severity.
+	Counts EffectCounts `json:"counts"`
 }
 
 // Budget One resource's reading after the installation's latest run.
@@ -51,6 +312,114 @@ type Budget struct {
 	Remaining         int       `json:"remaining"`
 	UsedSinceRunStart *int      `json:"used_since_run_start,omitempty"`
 }
+
+// Capabilities The optional features this deployment runs; each off hides its UI.
+type Capabilities struct {
+	// Assessment Update assessment (DESIGN-0011).
+	Assessment bool `json:"assessment"`
+
+	// Effects Which findings an update fixes or introduces (DESIGN-0009).
+	Effects bool `json:"effects"`
+
+	// Findings Findings, advisories, components and SBOMs (DESIGN-0006).
+	Findings bool `json:"findings"`
+
+	// Images Image update effects (DESIGN-0012).
+	Images bool `json:"images"`
+
+	// Imports External finding sources (DESIGN-0008).
+	Imports bool `json:"imports"`
+
+	// Policy Security-prioritised pull request creation (DESIGN-0010).
+	Policy bool `json:"policy"`
+
+	// Scans boopd's own scanners (DESIGN-0007).
+	Scans bool `json:"scans"`
+}
+
+// Classification The model's reading of an update's release notes (DESIGN-0011 §
+// Classification). Model output: shown as text, escaped, beside
+// the computed signals, never acted on. A list row carries status,
+// reason, breaking_risk, confidence and conflict; a pull request's
+// detail carries every field. A shadow classifier's answers are
+// not shown here.
+type Classification struct {
+	// BreakingChanges Detail only. At most 3 statements of at most 200 characters, model output.
+	BreakingChanges *[]string `json:"breaking_changes,omitempty"`
+
+	// BreakingRisk Open enum: low, medium, high, unknown. Model output (DESIGN-0011 § Untrusted input).
+	//
+	// Examples: low
+	BreakingRisk *BreakingRisk `json:"breaking_risk,omitempty"`
+
+	// Classifier Detail only. The classifier, from boopd.hcl.
+	Classifier *string  `json:"classifier,omitempty"`
+	Confidence *float64 `json:"confidence,omitempty"`
+
+	// Conflict Set when breaking_risk disagrees with the computed signals, saying how; the disagreement is shown, not averaged away.
+	Conflict *string `json:"conflict,omitempty"`
+
+	// CreatedAt Detail only. When the answer was recorded.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// Endpoint Detail only. The endpoint that answered.
+	Endpoint *string `json:"endpoint,omitempty"`
+
+	// Model Detail only. The model the endpoint was asked for.
+	Model *string `json:"model,omitempty"`
+
+	// NotesQuality Detail only. Open enum: full, partial, none.
+	//
+	// Examples: full
+	NotesQuality *string `json:"notes_quality,omitempty"`
+
+	// PromptVersion Detail only.
+	PromptVersion *string `json:"prompt_version,omitempty"`
+
+	// Reason Open enum, with skipped: budget (the day's cap is spent), no-notes, private (no classifier may receive the package), not-shown (no classifier is shown for public packages).
+	//
+	// Examples: budget
+	Reason *string `json:"reason,omitempty"`
+
+	// RequiresAction Detail only. At most 3 statements of at most 200 characters, model output.
+	RequiresAction *[]string `json:"requires_action,omitempty"`
+
+	// Status Open enum: pending (asked, no answer yet), classified, failed (the answer was outside the schema and discarded), skipped (see reason).
+	//
+	// Examples: classified
+	Status string `json:"status"`
+}
+
+// Component One package in a repository's current SBOM.
+type Component struct {
+	Distro string `json:"distro"`
+
+	// Locations The files it was found in.
+	Locations []string `json:"locations"`
+	Purl      string   `json:"purl"`
+	PurlBase  string   `json:"purl_base"`
+	RepoId    int64    `json:"repo_id"`
+
+	// Scope Open enum: direct, transitive, unknown.
+	//
+	// Examples: direct
+	Scope   ComponentScope `json:"scope"`
+	Source  string         `json:"source"`
+	Version string         `json:"version"`
+}
+
+// ComponentList A page of component items.
+type ComponentList struct {
+	Items []Component `json:"items"`
+
+	// NextCursor The cursor of the next page; null on the last.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// ComponentScope Open enum: direct, transitive, unknown.
+//
+// Examples: direct
+type ComponentScope = string
 
 // ComponentState Open enum: operational, degraded, down, unknown.
 //
@@ -64,10 +433,19 @@ type Cursor = string
 // DashboardItem One Dependency Dashboard checkbox.
 type DashboardItem struct {
 	// Branch The branch the box acts on; empty for a dashboard-wide box.
-	Branch      string    `json:"branch"`
-	Deps        []string  `json:"deps"`
-	FirstSeenAt time.Time `json:"first_seen_at"`
-	LastSeenAt  time.Time `json:"last_seen_at"`
+	Branch string   `json:"branch"`
+	Deps   []string `json:"deps"`
+
+	// Effect What an update, or the updates on a dashboard item's branch, fix
+	// and introduce. `state` is unknown when a side's purl could not be
+	// matched yet, or the branch's updates are not known; the counts are
+	// then what is known.
+	Effect      *UpdateEffect `json:"effect,omitempty"`
+	FirstSeenAt time.Time     `json:"first_seen_at"`
+
+	// Held Where a gate policy holds a dashboard item's branch: its entry in the held queue of the repository's newest plan, which ran under gate (DESIGN-0010 § Explaining a decision, DESIGN-0013 § Waiting). Absent with the policy capability off, when the newest plan did not run under gate, or when the branch is not among the held entries it lists.
+	Held       *HeldPosition `json:"held,omitempty"`
+	LastSeenAt time.Time     `json:"last_seen_at"`
 
 	// Marker Renovate's checkbox marker, e.g. approve-branch.
 	Marker string `json:"marker"`
@@ -214,6 +592,58 @@ type DiscoveryFinishedData struct {
 	V          int       `json:"v"`
 }
 
+// Distance How far an update moves, per its ecosystem's versioning; `other` when the versions differ past the numbers (a suffix, a pre-release).
+type Distance struct {
+	Majors  int   `json:"majors"`
+	Minors  int   `json:"minors"`
+	Other   *bool `json:"other,omitempty"`
+	Patches int   `json:"patches"`
+}
+
+// Effect Open enum: fixes, fixes-unreported, introduces, remains.
+//
+// Examples: fixes
+type Effect = string
+
+// EffectCounts Distinct advisories by severity.
+type EffectCounts struct {
+	Critical int `json:"critical"`
+	High     int `json:"high"`
+	Low      int `json:"low"`
+	Medium   int `json:"medium"`
+	Total    int `json:"total"`
+	Unknown  int `json:"unknown"`
+}
+
+// EffectsCappedData A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept.
+type EffectsCappedData struct {
+	// Dropped The updates left without a rule, each its branch, package file and package name.
+	Dropped *[]map[string]interface{} `json:"dropped,omitempty"`
+
+	// Generated The rules generated before the cap.
+	Generated int `json:"generated"`
+	MaxRules  int `json:"max_rules"`
+	V         int `json:"v"`
+}
+
+// EffectsComputedData A repository's update effects and finding buckets at a database (effects.computed).
+type EffectsComputedData struct {
+	Buckets    *[]map[string]interface{} `json:"buckets,omitempty"`
+	ComputedAt time.Time                 `json:"computed_at"`
+
+	// Counts Open findings per bucket.
+	Counts    *map[string]int `json:"counts,omitempty"`
+	DbVersion string          `json:"db_version"`
+
+	// Digest The digest of the answer; a pass that computes the same appends nothing.
+	Digest  string                    `json:"digest"`
+	Effects *[]map[string]interface{} `json:"effects,omitempty"`
+
+	// Updates Each update's effect state.
+	Updates *[]map[string]interface{} `json:"updates,omitempty"`
+	V       int                       `json:"v"`
+}
+
 // Estate KPI numbers for a scope and range.
 type Estate struct {
 	// AgeBuckets Open pull requests by age, youngest bucket first.
@@ -222,6 +652,9 @@ type Estate struct {
 
 	// Ecosystems Open pull requests by Renovate manager, most first.
 	Ecosystems []Bucket `json:"ecosystems"`
+
+	// FindingsByBucket Open findings by FindingBucket and severity, in bucket order; absent with effects off (DESIGN-0009).
+	FindingsByBucket *[]BucketCounts `json:"findings_by_bucket,omitempty"`
 
 	// LostDeliveries24h Deliveries failed or missed in the last 24 h.
 	LostDeliveries24h int `json:"lost_deliveries_24h"`
@@ -258,6 +691,67 @@ type EstateSeries struct {
 	Range  string        `json:"range"`
 }
 
+// EvalBucket The answers other than unknown whose stated confidence is in [lower, upper); the last bucket includes 1.
+type EvalBucket struct {
+	Count int     `json:"count"`
+	Lower float64 `json:"lower"`
+
+	// Observed How often they were right, high or medium on a pull request not clean, low on a clean one.
+	Observed *float64 `json:"observed,omitempty"`
+
+	// Stated The mean stated confidence.
+	Stated *float64 `json:"stated,omitempty"`
+	Upper  float64  `json:"upper"`
+}
+
+// EvalList The eval, one row per classifier, endpoint and prompt version.
+type EvalList struct {
+	Items []EvalRow `json:"items"`
+}
+
+// EvalRow One classifier, endpoint and prompt version against the update_type baseline (DESIGN-0011 § Measuring it).
+type EvalRow struct {
+	// Baseline A prediction of not clean, breaking_risk high or update_type major.
+	Baseline EvalScore `json:"baseline"`
+
+	// BeatsBaseline High's precision over the baseline's; null while either is undefined.
+	BeatsBaseline *bool        `json:"beats_baseline,omitempty"`
+	Calibration   []EvalBucket `json:"calibration"`
+	Classifier    string       `json:"classifier"`
+	Endpoint      string       `json:"endpoint"`
+
+	// Failed Decided pull requests whose answer was outside the schema.
+	Failed int `json:"failed"`
+
+	// High A prediction of not clean, breaking_risk high or update_type major.
+	High EvalScore `json:"high"`
+
+	// NotClean Of those, the ones not clean.
+	NotClean int `json:"not_clean"`
+
+	// Outcomes Decided pull requests classified in the schema.
+	Outcomes      int    `json:"outcomes"`
+	PromptVersion string `json:"prompt_version"`
+
+	// Shadow The classifier is in shadow, run and stored but not shown.
+	Shadow bool `json:"shadow"`
+
+	// Shown The classifier is use_public or use_private.
+	Shown bool `json:"shown"`
+
+	// Unknown Of those, the ones answered unknown.
+	Unknown     int      `json:"unknown"`
+	UnknownRate *float64 `json:"unknown_rate,omitempty"`
+}
+
+// EvalScore A prediction of not clean, breaking_risk high or update_type major.
+type EvalScore struct {
+	Precision     *float64 `json:"precision,omitempty"`
+	Predicted     int      `json:"predicted"`
+	Recall        *float64 `json:"recall,omitempty"`
+	TruePositives int      `json:"true_positives"`
+}
+
 // Event One entry of the audit log.
 type Event struct {
 	ActorLogin *string `json:"actor_login,omitempty"`
@@ -292,6 +786,17 @@ type Event struct {
 	// - installation.added, installation.removed, installation.suspended, installation.unsuspended: InstallationData
 	// - discovery.finished: DiscoveryFinishedData
 	// - action.recheck: RecheckData
+	// - scan.started, scan.finished: ScanData
+	// - sbom.stored: SBOMStoredData
+	// - findings.synced: FindingsSyncedData
+	// - advisory.updated: AdvisoryUpdatedData
+	// - effects.computed: EffectsComputedData
+	// - effects.capped: EffectsCappedData
+	// - image.resolved: ImageResolvedData
+	// - image.scanned: ImageScannedData
+	// - image.matched: ImageMatchedData
+	// - update.assessed: UpdateAssessedData
+	// - update.outcome: UpdateOutcomeData
 	//
 	//
 	// Examples: run.finished
@@ -324,6 +829,17 @@ type Event struct {
 // - installation.added, installation.removed, installation.suspended, installation.unsuspended: InstallationData
 // - discovery.finished: DiscoveryFinishedData
 // - action.recheck: RecheckData
+// - scan.started, scan.finished: ScanData
+// - sbom.stored: SBOMStoredData
+// - findings.synced: FindingsSyncedData
+// - advisory.updated: AdvisoryUpdatedData
+// - effects.computed: EffectsComputedData
+// - effects.capped: EffectsCappedData
+// - image.resolved: ImageResolvedData
+// - image.scanned: ImageScannedData
+// - image.matched: ImageMatchedData
+// - update.assessed: UpdateAssessedData
+// - update.outcome: UpdateOutcomeData
 //
 // Examples: run.finished
 type EventKind = string
@@ -340,6 +856,459 @@ type EventList struct {
 //
 // Examples: worker
 type EventSource = string
+
+// Finding One issue in one repository, as every source that reported it agrees.
+type Finding struct {
+	// AdvisoryId The advisory's canonical identifier, for a vulnerability.
+	AdvisoryId *string `json:"advisory_id,omitempty"`
+
+	// Bucket The open finding's FindingBucket; null until effects are computed, or for a finding without a purl.
+	Bucket *string `json:"bucket,omitempty"`
+
+	// Distro The distribution, for deb, rpm and apk packages.
+	Distro      *string   `json:"distro,omitempty"`
+	FirstSeenAt time.Time `json:"first_seen_at"`
+
+	// FixState Open enum: fixed, not-fixed, wont-fix, unknown.
+	//
+	// Examples: fixed
+	FixState FixState `json:"fix_state"`
+
+	// FixedBy The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets.
+	FixedBy *FixedBy `json:"fixed_by,omitempty"`
+
+	// Id The lowest id of its reports.
+	Id int64 `json:"id"`
+
+	// Kev Whether its advisory is in CISA's KEV catalogue.
+	Kev bool `json:"kev"`
+
+	// Kind Open enum: vulnerability, misconfig, secret, license.
+	//
+	// Examples: vulnerability
+	Kind       FindingKind `json:"kind"`
+	LastSeenAt time.Time   `json:"last_seen_at"`
+	Owner      *string     `json:"owner,omitempty"`
+
+	// Purl The package URL, canonical form.
+	Purl *string `json:"purl,omitempty"`
+
+	// PurlBase The purl without its version.
+	PurlBase *string `json:"purl_base,omitempty"`
+
+	// RepoId Null for a finding tied to no repository.
+	RepoId *int64 `json:"repo_id,omitempty"`
+
+	// RuleId The rule, for a misconfiguration, secret or licence.
+	RuleId *string `json:"rule_id,omitempty"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+	Slug     *string  `json:"slug,omitempty"`
+
+	// Sources The sources that reported it, sorted.
+	Sources []string `json:"sources"`
+
+	// State Open enum: open, resolved, suppressed.
+	//
+	// Examples: open
+	State   FindingState `json:"state"`
+	Title   string       `json:"title"`
+	Version *string      `json:"version,omitempty"`
+}
+
+// FindingBucket Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding).
+//
+// Examples: fixed-by-open-pr
+type FindingBucket = string
+
+// FindingDetail A finding with its advisory and each source's report.
+type FindingDetail struct {
+	Advisory *Advisory `json:"advisory,omitempty"`
+
+	// AdvisoryId The advisory's canonical identifier, for a vulnerability.
+	AdvisoryId *string `json:"advisory_id,omitempty"`
+
+	// Bucket The open finding's FindingBucket; null until effects are computed, or for a finding without a purl.
+	Bucket *string `json:"bucket,omitempty"`
+
+	// Distro The distribution, for deb, rpm and apk packages.
+	Distro      *string   `json:"distro,omitempty"`
+	FirstSeenAt time.Time `json:"first_seen_at"`
+
+	// FixState Open enum: fixed, not-fixed, wont-fix, unknown.
+	//
+	// Examples: fixed
+	FixState FixState `json:"fix_state"`
+
+	// FixedBy The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets.
+	FixedBy *FixedBy `json:"fixed_by,omitempty"`
+
+	// Id The lowest id of its reports.
+	Id int64 `json:"id"`
+
+	// Kev Whether its advisory is in CISA's KEV catalogue.
+	Kev bool `json:"kev"`
+
+	// Kind Open enum: vulnerability, misconfig, secret, license.
+	//
+	// Examples: vulnerability
+	Kind       FindingKind `json:"kind"`
+	LastSeenAt time.Time   `json:"last_seen_at"`
+	Owner      *string     `json:"owner,omitempty"`
+
+	// Purl The package URL, canonical form.
+	Purl *string `json:"purl,omitempty"`
+
+	// PurlBase The purl without its version.
+	PurlBase *string `json:"purl_base,omitempty"`
+
+	// RepoId Null for a finding tied to no repository.
+	RepoId *int64 `json:"repo_id,omitempty"`
+
+	// Reports One per source, sorted by source.
+	Reports []FindingReport `json:"reports"`
+
+	// RuleId The rule, for a misconfiguration, secret or licence.
+	RuleId *string `json:"rule_id,omitempty"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+	Slug     *string  `json:"slug,omitempty"`
+
+	// Sources The sources that reported it, sorted.
+	Sources []string `json:"sources"`
+
+	// State Open enum: open, resolved, suppressed.
+	//
+	// Examples: open
+	State   FindingState `json:"state"`
+	Title   string       `json:"title"`
+	Version *string      `json:"version,omitempty"`
+}
+
+// FindingKind Open enum: vulnerability, misconfig, secret, license.
+//
+// Examples: vulnerability
+type FindingKind = string
+
+// FindingList A page of finding items.
+type FindingList struct {
+	Items []Finding `json:"items"`
+
+	// NextCursor The cursor of the next page; null on the last.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// FindingLocation Where a finding sits. A secret's match text is never stored.
+type FindingLocation struct {
+	EndLine *int    `json:"end_line,omitempty"`
+	File    *string `json:"file,omitempty"`
+
+	// Path The component path to a transitive package.
+	Path *[]string `json:"path,omitempty"`
+
+	// Resource The configuration resource a misconfiguration is on.
+	Resource  *string `json:"resource,omitempty"`
+	StartLine *int    `json:"start_line,omitempty"`
+}
+
+// FindingReport One source's report of a finding.
+type FindingReport struct {
+	FirstSeenAt time.Time `json:"first_seen_at"`
+
+	// FixState Open enum: fixed, not-fixed, wont-fix, unknown.
+	//
+	// Examples: fixed
+	FixState      FixState  `json:"fix_state"`
+	FixedVersions []string  `json:"fixed_versions"`
+	Id            int64     `json:"id"`
+	LastSeenAt    time.Time `json:"last_seen_at"`
+
+	// Location Where a finding sits. A secret's match text is never stored.
+	Location   FindingLocation `json:"location"`
+	ResolvedAt *time.Time      `json:"resolved_at,omitempty"`
+	ScanId     *string         `json:"scan_id,omitempty"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+	Source   string   `json:"source"`
+
+	// State Open enum: open, resolved, suppressed.
+	//
+	// Examples: open
+	State FindingState `json:"state"`
+}
+
+// FindingState Open enum: open, resolved, suppressed.
+//
+// Examples: open
+type FindingState = string
+
+// FindingsSyncedData findings.synced: one source's finding set for a repository. A set
+// over 2000 findings is in the object `object_key` instead of
+// `findings`.
+type FindingsSyncedData struct {
+	Count    *int                      `json:"count,omitempty"`
+	Findings *[]map[string]interface{} `json:"findings,omitempty"`
+
+	// Full Whether findings the set omits are resolved.
+	Full       bool      `json:"full"`
+	ObjectKey  *string   `json:"object_key,omitempty"`
+	ObservedAt time.Time `json:"observed_at"`
+	ScanId     string    `json:"scan_id"`
+	Sha256     *string   `json:"sha256,omitempty"`
+	Source     string    `json:"source"`
+	V          int       `json:"v"`
+}
+
+// FixState Open enum: fixed, not-fixed, wont-fix, unknown.
+//
+// Examples: fixed
+type FixState = string
+
+// FixedBy The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets.
+type FixedBy struct {
+	Branch   string `json:"branch"`
+	PrNumber *int   `json:"pr_number,omitempty"`
+}
+
+// Fleet What became of the same update (datasource, package, versions) in the other repositories.
+type Fleet struct {
+	// Closed Repositories where its pull request closed unmerged.
+	Closed int `json:"closed"`
+
+	// Merged Repositories where it merged.
+	Merged int `json:"merged"`
+
+	// Open Its other open pull requests.
+	Open int `json:"open"`
+
+	// OpenDays The median age in days of its other open pull requests.
+	OpenDays *float64 `json:"open_days,omitempty"`
+
+	// Reverted Of those, where it was reverted or re-pinned within 14 days.
+	Reverted int `json:"reverted"`
+}
+
+// HeldPosition Where a gate policy holds a dashboard item's branch: its entry in the held queue of the repository's newest plan, which ran under gate (DESIGN-0010 § Explaining a decision, DESIGN-0013 § Waiting). Absent with the policy capability off, when the newest plan did not run under gate, or when the branch is not among the held entries it lists.
+type HeldPosition struct {
+	// Advisories The advisories that set the tier, most severe first.
+	Advisories *[]string `json:"advisories,omitempty"`
+
+	// Ahead How many wait ahead of it in its tier.
+	Ahead int `json:"ahead"`
+
+	// Free Slots the plan left free.
+	Free int `json:"free"`
+
+	// PlannedAt When the plan was recorded.
+	PlannedAt time.Time `json:"planned_at"`
+
+	// Reason Why the branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher.
+	Reason string `json:"reason"`
+
+	// Tier Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+	//
+	// Examples: critical
+	Tier PolicyTier `json:"tier"`
+}
+
+// ImageDetail One platform image (DESIGN-0012).
+type ImageDetail struct {
+	// BaseCounts Distinct advisories by severity.
+	BaseCounts     *EffectCounts `json:"base_counts,omitempty"`
+	ComponentCount int           `json:"component_count"`
+
+	// Counts Distinct advisories by severity.
+	Counts *EffectCounts `json:"counts,omitempty"`
+
+	// DbVersion The database build of its newest match; absent with none yet.
+	DbVersion *string `json:"db_version,omitempty"`
+	Digest    string  `json:"digest"`
+	Distro    string  `json:"distro"`
+	Platform  string  `json:"platform"`
+
+	// References The tags and digests that resolve to it.
+	References []ImageReference `json:"references"`
+
+	// Repository The registry host and path it was first seen under.
+	Repository string     `json:"repository"`
+	RetryAt    *time.Time `json:"retry_at,omitempty"`
+	ScannedAt  time.Time  `json:"scanned_at"`
+	SizeBytes  int64      `json:"size_bytes"`
+
+	// State Open enum: scanned, empty, too-large, failed, rate-limited.
+	State string `json:"state"`
+}
+
+// ImageEffect One image update's effect on a pull request's branch, with its matches by component.
+type ImageEffect struct {
+	// DbVersion The vulnerability database build the effect was computed at.
+	DbVersion *string `json:"db_version,omitempty"`
+
+	// DigestFrom The current image's platform digest; absent when it is not known.
+	DigestFrom *string `json:"digest_from,omitempty"`
+
+	// DigestTo The proposed image's platform digest.
+	DigestTo *string `json:"digest_to,omitempty"`
+
+	// Fixes Distinct advisories by severity.
+	Fixes     EffectCounts `json:"fixes"`
+	FixesBase int          `json:"fixes_base"`
+
+	// Introduces Distinct advisories by severity.
+	Introduces EffectCounts `json:"introduces"`
+
+	// Matches Each advisory in each component the update fixes, introduces or leaves, by component.
+	Matches     []ImageMatchEffect `json:"matches"`
+	PackageFile string             `json:"package_file"`
+	PackageName string             `json:"package_name"`
+
+	// Remains Distinct advisories by severity.
+	Remains EffectCounts `json:"remains"`
+
+	// State Open enum: known, unknown.
+	State   string `json:"state"`
+	Summary string `json:"summary"`
+
+	// UnknownReason As UpdateEffect's.
+	UnknownReason *string `json:"unknown_reason,omitempty"`
+}
+
+// ImageMatchEffect One advisory in one component of an image update.
+type ImageMatchEffect struct {
+	AdvisoryId string `json:"advisory_id"`
+
+	// Base Whether the component is an OS package.
+	Base bool `json:"base"`
+
+	// Component The component's purl without its version.
+	Component string `json:"component"`
+
+	// Effect Open enum: fixes, fixes-unreported, introduces, remains.
+	//
+	// Examples: fixes
+	Effect Effect `json:"effect"`
+
+	// FixState Open enum: fixed, not-fixed, wont-fix, unknown.
+	//
+	// Examples: fixed
+	FixState *FixState `json:"fix_state,omitempty"`
+
+	// Severity Open enum: critical, high, medium, low, unknown.
+	//
+	// Examples: high
+	Severity Severity `json:"severity"`
+
+	// Version The component's version in the image it is counted from (the current one for a fix).
+	Version *string `json:"version,omitempty"`
+}
+
+// ImageMatchedData One image's matches at one database build (image.matched).
+type ImageMatchedData struct {
+	Counts    map[string]interface{}    `json:"counts"`
+	DbVersion string                    `json:"db_version"`
+	Digest    string                    `json:"digest"`
+	MatchedAt time.Time                 `json:"matched_at"`
+	Matches   *[]map[string]interface{} `json:"matches,omitempty"`
+	V         int                       `json:"v"`
+}
+
+// ImageReference A reference that resolves to an image.
+type ImageReference struct {
+	Platform   string `json:"platform"`
+	Reference  string `json:"reference"`
+	Repository string `json:"repository"`
+}
+
+// ImageResolvedData References a resolution pass asked a registry about (image.resolved).
+type ImageResolvedData struct {
+	// Refs Each reference's platform digest, or its unknown_reason.
+	Refs       []map[string]interface{} `json:"refs"`
+	ResolvedAt time.Time                `json:"resolved_at"`
+	V          int                      `json:"v"`
+}
+
+// ImageScannedData One platform image's SBOM, or why it has none (image.scanned).
+type ImageScannedData struct {
+	Attempts       *int       `json:"attempts,omitempty"`
+	ComponentCount *int       `json:"component_count,omitempty"`
+	Digest         string     `json:"digest"`
+	Distro         *string    `json:"distro,omitempty"`
+	Platform       string     `json:"platform"`
+	Repository     string     `json:"repository"`
+	RetryAt        *time.Time `json:"retry_at,omitempty"`
+	SbomKey        *string    `json:"sbom_key,omitempty"`
+	ScannedAt      time.Time  `json:"scanned_at"`
+	SizeBytes      *int64     `json:"size_bytes,omitempty"`
+	State          string     `json:"state"`
+	V              int        `json:"v"`
+}
+
+// Import One document an import source received, and what came of it.
+type Import struct {
+	Advisories int32      `json:"advisories"`
+	AppliedAt  *time.Time `json:"applied_at,omitempty"`
+	Components int32      `json:"components"`
+	Findings   int32      `json:"findings"`
+
+	// Format The adapter that read it. Open enum: cyclonedx, spdx, sarif, osv, boopd.
+	Format string `json:"format"`
+
+	// Full Set when the document was its source's whole view of the repository, so it resolved what it left out.
+	Full bool   `json:"full"`
+	Id   string `json:"id"`
+
+	// Mode Open enum: pull, push.
+	Mode string `json:"mode"`
+
+	// Outcome Open enum: applied, rejected.
+	//
+	// Examples: applied
+	Outcome    ImportOutcome `json:"outcome"`
+	Owner      *string       `json:"owner,omitempty"`
+	ReceivedAt time.Time     `json:"received_at"`
+
+	// RejectReason Why a rejected document was refused; nothing of it was applied.
+	RejectReason *string `json:"reject_reason,omitempty"`
+
+	// RepoId The resolved repository; null when none was.
+	RepoId *int64  `json:"repo_id,omitempty"`
+	Sha256 string  `json:"sha256"`
+	Size   int64   `json:"size"`
+	Slug   *string `json:"slug,omitempty"`
+
+	// Source The source's name, from the configuration.
+	//
+	// Examples: osv
+	Source string `json:"source"`
+
+	// Subject How the document named its subject.
+	Subject *string `json:"subject,omitempty"`
+
+	// Unmatched Set when the document named a repository boopd does not know.
+	Unmatched bool `json:"unmatched"`
+}
+
+// ImportList A page of imports.
+type ImportList struct {
+	Items []Import `json:"items"`
+
+	// NextCursor The cursor of the next page; null on the last.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// ImportOutcome Open enum: applied, rejected.
+//
+// Examples: applied
+type ImportOutcome = string
 
 // Installation A GitHub App installation.
 type Installation struct {
@@ -401,6 +1370,11 @@ type Me struct {
 // NextCursor The cursor of the next page; null on the last.
 type NextCursor = string
 
+// Outcome Open enum: clean, fixed-up, reverted, abandoned.
+//
+// Examples: clean
+type Outcome = string
+
 // PRCheckboxData pr.checkbox.
 type PRCheckboxData struct {
 	Box    string `json:"box"`
@@ -438,6 +1412,184 @@ type PackageList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// Policy One configured security policy (boopd.hcl security_policy).
+type Policy struct {
+	EpssPromote           float64 `json:"epss_promote"`
+	IntroducesDemote      bool    `json:"introduces_demote"`
+	MaxDbAgeSeconds       int64   `json:"max_db_age_seconds"`
+	MaxFindingsAgeSeconds int64   `json:"max_findings_age_seconds"`
+
+	// MinTier Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+	//
+	// Examples: critical
+	MinTier PolicyTier `json:"min_tier"`
+
+	// Mode Open enum: off, annotate, prioritize, gate.
+	//
+	// Examples: gate
+	Mode string `json:"mode"`
+
+	// Name Examples: default
+	Name     string `json:"name"`
+	Overflow int    `json:"overflow"`
+
+	// RenovateAlerts Open enum: keep, disable.
+	//
+	// Examples: disable
+	RenovateAlerts  string `json:"renovate_alerts"`
+	ReservedRoutine int    `json:"reserved_routine"`
+	Slots           int    `json:"slots"`
+}
+
+// PolicyEntry One branch of a plan, released or held.
+type PolicyEntry struct {
+	// Advisories The advisories that set the tier, most severe first.
+	Advisories *[]string `json:"advisories,omitempty"`
+
+	// Ahead How many wait ahead of a held branch in its tier.
+	Ahead *int `json:"ahead,omitempty"`
+
+	// Branch Examples: renovate/golang.org-x-crypto-0.x
+	Branch string `json:"branch"`
+
+	// Reason Why a held branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher.
+	Reason *string `json:"reason,omitempty"`
+
+	// Tier Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+	//
+	// Examples: critical
+	Tier PolicyTier `json:"tier"`
+
+	// Via How a released branch was released. Open enum: open, slot, overflow, priority.
+	Via *string `json:"via,omitempty"`
+}
+
+// PolicyList The configured policies and a page of repositories.
+type PolicyList struct {
+	// DefaultPolicy default_security_policy; absent when unset.
+	DefaultPolicy *string            `json:"default_policy,omitempty"`
+	Items         []PolicyRepository `json:"items"`
+
+	// NextCursor The cursor of the next page; null on the last.
+	NextCursor *NextCursor     `json:"next_cursor"`
+	Policies   []PolicySummary `json:"policies"`
+}
+
+// PolicyPlan The newest plan PlanRun recorded for a repository (policy.planned).
+type PolicyPlan struct {
+	// EffectiveMode Open enum: annotate, prioritize, gate.
+	EffectiveMode string `json:"effective_mode"`
+
+	// FallbackReason Open enum: store-unreachable, findings-stale, db-stale, rule-cap; absent when the policy applied.
+	FallbackReason *string `json:"fallback_reason,omitempty"`
+
+	// Free Slots left after the plan.
+	Free int `json:"free"`
+
+	// Held The held queue in rank order, at most 100 entries.
+	Held []PolicyEntry `json:"held"`
+
+	// HeldTotal Every held branch, beyond the 100 listed.
+	HeldTotal int `json:"held_total"`
+
+	// Mode Open enum: prioritize, gate.
+	Mode string `json:"mode"`
+
+	// NotEnforced Open enum: top-level, package-rule; absent when the gate applied or the mode is not gate.
+	NotEnforced *string `json:"not_enforced,omitempty"`
+
+	// Open Branches with an open pull request.
+	Open int `json:"open"`
+
+	// OpenSecurity Of those, the ones at a security tier or raised by Renovate's alerts.
+	OpenSecurity int       `json:"open_security"`
+	Overflow     int       `json:"overflow"`
+	PlannedAt    time.Time `json:"planned_at"`
+	Policy       string    `json:"policy"`
+
+	// Released The release set, or under prioritize the prioritized branches.
+	Released []PolicyEntry `json:"released"`
+	Reserved int           `json:"reserved"`
+
+	// RunId The RepoWorkflow run that planned it.
+	RunId string `json:"run_id"`
+	Slots int    `json:"slots"`
+
+	// Unplanned Pull requests opened since the previous gate plan that nothing released.
+	Unplanned []string `json:"unplanned"`
+}
+
+// PolicyRepository A repository with its resolved policy and its newest plan.
+type PolicyRepository struct {
+	// EffectiveMode The mode the run took. Open enum: annotate, prioritize, gate.
+	EffectiveMode *string `json:"effective_mode,omitempty"`
+
+	// FallbackReason Why the run fell back to annotate. Open enum: store-unreachable, findings-stale, db-stale, rule-cap.
+	FallbackReason *string `json:"fallback_reason,omitempty"`
+
+	// Held Under gate, how many updates the plan held.
+	Held *int `json:"held,omitempty"`
+
+	// Mode The newest plan's policy mode. Open enum: prioritize, gate.
+	Mode *string `json:"mode,omitempty"`
+
+	// NotEnforced Why a gate policy ran as prioritize: the repository's own config sets dependencyDashboardApproval. Open enum: top-level, package-rule.
+	NotEnforced *string `json:"not_enforced,omitempty"`
+	Owner       string  `json:"owner"`
+
+	// PlannedAt When the newest plan was recorded; absent for none.
+	PlannedAt *time.Time `json:"planned_at,omitempty"`
+
+	// PlannedPolicy The policy the newest plan was made under.
+	PlannedPolicy *string `json:"planned_policy,omitempty"`
+
+	// Policy The policy boopd.hcl resolves for the repository; null for none.
+	Policy *string `json:"policy"`
+	RepoId int64   `json:"repo_id"`
+	Slots  *int    `json:"slots,omitempty"`
+
+	// SlotsInUse Under gate, open pull requests plus the branches the plan released.
+	SlotsInUse *int   `json:"slots_in_use,omitempty"`
+	Slug       string `json:"slug"`
+}
+
+// PolicySummary A configured policy with how many repositories in scope it covers.
+type PolicySummary struct {
+	EpssPromote           float64 `json:"epss_promote"`
+	IntroducesDemote      bool    `json:"introduces_demote"`
+	MaxDbAgeSeconds       int64   `json:"max_db_age_seconds"`
+	MaxFindingsAgeSeconds int64   `json:"max_findings_age_seconds"`
+
+	// MinTier Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+	//
+	// Examples: critical
+	MinTier PolicyTier `json:"min_tier"`
+
+	// Mode Open enum: off, annotate, prioritize, gate.
+	//
+	// Examples: gate
+	Mode string `json:"mode"`
+
+	// Name Examples: default
+	Name     string `json:"name"`
+	Overflow int    `json:"overflow"`
+
+	// RenovateAlerts Open enum: keep, disable.
+	//
+	// Examples: disable
+	RenovateAlerts string `json:"renovate_alerts"`
+
+	// Repositories Onboarded repositories in the caller's scope the policy resolves for.
+	Repositories    int `json:"repositories"`
+	ReservedRoutine int `json:"reserved_routine"`
+	Slots           int `json:"slots"`
+}
+
+// PolicyTier Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+//
+// Examples: critical
+type PolicyTier = string
+
 // Problem RFC 9457 problem details.
 type Problem struct {
 	Detail   *string `json:"detail,omitempty"`
@@ -454,22 +1606,40 @@ type Problem struct {
 
 // PullRequest A Renovate pull request.
 type PullRequest struct {
-	Automerge bool       `json:"automerge"`
-	Branch    string     `json:"branch"`
-	ClosedAt  *time.Time `json:"closed_at,omitempty"`
-	Labels    []string   `json:"labels"`
-	MergedAt  *time.Time `json:"merged_at,omitempty"`
-	Number    int        `json:"number"`
-	OpenedAt  *time.Time `json:"opened_at,omitempty"`
-	Owner     string     `json:"owner"`
-	RepoId    int64      `json:"repo_id"`
-	Slug      string     `json:"slug"`
+	// Assessment With assessment on, the compact assessment; absent before the first pass.
+	Assessment *AssessmentCompact `json:"assessment,omitempty"`
+	Automerge  bool               `json:"automerge"`
+	Branch     string             `json:"branch"`
+	ClosedAt   *time.Time         `json:"closed_at,omitempty"`
+
+	// Fixes Distinct advisories by severity.
+	Fixes *EffectCounts `json:"fixes,omitempty"`
+
+	// Introduces Distinct advisories by severity.
+	Introduces *EffectCounts `json:"introduces,omitempty"`
+	Labels     []string      `json:"labels"`
+	MergedAt   *time.Time    `json:"merged_at,omitempty"`
+	Number     int           `json:"number"`
+	OpenedAt   *time.Time    `json:"opened_at,omitempty"`
+	Owner      string        `json:"owner"`
+
+	// ReleasedBy What released it under the plan in force when it opened; absent when no plan covered it.
+	//
+	// Examples: policy
+	ReleasedBy *ReleasedBy `json:"released_by,omitempty"`
+	RepoId     int64       `json:"repo_id"`
+	Slug       string      `json:"slug"`
 
 	// State Open enum: open, merged, closed.
 	//
 	// Examples: open
 	State PRState `json:"state"`
-	Title string  `json:"title"`
+
+	// Tier The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it.
+	//
+	// Examples: critical
+	Tier  *PolicyTier `json:"tier,omitempty"`
+	Title string      `json:"title"`
 
 	// UpdatedAt GitHub's updated_at.
 	UpdatedAt time.Time `json:"updated_at"`
@@ -481,9 +1651,16 @@ type PullRequest struct {
 
 // PullRequestData Every pr.* kind but pr.checkbox.
 type PullRequestData struct {
-	Automerge *bool      `json:"automerge,omitempty"`
-	Branch    string     `json:"branch"`
+	Additions    *int    `json:"additions,omitempty"`
+	Author       *string `json:"author,omitempty"`
+	Automerge    *bool   `json:"automerge,omitempty"`
+	Branch       string  `json:"branch"`
+	ChangedFiles *int    `json:"changed_files,omitempty"`
+
+	// Checks pr.synced only: the head commit's combined check state. Open enum: success, failure, pending, none, unknown.
+	Checks    *string    `json:"checks,omitempty"`
 	ClosedAt  *time.Time `json:"closed_at,omitempty"`
+	Deletions *int       `json:"deletions,omitempty"`
 	Labels    *[]string  `json:"labels,omitempty"`
 	MergedAt  *time.Time `json:"merged_at,omitempty"`
 	Number    int        `json:"number"`
@@ -499,23 +1676,50 @@ type PullRequestData struct {
 	V         int       `json:"v"`
 }
 
-// PullRequestDetail A pull request with its timeline.
+// PullRequestDetail A pull request with its timeline and, with effects on, the advisories its updates fix and introduce.
 type PullRequestDetail struct {
-	Automerge bool       `json:"automerge"`
-	Branch    string     `json:"branch"`
-	ClosedAt  *time.Time `json:"closed_at,omitempty"`
-	Labels    []string   `json:"labels"`
-	MergedAt  *time.Time `json:"merged_at,omitempty"`
-	Number    int        `json:"number"`
-	OpenedAt  *time.Time `json:"opened_at,omitempty"`
-	Owner     string     `json:"owner"`
-	RepoId    int64      `json:"repo_id"`
-	Slug      string     `json:"slug"`
+	// Assessment With assessment on, the compact assessment; absent before the first pass.
+	Assessment *AssessmentCompact `json:"assessment,omitempty"`
+
+	// AssessmentDetail With assessment on, every signal, each update's own, and the outcome with its evidence; absent before the first pass.
+	AssessmentDetail *AssessmentDetail `json:"assessment_detail,omitempty"`
+	Automerge        bool              `json:"automerge"`
+	Branch           string            `json:"branch"`
+	ClosedAt         *time.Time        `json:"closed_at,omitempty"`
+
+	// Effects Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place.
+	Effects *[]AdvisoryEffect `json:"effects,omitempty"`
+
+	// Fixes Distinct advisories by severity.
+	Fixes *EffectCounts `json:"fixes,omitempty"`
+
+	// ImageEffects With image effects on, each image update on the branch, with its digests and matches by component.
+	ImageEffects *[]ImageEffect `json:"image_effects,omitempty"`
+
+	// Introduces Distinct advisories by severity.
+	Introduces *EffectCounts `json:"introduces,omitempty"`
+	Labels     []string      `json:"labels"`
+	MergedAt   *time.Time    `json:"merged_at,omitempty"`
+	Number     int           `json:"number"`
+	OpenedAt   *time.Time    `json:"opened_at,omitempty"`
+	Owner      string        `json:"owner"`
+
+	// ReleasedBy What released it under the plan in force when it opened; absent when no plan covered it.
+	//
+	// Examples: policy
+	ReleasedBy *ReleasedBy `json:"released_by,omitempty"`
+	RepoId     int64       `json:"repo_id"`
+	Slug       string      `json:"slug"`
 
 	// State Open enum: open, merged, closed.
 	//
 	// Examples: open
 	State PRState `json:"state"`
+
+	// Tier The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it.
+	//
+	// Examples: critical
+	Tier *PolicyTier `json:"tier,omitempty"`
 
 	// Timeline The pull request's events, oldest first.
 	Timeline []Event `json:"timeline"`
@@ -552,6 +1756,11 @@ type RecheckData struct {
 	RequestId *string `json:"request_id,omitempty"`
 	V         int     `json:"v"`
 }
+
+// ReleasedBy Open enum: policy, tick, renovate-alert, none (DESIGN-0010).
+//
+// Examples: policy
+type ReleasedBy = string
 
 // RepoState Open enum: idle, running, waiting, rate-limited, stalled, errored.
 //
@@ -654,6 +1863,40 @@ type RepositoryList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// RepositoryPolicy A repository's resolved policy and its newest plan.
+type RepositoryPolicy struct {
+	// Plan The newest plan; null until one is recorded.
+	Plan *PolicyPlan `json:"plan"`
+
+	// Policy The policy boopd.hcl resolves for the repository, with its settings; null for none.
+	Policy *Policy `json:"policy"`
+	RepoId int64   `json:"repo_id"`
+	Slug   string  `json:"slug"`
+}
+
+// RepositorySecurity A repository's open findings by bucket (DESIGN-0009).
+type RepositorySecurity struct {
+	// Buckets The four buckets in order, each with its counts and its most severe open findings, at most 5.
+	Buckets []SecurityBucket `json:"buckets"`
+
+	// ComputedAt When its effects were last computed; null for never.
+	ComputedAt *time.Time `json:"computed_at,omitempty"`
+
+	// DbVersion The vulnerability database they were computed against.
+	DbVersion *string `json:"db_version,omitempty"`
+	RepoId    int64   `json:"repo_id"`
+}
+
+// RescanAccepted The rescan was accepted.
+type RescanAccepted struct {
+	// Deduplicated True when a rescan was already signalled within the last minute.
+	Deduplicated bool  `json:"deduplicated"`
+	RepoId       int64 `json:"repo_id"`
+
+	// RequestId The cause key of the scan's rows.
+	RequestId string `json:"request_id"`
+}
+
 // Run One Renovate run.
 type Run struct {
 	// Cause Open enum: schedule, webhook, recheck, unknown. Derived from the run's cause_key.
@@ -748,12 +1991,155 @@ type RunStartedData struct {
 	V        int    `json:"v"`
 }
 
+// SBOMStoredData sbom.stored. `components` is the SBOM's component set.
+type SBOMStoredData struct {
+	Components *[]map[string]interface{} `json:"components,omitempty"`
+	Sbom       map[string]interface{}    `json:"sbom"`
+	V          int                       `json:"v"`
+}
+
+// Scan One scanner execution or import.
+type Scan struct {
+	CommitSha string `json:"commit_sha"`
+
+	// DbVersion The vulnerability database build, when there is one.
+	DbVersion  string     `json:"db_version"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	Id         string     `json:"id"`
+
+	// Outcome Open enum: succeeded, failed, partial; empty while running.
+	Outcome       string    `json:"outcome"`
+	RepoId        int64     `json:"repo_id"`
+	Source        string    `json:"source"`
+	SourceVersion string    `json:"source_version"`
+	StartedAt     time.Time `json:"started_at"`
+}
+
+// ScanData scan.started and scan.finished.
+type ScanData struct {
+	CauseKey      *string    `json:"cause_key,omitempty"`
+	CommitSha     *string    `json:"commit_sha,omitempty"`
+	DbVersion     *string    `json:"db_version,omitempty"`
+	FinishedAt    *time.Time `json:"finished_at,omitempty"`
+	Id            string     `json:"id"`
+	Outcome       *string    `json:"outcome,omitempty"`
+	RepoId        *int64     `json:"repo_id,omitempty"`
+	Source        string     `json:"source"`
+	SourceVersion *string    `json:"source_version,omitempty"`
+	StartedAt     time.Time  `json:"started_at"`
+	V             int        `json:"v"`
+}
+
+// ScanList A page of scan items.
+type ScanList struct {
+	Items []Scan `json:"items"`
+
+	// NextCursor The cursor of the next page; null on the last.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+// Scanner One configured scan runner and its health.
+type Scanner struct {
+	// DbAgeSeconds That database's age, from its build time.
+	DbAgeSeconds *int64 `json:"dbAgeSeconds,omitempty"`
+
+	// DbStale Set when the database is older than the runner's max_age.
+	DbStale *bool `json:"dbStale,omitempty"`
+
+	// DbVersion A match runner's vulnerability database, as its last successful match recorded it.
+	DbVersion *string `json:"dbVersion,omitempty"`
+
+	// Image The image it runs.
+	Image string `json:"image"`
+
+	// LastSuccessAt When its last successful run finished; absent when none has.
+	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+
+	// Name The runner's name, the source its findings carry.
+	//
+	// Examples: grype
+	Name string `json:"name"`
+
+	// Phase Open enum: tree (reads the repository) or match (reads SBOMs).
+	//
+	// Examples: match
+	Phase string `json:"phase"`
+}
+
+// ScannerList The configured scan runners, in configuration order.
+type ScannerList struct {
+	Items []Scanner `json:"items"`
+}
+
+// SecurityBucket One bucket of a repository's findings.
+type SecurityBucket struct {
+	// Bucket Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding).
+	//
+	// Examples: fixed-by-open-pr
+	Bucket FindingBucket `json:"bucket"`
+
+	// Counts Distinct advisories by severity.
+	Counts EffectCounts `json:"counts"`
+	Top    []Finding    `json:"top"`
+}
+
 // SeriesPoint One bucket's value; `by` splits it (runs by outcome).
 type SeriesPoint struct {
 	// At The bucket's start.
 	At    time.Time       `json:"at"`
 	By    *map[string]int `json:"by,omitempty"`
 	Value int             `json:"value"`
+}
+
+// Severity Open enum: critical, high, medium, low, unknown.
+//
+// Examples: high
+type Severity = string
+
+// Source One configured import source and its status.
+type Source struct {
+	Adapter string `json:"adapter"`
+
+	// Documents Documents received in the last day.
+	Documents int32 `json:"documents"`
+
+	// EverySeconds How often it is pulled and checked for stale findings.
+	EverySeconds int64 `json:"every_seconds"`
+
+	// Findings Findings in the documents applied in the last day.
+	Findings int32 `json:"findings"`
+
+	// LastError Its last rejection's reason.
+	LastError   *string    `json:"last_error,omitempty"`
+	LastErrorAt *time.Time `json:"last_error_at,omitempty"`
+
+	// LastOkAt When its last document was applied.
+	LastOkAt *time.Time `json:"last_ok_at,omitempty"`
+
+	// Mode Open enum: pull, push.
+	Mode string `json:"mode"`
+
+	// Name Examples: osv
+	Name         string `json:"name"`
+	OpenFindings int32  `json:"open_findings"`
+
+	// Rejects Documents rejected in the last day.
+	Rejects int32 `json:"rejects"`
+
+	// Stale Set when no document was applied within stale_after.
+	Stale bool `json:"stale"`
+
+	// StaleAfterSeconds How long a finding goes unseen before it is labelled stale.
+	StaleAfterSeconds int64      `json:"stale_after_seconds"`
+	StaleCheckedAt    *time.Time `json:"stale_checked_at,omitempty"`
+
+	// StaleFindings Open findings labelled stale, resolved at the next check unless seen again.
+	StaleFindings int32 `json:"stale_findings"`
+}
+
+// SourceList The configured import sources, in configuration order.
+type SourceList struct {
+	Items []Source `json:"items"`
 }
 
 // Spend One resource's remaining budget before and after a run.
@@ -807,26 +2193,92 @@ type StatusFleet struct {
 
 // Update One proposed update on a Renovate branch.
 type Update struct {
-	Branch      string  `json:"branch"`
-	Datasource  string  `json:"datasource"`
-	DepName     *string `json:"dep_name,omitempty"`
-	FromVersion string  `json:"from_version"`
-	Manager     string  `json:"manager"`
-	Owner       string  `json:"owner"`
-	PackageFile string  `json:"package_file"`
-	PackageName string  `json:"package_name"`
-	PrNumber    *int    `json:"pr_number,omitempty"`
-	PurlFrom    *string `json:"purl_from,omitempty"`
-	PurlTo      *string `json:"purl_to,omitempty"`
-	RepoId      int64   `json:"repo_id"`
-	RunId       *string `json:"run_id,omitempty"`
-	Slug        string  `json:"slug"`
-	ToVersion   string  `json:"to_version"`
+	// Assessment With assessment on, this update's compact assessment on its pull request; absent before the first pass or without a pull request.
+	Assessment *AssessmentCompact `json:"assessment,omitempty"`
+	Branch     string             `json:"branch"`
+	Datasource string             `json:"datasource"`
+	DepName    *string            `json:"dep_name,omitempty"`
+
+	// Effect What an update, or the updates on a dashboard item's branch, fix
+	// and introduce. `state` is unknown when a side's purl could not be
+	// matched yet, or the branch's updates are not known; the counts are
+	// then what is known.
+	Effect      *UpdateEffect `json:"effect,omitempty"`
+	FromVersion string        `json:"from_version"`
+	Manager     string        `json:"manager"`
+	Owner       string        `json:"owner"`
+	PackageFile string        `json:"package_file"`
+	PackageName string        `json:"package_name"`
+	PrNumber    *int          `json:"pr_number,omitempty"`
+	PurlFrom    *string       `json:"purl_from,omitempty"`
+	PurlTo      *string       `json:"purl_to,omitempty"`
+	RepoId      int64         `json:"repo_id"`
+	RunId       *string       `json:"run_id,omitempty"`
+	Slug        string        `json:"slug"`
+	ToVersion   string        `json:"to_version"`
 
 	// UpdateType Open enum: major, minor, patch, pin, digest, pinDigest, lockFileMaintenance, rollback, bump, replacement.
 	//
 	// Examples: minor
 	UpdateType UpdateType `json:"update_type"`
+}
+
+// UpdateAssessedData A pull request's signals (update.assessed, DESIGN-0011); `signals` has the fields of AssessmentDetail's.
+type UpdateAssessedData struct {
+	Branch string `json:"branch"`
+
+	// Classification The classification the assessment points to; absent until a classifier ran.
+	Classification *map[string]interface{} `json:"classification,omitempty"`
+	ComputedAt     time.Time               `json:"computed_at"`
+	Digest         string                  `json:"digest"`
+	Number         int                     `json:"number"`
+	Signals        map[string]interface{}  `json:"signals"`
+	V              int                     `json:"v"`
+}
+
+// UpdateEffect What an update, or the updates on a dashboard item's branch, fix
+// and introduce. `state` is unknown when a side's purl could not be
+// matched yet, or the branch's updates are not known; the counts are
+// then what is known.
+type UpdateEffect struct {
+	// Fixes Distinct advisories by severity.
+	Fixes EffectCounts `json:"fixes"`
+
+	// FixesBase Of an image update's fixes, how many are in OS packages (deb, apk, rpm, alpm).
+	FixesBase *int `json:"fixes_base,omitempty"`
+
+	// Introduces Distinct advisories by severity.
+	Introduces EffectCounts `json:"introduces"`
+
+	// Remains Distinct advisories by severity.
+	Remains *EffectCounts `json:"remains,omitempty"`
+
+	// State Open enum: known, unknown.
+	//
+	// Examples: known
+	State string `json:"state"`
+
+	// Subject Open enum: package, image. Absent for package updates. An
+	// image update's counts are the matches of its two images'
+	// SBOMs by advisory and component (DESIGN-0012), so one
+	// advisory in two components counts twice; on a branch, they
+	// add to its package updates' advisories.
+	//
+	//
+	// Examples: image
+	Subject *string `json:"subject,omitempty"`
+
+	// Summary An image update's effect in words, such as "412 fixes, 380 in the base image".
+	Summary *string `json:"summary,omitempty"`
+
+	// UnknownReason Why an image update's effect is unknown. Open enum: pending,
+	// registry-denied, unauthorized, not-found, not-an-image,
+	// no-reference, rate-limited, too-large, no-platform, empty,
+	// failed.
+	//
+	//
+	// Examples: rate-limited
+	UnknownReason *string `json:"unknown_reason,omitempty"`
 }
 
 // UpdateList A page of update items.
@@ -837,10 +2289,32 @@ type UpdateList struct {
 	NextCursor *NextCursor `json:"next_cursor"`
 }
 
+// UpdateOutcomeData A pull request's outcome (update.outcome, DESIGN-0011 § Measuring it).
+type UpdateOutcomeData struct {
+	DecidedAt    time.Time `json:"decided_at"`
+	Evidence     *[]string `json:"evidence,omitempty"`
+	Final        bool      `json:"final"`
+	HumanCommits *int      `json:"human_commits,omitempty"`
+	Number       int       `json:"number"`
+
+	// Outcome Open enum: clean, fixed-up, reverted, abandoned.
+	//
+	// Examples: clean
+	Outcome    Outcome   `json:"outcome"`
+	RecordedAt time.Time `json:"recorded_at"`
+	V          int       `json:"v"`
+}
+
 // UpdateType Open enum: major, minor, patch, pin, digest, pinDigest, lockFileMaintenance, rollback, bump, replacement.
 //
 // Examples: minor
 type UpdateType = string
+
+// FindingSource defines model for FindingSource.
+type FindingSource = string
+
+// ImageDigest defines model for ImageDigest.
+type ImageDigest = string
 
 // Kind defines model for Kind.
 type Kind = string
@@ -894,6 +2368,9 @@ type ListDashboardItemsParams struct {
 
 	// Repo Only this repository, by id.
 	Repo *Repo `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// FixesSeverity Only items whose branch fixes a finding of this Severity or worse (DESIGN-0009, DESIGN-0013 § Waiting).
+	FixesSeverity *Severity `form:"fixes_severity,omitempty" json:"fixes_severity,omitempty"`
 
 	// WaitingLongerThan Only items first seen longer ago than this many days.
 	WaitingLongerThan *int `form:"waiting_longer_than,omitempty" json:"waiting_longer_than,omitempty"`
@@ -955,7 +2432,7 @@ type GetEstateParams struct {
 
 // GetEstateSeriesParams defines parameters for GetEstateSeries.
 type GetEstateSeriesParams struct {
-	// Metric Open enum: open_prs, runs, waiting, merged.
+	// Metric Open enum: open_prs, runs, waiting, merged, findings_by_bucket.
 	Metric string `form:"metric" json:"metric"`
 
 	// Owner Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404.
@@ -998,6 +2475,72 @@ type ListEventsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListFindingsParams defines parameters for ListFindings.
+type ListFindingsParams struct {
+	// Owner Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404.
+	Owner *Owner `form:"owner,omitempty" json:"owner,omitempty"`
+
+	// Repo Only this repository, by id.
+	Repo *Repo `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// Kind Only findings of this FindingKind.
+	Kind *FindingKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// Severity Only items of this Severity.
+	Severity *Severity `form:"severity,omitempty" json:"severity,omitempty"`
+
+	// State Only items in this FindingState.
+	State *FindingState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Source Only from this source (a scanner, `import`, or an import source's name).
+	Source *FindingSource `form:"source,omitempty" json:"source,omitempty"`
+
+	// Advisory Only findings of this advisory, by its identifier or an alias.
+	Advisory *string `form:"advisory,omitempty" json:"advisory,omitempty"`
+
+	// Purl A package URL; with a version it matches exactly, without one every version.
+	Purl *Purl `form:"purl,omitempty" json:"purl,omitempty"`
+
+	// Kev Only findings whose advisory is (true) or is not (false) in CISA's KEV catalogue.
+	Kev *bool `form:"kev,omitempty" json:"kev,omitempty"`
+
+	// FixState Only findings in this FixState.
+	FixState *FixState `form:"fix_state,omitempty" json:"fix_state,omitempty"`
+
+	// Bucket Only open findings in this FindingBucket (DESIGN-0009).
+	Bucket *FindingBucket `form:"bucket,omitempty" json:"bucket,omitempty"`
+
+	// Unattached Only findings tied to no repository. Operators only; anyone else gets an empty list.
+	Unattached *bool `form:"unattached,omitempty" json:"unattached,omitempty"`
+
+	// Cursor The next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListImportsParams defines parameters for ListImports.
+type ListImportsParams struct {
+	// Source Only imports of this source.
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
+
+	// Outcome Only imports with this ImportOutcome.
+	Outcome *ImportOutcome `form:"outcome,omitempty" json:"outcome,omitempty"`
+
+	// Since Only from this time on.
+	Since *Since `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only before this time.
+	Until *Until `form:"until,omitempty" json:"until,omitempty"`
+
+	// Cursor The next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListInstallationsParams defines parameters for ListInstallations.
 type ListInstallationsParams struct {
 	// Cursor The next_cursor of the previous page.
@@ -1014,6 +2557,18 @@ type ListPackagesParams struct {
 
 	// Manager Only updates from this Renovate manager.
 	Manager *string `form:"manager,omitempty" json:"manager,omitempty"`
+
+	// Cursor The next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListPoliciesParams defines parameters for ListPolicies.
+type ListPoliciesParams struct {
+	// Owner Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404.
+	Owner *Owner `form:"owner,omitempty" json:"owner,omitempty"`
 
 	// Cursor The next_cursor of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1051,12 +2606,36 @@ type ListPullRequestsParams struct {
 	// Purl A package URL; with a version it matches exactly, without one every version.
 	Purl *Purl `form:"purl,omitempty" json:"purl,omitempty"`
 
+	// FixesSeverity Only pull requests that fix a finding of this Severity or worse (DESIGN-0009).
+	FixesSeverity *Severity `form:"fixes_severity,omitempty" json:"fixes_severity,omitempty"`
+
+	// Introduces Only pull requests that do (true) or do not (false) introduce an advisory.
+	Introduces *bool `form:"introduces,omitempty" json:"introduces,omitempty"`
+
+	// Tier Only pull requests a security policy released at this tier (DESIGN-0010).
+	Tier *PolicyTier `form:"tier,omitempty" json:"tier,omitempty"`
+
+	// ReleasedBy Only pull requests released this way (DESIGN-0010).
+	ReleasedBy *ReleasedBy `form:"released_by,omitempty" json:"released_by,omitempty"`
+
+	// Risk Only pull requests whose shown classification has this
+	// breaking_risk (DESIGN-0011). Model output: a filter for
+	// reading, never a decision. Matches nothing with no classifier
+	// shown.
+	Risk *BreakingRisk `form:"risk,omitempty" json:"risk,omitempty"`
+
+	// Sort opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened.
+	Sort *ListPullRequestsParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
 	// Cursor The next_cursor of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListPullRequestsParamsSort defines parameters for ListPullRequests.
+type ListPullRequestsParamsSort string
 
 // ListRepositoriesParams defines parameters for ListRepositories.
 type ListRepositoriesParams struct {
@@ -1074,6 +2653,27 @@ type ListRepositoriesParams struct {
 
 	// HasOpenPrs Only repositories with (true) or without (false) open pull requests.
 	HasOpenPrs *bool `form:"has_open_prs,omitempty" json:"has_open_prs,omitempty"`
+
+	// Cursor The next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListRepositoryComponentsParams defines parameters for ListRepositoryComponents.
+type ListRepositoryComponentsParams struct {
+	// Scope Only components of this ComponentScope.
+	Scope *ComponentScope `form:"scope,omitempty" json:"scope,omitempty"`
+
+	// Source Only from this source (a scanner, `import`, or an import source's name).
+	Source *FindingSource `form:"source,omitempty" json:"source,omitempty"`
+
+	// Purl A package URL; with a version it matches exactly, without one every version.
+	Purl *Purl `form:"purl,omitempty" json:"purl,omitempty"`
+
+	// Q Only components whose purl contains this text, case-insensitive.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
 
 	// Cursor The next_cursor of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -1108,6 +2708,24 @@ type ListRepositoryEventsParams struct {
 
 // ListRepositoryRunsParams defines parameters for ListRepositoryRuns.
 type ListRepositoryRunsParams struct {
+	// Cursor The next_cursor of the previous page.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetRepositorySBOMParams defines parameters for GetRepositorySBOM.
+type GetRepositorySBOMParams struct {
+	// Source Only from this source (a scanner, `import`, or an import source's name).
+	Source *FindingSource `form:"source,omitempty" json:"source,omitempty"`
+
+	// Format Only an SBOM in this format. Open enum: cyclonedx-json, spdx-json.
+	Format *string `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ListRepositoryScansParams defines parameters for ListRepositoryScans.
+type ListRepositoryScansParams struct {
 	// Cursor The next_cursor of the previous page.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -1165,6 +2783,15 @@ type ListUpdatesParams struct {
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAdvisory One advisory, with the visible repositories it affects.
+	// (GET /advisories/{id})
+	GetAdvisory(w http.ResponseWriter, r *http.Request, id string)
+	// GetAssessmentEval The classifier eval, per classifier, endpoint and prompt version.
+	// (GET /assessments/eval)
+	GetAssessmentEval(w http.ResponseWriter, r *http.Request)
+	// GetCapabilities Which optional features this deployment runs.
+	// (GET /capabilities)
+	GetCapabilities(w http.ResponseWriter, r *http.Request)
 	// ListDashboardItems Dependency Dashboard items waiting on a human or a schedule, oldest first.
 	// (GET /dashboard-items)
 	ListDashboardItems(w http.ResponseWriter, r *http.Request, params ListDashboardItemsParams)
@@ -1183,6 +2810,24 @@ type ServerInterface interface {
 	// ListEvents The audit log, newest first.
 	// (GET /events)
 	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
+	// ListFindings Findings, one item per repository and issue, most severe first.
+	// (GET /findings)
+	ListFindings(w http.ResponseWriter, r *http.Request, params ListFindingsParams)
+	// GetFinding One finding, with its advisory and each source's report.
+	// (GET /findings/{id})
+	GetFinding(w http.ResponseWriter, r *http.Request, id int64)
+	// GetImage One platform image an update's effect was computed from.
+	// (GET /images/{digest})
+	GetImage(w http.ResponseWriter, r *http.Request, digest ImageDigest)
+	// GetImageSBOM An image's SBOM, streamed from the object store.
+	// (GET /images/{digest}/sbom)
+	GetImageSBOM(w http.ResponseWriter, r *http.Request, digest ImageDigest)
+	// ListImports Imported documents, newest first, with their outcomes.
+	// (GET /imports)
+	ListImports(w http.ResponseWriter, r *http.Request, params ListImportsParams)
+	// GetImport One imported document.
+	// (GET /imports/{id})
+	GetImport(w http.ResponseWriter, r *http.Request, id string)
 	// ListInstallations The visible installations, with budget readings from their latest runs.
 	// (GET /installations)
 	ListInstallations(w http.ResponseWriter, r *http.Request, params ListInstallationsParams)
@@ -1195,6 +2840,9 @@ type ServerInterface interface {
 	// ListPackages Pending updates grouped by package (purl without version), most repositories first.
 	// (GET /packages)
 	ListPackages(w http.ResponseWriter, r *http.Request, params ListPackagesParams)
+	// ListPolicies The configured security policies and the repositories under them.
+	// (GET /policies)
+	ListPolicies(w http.ResponseWriter, r *http.Request, params ListPoliciesParams)
 	// ListPullRequests Renovate's pull requests, oldest opened first.
 	// (GET /pull-requests)
 	ListPullRequests(w http.ResponseWriter, r *http.Request, params ListPullRequestsParams)
@@ -1207,21 +2855,45 @@ type ServerInterface interface {
 	// GetRepository One repository, with its live state from Temporal when reachable.
 	// (GET /repositories/{id})
 	GetRepository(w http.ResponseWriter, r *http.Request, id RepositoryID)
+	// ListRepositoryComponents The repository's components, from its current SBOM per source.
+	// (GET /repositories/{id}/components)
+	ListRepositoryComponents(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryComponentsParams)
 	// ListRepositoryDependencies The repository's current dependencies, from its latest run with a report.
 	// (GET /repositories/{id}/dependencies)
 	ListRepositoryDependencies(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryDependenciesParams)
 	// ListRepositoryEvents The repository's timeline, newest first.
 	// (GET /repositories/{id}/events)
 	ListRepositoryEvents(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryEventsParams)
+	// GetRepositoryPolicy The repository's security policy and its newest plan.
+	// (GET /repositories/{id}/policy)
+	GetRepositoryPolicy(w http.ResponseWriter, r *http.Request, id RepositoryID)
 	// RecheckRepository Ask the repository's workflow for a run now.
 	// (POST /repositories/{id}/recheck)
 	RecheckRepository(w http.ResponseWriter, r *http.Request, id RepositoryID)
+	// RescanRepository Ask the repository's scan workflow for a scan now.
+	// (POST /repositories/{id}/rescan)
+	RescanRepository(w http.ResponseWriter, r *http.Request, id RepositoryID)
 	// ListRepositoryRuns The repository's runs, newest first.
 	// (GET /repositories/{id}/runs)
 	ListRepositoryRuns(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryRunsParams)
+	// GetRepositorySBOM The repository's current SBOM, streamed from the object store.
+	// (GET /repositories/{id}/sbom)
+	GetRepositorySBOM(w http.ResponseWriter, r *http.Request, id RepositoryID, params GetRepositorySBOMParams)
+	// ListRepositoryScans The repository's scans and imports, newest first.
+	// (GET /repositories/{id}/scans)
+	ListRepositoryScans(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryScansParams)
+	// GetRepositorySecurity The repository's open findings in the four buckets, with the top items of each.
+	// (GET /repositories/{id}/security)
+	GetRepositorySecurity(w http.ResponseWriter, r *http.Request, id RepositoryID)
 	// ListRuns Runs across the visible repositories, newest first.
 	// (GET /runs)
 	ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams)
+	// ListScanners boopd's scanners, one row per configured runner.
+	// (GET /scanners)
+	ListScanners(w http.ResponseWriter, r *http.Request)
+	// ListSources The configured import sources and their status.
+	// (GET /sources)
+	ListSources(w http.ResponseWriter, r *http.Request)
 	// GetStatus Public service status.
 	// (GET /status)
 	GetStatus(w http.ResponseWriter, r *http.Request)
@@ -1238,6 +2910,60 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetAdvisory operation middleware
+func (siw *ServerInterfaceWrapper) GetAdvisory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdvisory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAssessmentEval operation middleware
+func (siw *ServerInterfaceWrapper) GetAssessmentEval(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAssessmentEval(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCapabilities operation middleware
+func (siw *ServerInterfaceWrapper) GetCapabilities(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapabilities(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // ListDashboardItems operation middleware
 func (siw *ServerInterfaceWrapper) ListDashboardItems(w http.ResponseWriter, r *http.Request) {
@@ -1283,6 +3009,19 @@ func (siw *ServerInterfaceWrapper) ListDashboardItems(w http.ResponseWriter, r *
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fixes_severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fixes_severity", r.URL.Query(), &params.FixesSeverity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fixes_severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fixes_severity", Err: err})
 		}
 		return
 	}
@@ -1775,6 +3514,410 @@ func (siw *ServerInterfaceWrapper) ListEvents(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListFindings operation middleware
+func (siw *ServerInterfaceWrapper) ListFindings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListFindingsParams
+
+	// ------------- Optional query parameter "owner" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "owner", r.URL.Query(), &params.Owner, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "owner"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "severity", r.URL.Query(), &params.Severity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "advisory" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "advisory", r.URL.Query(), &params.Advisory, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "advisory"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "advisory", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "purl" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "purl", r.URL.Query(), &params.Purl, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "purl"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "purl", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kev" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kev", r.URL.Query(), &params.Kev, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kev"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kev", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fix_state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fix_state", r.URL.Query(), &params.FixState, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fix_state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fix_state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "bucket" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "bucket", r.URL.Query(), &params.Bucket, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "bucket"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "bucket", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "unattached" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "unattached", r.URL.Query(), &params.Unattached, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "unattached"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unattached", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListFindings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetFinding operation middleware
+func (siw *ServerInterfaceWrapper) GetFinding(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id int64
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetFinding(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetImage operation middleware
+func (siw *ServerInterfaceWrapper) GetImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "digest" -------------
+	var digest ImageDigest
+
+	err = runtime.BindStyledParameterWithOptions("simple", "digest", r.PathValue("digest"), &digest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "digest", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImage(w, r, digest)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetImageSBOM operation middleware
+func (siw *ServerInterfaceWrapper) GetImageSBOM(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "digest" -------------
+	var digest ImageDigest
+
+	err = runtime.BindStyledParameterWithOptions("simple", "digest", r.PathValue("digest"), &digest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "digest", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImageSBOM(w, r, digest)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListImports operation middleware
+func (siw *ServerInterfaceWrapper) ListImports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListImportsParams
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "outcome" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "outcome", r.URL.Query(), &params.Outcome, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "outcome"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "outcome", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListImports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetImport operation middleware
+func (siw *ServerInterfaceWrapper) GetImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImport(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListInstallations operation middleware
 func (siw *ServerInterfaceWrapper) ListInstallations(w http.ResponseWriter, r *http.Request) {
 
@@ -1921,6 +4064,65 @@ func (siw *ServerInterfaceWrapper) ListPackages(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListPolicies operation middleware
+func (siw *ServerInterfaceWrapper) ListPolicies(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPoliciesParams
+
+	// ------------- Optional query parameter "owner" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "owner", r.URL.Query(), &params.Owner, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "owner"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPolicies(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPullRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListPullRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -2043,6 +4245,84 @@ func (siw *ServerInterfaceWrapper) ListPullRequests(w http.ResponseWriter, r *ht
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "purl"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "purl", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "fixes_severity" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "fixes_severity", r.URL.Query(), &params.FixesSeverity, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "fixes_severity"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "fixes_severity", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "introduces" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "introduces", r.URL.Query(), &params.Introduces, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "introduces"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "introduces", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "tier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tier", r.URL.Query(), &params.Tier, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tier", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "released_by" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "released_by", r.URL.Query(), &params.ReleasedBy, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "released_by"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "released_by", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "risk" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "risk", r.URL.Query(), &params.Risk, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "risk"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "risk", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
 		}
 		return
 	}
@@ -2256,6 +4536,113 @@ func (siw *ServerInterfaceWrapper) GetRepository(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListRepositoryComponents operation middleware
+func (siw *ServerInterfaceWrapper) ListRepositoryComponents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepositoryComponentsParams
+
+	// ------------- Optional query parameter "scope" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "scope", r.URL.Query(), &params.Scope, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "scope"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "purl" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "purl", r.URL.Query(), &params.Purl, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "purl"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "purl", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepositoryComponents(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRepositoryDependencies operation middleware
 func (siw *ServerInterfaceWrapper) ListRepositoryDependencies(w http.ResponseWriter, r *http.Request) {
 
@@ -2392,6 +4779,32 @@ func (siw *ServerInterfaceWrapper) ListRepositoryEvents(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetRepositoryPolicy operation middleware
+func (siw *ServerInterfaceWrapper) GetRepositoryPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepositoryPolicy(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RecheckRepository operation middleware
 func (siw *ServerInterfaceWrapper) RecheckRepository(w http.ResponseWriter, r *http.Request) {
 
@@ -2409,6 +4822,32 @@ func (siw *ServerInterfaceWrapper) RecheckRepository(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RecheckRepository(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RescanRepository operation middleware
+func (siw *ServerInterfaceWrapper) RescanRepository(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RescanRepository(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2464,6 +4903,142 @@ func (siw *ServerInterfaceWrapper) ListRepositoryRuns(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRepositoryRuns(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepositorySBOM operation middleware
+func (siw *ServerInterfaceWrapper) GetRepositorySBOM(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetRepositorySBOMParams
+
+	// ------------- Optional query parameter "source" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source", r.URL.Query(), &params.Source, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepositorySBOM(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepositoryScans operation middleware
+func (siw *ServerInterfaceWrapper) ListRepositoryScans(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRepositoryScansParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepositoryScans(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepositorySecurity operation middleware
+func (siw *ServerInterfaceWrapper) GetRepositorySecurity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id RepositoryID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepositorySecurity(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2575,6 +5150,34 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListRuns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListScanners operation middleware
+func (siw *ServerInterfaceWrapper) ListScanners(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScanners(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSources operation middleware
+func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSources(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2838,9 +5441,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/events", wrapper.ListRepositoryEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/runs", wrapper.ListRepositoryRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/dependencies", wrapper.ListRepositoryDependencies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/components", wrapper.ListRepositoryComponents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/sbom", wrapper.GetRepositorySBOM)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/scans", wrapper.ListRepositoryScans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/security", wrapper.GetRepositorySecurity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repositories/{id}/policy", wrapper.GetRepositoryPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repositories/{id}/recheck", wrapper.RecheckRepository)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repositories/{id}/rescan", wrapper.RescanRepository)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pull-requests", wrapper.ListPullRequests)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/pull-requests/{repo_id}/{number}", wrapper.GetPullRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/assessments/eval", wrapper.GetAssessmentEval)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dashboard-items", wrapper.ListDashboardItems)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/packages", wrapper.ListPackages)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/dependencies", wrapper.ListDependencies)
@@ -2848,6 +5458,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runs", wrapper.ListRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.ListEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/deliveries", wrapper.ListDeliveries)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/findings", wrapper.ListFindings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/findings/{id}", wrapper.GetFinding)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/advisories/{id}", wrapper.GetAdvisory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/images/{digest}", wrapper.GetImage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/images/{digest}/sbom", wrapper.GetImageSBOM)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scanners", wrapper.ListScanners)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/imports", wrapper.ListImports)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/imports/{id}", wrapper.GetImport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sources", wrapper.ListSources)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/policies", wrapper.ListPolicies)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/capabilities", wrapper.GetCapabilities)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status", wrapper.GetStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/openapi.yaml", wrapper.GetOpenAPI)
 
@@ -2869,6 +5490,242 @@ type UnauthorizedApplicationProblemPlusJSONResponse struct {
 	Body Problem
 
 	Headers UnauthorizedResponseHeaders
+}
+
+type GetAdvisoryRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetAdvisoryResponseObject interface {
+	VisitGetAdvisoryResponse(w http.ResponseWriter) error
+}
+
+type GetAdvisory200JSONResponse AdvisoryDetail
+
+func (response GetAdvisory200JSONResponse) VisitGetAdvisoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvisory400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvisory400ApplicationProblemPlusJSONResponse) VisitGetAdvisoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvisory401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvisory401ApplicationProblemPlusJSONResponse) VisitGetAdvisoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvisory404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvisory404ApplicationProblemPlusJSONResponse) VisitGetAdvisoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvisorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAdvisorydefaultApplicationProblemPlusJSONResponse) VisitGetAdvisoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssessmentEvalRequestObject struct {
+}
+
+type GetAssessmentEvalResponseObject interface {
+	VisitGetAssessmentEvalResponse(w http.ResponseWriter) error
+}
+
+type GetAssessmentEval200JSONResponse EvalList
+
+func (response GetAssessmentEval200JSONResponse) VisitGetAssessmentEvalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssessmentEval401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetAssessmentEval401ApplicationProblemPlusJSONResponse) VisitGetAssessmentEvalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssessmentEval403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetAssessmentEval403ApplicationProblemPlusJSONResponse) VisitGetAssessmentEvalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssessmentEval404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetAssessmentEval404ApplicationProblemPlusJSONResponse) VisitGetAssessmentEvalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssessmentEvaldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAssessmentEvaldefaultApplicationProblemPlusJSONResponse) VisitGetAssessmentEvalResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapabilitiesRequestObject struct {
+}
+
+type GetCapabilitiesResponseObject interface {
+	VisitGetCapabilitiesResponse(w http.ResponseWriter) error
+}
+
+type GetCapabilities200JSONResponse Capabilities
+
+func (response GetCapabilities200JSONResponse) VisitGetCapabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapabilities401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetCapabilities401ApplicationProblemPlusJSONResponse) VisitGetCapabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapabilitiesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetCapabilitiesdefaultApplicationProblemPlusJSONResponse) VisitGetCapabilitiesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type ListDashboardItemsRequestObject struct {
@@ -3411,6 +6268,544 @@ func (response ListEventsdefaultApplicationProblemPlusJSONResponse) VisitListEve
 	return err
 }
 
+type ListFindingsRequestObject struct {
+	Params ListFindingsParams
+}
+
+type ListFindingsResponseObject interface {
+	VisitListFindingsResponse(w http.ResponseWriter) error
+}
+
+type ListFindings200JSONResponse FindingList
+
+func (response ListFindings200JSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindings400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListFindings400ApplicationProblemPlusJSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindings401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListFindings401ApplicationProblemPlusJSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindings404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListFindings404ApplicationProblemPlusJSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListFindingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListFindingsdefaultApplicationProblemPlusJSONResponse) VisitListFindingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingRequestObject struct {
+	Id int64 `json:"id"`
+}
+
+type GetFindingResponseObject interface {
+	VisitGetFindingResponse(w http.ResponseWriter) error
+}
+
+type GetFinding200JSONResponse FindingDetail
+
+func (response GetFinding200JSONResponse) VisitGetFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFinding400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetFinding400ApplicationProblemPlusJSONResponse) VisitGetFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFinding401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetFinding401ApplicationProblemPlusJSONResponse) VisitGetFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFinding404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetFinding404ApplicationProblemPlusJSONResponse) VisitGetFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetFindingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetFindingdefaultApplicationProblemPlusJSONResponse) VisitGetFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImageRequestObject struct {
+	Digest ImageDigest `json:"digest"`
+}
+
+type GetImageResponseObject interface {
+	VisitGetImageResponse(w http.ResponseWriter) error
+}
+
+type GetImage200JSONResponse ImageDetail
+
+func (response GetImage200JSONResponse) VisitGetImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImage400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetImage400ApplicationProblemPlusJSONResponse) VisitGetImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImage401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetImage401ApplicationProblemPlusJSONResponse) VisitGetImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImage404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetImage404ApplicationProblemPlusJSONResponse) VisitGetImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetImagedefaultApplicationProblemPlusJSONResponse) VisitGetImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImageSBOMRequestObject struct {
+	Digest ImageDigest `json:"digest"`
+}
+
+type GetImageSBOMResponseObject interface {
+	VisitGetImageSBOMResponse(w http.ResponseWriter) error
+}
+
+type GetImageSBOM200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetImageSBOM200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       GetImageSBOM200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetImageSBOM200ApplicationoctetStreamResponse) VisitGetImageSBOMResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetImageSBOM400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetImageSBOM400ApplicationProblemPlusJSONResponse) VisitGetImageSBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImageSBOM401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetImageSBOM401ApplicationProblemPlusJSONResponse) VisitGetImageSBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImageSBOM404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetImageSBOM404ApplicationProblemPlusJSONResponse) VisitGetImageSBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImageSBOMdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetImageSBOMdefaultApplicationProblemPlusJSONResponse) VisitGetImageSBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListImportsRequestObject struct {
+	Params ListImportsParams
+}
+
+type ListImportsResponseObject interface {
+	VisitListImportsResponse(w http.ResponseWriter) error
+}
+
+type ListImports200JSONResponse ImportList
+
+func (response ListImports200JSONResponse) VisitListImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListImports400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListImports400ApplicationProblemPlusJSONResponse) VisitListImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListImports401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListImports401ApplicationProblemPlusJSONResponse) VisitListImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListImportsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListImportsdefaultApplicationProblemPlusJSONResponse) VisitListImportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImportRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetImportResponseObject interface {
+	VisitGetImportResponse(w http.ResponseWriter) error
+}
+
+type GetImport200JSONResponse Import
+
+func (response GetImport200JSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetImport400ApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetImport401ApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetImport404ApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetImportdefaultApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListInstallationsRequestObject struct {
 	Params ListInstallationsParams
 }
@@ -3665,6 +7060,96 @@ type ListPackagesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListPackagesdefaultApplicationProblemPlusJSONResponse) VisitListPackagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoliciesRequestObject struct {
+	Params ListPoliciesParams
+}
+
+type ListPoliciesResponseObject interface {
+	VisitListPoliciesResponse(w http.ResponseWriter) error
+}
+
+type ListPolicies200JSONResponse PolicyList
+
+func (response ListPolicies200JSONResponse) VisitListPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPolicies400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListPolicies400ApplicationProblemPlusJSONResponse) VisitListPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPolicies401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListPolicies401ApplicationProblemPlusJSONResponse) VisitListPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPolicies404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListPolicies404ApplicationProblemPlusJSONResponse) VisitListPoliciesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPoliciesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPoliciesdefaultApplicationProblemPlusJSONResponse) VisitListPoliciesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4037,6 +7522,97 @@ func (response GetRepositorydefaultApplicationProblemPlusJSONResponse) VisitGetR
 	return err
 }
 
+type ListRepositoryComponentsRequestObject struct {
+	Id     RepositoryID `json:"id"`
+	Params ListRepositoryComponentsParams
+}
+
+type ListRepositoryComponentsResponseObject interface {
+	VisitListRepositoryComponentsResponse(w http.ResponseWriter) error
+}
+
+type ListRepositoryComponents200JSONResponse ComponentList
+
+func (response ListRepositoryComponents200JSONResponse) VisitListRepositoryComponentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryComponents400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepositoryComponents400ApplicationProblemPlusJSONResponse) VisitListRepositoryComponentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryComponents401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepositoryComponents401ApplicationProblemPlusJSONResponse) VisitListRepositoryComponentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryComponents404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepositoryComponents404ApplicationProblemPlusJSONResponse) VisitListRepositoryComponentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryComponentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRepositoryComponentsdefaultApplicationProblemPlusJSONResponse) VisitListRepositoryComponentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRepositoryDependenciesRequestObject struct {
 	Id     RepositoryID `json:"id"`
 	Params ListRepositoryDependenciesParams
@@ -4219,6 +7795,96 @@ func (response ListRepositoryEventsdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type GetRepositoryPolicyRequestObject struct {
+	Id RepositoryID `json:"id"`
+}
+
+type GetRepositoryPolicyResponseObject interface {
+	VisitGetRepositoryPolicyResponse(w http.ResponseWriter) error
+}
+
+type GetRepositoryPolicy200JSONResponse RepositoryPolicy
+
+func (response GetRepositoryPolicy200JSONResponse) VisitGetRepositoryPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositoryPolicy400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositoryPolicy400ApplicationProblemPlusJSONResponse) VisitGetRepositoryPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositoryPolicy401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositoryPolicy401ApplicationProblemPlusJSONResponse) VisitGetRepositoryPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositoryPolicy404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositoryPolicy404ApplicationProblemPlusJSONResponse) VisitGetRepositoryPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositoryPolicydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRepositoryPolicydefaultApplicationProblemPlusJSONResponse) VisitGetRepositoryPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RecheckRepositoryRequestObject struct {
 	Id RepositoryID `json:"id"`
 }
@@ -4353,6 +8019,140 @@ func (response RecheckRepositorydefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type RescanRepositoryRequestObject struct {
+	Id RepositoryID `json:"id"`
+}
+
+type RescanRepositoryResponseObject interface {
+	VisitRescanRepositoryResponse(w http.ResponseWriter) error
+}
+
+type RescanRepository202JSONResponse RescanAccepted
+
+func (response RescanRepository202JSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepository400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response RescanRepository400ApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepository401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response RescanRepository401ApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepository403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response RescanRepository403ApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepository404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response RescanRepository404ApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepository409ApplicationProblemPlusJSONResponse Problem
+
+func (response RescanRepository409ApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepository503ApplicationProblemPlusJSONResponse Problem
+
+func (response RescanRepository503ApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RescanRepositorydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RescanRepositorydefaultApplicationProblemPlusJSONResponse) VisitRescanRepositoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRepositoryRunsRequestObject struct {
 	Id     RepositoryID `json:"id"`
 	Params ListRepositoryRunsParams
@@ -4444,6 +8244,292 @@ func (response ListRepositoryRunsdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetRepositorySBOMRequestObject struct {
+	Id     RepositoryID `json:"id"`
+	Params GetRepositorySBOMParams
+}
+
+type GetRepositorySBOMResponseObject interface {
+	VisitGetRepositorySBOMResponse(w http.ResponseWriter) error
+}
+
+type GetRepositorySBOM200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetRepositorySBOM200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	Headers       GetRepositorySBOM200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetRepositorySBOM200ApplicationoctetStreamResponse) VisitGetRepositorySBOMResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		w.Header().Set("Content-Disposition", fmt.Sprint(*response.Headers.ContentDisposition))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetRepositorySBOM400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositorySBOM400ApplicationProblemPlusJSONResponse) VisitGetRepositorySBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySBOM401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositorySBOM401ApplicationProblemPlusJSONResponse) VisitGetRepositorySBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySBOM404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositorySBOM404ApplicationProblemPlusJSONResponse) VisitGetRepositorySBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySBOMdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRepositorySBOMdefaultApplicationProblemPlusJSONResponse) VisitGetRepositorySBOMResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryScansRequestObject struct {
+	Id     RepositoryID `json:"id"`
+	Params ListRepositoryScansParams
+}
+
+type ListRepositoryScansResponseObject interface {
+	VisitListRepositoryScansResponse(w http.ResponseWriter) error
+}
+
+type ListRepositoryScans200JSONResponse ScanList
+
+func (response ListRepositoryScans200JSONResponse) VisitListRepositoryScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryScans400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepositoryScans400ApplicationProblemPlusJSONResponse) VisitListRepositoryScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryScans401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepositoryScans401ApplicationProblemPlusJSONResponse) VisitListRepositoryScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryScans404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListRepositoryScans404ApplicationProblemPlusJSONResponse) VisitListRepositoryScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepositoryScansdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRepositoryScansdefaultApplicationProblemPlusJSONResponse) VisitListRepositoryScansResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySecurityRequestObject struct {
+	Id RepositoryID `json:"id"`
+}
+
+type GetRepositorySecurityResponseObject interface {
+	VisitGetRepositorySecurityResponse(w http.ResponseWriter) error
+}
+
+type GetRepositorySecurity200JSONResponse RepositorySecurity
+
+func (response GetRepositorySecurity200JSONResponse) VisitGetRepositorySecurityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySecurity400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositorySecurity400ApplicationProblemPlusJSONResponse) VisitGetRepositorySecurityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySecurity401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositorySecurity401ApplicationProblemPlusJSONResponse) VisitGetRepositorySecurityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySecurity404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetRepositorySecurity404ApplicationProblemPlusJSONResponse) VisitGetRepositorySecurityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepositorySecuritydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetRepositorySecuritydefaultApplicationProblemPlusJSONResponse) VisitGetRepositorySecurityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRunsRequestObject struct {
 	Params ListRunsParams
 }
@@ -4523,6 +8609,136 @@ type ListRunsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListRunsdefaultApplicationProblemPlusJSONResponse) VisitListRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScannersRequestObject struct {
+}
+
+type ListScannersResponseObject interface {
+	VisitListScannersResponse(w http.ResponseWriter) error
+}
+
+type ListScanners200JSONResponse ScannerList
+
+func (response ListScanners200JSONResponse) VisitListScannersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScanners401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListScanners401ApplicationProblemPlusJSONResponse) VisitListScannersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScannersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListScannersdefaultApplicationProblemPlusJSONResponse) VisitListScannersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSourcesRequestObject struct {
+}
+
+type ListSourcesResponseObject interface {
+	VisitListSourcesResponse(w http.ResponseWriter) error
+}
+
+type ListSources200JSONResponse SourceList
+
+func (response ListSources200JSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSources401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListSources401ApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		w.Header().Set("WWW-Authenticate", fmt.Sprint(*response.Headers.WWWAuthenticate))
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSources403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListSources403ApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSourcesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSourcesdefaultApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -4664,6 +8880,15 @@ func (response ListUpdatesdefaultApplicationProblemPlusJSONResponse) VisitListUp
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetAdvisory One advisory, with the visible repositories it affects.
+	// (GET /advisories/{id})
+	GetAdvisory(ctx context.Context, request GetAdvisoryRequestObject) (GetAdvisoryResponseObject, error)
+	// GetAssessmentEval The classifier eval, per classifier, endpoint and prompt version.
+	// (GET /assessments/eval)
+	GetAssessmentEval(ctx context.Context, request GetAssessmentEvalRequestObject) (GetAssessmentEvalResponseObject, error)
+	// GetCapabilities Which optional features this deployment runs.
+	// (GET /capabilities)
+	GetCapabilities(ctx context.Context, request GetCapabilitiesRequestObject) (GetCapabilitiesResponseObject, error)
 	// ListDashboardItems Dependency Dashboard items waiting on a human or a schedule, oldest first.
 	// (GET /dashboard-items)
 	ListDashboardItems(ctx context.Context, request ListDashboardItemsRequestObject) (ListDashboardItemsResponseObject, error)
@@ -4682,6 +8907,24 @@ type StrictServerInterface interface {
 	// ListEvents The audit log, newest first.
 	// (GET /events)
 	ListEvents(ctx context.Context, request ListEventsRequestObject) (ListEventsResponseObject, error)
+	// ListFindings Findings, one item per repository and issue, most severe first.
+	// (GET /findings)
+	ListFindings(ctx context.Context, request ListFindingsRequestObject) (ListFindingsResponseObject, error)
+	// GetFinding One finding, with its advisory and each source's report.
+	// (GET /findings/{id})
+	GetFinding(ctx context.Context, request GetFindingRequestObject) (GetFindingResponseObject, error)
+	// GetImage One platform image an update's effect was computed from.
+	// (GET /images/{digest})
+	GetImage(ctx context.Context, request GetImageRequestObject) (GetImageResponseObject, error)
+	// GetImageSBOM An image's SBOM, streamed from the object store.
+	// (GET /images/{digest}/sbom)
+	GetImageSBOM(ctx context.Context, request GetImageSBOMRequestObject) (GetImageSBOMResponseObject, error)
+	// ListImports Imported documents, newest first, with their outcomes.
+	// (GET /imports)
+	ListImports(ctx context.Context, request ListImportsRequestObject) (ListImportsResponseObject, error)
+	// GetImport One imported document.
+	// (GET /imports/{id})
+	GetImport(ctx context.Context, request GetImportRequestObject) (GetImportResponseObject, error)
 	// ListInstallations The visible installations, with budget readings from their latest runs.
 	// (GET /installations)
 	ListInstallations(ctx context.Context, request ListInstallationsRequestObject) (ListInstallationsResponseObject, error)
@@ -4694,6 +8937,9 @@ type StrictServerInterface interface {
 	// ListPackages Pending updates grouped by package (purl without version), most repositories first.
 	// (GET /packages)
 	ListPackages(ctx context.Context, request ListPackagesRequestObject) (ListPackagesResponseObject, error)
+	// ListPolicies The configured security policies and the repositories under them.
+	// (GET /policies)
+	ListPolicies(ctx context.Context, request ListPoliciesRequestObject) (ListPoliciesResponseObject, error)
 	// ListPullRequests Renovate's pull requests, oldest opened first.
 	// (GET /pull-requests)
 	ListPullRequests(ctx context.Context, request ListPullRequestsRequestObject) (ListPullRequestsResponseObject, error)
@@ -4706,21 +8952,45 @@ type StrictServerInterface interface {
 	// GetRepository One repository, with its live state from Temporal when reachable.
 	// (GET /repositories/{id})
 	GetRepository(ctx context.Context, request GetRepositoryRequestObject) (GetRepositoryResponseObject, error)
+	// ListRepositoryComponents The repository's components, from its current SBOM per source.
+	// (GET /repositories/{id}/components)
+	ListRepositoryComponents(ctx context.Context, request ListRepositoryComponentsRequestObject) (ListRepositoryComponentsResponseObject, error)
 	// ListRepositoryDependencies The repository's current dependencies, from its latest run with a report.
 	// (GET /repositories/{id}/dependencies)
 	ListRepositoryDependencies(ctx context.Context, request ListRepositoryDependenciesRequestObject) (ListRepositoryDependenciesResponseObject, error)
 	// ListRepositoryEvents The repository's timeline, newest first.
 	// (GET /repositories/{id}/events)
 	ListRepositoryEvents(ctx context.Context, request ListRepositoryEventsRequestObject) (ListRepositoryEventsResponseObject, error)
+	// GetRepositoryPolicy The repository's security policy and its newest plan.
+	// (GET /repositories/{id}/policy)
+	GetRepositoryPolicy(ctx context.Context, request GetRepositoryPolicyRequestObject) (GetRepositoryPolicyResponseObject, error)
 	// RecheckRepository Ask the repository's workflow for a run now.
 	// (POST /repositories/{id}/recheck)
 	RecheckRepository(ctx context.Context, request RecheckRepositoryRequestObject) (RecheckRepositoryResponseObject, error)
+	// RescanRepository Ask the repository's scan workflow for a scan now.
+	// (POST /repositories/{id}/rescan)
+	RescanRepository(ctx context.Context, request RescanRepositoryRequestObject) (RescanRepositoryResponseObject, error)
 	// ListRepositoryRuns The repository's runs, newest first.
 	// (GET /repositories/{id}/runs)
 	ListRepositoryRuns(ctx context.Context, request ListRepositoryRunsRequestObject) (ListRepositoryRunsResponseObject, error)
+	// GetRepositorySBOM The repository's current SBOM, streamed from the object store.
+	// (GET /repositories/{id}/sbom)
+	GetRepositorySBOM(ctx context.Context, request GetRepositorySBOMRequestObject) (GetRepositorySBOMResponseObject, error)
+	// ListRepositoryScans The repository's scans and imports, newest first.
+	// (GET /repositories/{id}/scans)
+	ListRepositoryScans(ctx context.Context, request ListRepositoryScansRequestObject) (ListRepositoryScansResponseObject, error)
+	// GetRepositorySecurity The repository's open findings in the four buckets, with the top items of each.
+	// (GET /repositories/{id}/security)
+	GetRepositorySecurity(ctx context.Context, request GetRepositorySecurityRequestObject) (GetRepositorySecurityResponseObject, error)
 	// ListRuns Runs across the visible repositories, newest first.
 	// (GET /runs)
 	ListRuns(ctx context.Context, request ListRunsRequestObject) (ListRunsResponseObject, error)
+	// ListScanners boopd's scanners, one row per configured runner.
+	// (GET /scanners)
+	ListScanners(ctx context.Context, request ListScannersRequestObject) (ListScannersResponseObject, error)
+	// ListSources The configured import sources and their status.
+	// (GET /sources)
+	ListSources(ctx context.Context, request ListSourcesRequestObject) (ListSourcesResponseObject, error)
 	// GetStatus Public service status.
 	// (GET /status)
 	GetStatus(ctx context.Context, request GetStatusRequestObject) (GetStatusResponseObject, error)
@@ -4766,6 +9036,80 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetAdvisory operation middleware
+func (sh *strictHandler) GetAdvisory(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetAdvisoryRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAdvisory(ctx, request.(GetAdvisoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdvisory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdvisoryResponseObject); ok {
+		if err := validResponse.VisitGetAdvisoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAssessmentEval operation middleware
+func (sh *strictHandler) GetAssessmentEval(w http.ResponseWriter, r *http.Request) {
+	var request GetAssessmentEvalRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAssessmentEval(ctx, request.(GetAssessmentEvalRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAssessmentEval")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAssessmentEvalResponseObject); ok {
+		if err := validResponse.VisitGetAssessmentEvalResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCapabilities operation middleware
+func (sh *strictHandler) GetCapabilities(w http.ResponseWriter, r *http.Request) {
+	var request GetCapabilitiesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCapabilities(ctx, request.(GetCapabilitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCapabilities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCapabilitiesResponseObject); ok {
+		if err := validResponse.VisitGetCapabilitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // ListDashboardItems operation middleware
@@ -4924,6 +9268,162 @@ func (sh *strictHandler) ListEvents(w http.ResponseWriter, r *http.Request, para
 	}
 }
 
+// ListFindings operation middleware
+func (sh *strictHandler) ListFindings(w http.ResponseWriter, r *http.Request, params ListFindingsParams) {
+	var request ListFindingsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListFindings(ctx, request.(ListFindingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListFindings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListFindingsResponseObject); ok {
+		if err := validResponse.VisitListFindingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetFinding operation middleware
+func (sh *strictHandler) GetFinding(w http.ResponseWriter, r *http.Request, id int64) {
+	var request GetFindingRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetFinding(ctx, request.(GetFindingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetFinding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetFindingResponseObject); ok {
+		if err := validResponse.VisitGetFindingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetImage operation middleware
+func (sh *strictHandler) GetImage(w http.ResponseWriter, r *http.Request, digest ImageDigest) {
+	var request GetImageRequestObject
+
+	request.Digest = digest
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetImage(ctx, request.(GetImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImageResponseObject); ok {
+		if err := validResponse.VisitGetImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetImageSBOM operation middleware
+func (sh *strictHandler) GetImageSBOM(w http.ResponseWriter, r *http.Request, digest ImageDigest) {
+	var request GetImageSBOMRequestObject
+
+	request.Digest = digest
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetImageSBOM(ctx, request.(GetImageSBOMRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImageSBOM")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImageSBOMResponseObject); ok {
+		if err := validResponse.VisitGetImageSBOMResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListImports operation middleware
+func (sh *strictHandler) ListImports(w http.ResponseWriter, r *http.Request, params ListImportsParams) {
+	var request ListImportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListImports(ctx, request.(ListImportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListImports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListImportsResponseObject); ok {
+		if err := validResponse.VisitListImportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetImport operation middleware
+func (sh *strictHandler) GetImport(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetImportRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetImport(ctx, request.(GetImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImportResponseObject); ok {
+		if err := validResponse.VisitGetImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListInstallations operation middleware
 func (sh *strictHandler) ListInstallations(w http.ResponseWriter, r *http.Request, params ListInstallationsParams) {
 	var request ListInstallationsRequestObject
@@ -5017,6 +9517,32 @@ func (sh *strictHandler) ListPackages(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPackagesResponseObject); ok {
 		if err := validResponse.VisitListPackagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPolicies operation middleware
+func (sh *strictHandler) ListPolicies(w http.ResponseWriter, r *http.Request, params ListPoliciesParams) {
+	var request ListPoliciesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPolicies(ctx, request.(ListPoliciesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPolicies")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPoliciesResponseObject); ok {
+		if err := validResponse.VisitListPoliciesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5129,6 +9655,33 @@ func (sh *strictHandler) GetRepository(w http.ResponseWriter, r *http.Request, i
 	}
 }
 
+// ListRepositoryComponents operation middleware
+func (sh *strictHandler) ListRepositoryComponents(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryComponentsParams) {
+	var request ListRepositoryComponentsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRepositoryComponents(ctx, request.(ListRepositoryComponentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepositoryComponents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepositoryComponentsResponseObject); ok {
+		if err := validResponse.VisitListRepositoryComponentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRepositoryDependencies operation middleware
 func (sh *strictHandler) ListRepositoryDependencies(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryDependenciesParams) {
 	var request ListRepositoryDependenciesRequestObject
@@ -5183,6 +9736,32 @@ func (sh *strictHandler) ListRepositoryEvents(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// GetRepositoryPolicy operation middleware
+func (sh *strictHandler) GetRepositoryPolicy(w http.ResponseWriter, r *http.Request, id RepositoryID) {
+	var request GetRepositoryPolicyRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRepositoryPolicy(ctx, request.(GetRepositoryPolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepositoryPolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepositoryPolicyResponseObject); ok {
+		if err := validResponse.VisitGetRepositoryPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RecheckRepository operation middleware
 func (sh *strictHandler) RecheckRepository(w http.ResponseWriter, r *http.Request, id RepositoryID) {
 	var request RecheckRepositoryRequestObject
@@ -5202,6 +9781,32 @@ func (sh *strictHandler) RecheckRepository(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RecheckRepositoryResponseObject); ok {
 		if err := validResponse.VisitRecheckRepositoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RescanRepository operation middleware
+func (sh *strictHandler) RescanRepository(w http.ResponseWriter, r *http.Request, id RepositoryID) {
+	var request RescanRepositoryRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RescanRepository(ctx, request.(RescanRepositoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RescanRepository")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RescanRepositoryResponseObject); ok {
+		if err := validResponse.VisitRescanRepositoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5236,6 +9841,86 @@ func (sh *strictHandler) ListRepositoryRuns(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// GetRepositorySBOM operation middleware
+func (sh *strictHandler) GetRepositorySBOM(w http.ResponseWriter, r *http.Request, id RepositoryID, params GetRepositorySBOMParams) {
+	var request GetRepositorySBOMRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRepositorySBOM(ctx, request.(GetRepositorySBOMRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepositorySBOM")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepositorySBOMResponseObject); ok {
+		if err := validResponse.VisitGetRepositorySBOMResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepositoryScans operation middleware
+func (sh *strictHandler) ListRepositoryScans(w http.ResponseWriter, r *http.Request, id RepositoryID, params ListRepositoryScansParams) {
+	var request ListRepositoryScansRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListRepositoryScans(ctx, request.(ListRepositoryScansRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepositoryScans")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepositoryScansResponseObject); ok {
+		if err := validResponse.VisitListRepositoryScansResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepositorySecurity operation middleware
+func (sh *strictHandler) GetRepositorySecurity(w http.ResponseWriter, r *http.Request, id RepositoryID) {
+	var request GetRepositorySecurityRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetRepositorySecurity(ctx, request.(GetRepositorySecurityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepositorySecurity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepositorySecurityResponseObject); ok {
+		if err := validResponse.VisitGetRepositorySecurityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRuns operation middleware
 func (sh *strictHandler) ListRuns(w http.ResponseWriter, r *http.Request, params ListRunsParams) {
 	var request ListRunsRequestObject
@@ -5255,6 +9940,54 @@ func (sh *strictHandler) ListRuns(w http.ResponseWriter, r *http.Request, params
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRunsResponseObject); ok {
 		if err := validResponse.VisitListRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListScanners operation middleware
+func (sh *strictHandler) ListScanners(w http.ResponseWriter, r *http.Request) {
+	var request ListScannersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListScanners(ctx, request.(ListScannersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListScanners")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListScannersResponseObject); ok {
+		if err := validResponse.VisitListScannersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSources operation middleware
+func (sh *strictHandler) ListSources(w http.ResponseWriter, r *http.Request) {
+	var request ListSourcesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSources(ctx, request.(ListSourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSourcesResponseObject); ok {
+		if err := validResponse.VisitListSourcesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -5317,150 +10050,360 @@ func (sh *strictHandler) ListUpdates(w http.ResponseWriter, r *http.Request, par
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"GKJcJzzSyc2vN/8zAA==",
+	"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",
+	"wz8+/N8BAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

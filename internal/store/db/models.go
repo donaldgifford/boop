@@ -7,23 +7,62 @@ package db
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Advisory struct {
+	ID          string
+	Aliases     []string
+	Summary     string
+	Severity    string
+	Cvss        *float64
+	CvssVector  string
+	Epss        *float64
+	Kev         bool
+	PublishedAt *time.Time
+	ModifiedAt  *time.Time
+	Urls        []string
+	RangeText   string
+	UpdatedAt   time.Time
+}
+
 type BranchUpdate struct {
-	RepoID      int64
-	Branch      string
-	PackageFile string
-	PackageName string
-	RunID       string
-	PrNumber    *int32
-	Manager     string
-	Datasource  string
-	DepName     string
-	UpdateType  string
-	FromVersion string
-	ToVersion   string
-	PurlFrom    *string
-	PurlTo      *string
+	RepoID        int64
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	RunID         string
+	PrNumber      *int32
+	Manager       string
+	Datasource    string
+	DepName       string
+	UpdateType    string
+	FromVersion   string
+	ToVersion     string
+	PurlFrom      *string
+	PurlTo        *string
+	CurrentValue  string
+	NewValue      string
+	CurrentDigest string
+	NewDigest     string
+}
+
+type ClassifierBudget struct {
+	Classifier string
+	Day        pgtype.Date
+	Used       int32
+}
+
+type Component struct {
+	RepoID    int64
+	Source    string
+	Purl      string
+	PurlBase  string
+	Version   string
+	Distro    string
+	Scope     string
+	Locations []string
 }
 
 type Dashboard struct {
@@ -56,6 +95,7 @@ type Dependency struct {
 	CurrentValue   string
 	CurrentVersion string
 	Purl           *string
+	DepType        string
 }
 
 type DiscoveryPass struct {
@@ -66,6 +106,28 @@ type DiscoveryPass struct {
 	Onboarded  int32
 	Failed     int32
 	ProbeCost  int32
+}
+
+type EffectSet struct {
+	RepoID     int64
+	ComputedAt time.Time
+	DbVersion  string
+	Digest     string
+	Counts     json.RawMessage
+}
+
+type EffectUpdate struct {
+	RepoID        int64
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	State         string
+	DbVersion     string
+	ComputedAt    time.Time
+	Subject       string
+	UnknownReason string
+	DigestFrom    string
+	DigestTo      string
 }
 
 type Event struct {
@@ -107,6 +169,98 @@ type EventsDefault struct {
 	Data           json.RawMessage
 }
 
+type Finding struct {
+	ID             int64
+	Fingerprint    string
+	RepoID         *int64
+	Source         string
+	Kind           string
+	AdvisoryID     *string
+	RuleID         *string
+	Purl           *string
+	PurlBase       *string
+	Version        *string
+	Distro         *string
+	FixedVersions  []string
+	FixState       string
+	Severity       string
+	Location       json.RawMessage
+	Title          string
+	State          string
+	FirstSeenAt    time.Time
+	LastSeenAt     time.Time
+	ResolvedAt     *time.Time
+	ScanID         *string
+	Stale          bool
+	ResolvedReason *string
+	Bucket         *string
+	FixedByBranch  *string
+}
+
+type FindingSet struct {
+	RepoID     int64
+	Source     string
+	ObservedAt time.Time
+	ScanID     string
+}
+
+type Image struct {
+	Digest         string
+	Repository     string
+	Platform       string
+	SizeBytes      int64
+	State          string
+	SbomKey        *string
+	Sha256         *string
+	ComponentCount int32
+	Distro         string
+	Attempts       int32
+	RetryAt        *time.Time
+	ScannedAt      time.Time
+	LastReferredAt time.Time
+}
+
+type ImageMatch struct {
+	Digest    string
+	DbVersion string
+	Matches   json.RawMessage
+	Counts    json.RawMessage
+	MatchedAt time.Time
+}
+
+type ImageRef struct {
+	Repository    string
+	Reference     string
+	Platform      string
+	IndexDigest   string
+	Digest        string
+	SizeBytes     int64
+	UnknownReason string
+	RetryAt       *time.Time
+	ResolvedAt    time.Time
+}
+
+type Import struct {
+	ID           string
+	Source       string
+	Mode         string
+	Format       string
+	ObjectKey    string
+	Sha256       string
+	Size         int64
+	RepoID       *int64
+	Subject      string
+	Unmatched    bool
+	Outcome      string
+	RejectReason string
+	Components   int32
+	Findings     int32
+	Advisories   int32
+	FullSet      bool
+	ReceivedAt   time.Time
+	AppliedAt    *time.Time
+}
+
 type Installation struct {
 	ID           int64
 	App          string
@@ -117,19 +271,80 @@ type Installation struct {
 	UpdatedAt    time.Time
 }
 
+type PolicyPlan struct {
+	RepoID         int64
+	PlannedAt      time.Time
+	RunID          string
+	Policy         string
+	Mode           string
+	EffectiveMode  string
+	FallbackReason string
+	NotEnforced    string
+	Slots          int32
+	Reserved       int32
+	Overflow       int32
+	Open           int32
+	OpenSecurity   int32
+	Free           int32
+	Released       json.RawMessage
+	Held           json.RawMessage
+	HeldTotal      int32
+	Unplanned      json.RawMessage
+}
+
+type PrSignal struct {
+	RepoID         int64
+	Number         int32
+	Branch         string
+	UpdateType     string
+	Majors         *int32
+	Minors         *int32
+	Patches        *int32
+	Additions      *int32
+	Deletions      *int32
+	ChangedFiles   *int32
+	DiffShape      string
+	Ci             string
+	FleetMerged    int32
+	FleetReverted  int32
+	FleetClosed    int32
+	FleetOpen      int32
+	FleetOpenSince *time.Time
+	Fixes          *int32
+	Introduces     *int32
+	Updates        json.RawMessage
+	Digest         string
+	ComputedAt     time.Time
+	Classification json.RawMessage
+}
+
 type PullRequest struct {
-	RepoID      int64
-	Number      int32
-	Branch      string
-	State       string
-	Title       string
-	Labels      []string
-	Automerge   bool
-	Url         string
-	OpenedAt    *time.Time
-	MergedAt    *time.Time
-	ClosedAt    *time.Time
-	GhUpdatedAt time.Time
+	RepoID       int64
+	Number       int32
+	Branch       string
+	State        string
+	Title        string
+	Labels       []string
+	Automerge    bool
+	Url          string
+	OpenedAt     *time.Time
+	MergedAt     *time.Time
+	ClosedAt     *time.Time
+	GhUpdatedAt  time.Time
+	Tier         *string
+	ReleasedBy   *string
+	Additions    *int32
+	Deletions    *int32
+	ChangedFiles *int32
+	Checks       *string
+	Author       *string
+}
+
+type PurlMatch struct {
+	Purl        string
+	DbVersion   string
+	AdvisoryIds []string
+	MatchedAt   time.Time
 }
 
 type Repository struct {
@@ -148,6 +363,9 @@ type Repository struct {
 	UpdatedAt      time.Time
 	StateAt        *time.Time
 	ScheduledAt    *time.Time
+	ScanState      *string
+	LastScanID     *string
+	LastScanAt     *time.Time
 }
 
 type Run struct {
@@ -166,9 +384,91 @@ type Run struct {
 	UpdatedAt        time.Time
 }
 
+type Sbom struct {
+	RepoID         int64
+	Source         string
+	CommitSha      string
+	Format         string
+	ObjectKey      string
+	Sha256         string
+	ComponentCount int32
+	GeneratedAt    time.Time
+}
+
+type Scan struct {
+	ID            string
+	RepoID        *int64
+	Source        string
+	SourceVersion string
+	CommitSha     string
+	DbVersion     string
+	Outcome       string
+	StartedAt     time.Time
+	FinishedAt    *time.Time
+	CauseKey      *string
+	UpdatedAt     time.Time
+}
+
+type Source struct {
+	Name           string
+	Adapter        string
+	Mode           string
+	Cursor         string
+	LastOkAt       *time.Time
+	LastError      string
+	LastErrorAt    *time.Time
+	Stale          bool
+	StaleCheckedAt *time.Time
+}
+
 type StoreMetum struct {
 	OnlyRow       bool
 	SchemaVersion int32
+}
+
+type UpdateClassification struct {
+	PurlFrom        string
+	PurlTo          string
+	Classifier      string
+	PromptVersion   string
+	BreakingRisk    string
+	Confidence      float32
+	BreakingChanges []string
+	RequiresAction  []string
+	NotesQuality    string
+	InputSha256     string
+	Endpoint        string
+	Usage           json.RawMessage
+	CreatedAt       time.Time
+	Status          string
+	Error           string
+}
+
+type UpdateEffect struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	AdvisoryID  string
+	Effect      string
+	Severity    string
+	DbVersion   string
+	ComputedAt  time.Time
+	Subject     string
+	Count       int32
+	BaseCount   int32
+	Remains     int32
+}
+
+type UpdateOutcome struct {
+	RepoID       int64
+	Number       int32
+	Outcome      string
+	DecidedAt    time.Time
+	Final        bool
+	HumanCommits int32
+	Evidence     []string
+	RecordedAt   time.Time
 }
 
 type WebhookDelivery struct {

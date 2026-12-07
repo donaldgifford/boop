@@ -25,6 +25,7 @@ import (
 
 	"go.temporal.io/sdk/activity"
 
+	"github.com/donaldgifford/boop/internal/assess"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/platform"
 	"github.com/donaldgifford/boop/internal/platform/github"
@@ -127,6 +128,11 @@ func (a *Activities) reconcilePRs(
 			return false, fmt.Errorf("record pull requests of %d: %w", in.InstallationID, err)
 		}
 		out.Synced = len(events)
+		repos := make([]int64, len(prs))
+		for i := range prs {
+			repos[i] = prs[i].RepoID
+		}
+		a.notifyAssess(ctx, repos)
 	}
 	return false, nil
 }
@@ -203,11 +209,20 @@ func appSlug(app *config.App) string {
 	return strings.TrimSuffix(bot, "[bot]")
 }
 
-// syncedEvent is pr.synced for pr as GitHub last described it.
+// syncedEvent is pr.synced for pr as GitHub last described it. A
+// check result does not move GitHub's updated_at, so the key carries the
+// checks the search read (DESIGN-0011 OQ3): a new conclusion is a new
+// event.
 func syncedEvent(installationID int64, pr *github.PullRequest, now time.Time) store.Event {
 	opened := pr.CreatedAt
+	key := fmt.Sprintf("reconcile:%d:%d:%s:%s", pr.RepoID, pr.Number, pr.UpdatedAt.UTC().Format(time.RFC3339Nano), pr.State)
+	checks := ""
+	if pr.CheckState != nil {
+		checks = assess.CIFromRollup(*pr.CheckState)
+		key += ":" + checks
+	}
 	return store.Event{
-		Key:            fmt.Sprintf("reconcile:%d:%d:%s:%s", pr.RepoID, pr.Number, pr.UpdatedAt.UTC().Format(time.RFC3339Nano), pr.State),
+		Key:            key,
 		OccurredAt:     now,
 		Kind:           store.KindPRSynced,
 		Source:         store.SourceWorker,
@@ -218,7 +233,8 @@ func syncedEvent(installationID int64, pr *github.PullRequest, now time.Time) st
 		Data: &store.PullRequest{
 			V: 1, Number: pr.Number, Branch: pr.Branch, State: pr.State, Title: pr.Title, Labels: pr.Labels,
 			Automerge: pr.Automerge, URL: pr.URL, OpenedAt: &opened, MergedAt: pr.MergedAt, ClosedAt: pr.ClosedAt,
-			UpdatedAt: pr.UpdatedAt,
+			UpdatedAt: pr.UpdatedAt, Additions: pr.Additions, Deletions: pr.Deletions, ChangedFiles: pr.ChangedFiles,
+			Checks: checks,
 		},
 	}
 }

@@ -1,0 +1,212 @@
+metadata:
+  annotations:
+    boopd.dev/run-id: run-1
+    boopd.dev/workflow-id: scan/github/42
+  labels:
+    app.kubernetes.io/component: scan
+    app.kubernetes.io/managed-by: boopd
+    app.kubernetes.io/name: boopd
+    boopd.dev/installation-id: "7"
+    boopd.dev/repo-id: "42"
+    boopd.dev/scan-egress: restricted
+  name: scan-42-0
+  namespace: boopd-scan
+spec:
+  activeDeadlineSeconds: 1800
+  backoffLimit: 0
+  suspend: true
+  template:
+    metadata:
+      annotations:
+        boopd.dev/run-id: run-1
+        boopd.dev/workflow-id: scan/github/42
+      labels:
+        app.kubernetes.io/component: scan
+        app.kubernetes.io/managed-by: boopd
+        app.kubernetes.io/name: boopd
+        boopd.dev/installation-id: "7"
+        boopd.dev/repo-id: "42"
+        boopd.dev/scan-egress: restricted
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - upload
+        - --dir
+        - /out
+        - --repo-id
+        - "42"
+        - --sha
+        - 0123456789abcdef0123456789abcdef01234567
+        - --runners
+        - syft,trivy
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              key: access_key_id
+              name: boopd-scan-upload
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              key: secret_access_key
+              name: boopd-scan-upload
+        - name: BOOPD_ARTIFACTS_BUCKET
+          value: boopd-artifacts
+        - name: BOOPD_ARTIFACTS_ENDPOINT
+          value: https://s3.example
+        - name: BOOPD_ARTIFACTS_PATH_STYLE
+          value: "true"
+        - name: BOOPD_ARTIFACTS_REGION
+          value: garage
+        - name: BOOPD_ARTIFACTS_REQUEST_CHECKSUM
+          value: when_required
+        - name: BOOPD_ARTIFACTS_RESPONSE_CHECKSUM
+          value: when_required
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: upload
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /out
+          name: out
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      initContainers:
+      - args:
+        - fetch
+        - --api
+        - https://api.github.com/
+        - --repo
+        - acme/api
+        - --sha
+        - 0123456789abcdef0123456789abcdef01234567
+        - --dest
+        - /src
+        - --tools
+        - /tools
+        - --max-bytes
+        - "2147483648"
+        - --termination-log
+        - /dev/termination-log
+        env:
+        - name: BOOPD_SCAN_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: token
+              name: scan-42-0
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: fetch
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: FallbackToLogsOnError
+        volumeMounts:
+        - mountPath: /src
+          name: src
+        - mountPath: /tools
+          name: tools
+        - mountPath: /tmp
+          name: tmp
+      - args:
+        - scan
+        - dir:/src
+        - --quiet
+        - -o
+        - cyclonedx-json=/out/syft.json
+        command:
+        - /tools/boopd-scan
+        - exec
+        - --exit-file
+        - /out/syft.exit
+        - --
+        - /syft
+        env:
+        - name: HOME
+          value: /tmp
+        image: ghcr.io/anchore/syft:v1.57.2@sha256:00
+        name: syft
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /src
+          name: src
+          readOnly: true
+        - mountPath: /out
+          name: out
+        - mountPath: /tools
+          name: tools
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      - args:
+        - fs
+        - --offline-scan
+        - /src
+        command:
+        - /tools/boopd-scan
+        - exec
+        - --exit-file
+        - /out/trivy.exit
+        - --
+        - trivy
+        env:
+        - name: HOME
+          value: /tmp
+        image: ghcr.io/donaldgifford/boop-trivy:0.77.0@sha256:00
+        name: trivy
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /src
+          name: src
+          readOnly: true
+        - mountPath: /out
+          name: out
+        - mountPath: /tools
+          name: tools
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - emptyDir: {}
+        name: src
+      - emptyDir: {}
+        name: out
+      - emptyDir: {}
+        name: tools
+      - emptyDir: {}
+        name: tmp
+  ttlSecondsAfterFinished: 3600
+status: {}

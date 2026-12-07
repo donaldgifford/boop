@@ -195,3 +195,18 @@ tests:
       - lengthEqual:
           path: spec.groups[0].rules
           count: 8
+
+  - it: adds BoopdVulnDBStale only with security enabled
+    set:
+      prometheusRule.enabled: true
+      security.enabled: true
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 8
+      - equal:
+          path: spec.groups[0].rules[7].alert
+          value: BoopdVulnDBStale
+      - matchRegex:
+          path: spec.groups[0].rules[7].expr
+          pattern: 'max by \(runner\) \(boopd_vulndb_age_seconds\{namespace="NAMESPACE"\}\) > 172800$'

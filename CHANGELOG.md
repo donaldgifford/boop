@@ -5,11 +5,161 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Features
+
+- *(purl)* Canonical form through packageurl-go, and Base
+- *(purl)* FromRenovate returns the canonical form
+- *(findings)* Record types, severity scale, advisory identity, fingerprint
+- *(store)* Migration 0008: scans, sboms, components, advisories, findings
+- *(store)* Migration 0009: findings grants and grant_scan_roles
+- *(store)* Findings event kinds, payloads and idempotency keys
+- *(store)* Sqlc queries for the findings applies
+- *(store)* Applies for scans, SBOMs, findings and advisories
+- *(store)* Rebuild covers the findings tables
+- *(artifacts)* Object store client over aws-sdk-go-v2
+- *(config)* Store.artifacts and the findings retention settings
+- *(store)* Findings sets over the inline cap travel as objects
+- *(store)* Rebuild restores SBOMs whose event aged out from the object
+- *(store)* Findings retention passes in StoreMaintenanceWorkflow
+- *(api)* Findings, advisories, components, SBOM, scans and capabilities contract
+- *(store)* Owner-scoped reads of findings, advisories, components, scans and SBOMs
+- *(api)* Findings, advisory, components, scans and SBOM handlers
+- *(config)* Security block and the capabilities it turns on
+- *(config)* Scan Apps, the scans block and runner blocks
+- *(worker)* Boopd-scan's registration set on its own queue
+- *(boopd-scan)* The second binary and image
+- *(workflows)* Scan discovery passes signal ScanWorkflow
+- *(worker)* Scan Apps' discovery schedules on boopd-scan
+- *(workflows)* Capacity/scans, the scans.max_concurrent lease kind
+- *(ingest)* The scan App's webhook route
+- *(workflows)* Names for the scan and match workflows and activities
+- *(activities)* PlanScan takes the installation with the most budget left
+- *(scan)* The Runner interface, phases, targets and the registry
+- *(scan)* The syft runner through the CycloneDX decoder
+- *(boopd-scan)* Fetch and upload, the scan Job's first and last steps
+- *(jobspec)* The scan Job
+- *(kube)* Every container's exit of a multi-container Job
+- *(scan)* RunScan and RecordScan activities (6.6)
+- *(workflows)* The ScanWorkflow loop (6.7)
+- *(store)* Repositories' scan state (6.8)
+- *(api)* POST /repositories/{id}/rescan (6.9)
+- *(scan)* Failure handling (6.10)
+- *(scan)* Scan metrics (6.11)
+- *(scan)* The grype runner (7.1)
+- *(jobspec)* The match Job (7.2)
+- *(scan)* CheckVulnDB and the database Job (7.3)
+- *(scan)* MatchWorkflow and MatchSBOMs (7.4–7.7, 7.10)
+- *(chart)* BoopdVulnDBStale alert (7.8)
+- *(api)* GET /scanners (7.9)
+- *(images)* Boop-trivy, Trivy with its checks bundle (8.1)
+- *(scan)* The trivy runner, secret stripping and runner pins (8.2–8.6)
+- *(chart)* Boopd-scan behind security.enabled (9.1–9.10)
+- *(ui)* SeverityCounts, SlotMeter and ModelOutput as proposed components (18.1)
+- *(ui)* Findings, advisory, scans and rescan behind capabilities (18.2–18.10)
+- *(imports)* The importer, decoders, sources, ImportWorkflow and the imports API (10.1–10.12)
+- *(imports)* The push API and the github-dependabot source (11.1–11.5, 11.7)
+- *(chart)* The push API behind importApi.enabled (11.6)
+- *(effects)* Schema, set arithmetic, buckets and effects.computed (12.1–12.3, 12.7)
+- *(effects)* EffectWorkflow, the purl match pass and its triggers (12.4-12.6, 12.9)
+- *(api)* Update effects and finding buckets (12.8)
+- *(effects)* Annotate pull requests with generated package rules (13.1-13.6)
+- *(api)* KEV and EPSS on advisory effects, fixes_severity on dashboard items
+- *(ui)* Sources, imports, update effects and finding buckets (19.1–19.7)
+- *(effects)* Image digests, the image tables and the keyed difference (14.1, 14.2, 14.8)
+- *(config)* Security.images (14.3)
+- *(images)* Resolve, scan and match images (14.4-14.7)
+- *(api)* Image effects, /images and the image note (14.9, 14.10)
+- *(chart)* Security.images, the images egress policy and pull Secrets (14.11)
+- *(ui)* Image effects, the reason for unknown and the Image card (19.8)
+- *(policy)* Security_policy, policy_rule and the slot arithmetic (15.1, 15.2)
+- *(policy)* Plan, release rules, run config and policy_plans (15.3-15.8, 15.10)
+- *(api)* Repository policy, /policies, tier and released_by (15.9)
+- *(chart)* Render security policies from values
+- *(api)* Held positions on dashboard items (20.3)
+- *(ui)* Policy page, policy card, tier and held positions (20.1-20.3)
+- *(assess)* Version distance, diff shape, fleet signals and outcomes
+- *(workflows)* AssessWorkflow on the boopd-scan queue
+- *(store)* Pull request size, checks and the assessment tables
+- *(assess)* Run the assessment on boopd-scan behind assessment.enabled
+- *(chart)* Render the assessment block from values
+- *(api)* The assessment on pull requests and updates
+- *(config)* Classifier, endpoint and the assessment's classifier settings
+- *(classify)* The classifier package, its clients and prompt
+- *(store)* Classifications, the classifier budget and the eval
+- *(assess)* ClassifyUpdate on boopd-scan behind the classifiers
+- *(api)* The classification, the risk filter and the eval
+- *(chart)* Classifiers, their keys and the scan worker's egress
+- *(ui)* The assessment column and tab, and the eval for operators
+
+### Bug Fixes
+
+- Strip line breaks from client values in log records; allow Unlicense
+- *(imports)* Strip line breaks from pushed values in log records; no sum in an allocation
+- *(ui)* ModelOutput strips bidirectional controls
+- *(config)* The scan role drops the Redis settings
+- *(ingest)* Strip line breaks from the delivery ID in the assessment log record
+
 ### Documentation
 
 - *(inv)* INV-0007, generated package rules on the pinned Renovate
 - *(impl)* Apply INV-0007, approve the designs, add working rules
 - *(impl)* IMPL-0007 covers the scan and import roles in the store setup Job
+- *(impl)* IMPL-0007 2.2 blocked: packageurl-go changes stored oci and golang purls
+- *(store)* Package doc for the findings kinds and the scan role
+- *(store)* Package doc for object-backed sets and findings retention
+- The security reads and capabilities in the API docs and package doc
+- Phase 5's scan discovery, capacity and PlanScan in the package docs
+- Phase 6 package docs; deflake the scan tests
+- Phase 7 package docs and criteria note
+- Phase 8 criteria note
+- Phase 18 UI docs
+- Phase 11 docs
+- Phase 12 docs
+- Phase 13 docs
+- *(impl)* 18.1 design-system issues opened
+- Phase 19 docs
+- Phase 14 docs
+- *(config)* One security section
+- 19.8 docs
+- Phase 15 docs
+- Phase 20 policy docs
+- Phase 16 docs
+- Phase 17 docs
+- Phase 20 assessment docs
+- IMPL-0007 21.1 to 21.5 done
+- Scanning and security policy guides
+- CLAUDE.md for boopd-scan's packages, roles and contract
+- *(impl)* 22.1 pull requests opened
+- *(impl)* 22.1 merged top-down as one release
+
+### Testing
+
+- *(store)* Storetest creates the boopd_scan and boopd_import roles
+- *(artifacts)* Artifactstest starts Floci and Garage object stores
+- *(scan)* Record Syft, Grype and Trivy output for four fixture trees
+- *(stub-scanner)* Stub image that replays recorded scanner output
+- *(store)* Findings applies, aliases and grants against Postgres
+- *(store)* Oversized sets, tampered objects, SBOM restore and retention
+- *(api)* Security contract tests, owner matrix and status privacy guard
+- *(cmd,api)* Role tests cut the example's store; status compare ignores latency
+- *(activities)* Scan installations read /rate_limit through the scan App
+- *(activities)* The scan onboarding rules
+- *(fakegithub)* A second App, per-installation rates, the tarball and push
+- *(workflows)* ScanWorkflow replay history (6.12)
+- *(e2e)* The pinned Renovate labels exactly the generated rule's update (13.7)
+- *(ui)* Phase 19 pages and flows in the Playwright suite (19.9)
+- *(images)* A newer database re-matches with no pull (14.12)
+- *(e2e)* Renovate dry run under a gate policy (15.11)
+- *(fakegithub)* Absolute URLs from the request when not under httptest
+- *(scan)* The mixed fixture tree, its stubs and the real-scanner test
+- *(e2e)* Scans, effects, policy and imports against the chart
+- *(ui)* The security flows always run, plus the Assessment tab
+
+### Miscellaneous Tasks
+
+- *(deps)* Add the IMPL-0007 modules: purl, S3, registry, decoders, testcontainers
+- The scanner images in the e2e jobs and a non-gating real-scanner job
+- Release the boopd-scan and boop-trivy images
 
 ## [0.15.0] - 2026-12-04
 

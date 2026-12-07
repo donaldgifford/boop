@@ -39,6 +39,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/api"
 	"github.com/donaldgifford/boop/internal/api/gen"
+	"github.com/donaldgifford/boop/internal/observability"
 )
 
 // Client calls a test API server and validates every exchange.
@@ -119,12 +120,12 @@ func (c *Client) Do(req *http.Request) *Response {
 
 	route, params, err := c.router.FindRoute(req)
 	if err != nil {
-		c.tb.Fatalf("apitest: %s %s is not in the spec: %v", req.Method, req.URL.Path, err)
+		c.tb.Fatalf("apitest: %s %s is not in the spec: %v", observability.LogSafe(req.Method), observability.LogSafe(req.URL.Path), err)
 	}
 
 	resp, err := c.srv.Client().Do(req)
 	if err != nil {
-		c.tb.Fatalf("apitest: %s %s: %v", req.Method, req.URL.Path, err)
+		c.tb.Fatalf("apitest: %s %s: %v", observability.LogSafe(req.Method), observability.LogSafe(req.URL.Path), err)
 	}
 
 	defer func() { _ = resp.Body.Close() }()
@@ -150,7 +151,7 @@ func (c *Client) Do(req *http.Request) *Response {
 
 	if err := openapi3filter.ValidateResponse(req.Context(), input); err != nil {
 		c.tb.Errorf("apitest: %s %s answered %d, which violates the contract:\n%v\nbody: %s",
-			req.Method, req.URL.Path, resp.StatusCode, err, body)
+			observability.LogSafe(req.Method), observability.LogSafe(req.URL.Path), resp.StatusCode, err, body)
 	}
 
 	return &Response{Status: resp.StatusCode, Header: resp.Header, Body: body}

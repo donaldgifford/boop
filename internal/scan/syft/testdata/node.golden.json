@@ -1,0 +1,39 @@
+{
+  "sbom": {
+    "repo_id": 7,
+    "commit_sha": "0123456789abcdef",
+    "source": "syft",
+    "format": "cyclonedx-json",
+    "object_key": "",
+    "sha256": "",
+    "component_count": 3,
+    "generated_at": "2026-12-05T18:57:44Z"
+  },
+  "components": [
+    {
+      "purl": "pkg:npm/boop-fixture@1.0.0",
+      "purl_base": "",
+      "scope": "unknown",
+      "locations": [
+        "/package-lock.json"
+      ]
+    },
+    {
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "",
+      "scope": "direct",
+      "locations": [
+        "/package-lock.json"
+      ]
+    },
+    {
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "",
+      "scope": "direct",
+      "locations": [
+        "/package-lock.json"
+      ]
+    }
+  ],
+  "full": false
+}

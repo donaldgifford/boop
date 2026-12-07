@@ -24,6 +24,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+
+	"github.com/donaldgifford/boop/internal/artifacts"
 )
 
 const redacted = "[redacted]"
@@ -134,6 +136,37 @@ func (c *Config) ReadStoreDSN(ref *SecretRef, what string) (Secret, error) {
 		return Secret{}, fmt.Errorf("%s: %w", what, err)
 	}
 	return Secret{value: bytes.TrimSpace(v.value)}, nil
+}
+
+// ArtifactsConfig returns the object store client's settings from
+// store.artifacts, reading the access key pair from its Secret when the
+// file names one. It returns nil when the file has no artifacts block.
+func (c *Config) ArtifactsConfig() (*artifacts.Config, error) {
+	a := c.Store.Artifacts
+	if a == nil {
+		return nil, nil //nolint:nilnil // no block is no client, not an error
+	}
+	out := &artifacts.Config{
+		Endpoint:         a.Endpoint,
+		Bucket:           a.Bucket,
+		Region:           a.Region,
+		PathStyle:        a.PathStyle,
+		RequestChecksum:  a.RequestChecksum,
+		ResponseChecksum: a.ResponseChecksum,
+	}
+	if ref := a.CredentialsSecretRef; ref != nil {
+		id, err := readSecret(SecretRef{Name: ref.Name, Key: ArtifactsAccessKeyIDKey}.Path(c.SecretsDir))
+		if err != nil {
+			return nil, fmt.Errorf("store.artifacts.credentials_secret_ref: %w", err)
+		}
+		secret, err := readSecret(SecretRef{Name: ref.Name, Key: ArtifactsSecretAccessKeyKey}.Path(c.SecretsDir))
+		if err != nil {
+			return nil, fmt.Errorf("store.artifacts.credentials_secret_ref: %w", err)
+		}
+		out.AccessKeyID = string(bytes.TrimSpace(id.value))
+		out.SecretAccessKey = string(bytes.TrimSpace(secret.value))
+	}
+	return out, nil
 }
 
 // composeRedisURL builds RedisURL from RedisEndpoint and, when named, the

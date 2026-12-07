@@ -593,3 +593,60 @@ func TestAPI_RecheckAgainstTheDevServer(t *testing.T) {
 		t.Error("live with Temporal away")
 	}
 }
+
+// rescanWorkflow stands in for ScanWorkflow: it returns the first
+// rescan signal it receives.
+func rescanWorkflow(ctx workflow.Context) (workflows.Recheck, error) {
+	var rc workflows.Recheck
+	workflow.GetSignalChannel(ctx, workflows.RescanSignal).Receive(ctx, &rc)
+	return rc, nil
+}
+
+// TestAPI_RescanAgainstTheDevServer: the rescan signals the scan
+// workflow with the caller and the request ID, deduplicates apart from
+// recheck, and answers 409 for a repository with no scan workflow
+// (IMPL-0007 6.9).
+func TestAPI_RescanAgainstTheDevServer(t *testing.T) {
+	st := seeded(t)
+	srv := temporaltest.Start(t)
+	const queue = "api-rescan"
+	w := worker.New(srv.Client, queue, worker.Options{})
+	w.RegisterWorkflowWithOptions(rescanWorkflow, workflow.RegisterOptions{Name: "rescan-stand-in"})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(w.Stop)
+	run, err := srv.Client.ExecuteWorkflow(t.Context(), client.StartWorkflowOptions{
+		ID: workflows.ScanWorkflowID(1), TaskQueue: queue,
+	}, "rescan-stand-in")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newSeededAPI(t, st, func(o *boopapi.Options) { o.Temporal = srv.Client })
+
+	resp := a.client.Post("/repositories/1/rescan", a.issuer.Mint(t, &oidctest.Token{Groups: []string{"platform"}, Name: "Bob"}))
+	if resp.Status != http.StatusAccepted {
+		t.Fatalf("rescan = %d: %s", resp.Status, resp.Body)
+	}
+	acc := decode[gen.RescanAccepted](t, resp)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	var got workflows.Recheck
+	if err := run.Get(ctx, &got); err != nil {
+		t.Fatalf("workflow: %v", err)
+	}
+	if got.Actor != "Bob" || got.RequestID != acc.RequestId || acc.Deduplicated {
+		t.Errorf("signal = %+v, accepted = %+v", got, acc)
+	}
+	if again := decode[gen.RescanAccepted](t, a.client.Post("/repositories/1/rescan", a.platform)); !again.Deduplicated {
+		t.Errorf("second rescan = %+v, want deduplicated", again)
+	}
+	// The recheck's dedupe is its own: no RepoWorkflow here, so 409.
+	if resp := a.client.Post("/repositories/1/recheck", a.platform); resp.Status != http.StatusConflict {
+		t.Errorf("recheck after a rescan = %d, want 409 from its own signal", resp.Status)
+	}
+	missing := a.client.Post("/repositories/2/rescan", a.platform)
+	if p := decode[gen.Problem](t, missing); missing.Status != http.StatusConflict || p.Type != "workflow_missing" {
+		t.Errorf("no scan workflow = %d %s, want 409 workflow_missing", missing.Status, p.Type)
+	}
+}

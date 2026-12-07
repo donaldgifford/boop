@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "gitleaks",
+          "version": "8.18.0",
+          "rules": [
+            {"id": "github-pat", "shortDescription": {"text": "GitHub Personal Access Token"}, "properties": {"tags": ["secret"]}},
+            {"id": "weak-crypto", "shortDescription": {"text": "Weak hash"}, "defaultConfiguration": {"level": "warning"}}
+          ]
+        }
+      },
+      "versionControlProvenance": [{"repositoryUri": "https://github.com/Acme/API.git", "revisionId": "0123456789abcdef"}],
+      "results": [
+        {
+          "ruleId": "github-pat",
+          "level": "error",
+          "message": {"text": "Secret found: ghp_boopFakeToken0123456789abcdefghijklm"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "prod.env"}, "region": {"startLine": 3, "endLine": 3}}}],
+          "partialFingerprints": {"commitSha/file/line": "abc123:prod.env:3"}
+        },
+        {
+          "ruleId": "weak-crypto",
+          "message": {"text": "md5 used here"},
+          "locations": [{"physicalLocation": {"artifactLocation": {"uri": "src/hash.go"}, "region": {"startLine": 10}}}]
+        }
+      ]
+    }
+  ]
+}

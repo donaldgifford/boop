@@ -129,7 +129,7 @@ func apiConfig(t *testing.T, roDSN, issuer string) string {
 		t.Fatal(err)
 	}
 	return exampleWith(t, func(s string) string {
-		s = strings.Replace(s, `secrets_dir = "/etc/boopd/secrets"`, `secrets_dir = "`+secrets+`"`, 1)
+		s = strings.Replace(withoutStore(s), `secrets_dir = "/etc/boopd/secrets"`, `secrets_dir = "`+secrets+`"`, 1)
 		return s + `
 store {
   ro_dsn_secret_ref {

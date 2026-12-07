@@ -57,12 +57,18 @@ const (
 	readyTimeout = 60 * time.Second
 )
 
-// The roles the operator creates (DESIGN-0004 § Database roles, OQ8).
+// The roles the operator creates (DESIGN-0004 § Database roles, OQ8;
+// DESIGN-0006 adds the two boopd-scan roles).
 const (
 	RoleOwner  = "boopd_owner"
 	RoleWorker = "boopd_worker"
 	RoleIngest = "boopd_ingest"
 	RoleRO     = "boopd_ro"
+
+	// RoleScan and RoleImport are boopd-scan's roles: the scan worker's
+	// and the importer's (DESIGN-0006 § Database roles).
+	RoleScan   = "boopd_scan"
+	RoleImport = "boopd_import"
 )
 
 // Server is a running Postgres container.
@@ -97,7 +103,7 @@ func WithImage(image string) Option {
 	return func(o *options) { o.image = image }
 }
 
-// WithoutRoles leaves the four roles uncreated and the database with
+// WithoutRoles leaves the six roles uncreated and the database with
 // the superuser, for tests of the setup that creates them.
 func WithoutRoles() Option {
 	return func(o *options) { o.roles = false }
@@ -281,7 +287,7 @@ func containerIP(ctx context.Context, id string) (string, error) {
 	return ip, nil
 }
 
-// createRoles creates the four roles with LOGIN and makes boopd_owner
+// createRoles creates the six roles with LOGIN and makes boopd_owner
 // the database's owner. None is a superuser or has CREATEROLE.
 func createRoles(ctx context.Context, dsn string) (err error) {
 	conn, err := pgx.Connect(ctx, dsn)
@@ -294,7 +300,7 @@ func createRoles(ctx context.Context, dsn string) (err error) {
 		}
 	}()
 
-	for _, role := range []string{RoleOwner, RoleWorker, RoleIngest, RoleRO} {
+	for _, role := range []string{RoleOwner, RoleWorker, RoleIngest, RoleRO, RoleScan, RoleImport} {
 		ident := pgx.Identifier{role}.Sanitize()
 		if _, err := conn.Exec(ctx, fmt.Sprintf("CREATE ROLE %s LOGIN PASSWORD '%s'", ident, role)); err != nil {
 			return fmt.Errorf("create role %s: %w", role, err)

@@ -53,14 +53,20 @@ func (h *storeHarness) apiClient(ctx context.Context, t *testing.T) *apiClient {
 // the way the BFF does, and returns the API access token.
 func (c *apiClient) token(ctx context.Context, t *testing.T, who string) string {
 	t.Helper()
-	if tok, ok := c.tokens[who]; ok {
+	return c.tokenFor(ctx, t, who, apiAudience)
+}
+
+// tokenFor is token with the access token also for audience.
+func (c *apiClient) tokenFor(ctx context.Context, t *testing.T, who, audience string) string {
+	t.Helper()
+	if tok, ok := c.tokens[who+" "+audience]; ok {
 		return tok
 	}
 	const redirect = "https://boop.example.com/auth/callback"
 	verifier := strings.Repeat("v", 43)
 	sum := sha256.Sum256([]byte(verifier))
 	q := url.Values{
-		"redirect_uri": {redirect}, "state": {"s"}, "nonce": {"n"}, "audience": {apiAudience},
+		"redirect_uri": {redirect}, "state": {"s"}, "nonce": {"n"}, "audience": {audience},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.issuer+"/authorize?"+q.Encode(), http.NoBody)
@@ -97,7 +103,7 @@ func (c *apiClient) token(ctx context.Context, t *testing.T, who string) string 
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil || body.AccessToken == "" {
 		t.Fatalf("token response %d: %v", res.StatusCode, err)
 	}
-	c.tokens[who] = body.AccessToken
+	c.tokens[who+" "+audience] = body.AccessToken
 	return body.AccessToken
 }
 

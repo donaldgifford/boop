@@ -67,6 +67,19 @@ type PullRequest struct {
 	MergedAt  *time.Time `json:"merged_at,omitempty"`
 	ClosedAt  *time.Time `json:"closed_at,omitempty"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	// Additions, Deletions and ChangedFiles are the diff's size, from
+	// the webhook and the reconcile (DESIGN-0011 § Signals); nil when
+	// the event did not carry them.
+	Additions    *int `json:"additions,omitempty"`
+	Deletions    *int `json:"deletions,omitempty"`
+	ChangedFiles *int `json:"changed_files,omitempty"`
+	// Checks is the head commit's combined check conclusion, from the
+	// reconcile only (DESIGN-0011 OQ3): success, failure, pending or
+	// none; empty when the event did not read it.
+	Checks string `json:"checks,omitempty"`
+	// Author is the bot login that opened the pull request, so a push
+	// by anyone else is a human's (DESIGN-0011 § Measuring it).
+	Author string `json:"author,omitempty"`
 }
 
 // PR states.
@@ -159,6 +172,16 @@ type BranchUpdate struct {
 	UpdateType  string `json:"update_type,omitempty"`
 	FromVersion string `json:"from_version"`
 	ToVersion   string `json:"to_version"`
+	// CurrentValue and NewValue are the report's currentValue and
+	// newValue: what the file says before and after. Events from before
+	// them carry neither.
+	CurrentValue string `json:"current_value,omitempty"`
+	NewValue     string `json:"new_value,omitempty"`
+	// CurrentDigest and NewDigest are the report's currentDigest and
+	// newDigest: an image's digest where the file pins one or the
+	// result will be pinned (INV-0006).
+	CurrentDigest string `json:"current_digest,omitempty"`
+	NewDigest     string `json:"new_digest,omitempty"`
 }
 
 // Dependency is one dependency the run's report found.
@@ -170,6 +193,9 @@ type Dependency struct {
 	Datasource     string `json:"datasource"`
 	CurrentValue   string `json:"current_value,omitempty"`
 	CurrentVersion string `json:"current_version,omitempty"`
+	// DepType is Renovate's depType: a kustomize HelmChart entry is not
+	// an image (DESIGN-0012 § From an update to two digests).
+	DepType string `json:"dep_type,omitempty"`
 }
 
 // Run outcomes, as workflows.Outcome names them. Failed and TimedOut

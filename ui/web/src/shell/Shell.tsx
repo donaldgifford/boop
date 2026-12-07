@@ -13,11 +13,11 @@ import { Link, Outlet, useLocation, useMatchRoute } from "@tanstack/react-router
 import { Fragment, useRef, useState } from "react";
 
 import type { Schemas } from "../api/client";
-import { useMe, useUIConfig } from "../api/queries";
+import { useCapabilities, useMe, useUIConfig } from "../api/queries";
 import { CommandPalette, useCommandShortcut } from "./CommandPalette";
 import { APPS } from "./config";
 import { NoAccess } from "./errors";
-import { crumbsFor, GROUP_LABELS, NAV, navGroups } from "./nav";
+import { crumbsFor, GROUP_LABELS, navFor, navGroups } from "./nav";
 
 // Shell is the frame, composed from the design system's parts: a
 // full-height sidebar that collapses to an icon rail, and a top bar over
@@ -66,13 +66,14 @@ function Frame({ me }: { me: Schemas["Me"] }) {
 function AppSidebar({ me }: { me: Schemas["Me"] }) {
   const matchRoute = useMatchRoute();
   const links = useUIConfig().data?.links ?? [];
+  const nav = navFor(useCapabilities(), me.operator);
   const { isMobile, setOpenMobile } = useSidebar();
   const chosen = () => {
     if (isMobile) setOpenMobile(false);
   };
   return (
     <ShellSidebar label="Primary" header={<AppSwitcher apps={APPS} current="boop" home={<Link to="/" onClick={chosen} />} />} footer={<AccountMenu me={me} />}>
-      {navGroups(NAV).map(([group, items]) => (
+      {navGroups(nav).map(([group, items]) => (
         <ShellSidebarGroup key={group} label={GROUP_LABELS[group]}>
           {items.map((n) => (
             <SidebarMenuItem key={n.to}>

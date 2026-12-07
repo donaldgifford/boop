@@ -95,6 +95,14 @@ store { … } # optional: the Postgres product store (DESIGN-0004)
 
 api { … } # optional: the API role's authentication and authorisation
 
+security { … } # optional: findings and SBOMs (ADR-0010); off by default
+
+scans { … } # optional: boopd-scan's scan Jobs (DESIGN-0007); needs security
+
+runner "syft" { … } # zero or more: the scanners; need security
+
+source "osv" { … } # zero or more: where imported findings and SBOMs come from; need security
+
 app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for it
 ```
 
@@ -113,7 +121,16 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `sandbox` | block | none | The sandboxed tier: where runs of repository code execute (DESIGN-0005). |
 | `ingest` | block | defaults | Webhook ingest's path and the timings webhook events run by. |
 | `store` | block | disabled | The Postgres product store and the DSN each role reads (DESIGN-0004). |
+| `api` | block | defaults | The API role's authentication and authorisation (DESIGN-0004). |
+| `security` | block | off | Findings, SBOMs and the features built on them (ADR-0010, DESIGN-0006). |
+| `scans` | block | none | Where scan Jobs run and which repositories are scanned (DESIGN-0007). |
+| `runner` | block, labelled | none | A scanner: `syft`, `trivy` or `grype`. |
+| `source` | block, labelled | none | An import source: findings and SBOMs from outside boopd (DESIGN-0008). |
 | `app` | block, labelled | at least one | A GitHub App whose installations are discovered. |
+| `security_policy` | block, labelled | none | A security policy: which updates become pull requests (DESIGN-0010). |
+| `policy_rule` | block | none | Selects a `security_policy` by owner and repository. |
+| `default_security_policy` | string | none | The policy for a repository no `policy_rule` matches. |
+| `assessment` | block | off | Update assessment: each proposed update's signals and outcome (DESIGN-0011). |
 
 ## renovate
 
@@ -205,9 +222,14 @@ Merged in this order, later entries winning:
 2. The run's profile `renovate` block, after inheritance.
 3. `renovate.dry_run`, if set.
 4. `renovate.shared_preset`, prepended to `extends`.
+5. With `security.annotate` on, the package rules generated from the
+   repository's update effects, appended to `packageRules` (see
+   [security](#security)). Never in `force`.
 
 The repository's own config file then applies on top, as Renovate always
-does.
+does, so its own package rules still apply beside the generated ones.
+With annotations off, or no effect to annotate, the config is exactly
+what the first four make.
 
 ## runs
 
@@ -379,6 +401,8 @@ The label names the App in logs, metrics and the discovery Schedule
 | `discovery` | block | defaults | How repositories are found. |
 | `budget` | block | defaults | How runs are admitted against the installation's rate limits. |
 | `webhook` | block | none | The App delivers webhooks to `boopd ingest` (DESIGN-0003). Without it, ingest rejects the App's deliveries and no delivery audit runs for it. |
+| `role` | string | `renovate` | `renovate`: the `boopd` worker runs Renovate with it. `scan`: a read-only App `boopd-scan` discovers and scans with (DESIGN-0007 § The scan App); it needs `security` on and a `scans` block. Each binary reads only its own role's keys. Any number of Apps of either role. |
+| `permissions` | map of strings | `{contents = "read", metadata = "read"}` | For `role = "scan"` only: what its installation tokens ask for. Every value must be `read`; a scan App never asks for write access. Add `vulnerability_alerts = "read"` (GitHub's name for "Dependabot alerts: read") for a `github-dependabot` source. |
 
 ### private_key_secret_ref
 
@@ -479,11 +503,35 @@ store {
     name = "boopd-store"
     key  = "ro-dsn"
   }
+  scan_dsn_secret_ref {  # boopd-scan worker
+    name = "boopd-store"
+    key  = "scan-dsn"
+  }
+  import_dsn_secret_ref {  # boopd-scan import-api
+    name = "boopd-store"
+    key  = "import-dsn"
+  }
 
   retention {
     events            = "9600h" # 400 days
     delivery_payloads = "720h"  # 30 days
     offboarded        = "2160h" # 90 days
+    findings_resolved = "9600h" # 400 days
+    scans             = "9600h" # 400 days
+    sbom_objects      = "2160h" # 90 days
+    scan_objects      = "2160h" # 90 days
+  }
+
+  artifacts {
+    endpoint = "https://garage.example.internal"
+    bucket   = "boopd-artifacts"
+    region   = "garage"
+    credentials_secret_ref {
+      name = "boopd-artifacts"
+    }
+    path_style        = true
+    request_checksum  = "when_required"
+    response_checksum = "when_required"
   }
 }
 ```
@@ -495,7 +543,10 @@ store {
 | `dsn_secret_ref` | block | none | The worker's DSN, as `boopd_worker`. Required when `enabled`. |
 | `ingest_dsn_secret_ref` | block | none | Ingest's DSN, as `boopd_ingest`. |
 | `ro_dsn_secret_ref` | block | none | The API's read-only DSN, as `boopd_ro`. |
+| `scan_dsn_secret_ref` | block | none | `boopd-scan`'s DSN, as `boopd_scan`. Required by `boopd-scan worker` when it has a scan App. |
+| `import_dsn_secret_ref` | block | none | The push API's DSN, as `boopd_import`, which may only append `import.received` and count a source's recent imports. Required by `boopd-scan import-api`. |
 | `retention` | block | see below | How long the store keeps what. |
+| `artifacts` | block | none | The object store for SBOMs, raw scanner output and imported documents (DESIGN-0006). `boopd-scan` writes it; `boopd api` reads SBOMs from it for downloads. |
 
 Each ref is a `name` and `key` like the App's `private_key_secret_ref`.
 Each role reads only its own DSN; one that needs a DSN the file does not
@@ -508,10 +559,47 @@ name stops at start.
 | `events` | duration | `9600h` (400 days) | How long events and runs are kept. Events are dropped a month partition at a time. |
 | `delivery_payloads` | duration | `720h` (30 days) | How long a delivery's decoded payload subset is kept. The delivery row and its events stay. |
 | `offboarded` | duration | `2160h` (90 days) | How long an offboarded repository's projections stay after `repo.offboarded`. |
+| `findings_resolved` | duration | `9600h` (400 days) | How long a resolved finding stays after `resolved_at`. Open findings stay until resolved. |
+| `scans` | duration | `9600h` (400 days) | How long a `scans` row stays. |
+| `sbom_objects` | duration | `2160h` (90 days) | How long an SBOM object stays once it is no longer the current one for its repository and source. The current one always stays. |
+| `scan_objects` | duration | `2160h` (90 days) | How long raw scanner output stays in the object store. |
 
 With `enabled`, the worker starts a daily `store-maintenance` Schedule
 that applies these rules. It also keeps the `events` partitions two
 months ahead. A duration of `0` keeps everything for that rule.
+
+### artifacts
+
+One S3-compatible bucket for raw artifacts (DESIGN-0006 § Object
+storage): SBOMs under `sbom/`, raw scanner output under `scan/` and
+imported documents under `import/`. Objects are immutable, and each
+carries its SHA-256, checked on every read.
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `bucket` | string | required | The bucket. |
+| `endpoint` | string | AWS S3 | The store's `http` or `https` URL. |
+| `region` | string | `us-east-1` | The region the client signs for. Garage's is its `s3_region`, `garage` by default. |
+| `credentials_secret_ref` | block | the SDK's chain | A Secret `name` holding the access key pair under the keys `access_key_id` and `secret_access_key`. Without it the AWS SDK's default chain is used (environment, IRSA, instance role). |
+| `path_style` | bool | `false` | Path-style addressing (`<endpoint>/<bucket>/<key>`). `false` is the SDK's default, virtual-hosted (`<bucket>.<endpoint>/<key>`). |
+| `request_checksum` | string | SDK default | `when_supported` or `when_required`: when the client adds a checksum to an upload. Unset is the SDK's default, `when_supported`. |
+| `response_checksum` | string | SDK default | `when_supported` or `when_required`: when the client validates a download's checksum. Unset is the SDK's default, `when_supported`. |
+
+The client sets only what the block sets; everything else is the AWS
+SDK's default, which is right for AWS S3. Other stores need some of the
+three client settings:
+
+| Store | `path_style` | `request_checksum` | `response_checksum` |
+| - | - | - | - |
+| AWS S3 | unset | unset | unset |
+| Garage | `true` | `when_required` | `when_required` |
+| Backblaze B2 | unset | `when_required` | `when_required` |
+
+Garage serves buckets by path, so virtual-hosted requests fail; an
+integration test runs the SDK's defaults against Garage and expects
+them to fail. Since its 2025-01-15 release the SDK adds CRC32 checksums
+to uploads by default, which Garage and B2 do not accept on every
+request, so both modes are `when_required` there.
 
 ## api
 
@@ -547,14 +635,577 @@ api {
 | `name_claim` | string | `preferred_username` | The claim `/me` shows as the caller's name; the subject when absent. |
 | `groups_claim` | string | `groups` | The claim holding the caller's groups, matched against the authz file. |
 
+## security
+
+The `security` block turns on the security data (ADR-0010): findings,
+advisories, components and SBOMs (DESIGN-0006), and the features later
+designs build on them. It is off by default, behind the chart's
+`security.enabled`. An enabled block needs an enabled `store` with an
+`artifacts` block, since findings are recorded in the store and SBOMs
+kept in the bucket. [scanning.md](scanning.md) walks through turning it
+on, and [policy.md](policy.md) through security policies.
+
+```hcl
+security {
+  enabled = true
+
+  effects {
+    enabled   = true
+    max_rules = 100
+  }
+
+  annotate {
+    private = "full"
+    public  = "labels"
+    label   = "security"
+  }
+
+  images {
+    enabled = true
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. `/api/v1/capabilities` reports `findings` on only with it. |
+| `effects` | block | off | Which findings each proposed update fixes (DESIGN-0009). |
+| `annotate` | block | off | What the pull request says about it. |
+| `images` | block | off | What each image update fixes inside the image (DESIGN-0012). |
+
+`/api/v1/capabilities` reports each feature on only when the
+configuration that runs it is present: `findings` with this block on;
+`scans` with it, an App of role `scan`, the `scans` block and a tree
+runner; `imports` with it and a `source` block; `effects` with scans
+and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
+updates' purls against that runner's database, and the boopd worker
+asks for a pass after a run that changed them); `images` with
+`effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
+scans and matches the images the updates name); `policy` with
+`effects` and a `security_policy` in mode `prioritize` or `gate`
+(DESIGN-0010); `assessment` with scans and the top-level `assessment`
+block on (DESIGN-0011, below).
+
+The effect cache in `purl_matches` is pruned by the `effects`
+maintenance rule a day after its database is superseded, and the
+per-repository effect history after `store.retention.scans`. An image
+no update refers to goes `images.retention` after it was last referred
+to, with its matches and SBOM; an image's matches at an older database
+go a day after a newer one.
+
+### effects
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Runs the effect pass: each proposed update's purls matched by the match runner, its fixes and introductions, and the bucket of every open finding, in the API and UI. Needs `security` on, a `scans` block and a runner of phase `match`. |
+| `max_rules` | number | `100` | The most package rules one run is sent, 1 to 500. The most severe are kept: a known-exploited fix first, then by severity. A cap that drops rules is logged and recorded as `effects.capped`. |
+
+### annotate
+
+With an `annotate` block, the `boopd` worker sends each run a Renovate
+package rule per proposed update that fixes something, in the run's
+global config (`RENOVATE_CONFIG`), never in `force`: there it would
+replace the repository's own rules (INV-0007). Renovate adds the labels
+and the note to the update's pull request, or to the one it opens; a
+rule that is no longer generated takes its labels and note with it. A
+rule matches its update by package name, current version and new value,
+or for a digest or pin update by current value and update type, and by
+file name only to tell one package at one version in two files apart.
+A new critical or known-exploited fix asks the repository's next run
+sooner. Needs `effects` on.
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `private` | string | `full` | For private and internal repositories: `off`, `labels` or `full`. |
+| `public` | string | `labels` | For public repositories, and for one whose visibility GitHub did not give. |
+| `label` | string | `security` | The generic label, up to 41 characters with no comma. |
+
+`labels` adds the generic label alone: no severity, no advisory
+identifier, no note. `full` adds `<label>:<severity>` for the highest
+severity fixed and a note naming the advisories (up to ten) and which
+are known to be exploited. `off` sends no rule. Without the block both
+are `off` and the run's config is unchanged.
+
+An image update's rule (`images` on) adds the generic label and no
+severity label, under either disclosure; `full` adds a note with the
+counts: "this image update removes 3 critical and 12 high known
+vulnerabilities from the image (14 in the base image); 143 remain".
+Image effects never ask for a sooner run.
+
+### images
+
+`security.images` computes the effect of every update of Renovate's
+`docker` datasource (DESIGN-0012): `boopd-scan` resolves both sides to
+a platform digest, makes an SBOM of each image once for the fleet in an
+image Job (a `fetch` step pulls it to an OCI layout, Syft reads that
+with no network and no credential), matches both with the match runner
+and counts the difference by advisory and component. Needs `effects`
+on.
+
+```hcl
+images {
+  enabled        = true
+  platforms      = ["linux/amd64"]
+  max_image_size = "4Gi"
+  max_concurrent = 2
+  tag_ttl        = "24h"
+  retention      = "720h"
+
+  allow = [
+    "docker.io", "ghcr.io", "quay.io", "gcr.io",
+    "registry.k8s.io", "mcr.microsoft.com", "public.ecr.aws",
+  ]
+
+  registry "registry.example.internal" {
+    credentials_secret_ref {
+      name = "boopd-image-pull"
+      key  = "registry.example.internal"
+    }
+  }
+
+  # A public host: a credential, a mirror, or both.
+  registry "docker.io" {
+    mirror = "registry.example.internal/dockerhub"
+    credentials_secret_ref {
+      name = "boopd-image-pull"
+      key  = "docker.io"
+    }
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Image effects. Off, every image update's effect is `unknown` as before. |
+| `platforms` | list of strings | `["linux/amd64"]` | `os/arch` platforms each image is resolved and scanned for; the effect is the first one's. |
+| `max_image_size` | string | `4Gi` | The compressed size cap. A larger image is `unknown`, reason `too-large`, and is never pulled; the image Job's ephemeral storage is limited from it. |
+| `max_concurrent` | number | `2` | Image Jobs at once; each also takes a `capacity/scans` lease. |
+| `tag_ttl` | duration | `24h` | How long a tag's resolution is kept before it is asked again; a failed scan is retried after it too. |
+| `retention` | duration | `720h` | How long an image, its SBOM and its matches are kept after no update refers to it. |
+| `allow` | list of strings | the seven public registries above | Registry hosts `boopd-scan` may fetch from. A `registry` block's host is allowed too. Anything else is `unknown`, reason `registry-denied`, with no connection attempted. |
+| `registry` | block | none | A host's pull credential, a `mirror` fetched from in its place, or both. Labelled with the host. |
+
+In a `registry` block:
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `mirror` | string | none | `host[/path]` of a pull-through cache, fetched from in place of the host. |
+| `credentials_secret_ref` | block | none | `name` and `key` of a Secret holding the pull credential: `username:password`, or a Docker config JSON whose `auths` name the host. Mounted in the scan worker, which resolves tags, and in the image Job's `fetch` container only. |
+
+`boopd config validate` rejects a host or mirror that is an IP address
+or a cluster-local name (`.svc`, `.cluster.local`, `.local`), and a
+platform that is not `os/arch`. It warns when `docker.io` is allowed
+with neither a credential nor a mirror: one pass over a small estate
+ran out of anonymous Docker Hub pulls (INV-0006).
+
+### Security policy
+
+A policy decides which proposed updates become pull requests
+(DESIGN-0010). Policies are top-level `security_policy` blocks;
+`policy_rule` blocks select one by owner and repository, and
+`default_security_policy` names the one for every other repository.
+A repository no rule matches and no default names has no policy, which
+is mode `off`. The blocks sit at the top level of the file but need
+`security.effects` on, since a policy reads what the effect pass
+computes.
+
+```hcl
+security_policy "default" {
+  mode = "prioritize"
+}
+
+security_policy "gated" {
+  mode             = "gate"
+  slots            = 5
+  reserved_routine = 1
+  overflow         = 2
+  min_tier         = "high"
+}
+
+policy_rule {
+  owners = ["donaldgifford"]
+  repos  = ["donaldgifford/boop"]
+  policy = "gated"
+}
+
+default_security_policy = "default"
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `mode` | string | `off` | `off`, `annotate`, `prioritize` or `gate`. |
+| `slots` | number | `5` | Gate mode: the open pull requests the policy plans for, 1 to 100. |
+| `reserved_routine` | number | `1` | Slots kept for routine updates; below `slots`. |
+| `overflow` | number | `2` | How far `kev` and `critical` fixes may go past `slots`, 0 to 100. |
+| `min_tier` | string | `low` | The lowest tier released as security: `low`, `medium`, `high`, `critical` or `kev`. Below it a fix competes as routine. |
+| `epss_promote` | number | `0.5` | An update fixing an advisory with an EPSS score at or above this is promoted one tier; `0` turns promotion off. |
+| `introduces_demote` | bool | `true` | An update that would introduce a finding at or above the tier it fixes is held for a person instead of released. |
+| `renovate_alerts` | string | `keep`, `disable` in `gate` | `keep` leaves Renovate's `vulnerabilityAlerts` and `osvVulnerabilityAlerts` as the repository set them and counts their pull requests against the slots; `disable` forces both off. |
+| `max_findings_age` | duration | `168h` | A repository with no successful scan or import this recent runs as `annotate`. |
+| `max_db_age` | duration | `72h` | A repository whose effects were not computed against a database this recent runs as `annotate`. |
+
+`policy_rule` takes `owners` (account logins), `repos` (`owner/name`,
+with `*`, `?` and `[ ]` as a glob) and `policy`, the name of a declared
+`security_policy`. A repository matches a rule when it matches every
+list the rule sets; the most specific match wins: an exact repository,
+then a glob, then an owner alone, and the first rule in the file on a
+tie. `boopd config validate` refuses `reserved_routine` at or above
+`slots`, an unknown tier, mode or alert setting, two policies with one
+name, a rule with neither list, and a rule or default that names a
+missing policy.
+
+**What a run gets.** Each run's `PlanRun` resolves the repository's
+policy and records the plan as `policy.planned`. Under `gate` the run's
+global config gains `dependencyDashboardApproval: true` and, for every
+upgrade of each released branch, a package rule with
+`dependencyDashboardApproval: false` and the tier's `prPriority`; only
+`prConcurrentLimit` (`slots` plus `overflow`) and, with
+`renovate_alerts = "disable"`, `vulnerabilityAlerts` and
+`osvVulnerabilityAlerts` go in `force`, so the repository's own package
+rules still apply and its own `prConcurrentLimit` cannot block a
+release (INV-0007). `prioritize` sends `prPriority` rules only. The
+release rules come before the annotation rules and share
+`security.effects.max_rules` with them.
+
+**Not enforced.** A repository whose own config sets
+`dependencyDashboardApproval`, at the top level or in a package rule,
+would escape the gate, since its config applies after the global one.
+Discovery and the config check report it, and the run takes the policy
+as `prioritize`, recorded as `not_enforced` (`top-level` or
+`package-rule`) and counted in `boopd_policy_not_enforced_total`.
+
+**Failing open.** The run falls back to `annotate`, with no gate, no
+forced option and no policy rule, and the reason recorded and counted
+in `boopd_policy_fallback_total{policy,reason}`, when the store is
+unreachable (`store-unreachable`), no scan or import succeeded within
+`max_findings_age` (`findings-stale`), the effects were not computed
+against a database within `max_db_age` (`db-stale`), or the release
+rules alone would exceed `max_rules` (`rule-cap`).
+
+**Metrics.** `boopd_policy_releases_total{policy,tier}` (branches newly
+released), `boopd_policy_held_updates{policy,tier}` and
+`boopd_policy_slots_in_use{policy}` (per gate plan),
+`boopd_policy_unplanned_total{policy}` (pull requests opened since a
+gate plan that nothing released), and
+`boopd_policy_finding_to_pr_seconds{tier,stage}` (from the oldest open
+finding a branch fixes to its pull request `opened` or `merged`).
+
+### Assessment
+
+Update assessment (DESIGN-0011) records, for each pull request boopd
+opened, the signals a reviewer weighs and, once it is decided, what
+became of it. The block sits at the top level of the file but needs
+`security` on and boopd-scan running (an App of role `scan`, the
+`scans` block and a tree runner), since `AssessWorkflow` runs on the
+`boopd-scan` queue and reads only the store. GitHub is not asked, and
+without a classifier (below) nothing leaves the cluster.
+
+```hcl
+assessment {
+  enabled = true
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Runs `AssessWorkflow` on boopd-scan and adds the assessment to the API's pull requests and updates. |
+
+**Signals.** For each open pull request: the update type, the version
+distance (majors, minors and patches between the versions, per
+ecosystem's versioning), the size (additions, deletions and changed
+files, from the webhook and the reconcile), the diff shape
+(`lockfile-only`, `manifest-only`, `manifest-and-lockfile`, `other` or
+`unknown`), CI (the head commit's combined check state, read by the
+reconcile), the fleet (how many other repositories merged, reverted
+or closed the same update, and how long it has been open elsewhere)
+and, with `security.effects` on, the findings it fixes and introduces.
+
+**Outcomes.** A merged pull request is `clean`, or `fixed-up` when a
+person pushed to its branch; `reverted` when a run within 14 days of
+the merge found the dependency back at the old version or proposed
+the update again; a closed one, or one open for 60 days, is
+`abandoned`. An outcome within its 14-day window, and an open
+pull request's `abandoned`, are provisional until decided.
+
+`AssessWorkflow` passes over a repository's pull requests a minute
+after a delivery or reconcile names it, and over every one every six
+hours.
+
+### Classifier
+
+A classifier reads an open pull request's release notes with a model
+and answers in a closed shape: `breaking_risk` (`low`, `medium`,
+`high`, `unknown`), `confidence`, up to three `breaking_changes` and
+`requires_action` statements of up to 200 characters, and
+`notes_quality` (DESIGN-0011 § Classification, IMPL-0007 Phase 17).
+The answer is shown beside the signals, labelled as model output, and
+nothing acts on it. The settings sit in the `assessment` block; with
+`use_public`, `use_private` and `shadow` all empty, the default, no
+classifier runs and nothing is sent anywhere.
+
+```hcl
+assessment {
+  enabled = true
+
+  use_public        = "jev"
+  use_private       = "jev"
+  shadow            = ["haiku"]
+  public_registries = ["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]
+  max_per_day       = 500
+  max_input_bytes   = 16384
+
+  classifier "jev" {
+    provider = "openai-compatible"
+    model    = "jev"
+    use      = ["in-cluster", "hosted"]
+
+    endpoint "in-cluster" {
+      url   = "http://jev.models.svc.cluster.local:8080/v1"
+      local = true
+    }
+
+    endpoint "hosted" {
+      url   = "https://jev.example/v1"
+      model = "jev-hosted"
+
+      api_key_secret_ref {
+        name = "boopd-classifiers"
+        key  = "jev"
+      }
+    }
+  }
+
+  classifier "haiku" {
+    provider = "anthropic"
+    model    = "claude-haiku-5-5"
+
+    api_key_secret_ref {
+      name = "boopd-classifiers"
+      key  = "anthropic"
+    }
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `use_public` | string | `""` | The classifier shown for a public package. Empty classifies none. |
+| `use_private` | string | `""` | The classifier shown for any other package. It must have an endpoint with `local = true`; only those are tried for it. |
+| `shadow` | list(string) | `[]` | Classifiers run beside the shown one, stored and reported by the eval, never shown. A classifier cannot be shown and in shadow. A shadow classifier with no local endpoint is not asked about private packages. |
+| `public_registries` | list(string) | `["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]` | The purl types a package may be public in. A package is public only when its type is listed, its purl names no `repository_url`, and its namespace is not one of the fleet's owners (`github.com/<owner>/...` in Go, `@<owner>/...` in npm). Empty warns: every package is private. |
+| `max_per_day` | number | `500` | Calls each classifier may make in a UTC day, 1 to 100000. The cap holds across workers; a call that reaches no endpoint is given back. When it is spent, updates are assessed with signals only and marked skipped (budget). |
+| `max_input_bytes` | number | `16384` | The largest prompt sent, 4096 to 262144. Release notes are cut, on a character boundary, to fit. |
+
+Each `classifier` block, by name:
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `provider` | string | required | `openai-compatible` (`POST {url}/chat/completions`, a strict JSON schema response format) or `anthropic` (the Messages API, `POST {url}/v1/messages`, a JSON schema output format). |
+| `model` | string | required | The model asked for; an endpoint's `model` overrides it. |
+| `url` | string | none; `https://api.anthropic.com` for `anthropic` | Shorthand for one endpoint named after the classifier. Not with `endpoint` blocks. |
+| `local` | bool | `false` | The shorthand endpoint's `local`. |
+| `api_key_secret_ref` | block | none | The shorthand endpoint's key: `name` and `key` of a Secret, mounted at `<secrets_dir>/<name>/<key>`. Sent as a bearer token (`openai-compatible`) or `x-api-key` (`anthropic`). |
+| `endpoint` | block | none | One place the model is served, by name: `url` (required), `model`, `local`, `api_key_secret_ref`. |
+| `use` | list(string) | every `endpoint` in file order | The order endpoints are tried in. |
+
+An endpoint's `url` is `http` or `https` with a host and a path, no
+user, query or fragment, and `https` unless it is `local`, since the
+key and the notes cross the network. `local = true` says the endpoint
+runs where the package names may go: in the cluster or on the
+operator's own network.
+
+**Endpoint order.** The endpoints are tried in `use` order, each with
+a 60 s timeout. The next is tried after a connection failure, a
+timeout, a `429` or a `5xx`; any other status, or an answer outside
+the schema, ends the attempt. An answer is parsed strictly: unknown
+or missing fields, values outside the enums, a confidence outside 0 to
+1, more than three statements, a statement over 200 characters or with
+control or invisible characters, and anything after the JSON all
+discard it, recorded as `failed`. Redirects are not followed.
+
+**What the model is given.** The package's purl without its version,
+the two versions, the update type and the release notes section of
+the pull request body, as one JSON object the prompt says is data. It
+is never given the repository, the branch, the pull request or its
+author. The prompt is a versioned file in the image
+(`internal/classify/prompts`); its version is part of the cache key, so
+a classification is made once per update, classifier and prompt
+version, fleet-wide, whichever endpoint answered.
+
+**Where it runs.** `ClassifyUpdate`, an activity on boopd-scan, is the
+only code with egress to a model; only the scan worker mounts the
+keys. `AssessWorkflow` holds the pass's requests, orders them by
+findings fixed and then by repositories affected, and asks in batches
+of ten. The API shows the shown classifier's answer, with any conflict
+with the signals (`low` on a major update, `high` on a lockfile-only
+patch); `GET /assessments/eval` reports every classifier, shadow ones
+included, against the `update_type` baseline, to operators.
+
+In the chart these are `boopd.assessment.classifiers`, `usePublic`,
+`usePrivate`, `shadow`, `publicRegistries`, `maxPerDay` and
+`maxInputBytes`; `security.networkPolicy.worker` renders the scan
+worker's egress policy, with a rule for each endpoint's host.
+
+## scans
+
+The `scans` block configures `boopd-scan`'s scan Jobs and which
+repositories its scan Apps scan (DESIGN-0007). It needs `security` on.
+Every repository a scan App is installed on is scanned unless it is
+archived, a fork (without `include_forks`) or excluded.
+
+```hcl
+scans {
+  namespace       = "boopd"
+  max_concurrent  = 10
+  cadence         = "168h"
+  pending_timeout = "5m"
+  max_tarball     = "2Gi"
+  include_forks   = false
+
+  exclude {
+    owners = []
+    repos  = ["donaldgifford/large-fixtures"]
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `namespace` | string | required | Where scan Jobs run; a DNS label. |
+| `max_concurrent` | number | `10` | Scan Jobs at once across installations: a second cap in `CapacityWorkflow` (`capacity/scans`, on the `boopd-scan` queue), separate from `runs.max_concurrent`. At least 1. |
+| `cadence` | duration | `168h` | How long a repository goes without a scan when nothing is pushed, so a new scanner version is picked up. |
+| `pending_timeout` | duration | `5m` | How long a scan Job's pod may stay unscheduled. |
+| `settle` | duration | `60s` | How long a push waits for more before the scan starts (DESIGN-0003). |
+| `min_interval` | duration | `15m` | The least time between two scans of one repository. |
+| `max_tarball` | quantity | `2Gi` | The repository tarball's size cap; a larger one is skipped as `too-large`. |
+| `include_forks` | bool | `false` | Scans forks too. |
+| `exclude` | block | none | `owners` and `repos` (`owner/name`) never scanned, case-insensitive. |
+
+## runner
+
+A `runner` block, labelled with the runner's name, turns a scanner on
+(DESIGN-0007 § Runner interface). `boopd-scan` knows `syft` and `trivy`
+(phase `tree`, run in the scan Job over the repository) and `grype`
+(phase `match`, run over stored SBOMs). Each needs `security` on.
+
+```hcl
+runner "syft" {
+  image  = "ghcr.io/anchore/syft:v1.57.2@sha256:…"
+  format = "cyclonedx-json"
+}
+
+runner "trivy" {
+  image    = "ghcr.io/donaldgifford/boop-trivy:<version>@sha256:…"
+  scanners = ["misconfig", "secret", "license"]
+}
+
+runner "grype" {
+  image = "ghcr.io/anchore/grype:v0.122.1@sha256:…"
+
+  db {
+    check_every = "1h"
+    max_age     = "48h"
+    volume_size = "5Gi"
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `image` | string | required | The scanner image, pinned by digest. |
+| `phase` | string | the runner's | `tree` or `match`; it must be the runner's own. |
+| `format` | string | `cyclonedx-json` for syft | The SBOM format a tree runner writes. |
+| `scanners` | list of strings | `misconfig`, `secret`, `license` for trivy | For trivy: which of its scanners run. It runs offline, so use `boop-trivy` (Trivy with its checks bundle baked in); a secret's matched text is stripped before upload and never stored. |
+| `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`5Gi`, its volume). Not allowed on a tree runner. |
+
+## source
+
+A `source` block, labelled with the source's name, names where outside
+findings and SBOMs come from (DESIGN-0008): the adapter that reads them
+and how they arrive. The name is written on every finding, component
+and SBOM the source records, so it comes from this file and never from
+a document. `boopd-scan` is the only binary that reads sources; each
+has a Temporal Schedule (`import/<name>`) on the `boopd-scan` queue that
+pulls, for a pull source, and checks the source for stale findings.
+Each needs `security` on.
+
+```hcl
+source "osv" {
+  adapter = "osv"
+  mode    = "pull"
+  every   = "6h"
+}
+
+source "ci-grype" {
+  adapter     = "cyclonedx"
+  mode        = "push"
+  stale_after = "336h"
+
+  writer {
+    issuer   = "https://token.actions.githubusercontent.com"
+    audience = "boopd"
+    claim    = "repository_owner"
+    owners   = ["acme"]
+    formats  = ["cyclonedx", "sarif"]
+  }
+
+  limits {
+    max_document   = "20Mi"
+    max_components = 20000
+    max_findings   = 5000
+    per_hour       = 600
+  }
+}
+
+source "dependabot" {
+  adapter = "github-dependabot"
+  mode    = "pull"
+  app     = "boop-scan"
+  every   = "6h"
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `adapter` | string | required | The document reader: `cyclonedx`, `spdx`, `sarif`, `boopd` (the native format), `osv` or `github-dependabot`. Only `osv` and `github-dependabot` can pull. |
+| `mode` | string | required | `pull` (boopd-scan polls the adapter's API on the Schedule) or `push` (a pipeline posts documents to the push API, `boopd-scan import-api`, or runs `boopd-scan import`). `drop` is designed and not built; it fails validation. |
+| `app` | string | required for `github-dependabot` | The scan App whose installations the `github-dependabot` adapter reads alerts through, one complete document per repository. It must have `role = "scan"` and `permissions` with `vulnerability_alerts = "read"`. Not allowed on any other adapter. |
+| `writer` | block, repeated | none | Who may push to a push source through the push API (DESIGN-0008 § Who may push). Without one, the API refuses the source. See below. |
+| `every` | duration | `1h` | The Schedule's interval: a pull, then the stale check. |
+| `stale_after` | duration | `336h` (14 days) | How long a finding from this source goes unseen before it is labelled stale; the next check after that resolves it. Only a full document (one that says it carries every finding for its repository) resolves what it omits; partial ones drain this way. |
+| `endpoint` | string | the adapter's | A pull adapter's API, http or https (osv: `https://api.osv.dev`). |
+| `limits` | block | defaults | One document's caps: `max_document` (`50Mi`, a quantity), `max_components` (`50000`) and `max_findings` (`20000`). A document over a cap is rejected whole and recorded as `import.rejected`. `per_hour` (`600`) caps the push API's accepted documents per source per rolling hour; past it the API answers 429 with `Retry-After`. |
+
+### writer
+
+A `writer` names an OIDC issuer whose tokens may push to the source,
+and the owners each token may write for. The push API verifies the
+bearer token against the issuer's discovery document and keys, checks
+`aud` against `audience`, and reads the token's `claim`: its value must
+be one of `owners`. The document's repository must then belong to that
+owner. A pipeline's token can write findings for its own owner's
+repositories and nothing else.
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `issuer` | string | required | The token issuer's URL, https (http only on a loopback host, for tests). GitHub Actions: `https://token.actions.githubusercontent.com`. |
+| `audience` | string | required | The `aud` the token must carry. A GitHub Actions job asks for it with `core.getIDToken("<audience>")`. |
+| `claim` | string | required | The token claim that names the owner, such as `repository_owner`. |
+| `owners` | list of strings | required | The owners the claim may name. Compared case-insensitively. |
+| `formats` | list of strings | `[<adapter>]` | The document formats this writer may push. Each must be a known adapter. |
+
 ## Secrets
 
 Secrets are files, never values in this file and never environment
 variables:
 
 - Each `*_secret_ref` names a Kubernetes Secret and key. The chart mounts
-  it read-only at `<secrets_dir>/<name>/<key>`: the App key and Redis in
-  the worker only, the webhook secrets in the ingest pods only.
+  it read-only at `<secrets_dir>/<name>/<key>`: a renovate App's key and
+  Redis in the worker only, a scan App's key in the scan worker only,
+  the artifacts credential in the scan worker and the API, a registry's
+  pull credential (`security.images`) in the scan worker only, which
+  copies it into a Secret each image Job owns for its `fetch` step, the
+  webhook secrets in the ingest pods only.
 - Each role reads its own once at start. A missing or empty file stops
   it, naming the path.
 - `boopd config validate` does not read them.
@@ -574,10 +1225,16 @@ labelled blocks become maps keyed by label:
 | `order`, `default_profile`, `unknown_profile` | `boopd.order`, `boopd.defaultProfile`, `boopd.unknownProfile` |
 | `profile_rule` | `boopd.profileRules`, a list |
 | `ingest.*` | `boopd.ingest.*`: `path`, `settle`, `minInterval`, `auditEvery` |
-| `store` | rendered when top-level `store.enabled`: the four `*_dsn_secret_ref` blocks from `store.existingSecret` and `store.keys` (`owner`, `worker`, `ingest`, `ro`); `retention` from `boopd.store.retention` (`events`, `deliveryPayloads`, `offboarded`) |
+| `store` | rendered when top-level `store.enabled`: the four `*_dsn_secret_ref` blocks from `store.existingSecret` and `store.keys` (`owner`, `worker`, `ingest`, `ro`), plus `scan_dsn_secret_ref` (`store.keys.scan`) and `import_dsn_secret_ref` (`store.keys.import`) with `security.enabled`; `retention` from `boopd.store.retention` (`events`, `deliveryPayloads`, `offboarded`, `findingsResolved`, `scans`, `sbomObjects`, `scanObjects`); `artifacts` from `boopd.store.artifacts` with `security.enabled` (`bucket`, `endpoint`, `region`, `credentialsSecretRef.name`, `pathStyle`, `requestChecksum`, `responseChecksum`) |
+| `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version); `effects`, `annotate` and `images` from `boopd.security` (`images`: `enabled`, `platforms`, `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and the `registry` blocks as `registries` keyed by host, each with `mirror` and `credentialsSecretRef`; a null value leaves a registry out). With `images.enabled` the scan worker mounts each registry's Secret, and the chart renders the image Jobs' egress policy from `security.networkPolicy.images` (443 to public addresses by default) |
+| `scans` | `boopd.scans.*`, rendered with `security.enabled`: `namespace` (empty: the release namespace), `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`, `minInterval`, `maxTarball`, `includeForks`, `exclude` (`owners`, `repos`) |
+| `runner "<name>"` | `boopd.runners.<name>`, rendered with `security.enabled`: `image`, `phase`, `format`, `scanners`, `db` (`checkEvery`, `maxAge`, `volumeSize`). The chart ships `syft`, `trivy` and `grype`; `trivy`'s empty image is `security.trivyImage` (boop-trivy) at the chart's version; a null value leaves a runner out |
+| `security_policy "<name>"`, `policy_rule`, `default_security_policy` | `boopd.securityPolicies.<name>` (`mode`, `slots`, `reservedRoutine`, `overflow`, `minTier`, `epssPromote`, `introducesDemote`, `renovateAlerts`, `maxFindingsAge`, `maxDBAge`; a null value leaves a policy out), `boopd.policyRules` (a list of `owners`, `repos`, `policy`) and `boopd.defaultSecurityPolicy`, rendered with `security.enabled` |
+| `assessment` | `boopd.assessment.*`, rendered with `security.enabled`: `enabled`, `classifiers` (by name: `provider`, `model`, `url`, `local`, `apiKeySecretRef`, `endpoints` as a list of `name`, `url`, `model`, `local`, `apiKeySecretRef`, and `use`), `usePublic`, `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay`, `maxInputBytes`. Only the scan worker mounts the classifiers' keys |
+| `source "<name>"` | `boopd.sources.<name>`, rendered with `security.enabled`: `adapter`, `mode`, `every`, `staleAfter`, `endpoint`, `app`, `writers` (a list of `issuer`, `audience`, `claim`, `owners`, `formats`), `limits` (`maxDocument`, `maxComponents`, `maxFindings`, `perHour`). A null value leaves a source out. Top-level `importApi.enabled` runs the push API, `boopd-scan import-api` ([api.md](api.md#the-push-api)) |
 | `api` | rendered when top-level `api.enabled`: `auth` from `boopd.api.auth` (`issuer`, `audience`, `nameClaim`, `groupsClaim`), `status_public` from `boopd.api.statusPublic`; `authz_file` is always `/etc/boopd/authz.yaml`, mounted from `api.authz` |
 | `sandbox` | top-level `sandbox.*`, rendered when `sandbox.enabled`: `runtimeClass`, `serviceAccount.name`, `nodeSelector`, `tolerations` (the `toleration` blocks), `egressAllow`, `floorMode`, `floorAdd`, `tokenPermissions`, `pendingTimeout`, `checkRuntimeClass` |
-| `app "<name>"` | `boopd.apps.<name>`: `endpoint`, `appId`, `installations`, `cadence`, `privateKeySecretRef`, `discovery`, `budget`, `webhook` (`bot`, `secretRef`) |
+| `app "<name>"` | `boopd.apps.<name>`: `role` (a `scan` App's key is mounted in the scan worker only, a `renovate` App's in the worker only), `endpoint`, `appId`, `installations`, `cadence`, `permissions`, `privateKeySecretRef`, `discovery`, `budget`, `webhook` (`bot`, `secretRef`) |
 
 What the chart adds:
 
@@ -634,7 +1291,9 @@ What the chart adds:
   - the worker: `worker-dsn`;
   - ingest: `ingest-dsn`;
   - the API: `ro-dsn`;
-  - the hook: `owner-dsn`.
+  - the hook: `owner-dsn`;
+  - with `security.enabled`, the scan worker: `scan-dsn`, and the push
+    API: `import-dsn`.
 
   The API's `ro-dsn` connects as `boopd_ro`, which is read-only at the
   role, so any instance serves it. With CNPG, point it at the `-ro`
@@ -645,6 +1304,17 @@ What the chart adds:
   `api.authz` becomes the authz file. It fails the render without
   `store.enabled` and `boopd.api.auth`. [api.md](api.md) walks through
   it.
+- **Security:** the top-level `security.*` values (not in the file)
+  run the `boopd-scan` worker with its image, replicas and resources,
+  render its Role in the scan namespace, the grype database volume
+  (`security.vulnDB`), the scan Jobs' NetworkPolicies and the scan
+  worker's own (`security.networkPolicy`). It fails the render without
+  `store.enabled` and `boopd.store.artifacts.bucket`. The scan worker
+  mounts the scan Apps' keys, `scan-dsn`, the artifacts credential, the
+  image-effects pull credentials and the classifiers' keys; the API
+  mounts the artifacts credential too. `importApi.*` runs the push API
+  and needs `security.enabled`. [scanning.md](scanning.md) walks
+  through it.
 - **The UI:** the top-level `ui.*` values run `boopd-ui`, which reads
   env, not this file. It fails the render without `api.enabled` and its
   sign-in settings (`publicURL`, `existingSecret`, `oidc.issuer`).
@@ -668,6 +1338,8 @@ its own key:
 | `worker-dsn` | `boopd_worker` | the worker | yes, with `default_query_exec_mode=exec` |
 | `ingest-dsn` | `boopd_ingest` | ingest | yes, with `default_query_exec_mode=exec` |
 | `ro-dsn` | `boopd_ro` | the API | no: the instance endpoint or a reader |
+| `scan-dsn` | `boopd_scan` | the scan worker, with `security.enabled` | untested behind the proxy: the instance endpoint |
+| `import-dsn` | `boopd_import` | the push API, with `security.enabled` | untested behind the proxy: the instance endpoint |
 
 - **`sslmode=require`** on every DSN: RDS sets `rds.force_ssl=1`.
 - **Owner and read-only connect directly.** `boopd migrate` holds a
@@ -706,10 +1378,12 @@ Manager secret per role, as JSON `{"username","password"}`:
 | - | - | - |
 | the admin's (`store.setup.admin.existingSecret`) | `username`, `password` | the setup Job: on RDS, the master user |
 | one per role (`store.setup.roles.<role>.existingSecret`) | `username`, `password` | the setup Job |
-| `store.existingSecret` | `owner-dsn`, `worker-dsn`, `ingest-dsn`, `ro-dsn` | migrate, the worker, ingest, the API |
+| `store.existingSecret` | `owner-dsn`, `worker-dsn`, `ingest-dsn`, `ro-dsn`, and with security `scan-dsn`, `import-dsn` | migrate, the worker, ingest, the API, the scan worker, the push API |
 
 The role names are fixed by the migrations: `boopd_owner`,
-`boopd_worker`, `boopd_ingest` and `boopd_ro`. Each role Secret's
+`boopd_worker`, `boopd_ingest` and `boopd_ro`, and with
+`security.enabled` `boopd_scan` and `boopd_import`
+(`store.setup.roles.scan` and `.import`; [scanning.md](scanning.md#3-create-the-database-roles)). Each role Secret's
 `username` must be its role's name; the Job stops before any SQL when
 one is not, which catches a Secret wired to the wrong role. The key
 names are configurable (`usernameKey`, `passwordKey`).
@@ -903,3 +1577,19 @@ Load fails, listing every problem, when:
 - **budget:** `reserve_fraction` is outside 0 to 0.5, `max_concurrent_runs`
   is negative, or `default_estimate` has an unknown resource or a value
   that is not positive.
+- **Sources:**
+  - a `source` is declared twice, without `security` on, with a name
+    that is not a DNS label or that is a runner's (`syft`, `trivy`,
+    `grype`);
+  - `adapter` is unknown, `mode = "pull"` names an adapter that cannot
+    pull, or `mode = "drop"`;
+  - `endpoint` is not an http or https URL;
+  - `max_document` is not a positive quantity, or `max_components`,
+    `max_findings` or `per_hour` is below 1;
+  - a `writer` is on a source that is not pushed, its `issuer` is not
+    https (or http on loopback), its `audience`, `claim` or `owners` is
+    empty, or a `formats` entry is not a known adapter;
+  - `app` is on an adapter other than `github-dependabot`, or a
+    `github-dependabot` source has none, or names an App that is not
+    declared, is not `role = "scan"` or lacks `vulnerability_alerts =
+    "read"`.

@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/go-github/v62/github"
 
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/renovate/dashboard"
 	"github.com/donaldgifford/boop/internal/store"
 )
@@ -68,13 +69,13 @@ func (s *StoreSink) Record(ctx context.Context, r *Record) {
 	}
 	events, err := s.events(r)
 	if err != nil {
-		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", r.DeliveryID, "error", err)
+		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", observability.LogSafe(r.DeliveryID), "error", err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, StoreAppendTimeout)
 	defer cancel()
 	if err := s.Store.Append(ctx, events...); err != nil {
-		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", r.DeliveryID, "events", len(events), "error", err)
+		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", observability.LogSafe(r.DeliveryID), "events", len(events), "error", err)
 	}
 }
 
@@ -175,6 +176,7 @@ func pullRequest(e *github.PullRequestEvent, r *Record) []derivedEvent {
 			V: 1, Number: pr.GetNumber(), Branch: pr.GetHead().GetRef(), State: state, Title: pr.GetTitle(),
 			Labels: labels, Automerge: pr.GetAutoMerge() != nil, URL: pr.GetHTMLURL(),
 			OpenedAt: timePtr(pr.CreatedAt), MergedAt: timePtr(pr.MergedAt), ClosedAt: timePtr(pr.ClosedAt), UpdatedAt: updated,
+			Additions: pr.Additions, Deletions: pr.Deletions, ChangedFiles: pr.ChangedFiles, Author: pr.GetUser().GetLogin(),
 		},
 	}}
 }
@@ -240,7 +242,7 @@ func dashboardItems(snap *dashboard.Snapshot) []store.DashboardItem {
 
 // installationKinds maps an installation action to its kind.
 var installationKinds = map[string]store.Kind{
-	"created":       store.KindInstallationAdded,
+	actionCreated:   store.KindInstallationAdded,
 	actionDeleted:   store.KindInstallationRemove,
 	actionSuspend:   store.KindInstallationSusp,
 	actionUnsuspend: store.KindInstallationUnsusp,
@@ -276,6 +278,14 @@ func subset(p *Payload) (json.RawMessage, error) {
 		pr := e.GetPullRequest()
 		m["number"], m["title"], m["head_ref"], m["author"] = pr.GetNumber(), pr.GetTitle(), pr.GetHead().GetRef(), pr.GetUser().GetLogin()
 		m["merged"] = pr.GetMerged()
+		// The size and the release notes the assessment reads
+		// (DESIGN-0011 § Ingest), when GitHub sent them.
+		if pr.Additions != nil {
+			m["additions"], m["deletions"], m["changed_files"] = pr.GetAdditions(), pr.GetDeletions(), pr.GetChangedFiles()
+		}
+		if notes := ReleaseNotes(pr.GetBody()); notes != "" {
+			m["release_notes"] = notes
+		}
 	case *github.IssuesEvent:
 		m["number"], m["title"], m["author"] = e.GetIssue().GetNumber(), e.GetIssue().GetTitle(), e.GetIssue().GetUser().GetLogin()
 	case *github.PushEvent:

@@ -1,0 +1,20 @@
+{
+  "boopd": 1,
+  "repo": "acme/api",
+  "generator": "a-script",
+  "generated_at": "2026-12-01T10:00:00Z",
+  "full": true,
+  "components": [
+    {"purl": "pkg:npm/%40types/node@22.1.0", "scope": "direct", "locations": ["package-lock.json"]},
+    {"purl": "pkg:deb/debian/openssl@3.0.11?distro=debian-12", "scope": "transitive"},
+    {"purl": "not a purl", "scope": "direct"}
+  ],
+  "findings": [
+    {"kind": "vulnerability", "advisory_id": "cve-2026-0001", "purl": "pkg:npm/%40types/node@22.1.0", "severity": "moderate", "fix_state": "fixed", "fixed_versions": ["22.1.1"], "title": "A title", "location": {"file": "package-lock.json"}},
+    {"kind": "misconfig", "rule_id": "AVD-DS-0002", "severity": "HIGH", "location": {"file": "Dockerfile", "start_line": 1, "end_line": 1}, "title": "Image user should not be 'root'"},
+    {"kind": "secret", "rule_id": "github-pat", "fingerprint": "the-sources-own-match-id", "severity": "critical", "location": {"file": "prod.env", "start_line": 1}}
+  ],
+  "advisories": [
+    {"id": "GHSA-aaaa-bbbb-cccc", "aliases": ["CVE-2026-0001"], "summary": "Something", "severity": "high", "cvss": 7.5, "cvss_vector": "CVSS:3.1/AV:N", "epss": 0.9, "kev": true, "urls": ["https://example.com/a", "javascript:alert(1)", "http://example.com/b"]}
+  ]
+}

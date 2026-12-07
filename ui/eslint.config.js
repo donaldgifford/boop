@@ -17,6 +17,29 @@ export const htmlSinks = [
   { selector: "CallExpression[callee.object.name='document'][callee.property.name=/^(write|writeln)$/]", message: sinkMessage },
 ];
 
+// markdownRenderers turn text into markup. Advisory summaries, imported
+// titles and model output come from outside boopd (DESIGN-0013 § Text
+// that boopd did not write), so none of these may be imported.
+export const markdownRenderers = [
+  "react-markdown",
+  "marked",
+  "markdown-it",
+  "markdown-it-*",
+  "markdown-to-jsx",
+  "showdown",
+  "snarkdown",
+  "commonmark",
+  "micromark",
+  "micromark-*",
+  "remark",
+  "remark-*",
+  "rehype",
+  "rehype-*",
+  "@mdx-js/*",
+  "html-react-parser",
+];
+const markdownMessage = "Render text, never markup: no Markdown or HTML renderer for text boopd did not write (DESIGN-0013).";
+
 export default tseslint.config(
   { ignores: ["dist/**", "node_modules/**", "web/src/api/schema.gen.ts", "playwright-report/**", "test-results/**"] },
   js.configs.recommended,
@@ -48,7 +71,10 @@ export default tseslint.config(
             { name: "@donaldgifford/design-system/lib/problem", message: "Imports zod; use lib/errors (ApiError, parseProblem)." },
             { name: "@donaldgifford/design-system/lib/list-search", message: "Imports zod; use lib/list-params." },
           ],
-          patterns: [{ group: ["@radix-ui/*"], message: "Use @donaldgifford/design-system's components (Base UI), not radix." }],
+          patterns: [
+            { group: ["@radix-ui/*"], message: "Use @donaldgifford/design-system's components (Base UI), not radix." },
+            { group: markdownRenderers, message: markdownMessage },
+          ],
         },
       ],
     },

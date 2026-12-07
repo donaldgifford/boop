@@ -1,0 +1,13 @@
+{
+  "sbom": {
+    "repo_id": 7,
+    "commit_sha": "0123456789abcdef",
+    "source": "syft",
+    "format": "cyclonedx-json",
+    "object_key": "",
+    "sha256": "",
+    "component_count": 0,
+    "generated_at": "2026-12-05T18:57:49Z"
+  },
+  "full": false
+}

@@ -58,6 +58,7 @@ type DeliverOption func(*deliverOptions)
 type deliverOptions struct {
 	guid   string
 	secret *string
+	app    int64
 }
 
 // WithGUID sends the delivery with a given X-GitHub-Delivery, as a
@@ -104,7 +105,7 @@ func (s *Server) Deliver(tb testing.TB, url, event string, payload any, opts ...
 		tb.Fatalf("fakegithub: marshal %s payload: %v", event, err)
 	}
 	s.mu.Lock()
-	secret, appID := s.webhookSecret, s.appID
+	secret, appID := s.appSecret(o.app)
 	s.mu.Unlock()
 	if o.secret != nil {
 		secret = *o.secret
@@ -230,7 +231,8 @@ func (s *Server) listDeliveries(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if len(all) > per {
-		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/app/hook/deliveries?per_page=%d&cursor=%d>; rel="next"`, s.URL, per, page[len(page)-1].ID))
+		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/app/hook/deliveries?per_page=%d&cursor=%d>; rel="next"`,
+			s.origin(r), per, page[len(page)-1].ID))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

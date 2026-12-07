@@ -13,9 +13,10 @@ import type { SealedCookie, Session } from "./session";
 export const publicApiPaths = new Set(["/api/v1/status", "/api/v1/openapi.yaml"]);
 
 // actionPaths are the POSTs the proxy forwards: the API's actions,
-// under the same Origin check as sign-out, since a cross-site form could
-// otherwise fire one with the user's session.
-const actionPaths = [/^\/api\/v1\/repositories\/[1-9][0-9]*\/recheck$/];
+// recheck and rescan (DESIGN-0013 § BFF changes), under the same Origin
+// check as sign-out, since a cross-site form could otherwise fire one
+// with the user's session.
+export const actionPaths = [/^\/api\/v1\/repositories\/[1-9][0-9]*\/recheck$/, /^\/api\/v1\/repositories\/[1-9][0-9]*\/rescan$/];
 
 // refreshSkewSeconds: a token expiring within this is refreshed before
 // it is forwarded.

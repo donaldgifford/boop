@@ -24,8 +24,10 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/profiles"
 	"github.com/donaldgifford/boop/internal/renovate/unsafe"
+	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
@@ -90,7 +92,88 @@ func (a *Activities) PlanRun(ctx context.Context, in *workflows.PlanRunInput) (*
 		profile = ordinary
 	}
 	plan.Profile, plan.Sandboxed = profile, res.Sandboxed(profile)
+	a.generatedRules(ctx, in, plan)
 	return plan, nil
+}
+
+// generatedRules sets the plan's policy decision and its package rules:
+// the policy's first, as they share max_rules with the annotation
+// rules, which get what is left (IMPL-0007 15.4).
+func (a *Activities) generatedRules(ctx context.Context, in *workflows.PlanRunInput, plan *workflows.RunPlan) {
+	var release []workflows.PackageRule
+	if in.Policy {
+		plan.Policy, release = a.planPolicy(ctx, in)
+	}
+	if in.Annotate {
+		plan.PackageRules = a.annotationRules(ctx, in, a.cfg.MaxRules()-len(release))
+	}
+	if len(release) > 0 {
+		plan.PackageRules = append(release, plan.PackageRules...)
+	}
+}
+
+// annotationRules generates the repository's package rules from its
+// update effects at the disclosure its visibility gets (IMPL-0007 13.2
+// to 13.4), at most limit of them: max_rules less the policy's rules.
+// Annotation never fails a plan: a failed read is logged and the run
+// goes without rules, and a visibility GitHub would not give is taken
+// as public, the narrower disclosure. A cap that dropped rules is
+// logged and recorded as effects.capped.
+func (a *Activities) annotationRules(ctx context.Context, in *workflows.PlanRunInput, limit int) []workflows.PackageRule {
+	if a.annotate == nil || in.RepoID <= 0 || !a.cfg.Security.Annotate.On() {
+		return nil
+	}
+	log := activity.GetLogger(ctx)
+	updates, err := a.annotate.AnnotationUpdates(ctx, in.RepoID)
+	if err != nil {
+		log.Warn("read update effects failed; running without package rules", "repo_id", in.RepoID, "error", err)
+		return nil
+	}
+	if !slices.ContainsFunc(updates, func(u effects.Proposed) bool { return u.FixesSomething() }) {
+		return nil
+	}
+	private, err := a.repoPrivate(ctx, in)
+	if err != nil {
+		log.Warn("repository visibility unknown; annotating as public", "repo_id", in.RepoID, "error", err)
+	}
+	d := a.cfg.Security.Annotate.For(private)
+	rules, dropped := a.cfg.AnnotationRulesUpTo(updates, d, limit)
+	if len(dropped) > 0 {
+		log.Warn("generated package rules capped", "repo_id", in.RepoID, "max_rules", a.cfg.MaxRules(), "limit", limit,
+			"generated", len(rules)+len(dropped), "dropped", len(dropped))
+		a.recordCapped(ctx, in, limit, len(rules)+len(dropped), dropped)
+	}
+	if len(rules) > 0 {
+		log.Info("generated package rules", "repo_id", in.RepoID, "rules", len(rules), "disclosure", string(d))
+	}
+	return rules
+}
+
+// repoPrivate asks GitHub whether the repository is private.
+func (a *Activities) repoPrivate(ctx context.Context, in *workflows.PlanRunInput) (bool, error) {
+	api, err := a.installation(ctx, in.InstallationID)
+	if err != nil {
+		return false, err
+	}
+	return api.RepoPrivate(ctx, in.RepoID)
+}
+
+// recordCapped appends effects.capped when the store is on, with the
+// annotation rules' limit; a failure is logged, as the run's log has the
+// cap too.
+func (a *Activities) recordCapped(ctx context.Context, in *workflows.PlanRunInput, limit, generated int, dropped []effects.UpdateKey) {
+	if a.store == nil {
+		return
+	}
+	e := store.Event{
+		Key: store.EffectsCappedKey(in.RepoID, dropped), OccurredAt: a.now().UTC(), Kind: store.KindEffectsCapped,
+		Source: store.SourceWorker, InstallationID: in.InstallationID, RepoID: in.RepoID,
+		Summary: fmt.Sprintf("effects: %d package rules, %d dropped at max_rules %d", generated, len(dropped), limit),
+		Data:    &store.EffectsCapped{V: 1, MaxRules: limit, Generated: generated, Dropped: dropped},
+	}
+	if err := a.store.Append(ctx, e); err != nil {
+		activity.GetLogger(ctx).Warn("record effects.capped failed", "repo_id", in.RepoID, "error", err)
+	}
 }
 
 // detectFloor lists the repository's tree and returns the floor managers

@@ -226,3 +226,36 @@ func TestOpen_ChecksTheSchema(t *testing.T) {
 	}
 	p.Close()
 }
+
+// TestMigrate_ScanRoleCreatedLater: without boopd_scan the migrations
+// still apply, and a later migrate grants the role once it exists, as
+// when security is turned on after the store was set up (0009).
+func TestMigrate_ScanRoleCreatedLater(t *testing.T) {
+	srv := storetest.Start(t)
+	ctx := t.Context()
+	super := connect(t, srv.DSN)
+	if _, err := super.Exec(ctx, "DROP ROLE "+storetest.RoleScan); err != nil {
+		t.Fatalf("drop %s: %v", storetest.RoleScan, err)
+	}
+
+	if _, err := store.Migrate(ctx, srv.OwnerDSN(), quiet); err != nil {
+		t.Fatalf("Migrate without %s: %v", storetest.RoleScan, err)
+	}
+
+	if _, err := super.Exec(ctx, "CREATE ROLE "+storetest.RoleScan+" LOGIN PASSWORD '"+storetest.RoleScan+"'"); err != nil {
+		t.Fatalf("create %s: %v", storetest.RoleScan, err)
+	}
+	res, err := store.Migrate(ctx, srv.OwnerDSN(), quiet)
+	if err != nil {
+		t.Fatalf("Migrate with %s: %v", storetest.RoleScan, err)
+	}
+	if len(res.Applied) != 0 {
+		t.Errorf("second Migrate applied %v, want nothing", res.Applied)
+	}
+
+	var ok bool
+	if err := super.QueryRow(ctx,
+		"SELECT has_table_privilege($1, 'findings', 'INSERT')", storetest.RoleScan).Scan(&ok); err != nil || !ok {
+		t.Errorf("%s INSERT on findings = %v, %v; want true", storetest.RoleScan, ok, err)
+	}
+}

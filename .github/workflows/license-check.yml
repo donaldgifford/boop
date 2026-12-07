@@ -32,7 +32,7 @@ jobs:
       - name: Check licenses
         run: >-
           go-licenses check ./...
-          --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0
+          --allowed_licenses=Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0,Unlicense
           --ignore github.com/nexus-rpc/nexus-proto-annotations
 
       - name: Generate license report

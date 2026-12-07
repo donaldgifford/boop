@@ -19,7 +19,10 @@ limitations under the License.
 // line, as Renovate would with LOG_FORMAT=json, and is configured by
 // environment variables:
 //
-//	STUB_FIXTURE       embedded fixture name (live, dryrun) or a file path; default live
+//	STUB_FIXTURE       embedded fixture name (live, dryrun, security) or a file
+//	                   path; default live. security is the security e2e's run
+//	                   (IMPL-0007 21.2): minimist 1.2.5 to 1.2.6 with a pull
+//	                   request, and a pending actions/checkout major
 //	STUB_DELAY         pause between lines, a Go duration; default 0
 //	STUB_EXIT_CODE     exit code after the last line; default 0
 //	STUB_REPORT_BYTES  pad the "Printing report" line to at least this many bytes

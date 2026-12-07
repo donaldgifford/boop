@@ -38,7 +38,95 @@ type fileSchema struct {
 	Ingest          *ingestBlock       `hcl:"ingest,block"`
 	Store           *storeBlock        `hcl:"store,block"`
 	API             *apiBlock          `hcl:"api,block"`
+	Security        *securityBlock     `hcl:"security,block"`
+	Scans           *scansBlock        `hcl:"scans,block"`
+	Runners         []runnerBlock      `hcl:"runner,block"`
+	Sources         []sourceBlock      `hcl:"source,block"`
 	Apps            []appBlock         `hcl:"app,block"`
+
+	Assessment            *assessmentBlock      `hcl:"assessment,block"`
+	SecurityPolicies      []securityPolicyBlock `hcl:"security_policy,block"`
+	PolicyRules           []policyRuleBlock     `hcl:"policy_rule,block"`
+	DefaultSecurityPolicy *string               `hcl:"default_security_policy,optional"`
+	DefaultPolicyRange    hcl.Range             `hcl:"default_security_policy,attr_value_range"`
+}
+
+// assessmentBlock is update assessment (DESIGN-0011 § boopd.hcl).
+type assessmentBlock struct {
+	Enabled            *bool             `hcl:"enabled,optional"`
+	Classifiers        []classifierBlock `hcl:"classifier,block"`
+	UsePublic          *string           `hcl:"use_public,optional"`
+	UsePublicRange     hcl.Range         `hcl:"use_public,attr_value_range"`
+	UsePrivate         *string           `hcl:"use_private,optional"`
+	UsePrivateRange    hcl.Range         `hcl:"use_private,attr_value_range"`
+	Shadow             []string          `hcl:"shadow,optional"`
+	ShadowRange        hcl.Range         `hcl:"shadow,attr_value_range"`
+	PublicRegistries   hcl.Expression    `hcl:"public_registries,optional"`
+	MaxPerDay          *int              `hcl:"max_per_day,optional"`
+	MaxPerDayRange     hcl.Range         `hcl:"max_per_day,attr_value_range"`
+	MaxInputBytes      *int              `hcl:"max_input_bytes,optional"`
+	MaxInputBytesRange hcl.Range         `hcl:"max_input_bytes,attr_value_range"`
+	DefRange           hcl.Range         `hcl:",def_range"`
+}
+
+// classifierBlock is one classifier: a model and where it is served.
+// url, local and api_key_secret_ref are shorthand for one endpoint.
+type classifierBlock struct {
+	Name            string          `hcl:"name,label"`
+	Provider        string          `hcl:"provider"`
+	ProviderRange   hcl.Range       `hcl:"provider,attr_value_range"`
+	Model           string          `hcl:"model"`
+	ModelRange      hcl.Range       `hcl:"model,attr_value_range"`
+	URL             *string         `hcl:"url,optional"`
+	URLRange        hcl.Range       `hcl:"url,attr_value_range"`
+	Local           *bool           `hcl:"local,optional"`
+	APIKeySecretRef *secretRefBlock `hcl:"api_key_secret_ref,block"`
+	Endpoints       []endpointBlock `hcl:"endpoint,block"`
+	Use             []string        `hcl:"use,optional"`
+	UseRange        hcl.Range       `hcl:"use,attr_value_range"`
+	DefRange        hcl.Range       `hcl:",def_range"`
+}
+
+// endpointBlock is one place a classifier's model is served.
+type endpointBlock struct {
+	Name            string          `hcl:"name,label"`
+	URL             string          `hcl:"url"`
+	URLRange        hcl.Range       `hcl:"url,attr_value_range"`
+	Model           *string         `hcl:"model,optional"`
+	Local           *bool           `hcl:"local,optional"`
+	APIKeySecretRef *secretRefBlock `hcl:"api_key_secret_ref,block"`
+	DefRange        hcl.Range       `hcl:",def_range"`
+}
+
+// securityPolicyBlock is one named policy (DESIGN-0010 § boopd.hcl):
+// which updates become pull requests, and how many.
+type securityPolicyBlock struct {
+	Name                 string         `hcl:"name,label"`
+	Mode                 hcl.Expression `hcl:"mode,optional"`
+	Slots                *int           `hcl:"slots,optional"`
+	SlotsRange           hcl.Range      `hcl:"slots,attr_value_range"`
+	ReservedRoutine      *int           `hcl:"reserved_routine,optional"`
+	ReservedRoutineRange hcl.Range      `hcl:"reserved_routine,attr_value_range"`
+	Overflow             *int           `hcl:"overflow,optional"`
+	OverflowRange        hcl.Range      `hcl:"overflow,attr_value_range"`
+	MinTier              hcl.Expression `hcl:"min_tier,optional"`
+	EPSSPromote          *float64       `hcl:"epss_promote,optional"`
+	EPSSPromoteRange     hcl.Range      `hcl:"epss_promote,attr_value_range"`
+	IntroducesDemote     *bool          `hcl:"introduces_demote,optional"`
+	RenovateAlerts       hcl.Expression `hcl:"renovate_alerts,optional"`
+	MaxFindingsAge       hcl.Expression `hcl:"max_findings_age,optional"`
+	MaxDBAge             hcl.Expression `hcl:"max_db_age,optional"`
+	DefRange             hcl.Range      `hcl:",def_range"`
+}
+
+// policyRuleBlock selects a policy by owner and repository.
+type policyRuleBlock struct {
+	Owners      []string  `hcl:"owners,optional"`
+	Repos       []string  `hcl:"repos,optional"`
+	ReposRange  hcl.Range `hcl:"repos,attr_value_range"`
+	Policy      string    `hcl:"policy"`
+	PolicyRange hcl.Range `hcl:"policy,attr_value_range"`
+	DefRange    hcl.Range `hcl:",def_range"`
 }
 
 // storeBlock is the Postgres product store (DESIGN-0004 § boopd.hcl).
@@ -49,8 +137,67 @@ type storeBlock struct {
 	DSNSecretRef       *secretRefBlock `hcl:"dsn_secret_ref,block"`
 	IngestDSNSecretRef *secretRefBlock `hcl:"ingest_dsn_secret_ref,block"`
 	RODSNSecretRef     *secretRefBlock `hcl:"ro_dsn_secret_ref,block"`
+	ScanDSNSecretRef   *secretRefBlock `hcl:"scan_dsn_secret_ref,block"`
+	ImportDSNSecretRef *secretRefBlock `hcl:"import_dsn_secret_ref,block"`
 	Retention          *retentionBlock `hcl:"retention,block"`
+	Artifacts          *artifactsBlock `hcl:"artifacts,block"`
 	DefRange           hcl.Range       `hcl:",def_range"`
+}
+
+// artifactsBlock is store.artifacts: the object store for SBOMs, raw
+// scanner output and imported documents (DESIGN-0006 § Object storage).
+type artifactsBlock struct {
+	Endpoint              *string                 `hcl:"endpoint,optional"`
+	EndpointRange         hcl.Range               `hcl:"endpoint,attr_value_range"`
+	Bucket                string                  `hcl:"bucket"`
+	BucketRange           hcl.Range               `hcl:"bucket,attr_value_range"`
+	Region                *string                 `hcl:"region,optional"`
+	CredentialsSecretRef  *credentialsSecretBlock `hcl:"credentials_secret_ref,block"`
+	PathStyle             *bool                   `hcl:"path_style,optional"`
+	RequestChecksum       *string                 `hcl:"request_checksum,optional"`
+	RequestChecksumRange  hcl.Range               `hcl:"request_checksum,attr_value_range"`
+	ResponseChecksum      *string                 `hcl:"response_checksum,optional"`
+	ResponseChecksumRange hcl.Range               `hcl:"response_checksum,attr_value_range"`
+	DefRange              hcl.Range               `hcl:",def_range"`
+}
+
+// credentialsSecretBlock names a Secret holding an access key pair under
+// fixed keys (ArtifactsAccessKeyIDKey, ArtifactsSecretAccessKeyKey).
+type credentialsSecretBlock struct {
+	Name      string    `hcl:"name"`
+	NameRange hcl.Range `hcl:"name,attr_value_range"`
+	DefRange  hcl.Range `hcl:",def_range"`
+}
+
+// securityBlock turns on the security data (ADR-0010, DESIGN-0006):
+// findings, SBOMs and the features built on them.
+type securityBlock struct {
+	Enabled  *bool          `hcl:"enabled,optional"`
+	Effects  *effectsBlock  `hcl:"effects,block"`
+	Annotate *annotateBlock `hcl:"annotate,block"`
+	Images   *imagesBlock   `hcl:"images,block"`
+	DefRange hcl.Range      `hcl:",def_range"`
+}
+
+// effectsBlock is security.effects (DESIGN-0009 § boopd.hcl): which
+// findings each proposed update fixes, and the cap on the package rules
+// generated from them per run.
+type effectsBlock struct {
+	Enabled       *bool     `hcl:"enabled,optional"`
+	MaxRules      *int      `hcl:"max_rules,optional"`
+	MaxRulesRange hcl.Range `hcl:"max_rules,attr_value_range"`
+	DefRange      hcl.Range `hcl:",def_range"`
+}
+
+// annotateBlock is security.annotate (DESIGN-0009 § What is disclosed):
+// what the generated rules put on a pull request, by the repository's
+// visibility.
+type annotateBlock struct {
+	Private    hcl.Expression `hcl:"private,optional"`
+	Public     hcl.Expression `hcl:"public,optional"`
+	Label      *string        `hcl:"label,optional"`
+	LabelRange hcl.Range      `hcl:"label,attr_value_range"`
+	DefRange   hcl.Range      `hcl:",def_range"`
 }
 
 // apiBlock configures the API role (DESIGN-0004 § boopd.hcl).
@@ -77,6 +224,11 @@ type retentionBlock struct {
 	Events           hcl.Expression `hcl:"events,optional"`
 	DeliveryPayloads hcl.Expression `hcl:"delivery_payloads,optional"`
 	Offboarded       hcl.Expression `hcl:"offboarded,optional"`
+	// The findings rules (DESIGN-0006 § Retention).
+	FindingsResolved hcl.Expression `hcl:"findings_resolved,optional"`
+	Scans            hcl.Expression `hcl:"scans,optional"`
+	SBOMObjects      hcl.Expression `hcl:"sbom_objects,optional"`
+	ScanObjects      hcl.Expression `hcl:"scan_objects,optional"`
 }
 
 // sandboxBlock is the sandboxed tier (DESIGN-0005 § boopd.hcl).
@@ -201,18 +353,21 @@ type profileRuleBlock struct {
 }
 
 type appBlock struct {
-	Name                string          `hcl:"name,label"`
-	Endpoint            *string         `hcl:"endpoint,optional"`
-	EndpointRange       hcl.Range       `hcl:"endpoint,attr_value_range"`
-	AppID               int64           `hcl:"app_id"`
-	AppIDRange          hcl.Range       `hcl:"app_id,attr_value_range"`
-	PrivateKeySecretRef secretRefBlock  `hcl:"private_key_secret_ref,block"`
-	Installations       hcl.Expression  `hcl:"installations,optional"`
-	Cadence             hcl.Expression  `hcl:"cadence,optional"`
-	Discovery           *discoveryBlock `hcl:"discovery,block"`
-	Budget              *budgetBlock    `hcl:"budget,block"`
-	Webhook             *webhookBlock   `hcl:"webhook,block"`
-	DefRange            hcl.Range       `hcl:",def_range"`
+	Name                string            `hcl:"name,label"`
+	Endpoint            *string           `hcl:"endpoint,optional"`
+	EndpointRange       hcl.Range         `hcl:"endpoint,attr_value_range"`
+	AppID               int64             `hcl:"app_id"`
+	AppIDRange          hcl.Range         `hcl:"app_id,attr_value_range"`
+	PrivateKeySecretRef secretRefBlock    `hcl:"private_key_secret_ref,block"`
+	Installations       hcl.Expression    `hcl:"installations,optional"`
+	Cadence             hcl.Expression    `hcl:"cadence,optional"`
+	Discovery           *discoveryBlock   `hcl:"discovery,block"`
+	Budget              *budgetBlock      `hcl:"budget,block"`
+	Webhook             *webhookBlock     `hcl:"webhook,block"`
+	Role                hcl.Expression    `hcl:"role,optional"`
+	Permissions         map[string]string `hcl:"permissions,optional"`
+	PermissionsRange    hcl.Range         `hcl:"permissions,attr_value_range"`
+	DefRange            hcl.Range         `hcl:",def_range"`
 }
 
 // webhookBlock is an App's webhook: its bot login and signing secret.

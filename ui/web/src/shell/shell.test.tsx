@@ -5,7 +5,9 @@ import { describe, expect, test } from "bun:test";
 import { cleanup, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { noCapabilities } from "../api/queries";
 import { shellRouter, ShellHarness, type Seed, testConfig, testMe } from "../../testing/app";
+import { lookupTerm } from "./CommandPalette";
 
 withDOM(cleanup);
 
@@ -97,5 +99,54 @@ describe("the shell", () => {
     await findByText("page /");
     await u.click(getByRole("button", { name: /Search/ }));
     expect(await findByRole("dialog")).toBeTruthy();
+  });
+
+  test("findings on: the Security group with Findings sits between Fleet and Activity", async () => {
+    const { findByRole } = mount("/", { me: testMe, capabilities: { ...noCapabilities, findings: true } });
+    const nav = await findByRole("navigation", { name: "Primary" });
+    expect(within(nav).getByRole("link", { name: "Findings" }).getAttribute("href")).toBe("/findings");
+    const text = nav.textContent ?? "";
+    expect(text.indexOf("Fleet")).toBeLessThan(text.indexOf("Security"));
+    expect(text.indexOf("Security")).toBeLessThan(text.indexOf("Activity"));
+  });
+
+  test("with findings on the palette looks up an advisory and a package", async () => {
+    const u = user();
+    const { router, findByText, findByRole } = mount("/", { me: testMe, capabilities: { ...noCapabilities, findings: true } });
+    await findByText("page /");
+    await u.keyboard("{Meta>}k{/Meta}");
+    let dialog = await findByRole("dialog");
+    await u.type(within(dialog).getByRole("combobox"), "CVE-2024-1234");
+    expect(within(dialog).getByText("Advisory")).toBeTruthy();
+    await u.keyboard("{Enter}");
+    expect(await findByText("page /advisories/$id")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/advisories/CVE-2024-1234");
+
+    await u.keyboard("{Meta>}k{/Meta}");
+    dialog = await findByRole("dialog");
+    await u.type(within(dialog).getByRole("combobox"), "pkg:npm/lodash");
+    await u.keyboard("{Enter}");
+    expect(await findByText("page /packages/$purl")).toBeTruthy();
+    expect(decodeURIComponent(router.state.location.pathname)).toBe("/packages/pkg:npm/lodash");
+  });
+
+  test("with every capability off the palette has no lookups", async () => {
+    const u = user();
+    const { findByText, findByRole } = mount();
+    await findByText("page /");
+    await u.keyboard("{Meta>}k{/Meta}");
+    const dialog = await findByRole("dialog");
+    await u.type(within(dialog).getByRole("combobox"), "CVE-2024-1234");
+    expect(await within(dialog).findByText("Nothing matches.")).toBeTruthy();
+    expect(within(dialog).queryByText("Advisory")).toBeNull();
+  });
+
+  test("lookupTerm: an advisory needs a prefix, a hyphen and a digit; a package is a purl", () => {
+    expect(lookupTerm(" CVE-2024-1234 ")).toEqual({ advisory: "CVE-2024-1234" });
+    expect(lookupTerm("GHSA-abcd-1234-efgh")).toEqual({ advisory: "GHSA-abcd-1234-efgh" });
+    expect(lookupTerm("pkg:npm/%40types/node")).toEqual({ purl: "pkg:npm/%40types/node" });
+    for (const page of ["runs", "pull requests", "pull-requests", "", "CVE 2024"]) {
+      expect(lookupTerm(page)).toEqual({});
+    }
   });
 });

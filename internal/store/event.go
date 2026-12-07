@@ -63,6 +63,43 @@ const (
 
 	KindDiscoveryFinished Kind = "discovery.finished"
 	KindActionRecheck     Kind = "action.recheck"
+
+	// The findings kinds (DESIGN-0006 § Events).
+	KindScanStarted     Kind = "scan.started"
+	KindScanFinished    Kind = "scan.finished"
+	KindSBOMStored      Kind = "sbom.stored"
+	KindFindingsSynced  Kind = "findings.synced"
+	KindAdvisoryUpdated Kind = "advisory.updated"
+
+	// The imports kinds (DESIGN-0008 § Data Model).
+	KindImportReceived Kind = "import.received"
+	KindImportApplied  Kind = "import.applied"
+	KindImportRejected Kind = "import.rejected"
+	KindSourceStale    Kind = "source.stale"
+
+	// KindEffectsComputed is DESIGN-0009's: a repository's update
+	// effects and finding buckets.
+	KindEffectsComputed Kind = "effects.computed"
+	// KindEffectsCapped is a run plan whose generated package rules hit
+	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub). It is
+	// timeline-only.
+	KindEffectsCapped Kind = "effects.capped"
+
+	// The image kinds (DESIGN-0012 § Data Model): references resolved
+	// to platform digests, an image's SBOM, and its match at one
+	// database build. Fleet-wide, with no repository.
+	KindImageResolved Kind = "image.resolved"
+	KindImageScanned  Kind = "image.scanned"
+	KindImageMatched  Kind = "image.matched"
+
+	// KindPolicyPlanned is DESIGN-0010's: what a run's plan released
+	// and held under the repository's security policy.
+	KindPolicyPlanned Kind = "policy.planned"
+
+	// The assessment kinds (DESIGN-0011 § Data Model): a pull request's
+	// signals, and what became of it.
+	KindUpdateAssessed Kind = "update.assessed"
+	KindUpdateOutcome  Kind = "update.outcome"
 )
 
 // Source is who wrote an event.
@@ -74,6 +111,8 @@ const (
 	SourceWorker  Source = "worker"
 	SourceAudit   Source = "audit"
 	SourceAPI     Source = "api"
+	// SourceImport is the importer of DESIGN-0008.
+	SourceImport Source = "import"
 )
 
 // Actor types.
@@ -162,6 +201,29 @@ var kinds = map[Kind]func() Data{
 
 	KindDiscoveryFinished: func() Data { return &DiscoveryFinished{} },
 	KindActionRecheck:     func() Data { return &Recheck{} },
+
+	KindScanStarted:     func() Data { return &Scan{} },
+	KindScanFinished:    func() Data { return &Scan{} },
+	KindSBOMStored:      func() Data { return &SBOMStored{} },
+	KindFindingsSynced:  func() Data { return &FindingsSynced{} },
+	KindAdvisoryUpdated: func() Data { return &AdvisoryUpdated{} },
+
+	KindImportReceived: func() Data { return &ImportReceived{} },
+	KindImportApplied:  func() Data { return &ImportApplied{} },
+	KindImportRejected: func() Data { return &ImportRejected{} },
+	KindSourceStale:    func() Data { return &SourceStale{} },
+
+	KindEffectsComputed: func() Data { return &EffectsComputed{} },
+	KindEffectsCapped:   func() Data { return &EffectsCapped{} },
+
+	KindImageResolved: func() Data { return &ImageResolved{} },
+	KindImageScanned:  func() Data { return &ImageScanned{} },
+	KindImageMatched:  func() Data { return &ImageMatched{} },
+
+	KindPolicyPlanned: func() Data { return &PolicyPlanned{} },
+
+	KindUpdateAssessed: func() Data { return &UpdateAssessed{} },
+	KindUpdateOutcome:  func() Data { return &UpdateOutcome{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

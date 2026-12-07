@@ -28,6 +28,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/platform"
 	"github.com/donaldgifford/boop/internal/profiles"
@@ -67,6 +68,26 @@ type Deps struct {
 	Now func() time.Time
 	// Store records runs and decisions; nil when store.enabled is false.
 	Store Recorder
+	// Effects asks EffectWorkflow for a pass after a run changes a
+	// repository's proposed updates; nil with effects off
+	// (Capabilities.Effects).
+	Effects EffectNotifier
+	// Annotations reads what PlanRun generates package rules from; nil
+	// with effects or security.annotate off (IMPL-0007 13.2).
+	Annotations AnnotationReader
+	// Policy reads what PlanRun decides a security policy from; nil with
+	// the policy capability off (IMPL-0007 15.3).
+	Policy PolicyReader
+	// Assess asks AssessWorkflow for a pass after the reconcile synced
+	// pull requests; nil with the assessment capability off (IMPL-0007
+	// 16.6).
+	Assess AssessNotifier
+}
+
+// AnnotationReader reads a repository's proposed updates with the
+// advisories each fixes; *store.Store implements it.
+type AnnotationReader interface {
+	AnnotationUpdates(ctx context.Context, repoID int64) ([]effects.Proposed, error)
 }
 
 // Activities holds every boopd activity (DESIGN-0001 § Topology and
@@ -84,6 +105,10 @@ type Activities struct {
 	timings   RunTimings
 	now       func() time.Time
 	store     Recorder
+	effects   EffectNotifier
+	annotate  AnnotationReader
+	policy    PolicyReader
+	assess    AssessNotifier
 
 	mu       sync.Mutex
 	appOf    map[int64]string // installation id -> app name, learned from listings
@@ -106,6 +131,10 @@ func New(deps *Deps) *Activities {
 		timings:   deps.Timings.withDefaults(),
 		now:       deps.Now,
 		store:     deps.Store,
+		effects:   deps.Effects,
+		annotate:  deps.Annotations,
+		policy:    deps.Policy,
+		assess:    deps.Assess,
 		appOf:     make(map[int64]string),
 		presetID:  make(map[string]int64),
 	}
@@ -214,6 +243,22 @@ func (a *Activities) minterFor(app *config.App) (platform.Minter, error) {
 		return a.minter, nil
 	}
 	return a.gh.App(app)
+}
+
+// RegisterScan registers the activities boopd-scan's worker runs for
+// its scan Apps: discovery, the rate-limit read and the findings
+// retention. Nothing here needs a Renovate App's key or the
+// boopd_worker role.
+func (a *Activities) RegisterScan(r Registry) {
+	for name, fn := range map[string]any{
+		workflows.ListInstallationsActivity:    a.ListInstallations,
+		workflows.DiscoverInstallationActivity: a.DiscoverInstallation,
+		workflows.ReadRateLimitActivity:        a.ReadRateLimit,
+		workflows.MaintainFindingsActivity:     a.MaintainFindings,
+		workflows.PlanScanActivity:             a.PlanScan,
+	} {
+		r.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
 }
 
 // Register registers every activity on r under its workflows package

@@ -34,7 +34,7 @@ import (
 
 // SchemaVersion is the schema this build of boopd needs: the number of
 // the newest migration in migrations/.
-const SchemaVersion = 7
+const SchemaVersion = 17
 
 // VersionTable is goose's version table, named for boopd so it cannot
 // collide with another tool's in the same database.
@@ -91,8 +91,22 @@ func Migrate(ctx context.Context, ownerDSN string, logger *slog.Logger) (Migrate
 		return MigrateResult{}, fmt.Errorf("read schema version: %w", err)
 	}
 
+	// Roles created after their migration ran, such as boopd_scan and
+	// boopd_import when security is turned on later, get their grants
+	// now (0009, 0011).
+	if version >= scanGrantsVersion {
+		var granted []string
+		if err := db.QueryRowContext(ctx, "SELECT grant_scan_roles()").Scan(&granted); err != nil {
+			return MigrateResult{}, fmt.Errorf("grant scan roles: %w", err)
+		}
+		logger.InfoContext(ctx, "granted scan roles", slog.Any("roles", granted))
+	}
+
 	return MigrateResult{Applied: applied, Version: version}, nil
 }
+
+// scanGrantsVersion is the migration that created grant_scan_roles().
+const scanGrantsVersion = 9
 
 func newProvider(db *sql.DB, logger *slog.Logger) (*goose.Provider, error) {
 	sub, err := fs.Sub(migrations, "migrations")

@@ -400,6 +400,18 @@ func (r *run) createJob(ctx context.Context) error {
 	if r.in.DryRun != "" {
 		in.DryRun = r.in.DryRun
 	}
+	if n := len(r.in.PackageRules); n > 0 {
+		// The plan's generated rules, in the global config (IMPL-0007 13.3).
+		in.PackageRules = config.RuleOptions(r.in.PackageRules)
+		r.log.InfoContext(ctx, "generated package rules", "rules", n)
+	}
+	if p := r.in.Policy; p != nil {
+		// The policy's gate in the global config and its forced options
+		// (IMPL-0007 15.4); a fallback adds neither.
+		in.PolicyGate, in.ForceOptions = config.PolicyOptions(p)
+		r.log.InfoContext(ctx, "security policy", "policy", p.Name, "mode", p.Mode, "gate", in.PolicyGate,
+			"fallback", p.FallbackReason, "not_enforced", p.NotEnforced, "released", len(p.Released))
+	}
 	spec, err := jobspec.BuildJob(in)
 	if err != nil {
 		return err

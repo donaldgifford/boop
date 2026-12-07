@@ -29,6 +29,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
@@ -76,6 +77,10 @@ type Options struct {
 	Deadline time.Duration
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// Assess asks AssessWorkflow for a pass after a delivery about one of
+	// the bot's pull requests (IMPL-0007 16.6): the assessment
+	// capability.
+	Assess bool
 }
 
 // Handler is the webhook endpoint (DESIGN-0003 § The ingest role).
@@ -88,6 +93,7 @@ type Handler struct {
 	log       *slog.Logger
 	deadline  time.Duration
 	now       func() time.Time
+	assess    bool
 }
 
 // NewHandler builds the handler from opts.
@@ -101,6 +107,7 @@ func NewHandler(opts *Options) *Handler {
 		log:       opts.Logger,
 		deadline:  opts.Deadline,
 		now:       opts.Now,
+		assess:    opts.Assess,
 	}
 	if h.log == nil {
 		h.log = slog.Default()
@@ -131,6 +138,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(rec.Status)
 	h.metrics.Delivery(rec.App, rec.Event, string(rec.Outcome))
 	h.sink.Record(context.WithoutCancel(r.Context()), rec)
+	h.notifyAssess(r.Context(), rec)
 }
 
 // serve decides the answer and fills rec.
@@ -160,7 +168,8 @@ func (h *Handler) serve(r *http.Request, w http.ResponseWriter, rec *Record) int
 	rec.App = app.Name
 	payload, err := verify(app, r.Header.Get(HeaderSignature), r.Header.Get("Content-Type"), body)
 	if err != nil {
-		h.log.Warn("rejected delivery", "delivery_id", rec.DeliveryID, "app", app.Name, "event", rec.Event, "error", err)
+		h.log.Warn("rejected delivery", "delivery_id", observability.LogSafe(rec.DeliveryID), "app", app.Name,
+			"event", observability.LogSafe(rec.Event), "error", err)
 		return reject(http.StatusUnauthorized, err)
 	}
 	if rec.Event == "ping" {
@@ -242,9 +251,13 @@ func (h *Handler) do(ctx context.Context, a *Action) ActionRecord {
 		opts := client.StartWorkflowOptions{ID: a.WorkflowID, TaskQueue: h.taskQueue}
 		_, err = h.temporal.SignalWithStartWorkflow(ctx, a.WorkflowID, a.Signal, a.Arg, opts, workflows.RepoWorkflowName, &state)
 	case KindStartDiscovery:
+		tq := h.taskQueue
+		if a.TaskQueue != "" {
+			tq = a.TaskQueue
+		}
 		opts := client.StartWorkflowOptions{
 			ID:                       a.WorkflowID,
-			TaskQueue:                h.taskQueue,
+			TaskQueue:                tq,
 			WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
 		}
 		_, err = h.temporal.ExecuteWorkflow(ctx, opts, workflows.DiscoveryWorkflowName, a.Arg)

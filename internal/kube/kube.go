@@ -229,13 +229,20 @@ func (*Runner) waitErr(ctx context.Context, name string, err error) error {
 	return fmt.Errorf("kube: wait for job %s: %w", name, err)
 }
 
+// started reports whether the pod got past scheduling and pulling: it is
+// running or done, or one of its init containers (a scan Job's fetch)
+// has started.
 func started(p *corev1.Pod) bool {
 	switch p.Status.Phase {
 	case corev1.PodRunning, corev1.PodSucceeded, corev1.PodFailed:
 		return true
-	default:
-		return false
 	}
+	for i := range p.Status.InitContainerStatuses {
+		if st := p.Status.InitContainerStatuses[i].State; st.Running != nil || st.Terminated != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // ContainerStarted is when the pod's container started, as the kubelet
