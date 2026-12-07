@@ -504,7 +504,9 @@ UPDATE findings SET
     state           = 'resolved',
     resolved_at     = $1::timestamptz,
     resolved_reason = 'stale',
-    stale           = false
+    stale           = false,
+    bucket          = NULL,
+    fixed_by_branch = NULL
 WHERE source = $2
   AND state = 'open'
   AND stale

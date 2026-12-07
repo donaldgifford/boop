@@ -187,10 +187,12 @@ DELETE FROM branch_updates WHERE repo_id = @repo_id;
 -- name: InsertBranchUpdate :batchexec
 INSERT INTO branch_updates
     (repo_id, branch, package_file, package_name, run_id, pr_number, manager, datasource,
-     dep_name, update_type, from_version, to_version, purl_from, purl_to)
+     dep_name, update_type, from_version, to_version, purl_from, purl_to, current_value, new_value,
+     current_digest, new_digest)
 VALUES
     (@repo_id, @branch, @package_file, @package_name, @run_id, sqlc.narg(pr_number), @manager, @datasource,
-     @dep_name, @update_type, @from_version, @to_version, sqlc.narg(purl_from), sqlc.narg(purl_to))
+     @dep_name, @update_type, @from_version, @to_version, sqlc.narg(purl_from), sqlc.narg(purl_to),
+     @current_value, @new_value, @current_digest, @new_digest)
 ON CONFLICT (repo_id, branch, package_file, package_name) DO NOTHING;
 
 -- name: DeleteDependencies :exec
@@ -199,10 +201,10 @@ DELETE FROM dependencies WHERE repo_id = @repo_id;
 -- name: InsertDependency :batchexec
 INSERT INTO dependencies
     (repo_id, manager, package_file, package_name, run_id, dep_name, datasource,
-     current_value, current_version, purl)
+     current_value, current_version, purl, dep_type)
 VALUES
     (@repo_id, @manager, @package_file, @package_name, @run_id, @dep_name, @datasource,
-     @current_value, @current_version, sqlc.narg(purl))
+     @current_value, @current_version, sqlc.narg(purl), @dep_type)
 ON CONFLICT (repo_id, manager, package_file, package_name) DO NOTHING;
 
 -- name: UpsertInstallation :exec

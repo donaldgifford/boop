@@ -131,7 +131,7 @@ func (r *repo) handleChanged(ctx workflow.Context, c *Changed) (end bool) {
 	} else {
 		r.note(ctx, RecordedEvent{Kind: KindRepoRefreshed, Summary: r.s.Slug + " refreshed: " + c.Reason, Repository: r.repository("", c.Reason)})
 	}
-	if err := r.plan(ctx, PriorityNormal); err != nil {
+	if err := r.plan(ctx, PriorityNormal, false); err != nil {
 		log.Warn("re-plan after changed failed; the run plans again", "repo_id", r.s.RepoID, "error", err)
 	}
 	r.applyEvent(ctx, ev)

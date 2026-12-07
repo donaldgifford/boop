@@ -28,6 +28,8 @@ var scanOnly = []string{
 	"github.com/donaldgifford/boop/internal/scan",
 	"github.com/donaldgifford/boop/internal/imports",
 	"github.com/donaldgifford/boop/internal/classify",
+	// The registry client's (DESIGN-0012), which only boopd-scan needs.
+	"github.com/google/go-containerregistry",
 }
 
 // TestBoopdImportsNoScanPackage fails when boopd comes to depend on a

@@ -87,7 +87,8 @@ var projections = []string{
 	"installations", "repositories", "runs", "branch_updates", "dependencies",
 	"pull_requests", "dashboard_items", "webhook_deliveries", "discovery_passes", "dashboards",
 	"scans", "sboms", "components", "advisories", "findings", "finding_sets",
-	"imports", "sources",
+	"imports", "sources", "update_effects", "effect_updates", "effect_sets",
+	"image_refs", "images", "image_matches",
 }
 
 // scanKinds are written by boopd-scan's role.
@@ -95,7 +96,8 @@ var scanKinds = map[store.Kind]bool{
 	store.KindScanStarted: true, store.KindScanFinished: true, store.KindSBOMStored: true,
 	store.KindFindingsSynced: true, store.KindAdvisoryUpdated: true,
 	store.KindImportReceived: true, store.KindImportApplied: true, store.KindImportRejected: true,
-	store.KindSourceStale: true,
+	store.KindSourceStale: true, store.KindEffectsComputed: true,
+	store.KindImageResolved: true, store.KindImageScanned: true, store.KindImageMatched: true,
 }
 
 // projectionState snapshots every projection.

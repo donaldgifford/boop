@@ -56,7 +56,15 @@ const (
 )
 
 // flagDest is boopd-scan's destination flag.
-const flagDest = "--dest"
+// boopd-scan's flags the Jobs share.
+const (
+	flagDest     = "--dest"
+	flagTools    = "--tools"
+	flagExitFile = "--exit-file"
+	flagDir      = "--dir"
+	// subExec is the runners' wrapper subcommand.
+	subExec = "exec"
+)
 
 // VulnDBClaim is the PersistentVolumeClaim of runner's database, which
 // the chart creates.
@@ -132,7 +140,7 @@ func vulnDBPod(in *VulnDBInput) corev1.PodSpec {
 	tools := corev1.VolumeMount{Name: scanToolsVolume, MountPath: ScanToolsDir}
 	env := append([]corev1.EnvVar{{Name: envHome, Value: scanTmpDir}}, in.Env...)
 	status := append([]string{
-		ScanToolsDir + "/boopd-scan", "exec", "--exit-file", scanTmpDir + "/status.exit",
+		ScanToolsDir + "/boopd-scan", subExec, flagExitFile, scanTmpDir + "/status.exit",
 		"--stdout", corev1.TerminationMessagePathDefault, "--",
 	}, in.Runner.Command...)
 	pod := scanPodBase()

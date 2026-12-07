@@ -55,6 +55,11 @@ limitations under the License.
 // (ApplyPendingImports). ImportPushWorkflow (import_push.go), one per
 // push source, applies each document the push API records, in order,
 // on the signal the API sends (ApplyImport; IMPL-0007 Phase 11).
+// EffectWorkflow (effect.go), one execution signal-started by a run that
+// changed proposed updates, a findings set and a new database, collects
+// the purls not matched at the database (CollectPurls), matches them in
+// a match Job (MatchPurls) and records each repository's update effects
+// and finding buckets (RecordEffects; IMPL-0007 Phase 12).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -86,6 +91,12 @@ const (
 	// ImportPushWorkflowName applies a push source's documents, one at a
 	// time, as the push API signals them (IMPL-0007 Phase 11).
 	ImportPushWorkflowName = "ImportPushWorkflow"
+	// EffectWorkflowName computes update effects and buckets, on
+	// boopd-scan's queue (DESIGN-0009 § Computing V).
+	EffectWorkflowName = "EffectWorkflow"
+	// ImageScanWorkflowName scans one platform image, on boopd-scan's
+	// queue (DESIGN-0012 § The image Job).
+	ImageScanWorkflowName = "ImageScanWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -144,6 +155,25 @@ const (
 	// still only received after a while: a signal the push API could
 	// not send.
 	ApplyPendingImportsActivity = "ApplyPendingImports"
+	// CollectPurlsActivity writes the purls of proposed updates not yet
+	// matched at the database to objects (IMPL-0007 12.4).
+	CollectPurlsActivity = "CollectPurls"
+	// MatchPurlsActivity matches purl objects in a match Job and caches
+	// each purl's advisories.
+	MatchPurlsActivity = "MatchPurls"
+	// RecordEffectsActivity recomputes repositories' effects and buckets
+	// and records the ones that changed.
+	RecordEffectsActivity = "RecordEffects"
+	// ResolveImagesActivity resolves the image updates' references to
+	// platform digests and says which images to scan (DESIGN-0012).
+	ResolveImagesActivity = "ResolveImages"
+	// RunImageScanActivity runs one image Job.
+	RunImageScanActivity = "RunImageScan"
+	// RecordImageActivity records an image Job's outcome and SBOM.
+	RecordImageActivity = "RecordImage"
+	// MatchImagesActivity matches image SBOMs at the database in a match
+	// Job.
+	MatchImagesActivity = "MatchImages"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
@@ -162,6 +192,9 @@ const (
 	// ImportReceivedSignal hands ImportPushWorkflow the ID of a document
 	// the push API recorded (IMPL-0007 11.1).
 	ImportReceivedSignal = "import-received"
+	// EffectsSignal hands EffectWorkflow an EffectRequest (IMPL-0007
+	// 12.5).
+	EffectsSignal = "effects"
 )
 
 // InstallationWorkflow's handlers: acquire is an Update, so the caller
@@ -259,7 +292,7 @@ var MaintenanceRules = []string{"partitions", "delivery-payloads", "offboarded",
 // FindingsMaintenanceRules are the findings retention rules, which
 // StoreMaintenanceWorkflow runs on ScanTaskQueue after MaintenanceRules
 // when its input names that queue. The store's catalogue is the same.
-var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects"}
+var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects", "effects"}
 
 // MatchScheduleID is match: the hourly Schedule that starts
 // MatchWorkflow on boopd-scan's queue (IMPL-0007 7.4).
@@ -275,6 +308,14 @@ func ImportScheduleID(source string) string { return "import/" + source }
 // ImportPushWorkflowID is import/<source>/push: the push source's
 // ImportPushWorkflow, which the push API signal-starts.
 func ImportPushWorkflowID(source string) string { return "import/" + source + "/push" }
+
+// EffectWorkflowID is effects: the one EffectWorkflow, which every
+// request signal-starts.
+const EffectWorkflowID = "effects"
+
+// ImageScanWorkflowID is image/<digest>: one platform image's scan, so
+// two passes that ask for it at once share one Job.
+func ImageScanWorkflowID(digest string) string { return "image/" + digest }
 
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"

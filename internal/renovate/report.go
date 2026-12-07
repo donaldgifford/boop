@@ -57,6 +57,8 @@ type reportUpgrade struct {
 	CurrentValue   string `json:"currentValue"`
 	NewVersion     string `json:"newVersion"`
 	NewValue       string `json:"newValue"`
+	CurrentDigest  string `json:"currentDigest"`
+	NewDigest      string `json:"newDigest"`
 }
 
 type reportPackageFile struct {
@@ -91,6 +93,10 @@ func (r *report) repository(slug string) *repositoryReport {
 	return nil
 }
 
+// tuples is every upgrade of every branch the report lists, whatever
+// its result: a branch held for Dependency Dashboard approval is listed
+// with result needs-approval and no pull request, and its upgrades are
+// a waiting update's (DESIGN-0009 § Waiting updates).
 func (rep *repositoryReport) tuples() []UpdateTuple {
 	byFile := make(map[string]string)
 	for _, m := range rep.managers() {
@@ -118,6 +124,10 @@ func (rep *repositoryReport) tuples() []UpdateTuple {
 				UpdateType:     u.UpdateType,
 				CurrentVersion: firstNonEmpty(u.CurrentVersion, u.CurrentValue),
 				NewVersion:     firstNonEmpty(u.NewVersion, u.NewValue),
+				CurrentValue:   u.CurrentValue,
+				NewValue:       u.NewValue,
+				CurrentDigest:  u.CurrentDigest,
+				NewDigest:      u.NewDigest,
 			})
 		}
 	}

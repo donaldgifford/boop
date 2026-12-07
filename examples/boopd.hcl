@@ -234,6 +234,46 @@ store {
 # TestRunnerPins fails.
 security {
   enabled = true
+
+  # Which findings each proposed update fixes (DESIGN-0009), and what
+  # the pull request says about it: Renovate package rules in the run's
+  # global config. Private repositories get labels and a note naming the
+  # advisories, public ones a single label.
+  effects {
+    enabled   = true
+    max_rules = 100
+  }
+
+  annotate {
+    private = "full"
+    public  = "labels"
+    label   = "security"
+  }
+
+  # What each image update fixes inside the image (DESIGN-0012): both
+  # sides resolved to a platform digest, scanned once for the fleet, and
+  # matched. boopd-scan fetches only from the allowed hosts; Docker Hub
+  # needs a credential or a mirror, as anonymous pulls run out.
+  images {
+    enabled        = true
+    platforms      = ["linux/amd64"]
+    max_image_size = "4Gi"
+    max_concurrent = 2
+    tag_ttl        = "24h"
+    retention      = "720h"
+
+    allow = [
+      "docker.io", "ghcr.io", "quay.io", "gcr.io",
+      "registry.k8s.io", "mcr.microsoft.com", "public.ecr.aws",
+    ]
+
+    registry "docker.io" {
+      credentials_secret_ref {
+        name = "boopd-image-pull"
+        key  = "docker.io"
+      }
+    }
+  }
 }
 
 app "boop-scan" {

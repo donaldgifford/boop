@@ -88,6 +88,9 @@ type MatchInput struct {
 	// Runner is the match runner: its Args carry {in} and {out}.
 	Runner ScanRunner
 	Items  []MatchItem
+	// InputExt is the inputs' extension when they are not SBOMs: ".purls"
+	// for an effect pass's purl files (DESIGN-0009 § Computing V).
+	InputExt string
 	// DBClaim is the PersistentVolumeClaim holding the runner's
 	// vulnerability database.
 	DBClaim string
@@ -184,7 +187,7 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 	fetch := corev1.Container{
 		Name:                     MatchFetchContainer,
 		Image:                    in.Image,
-		Args:                     []string{"match-fetch", flagDest, MatchInputDir, "--tools", ScanToolsDir},
+		Args:                     []string{"match-fetch", flagDest, MatchInputDir, flagTools, ScanToolsDir},
 		Env:                      append(artifactsEnv(&in.Artifacts), itemsEnv),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
@@ -194,10 +197,14 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 			tmp,
 		},
 	}
-	cmd := append([]string{
+	cmd := []string{
 		ScanToolsDir + "/boopd-scan", "match", "--in", MatchInputDir, "--out", ScanOutputDir,
-		"--count", strconv.Itoa(len(in.Items)), "--",
-	}, in.Runner.Command...)
+		"--count", strconv.Itoa(len(in.Items)),
+	}
+	if in.InputExt != "" {
+		cmd = append(cmd, "--ext", in.InputExt)
+	}
+	cmd = append(append(cmd, "--"), in.Runner.Command...)
 	runner := corev1.Container{
 		Name:            in.Runner.Name,
 		Image:           in.Runner.Image,
@@ -216,7 +223,7 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 	upload := corev1.Container{
 		Name:                     MatchUploadContainer,
 		Image:                    in.Image,
-		Args:                     []string{"match-upload", "--dir", ScanOutputDir, "--runner", in.Runner.Name},
+		Args:                     []string{"match-upload", flagDir, ScanOutputDir, "--runner", in.Runner.Name},
 		Env:                      append(artifactsEnv(&in.Artifacts), itemsEnv),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageReadFile,

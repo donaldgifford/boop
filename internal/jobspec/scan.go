@@ -232,7 +232,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 		Image: in.Image,
 		Args: []string{
 			"fetch", "--api", in.APIURL, "--repo", in.Slug, "--sha", in.CommitSHA,
-			flagDest, ScanSourceDir, "--tools", ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxTarball, 10),
+			flagDest, ScanSourceDir, flagTools, ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxTarball, 10),
 			"--termination-log", corev1.TerminationMessagePathDefault,
 		},
 		Env: []corev1.EnvVar{{
@@ -254,7 +254,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 	names := make([]string, 0, len(in.Runners))
 	for _, r := range in.Runners {
 		names = append(names, r.Name)
-		cmd := append([]string{ScanToolsDir + "/boopd-scan", "exec", "--exit-file", ExitFile(r.Name), "--"}, r.Command...)
+		cmd := append([]string{ScanToolsDir + "/boopd-scan", subExec, flagExitFile, ExitFile(r.Name), "--"}, r.Command...)
 		inits = append(inits, corev1.Container{
 			Name:            r.Name,
 			Image:           r.Image,
@@ -274,7 +274,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 		Name:  ScanUploadContainer,
 		Image: in.Image,
 		Args: []string{
-			"upload", "--dir", ScanOutputDir, "--repo-id", strconv.FormatInt(in.RepoID, 10),
+			"upload", flagDir, ScanOutputDir, "--repo-id", strconv.FormatInt(in.RepoID, 10),
 			"--sha", in.CommitSHA, "--runners", strings.Join(names, ","),
 		},
 		Env:                      artifactsEnv(&in.Artifacts),

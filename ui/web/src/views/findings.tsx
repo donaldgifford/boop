@@ -13,8 +13,9 @@ import { DETAIL_INLINE_QUERY, DetailPanel, DetailSection } from "@donaldgifford/
 import { Link, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
-import { type FindingFilters, useFinding, useFindings, useMe } from "../api/queries";
-import { FindingStateBadge, KevBadge, SeverityBadge, SourceBadge, StateBadge } from "../components/badges";
+import { type FindingFilters, useCapabilities, useFinding, useFindings, useMe, useSources } from "../api/queries";
+import { BucketBadge, FindingStateBadge, KevBadge, SeverityBadge, SourceBadge, StateBadge } from "../components/badges";
+import { BUCKETS, FixedBy } from "../components/effects";
 import { RequireCapability } from "../components/capability";
 import { AddFilter, type Preset, RemovableChip } from "../components/chips";
 import { ListCard } from "../components/ListCard";
@@ -41,6 +42,7 @@ export interface FindingsSearch extends ScopeSearch {
   source?: string | undefined;
   kev?: boolean | undefined;
   fix_state?: string | undefined;
+  bucket?: string | undefined;
   advisory?: string | undefined;
   purl?: string | undefined;
   unattached?: boolean | undefined;
@@ -49,7 +51,7 @@ export interface FindingsSearch extends ScopeSearch {
 }
 
 // The filters a chip shows and removes. kind has its own control.
-const CHIP_FILTERS = ["repo", "severity", "state", "source", "kev", "fix_state", "advisory", "purl", "unattached"] as const;
+const CHIP_FILTERS = ["repo", "severity", "state", "source", "kev", "fix_state", "bucket", "advisory", "purl", "unattached"] as const;
 
 const positive = (v: unknown) => {
   const n = Number(v);
@@ -66,6 +68,7 @@ export function parseFindingsSearch(s: Record<string, unknown>): FindingsSearch 
     source: text(s.source),
     kev: flag(s.kev),
     fix_state: text(s.fix_state),
+    bucket: text(s.bucket),
     advisory: text(s.advisory),
     purl: text(s.purl),
     unattached: flag(s.unattached) === true ? true : undefined,
@@ -83,6 +86,7 @@ export function findingFiltersOf(s: FindingsSearch): FindingFilters {
     source: s.source,
     kev: s.kev,
     fix_state: s.fix_state,
+    bucket: s.bucket,
     advisory: s.advisory,
     purl: s.purl,
     unattached: s.unattached,
@@ -96,6 +100,8 @@ const PRESETS: readonly Preset<Partial<FindingsSearch>>[] = [
   { label: "open only", patch: { state: "open" } },
   { label: "a fix exists", patch: { fix_state: "fixed" } },
 ];
+// With effects on, a finding's bucket is a filter too (DESIGN-0009).
+const BUCKET_PRESETS: readonly Preset<Partial<FindingsSearch>>[] = BUCKETS.map((b) => ({ label: b.label.toLowerCase(), patch: { bucket: b.key, state: "open" } }));
 // Findings tied to no repository are operators' only (DESIGN-0013).
 const OPERATOR_PRESETS: readonly Preset<Partial<FindingsSearch>>[] = [{ label: "unattached", patch: { unattached: true } }];
 
@@ -105,7 +111,7 @@ type Finding = Schemas["Finding"];
 const subject = (f: Pick<Finding, "advisory_id" | "rule_id">) => f.advisory_id ?? f.rule_id ?? "—";
 
 const helper = dataTableColumns<Finding>();
-const columns = helper.columns([
+const columnList = [
   helper.accessor("severity", {
     header: "Severity",
     cell: ({ row }) => (
@@ -142,7 +148,26 @@ const columns = helper.columns([
   }),
   helper.accessor("first_seen_at", { header: "First seen", cell: ({ getValue }) => <Time iso={getValue()} />, meta: { hideBelow: "lg" } }),
   helper.accessor("state", { header: "State", cell: ({ getValue }) => <FindingStateBadge state={getValue()} /> }),
-]);
+];
+const columns = helper.columns(columnList);
+
+// bucketColumn is the finding's bucket and its fix, with effects on
+// (DESIGN-0013 § Findings): after the repository.
+const bucketColumn = helper.accessor((f) => f.bucket ?? "", {
+  id: "bucket",
+  header: "Bucket",
+  cell: ({ row }) =>
+    row.original.bucket ? (
+      <span className="flex flex-wrap items-center gap-1.5">
+        <BucketBadge bucket={row.original.bucket} />
+        <FixedBy f={row.original} />
+      </span>
+    ) : (
+      <span className="text-muted-foreground">—</span>
+    ),
+  meta: { hideBelow: "compact" },
+});
+const effectColumns = helper.columns([...columnList.slice(0, 4), bucketColumn, ...columnList.slice(4)]);
 
 // FindingsView is the findings list (DESIGN-0013 § Findings): one row per
 // repository and issue, however many sources reported it.
@@ -161,6 +186,7 @@ function Findings() {
   const search = useSearch({ strict: false }) as FindingsSearch;
   const patch = useSearchPatch<FindingsSearch>();
   const operator = useMe().data?.operator === true;
+  const { effects } = useCapabilities();
   const inline = useMediaQuery(DETAIL_INLINE_QUERY);
   const list = useFindings(findingFiltersOf(search));
   const active = CHIP_FILTERS.filter((k) => search[k] !== undefined);
@@ -174,13 +200,13 @@ function Findings() {
           {active.map((k) => (
             <RemovableChip key={k} name={k} value={String(search[k])} onRemove={() => patch({ [k]: undefined } as Partial<FindingsSearch>)} />
           ))}
-          <AddFilter presets={operator ? [...PRESETS, ...OPERATOR_PRESETS] : PRESETS} onAdd={patch} />
+          <AddFilter presets={[...PRESETS, ...(effects ? BUCKET_PRESETS : []), ...(operator ? OPERATOR_PRESETS : [])]} onAdd={patch} />
         </FilterBar>
       </div>
       <div className={cn("grid items-start gap-4", selected && inline && "grid-cols-[minmax(0,1fr)_minmax(0,28rem)]")}>
         <ListCard
           list={list}
-          columns={columns}
+          columns={effects ? effectColumns : columns}
           label="Findings, most severe first"
           noun="findings"
           getRowId={(f) => String(f.id)}
@@ -226,7 +252,20 @@ function lines(l: Schemas["FindingLocation"]): string | undefined {
   return l.end_line !== undefined && l.end_line !== l.start_line ? `${l.start_line}–${l.end_line}` : String(l.start_line);
 }
 
+// staleReport is whether an import source's report has gone unseen past
+// the source's stale_after (DESIGN-0008); boopd's own scanners' reports
+// are never stale this way.
+export function staleReport(r: Pick<Schemas["FindingReport"], "source" | "last_seen_at">, sources: readonly Schemas["Source"][], now = Date.now()): boolean {
+  const s = sources.find((x) => x.name === r.source);
+  if (!s || s.stale_after_seconds <= 0) return false;
+  return now - Date.parse(r.last_seen_at) > s.stale_after_seconds * 1000;
+}
+
 function FindingDetail({ f }: { f: Schemas["FindingDetail"] }) {
+  const { imports } = useCapabilities();
+  // Only an every-owner view reads the sources; anyone else sees no
+  // stale label.
+  const sources = useSources(imports).data?.items ?? [];
   return (
     <>
       <DetailsGrid
@@ -250,6 +289,8 @@ function FindingDetail({ f }: { f: Schemas["FindingDetail"] }) {
           { label: "Kind", value: <span className="font-mono text-xs">{f.kind}</span> },
           { label: "First seen", value: <Time iso={f.first_seen_at} /> },
           { label: "Last seen", value: <Time iso={f.last_seen_at} /> },
+          ...(f.bucket ? [{ label: "Bucket", value: <BucketBadge bucket={f.bucket} /> }] : []),
+          ...(f.fixed_by ? [{ label: "Fixed by", value: <FixedBy f={f} /> }] : []),
         ]}
       />
       {f.purl ? (
@@ -267,7 +308,7 @@ function FindingDetail({ f }: { f: Schemas["FindingDetail"] }) {
         {f.reports.length > 0 ? (
           <ul className="grid gap-2">
             {f.reports.map((r) => (
-              <Report key={r.id} r={r} kind={f.kind} />
+              <Report key={r.id} r={r} kind={f.kind} stale={staleReport(r, sources)} />
             ))}
           </ul>
         ) : (
@@ -278,12 +319,12 @@ function FindingDetail({ f }: { f: Schemas["FindingDetail"] }) {
   );
 }
 
-function Report({ r, kind }: { r: Schemas["FindingReport"]; kind: string }) {
+function Report({ r, kind, stale }: { r: Schemas["FindingReport"]; kind: string; stale: boolean }) {
   const at = lines(r.location);
   return (
     <li className="rounded-lg border px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center gap-1.5">
-        <SourceBadge source={r.source} />
+        <SourceBadge source={r.source} stale={stale} />
         <SeverityBadge severity={r.severity} />
         <FindingStateBadge state={r.state} />
         <span className="ml-auto text-muted-foreground">

@@ -164,6 +164,14 @@ func TestRunner_Args(t *testing.T) {
 	if got := r.Args(&purls)[0]; got != "purl:/in/7.purls" {
 		t.Errorf("purl file input = %q", got)
 	}
+	pm, ok := r.(scan.PurlMatcher)
+	if !ok {
+		t.Fatal("grype is not a PurlMatcher")
+	}
+	if got, want := strings.Join(pm.PurlArgs(&scan.Target{SBOMPath: "{in}", OutputPath: "{out}"}), " "),
+		"purl:{in} --quiet -o json --file {out}"; got != want {
+		t.Errorf("purl args = %q, want %q", got, want)
+	}
 }
 
 func TestParseDBStatus(t *testing.T) {

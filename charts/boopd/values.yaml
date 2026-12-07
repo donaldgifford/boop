@@ -156,6 +156,25 @@ boopd:
   store:
     retention: {}
     artifacts: {}
+  # Update effects and the pull-request annotation (DESIGN-0009), the
+  # `security` block's `effects` and `annotate`, rendered with
+  # security.enabled: `effects.enabled`, `effects.maxRules` (package
+  # rules per run, 1 to 500, default 100); `annotate.private` and
+  # `annotate.public` (`off`, `labels` or `full`; an annotate block
+  # defaults them to full and labels), `annotate.label` (default
+  # `security`). Empty renders neither: effects off, nothing annotated,
+  # and the run config unchanged. `images` is image effects
+  # (DESIGN-0012), the `images` block: `enabled`, `platforms`,
+  # `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and
+  # `registries` keyed by host, each with `mirror` and
+  # `credentialsSecretRef` (`name`, `key`). A registry's Secret is
+  # mounted in the scan worker only; the image Job's fetch step gets a
+  # copy in a Secret the Job owns. With `images.enabled` the chart also
+  # renders the images egress policy (`security.networkPolicy.images`).
+  security:
+    effects: {}
+    annotate: {}
+    images: {}
   # boopd-scan's scan Jobs (DESIGN-0007), the `scans` block, rendered
   # with security.enabled: `namespace` (empty: the release namespace),
   # `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`,
@@ -1057,6 +1076,23 @@ security:
     # -- Egress rules for the database Job.
     vulndb:
       - ports:
+          - {port: 443, protocol: TCP}
+    # -- Egress rules for image Jobs (DESIGN-0012), rendered with
+    # boopd.security.images.enabled: registries over 443 at public
+    # addresses only. Add a rule for the object store, or for a
+    # registry mirror, at a private address.
+    images:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 10.0.0.0/8
+                - 100.64.0.0/10
+                - 127.0.0.0/8
+                - 169.254.0.0/16
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
           - {port: 443, protocol: TCP}
 
 # -- Extra manifests rendered with the release (passed through `tpl`),

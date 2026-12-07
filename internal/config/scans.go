@@ -370,3 +370,7 @@ func (b *builder) validateRunner(r *runnerBlock, run *Runner, security bool) {
 func (c *Config) hasTreeRunner() bool {
 	return slices.ContainsFunc(c.Runners, func(r *Runner) bool { return r.Phase == PhaseTree })
 }
+
+func (c *Config) hasMatchRunner() bool {
+	return slices.ContainsFunc(c.Runners, func(r *Runner) bool { return r.Phase == PhaseMatch })
+}

@@ -55,20 +55,35 @@ func (a *Activities) MatchSBOMs(ctx context.Context, in *workflows.MatchSBOMsInp
 	if err != nil || res.DBVersion == "" {
 		return res, err
 	}
+	prior, err := a.d.Matches.LastDBVersion(ctx, rc.Name)
+	if err != nil {
+		return nil, err
+	}
 	pending, err := a.d.Matches.PendingMatches(ctx, rc.Name, res.DBVersion, in.RepoID)
 	if err != nil {
 		return nil, err
 	}
 	res.Pending = len(pending)
+	var synced []int64
 	for start := 0; start < len(pending); start += scan.MaxMatchBatch {
 		batch := pending[start:min(start+scan.MaxMatchBatch, len(pending))]
-		if err := a.matchBatch(ctx, rc, db, in, res, batch, start/scan.MaxMatchBatch); err != nil {
+		ids, err := a.matchBatch(ctx, rc, db, in, res, batch, start/scan.MaxMatchBatch)
+		if err != nil {
 			return res, err
 		}
+		synced = append(synced, ids...)
 		if activity.IsActivity(ctx) {
 			activity.RecordHeartbeat(ctx, start+len(batch))
 		}
 	}
+	// A new database changes every proposed update's match, so every
+	// repository's effects are recomputed; otherwise only those whose
+	// findings were synced (IMPL-0007 12.5).
+	req := &workflows.EffectRequest{RepoIDs: synced}
+	if prior != res.DBVersion {
+		req = &workflows.EffectRequest{All: true}
+	}
+	a.notifyEffects(ctx, req)
 	return res, nil
 }
 
@@ -90,10 +105,11 @@ func (a *Activities) matchDB(ctx context.Context, rc *config.Runner, db *workflo
 	return res, nil
 }
 
-// matchBatch runs one match Job and records its items.
+// matchBatch runs one match Job and records its items; it returns the
+// repositories it recorded a findings set for.
 func (a *Activities) matchBatch(ctx context.Context, rc *config.Runner, db scan.DBRunner, in *workflows.MatchSBOMsInput,
 	res *workflows.MatchResult, batch []store.PendingMatch, n int,
-) error {
+) ([]int64, error) {
 	started := a.d.Now().UTC()
 	items := make([]jobspec.MatchItem, 0, len(batch))
 	for _, p := range batch {
@@ -113,11 +129,11 @@ func (a *Activities) matchBatch(ctx context.Context, rc *config.Runner, db scan.
 	}
 	job, err := jobspec.BuildMatchJob(spec)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	exits, err := a.runPlain(ctx, job)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var rep scan.MatchReport
 	upload, _ := exits.Container(jobspec.MatchUploadContainer)
@@ -133,12 +149,15 @@ func (a *Activities) matchBatch(ctx context.Context, rc *config.Runner, db scan.
 	for i, p := range batch {
 		evs, n, err := a.matchItem(ctx, db, in, res, &p, rep.Exits[i] == 0, started, finished)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		events = append(events, evs...)
 		res.Findings += n
 	}
-	return a.d.Store.Append(ctx, events...)
+	if err := a.d.Store.Append(ctx, events...); err != nil {
+		return nil, err
+	}
+	return syncedRepos(events), nil
 }
 
 // matchItem parses one item's result into its events: the findings set

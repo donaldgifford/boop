@@ -238,8 +238,22 @@ func finding(r *db.ListFindingsRow) gen.Finding {
 		AdvisoryId: ptrString(r.AdvisoryID), RuleId: ptrString(r.RuleID), Purl: ptrString(r.Purl),
 		PurlBase: ptrString(r.PurlBase), Version: ptrString(r.Version), Distro: ptrString(r.Distro),
 		Severity: severityOfRank(r.Rank), State: r.State, FixState: r.FixState, Title: r.Title, Kev: r.Kev,
-		Sources: orEmpty(r.Sources), FirstSeenAt: r.FirstSeenAt, LastSeenAt: r.LastSeenAt,
+		Sources: orEmpty(r.Sources), FirstSeenAt: r.FirstSeenAt, LastSeenAt: r.LastSeenAt, Bucket: ptrString(r.Bucket),
+		FixedBy: fixedBy(r),
 	}
+}
+
+// fixedBy is the branch that fixes a finding, nil for none.
+func fixedBy(r *db.ListFindingsRow) *gen.FixedBy {
+	if r.FixedByBranch == "" {
+		return nil
+	}
+	out := &gen.FixedBy{Branch: r.FixedByBranch}
+	if r.FixedByPr != 0 {
+		n := int(r.FixedByPr)
+		out.PrNumber = &n
+	}
+	return out
 }
 
 // findingDetail folds every source's report of one issue into the item

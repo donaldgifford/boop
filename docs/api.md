@@ -170,28 +170,31 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | Path | What |
 | - | - |
 | `/me` | The caller: name, groups, visible owners, operator. |
-| `/estate`, `/estate/series` | Fleet numbers (repositories, open PRs, waiting items, runs, spend) and their daily series over a range. |
+| `/estate`, `/estate/series` | Fleet numbers (repositories, open PRs, waiting items, runs, spend) and their daily series over a range. With effects on, `/estate` adds `findings_by_bucket` (open findings by bucket and severity) and the series takes `metric=findings_by_bucket`, its counts per bucket in `by`. |
 | `/installations` | Installations with onboarded repositories and the latest spend. |
 | `/repositories` | Repositories by slug: `q` (prefix), `state`, `profile`, `has_open_prs`. |
 | `/repositories/{id}` | One repository's state, schedule and counts. |
-| `/repositories/{id}/events`, `/runs`, `/dependencies` | Its timeline, runs and dependencies from the latest run. |
+| `/repositories/{id}/events`, `/runs`, `/dependencies` | Its timeline, runs and dependencies from the latest run. With annotations on, the timeline has `effects.capped` when a run's rule cap (`security.effects.max_rules`) left updates unannotated: how many rules were generated, the cap, and the updates dropped. |
 | `POST /repositories/{id}/recheck` | Ask for a run now (operators). 202 with the request ID; a repeat within a minute is 202 without a second signal; 409 `workflow_missing`; 503 when Temporal is down. |
 | `POST /repositories/{id}/rescan` | Ask the repository's `ScanWorkflow` for a scan now (operators; DESIGN-0007). As recheck: the caller as actor, the request ID as the scan rows' cause, the same per-minute dedupe (kept apart from recheck's), 409 `workflow_missing` when no scan App reaches the repository or security is off, 503 when Temporal is down. |
 | `/scanners` | The configured scan runners (DESIGN-0007), not paged: image, phase, the last successful run and, for a match runner, the database version, its age and whether it is past `max_age`. Empty with scans off. |
-| `/pull-requests` | Renovate's PRs, oldest first: `state`, `manager`, `update_type`, `older_than` (days), `automerge`, `label`. |
-| `/pull-requests/{repo_id}/{number}` | One PR with its updates and timeline. |
-| `/dashboard-items` | Dependency Dashboard items waiting on a human, by section. |
+| `/pull-requests` | Renovate's PRs, oldest first: `state`, `manager`, `update_type`, `older_than` (days), `automerge`, `label`. With effects on (DESIGN-0009), each PR has `fixes` and `introduces` (distinct advisories by severity) and each update an `effect`; filters `fixes_severity` (fixes one of this severity or worse) and `introduces`; `sort=severity` puts the most severe fix first, then the most fixes. With images on (DESIGN-0012), an image update's `effect` has `subject: image`, its `remains` and `fixes_base` (the fixes in OS packages), a `summary` such as "412 fixes, 380 in the base image", and when `unknown` an `unknown_reason` (`pending`, `registry-denied`, `unauthorized`, `not-found`, `not-an-image`, `no-reference`, `rate-limited`, `too-large`, `no-platform`, `empty`, `failed`); its counts add to the PR's `fixes` and `introduces` but not to `sort=severity` or `fixes_severity`. |
+| `/pull-requests/{repo_id}/{number}` | One PR with its updates and timeline; with effects on, `effects` lists each advisory its updates fix, leave unreported, introduce or leave in place, with its severity, its `kev` flag and its `epss` score (null when unknown). With images on, `image_effects` lists each image update: both platform digests, the database build, the counts and summary, and `matches`, each advisory in each component it fixes, introduces or leaves (`base` marks an OS package). `effects` stays the packages' advisories. |
+| `/dashboard-items` | Dependency Dashboard items waiting on a human, by section. With effects on, an item with a branch has the `effect` of its updates; `unknown` when the report did not list them or a purl is not matched yet. `fixes_severity` keeps the items whose branch fixes one of this severity or worse. |
 | `/packages` | Packages by purl, with how many repositories use each. |
 | `/dependencies` | Dependencies across the visible repositories: `purl`, `manager`, `owner`. |
-| `/updates` | Proposed updates from the latest runs: `purl`, `from`, `to`, `update_type`. |
+| `/updates` | Proposed updates from the latest runs: `purl`, `from`, `to`, `update_type`. With effects on, each has its `effect`: `state` (`known`, `unknown`) and the `fixes` and `introduces` counts. |
 | `/runs`, `/events` | Runs and events across the visible repositories. |
 | `/deliveries` | Webhook deliveries with GitHub's status from the audit (owners `"*"` only). |
 | `/capabilities` | Which optional features run (`findings`, `scans`, `imports`, `effects`, `images`, `policy`, `assessment`); answers without a visible owner. |
-| `/findings` | Findings, most severe first, one item per repository and issue with the sources that reported it: `owner`, `repo`, `kind`, `severity`, `state`, `source`, `advisory` (identifier or alias), `purl`, `kev`, `fix_state`, `unattached` (operators). |
+| `/findings` | Findings, most severe first, one item per repository and issue with the sources that reported it: `owner`, `repo`, `kind`, `severity`, `state`, `source`, `advisory` (identifier or alias), `purl`, `kev`, `fix_state`, `bucket`, `unattached` (operators). With effects on, an open vulnerability finding has its `bucket` (`fixed-by-open-pr`, `fixed-by-waiting-update`, `fix-not-proposed`, `no-fix`) and, for the first two, `fixed_by` (the branch and its PR). |
 | `/findings/{id}` | One finding by any of its reports' ids, with each source's report and the advisory. One tied to no repository is 404 to anyone but an operator. |
 | `/advisories/{id}` | One advisory by identifier or alias, with the visible repositories it affects. |
 | `/repositories/{id}/components`, `/scans` | Its components from the current SBOMs (`scope`, `source`, `purl`, `q`), and its scans newest first. |
+| `/repositories/{id}/security` | Its open findings in the four buckets, each with counts by severity and its five most severe findings, and when the effects were last computed against which database. 404 with effects off. |
 | `/repositories/{id}/sbom` | Its current SBOM (`source`, `format`), streamed from the object store as an attachment after its SHA-256 is checked. |
+| `/images/{digest}` | One platform image (`sha256:` digest) a visible repository's update refers to: its registry repository, platform, size, state (`scanned`, `empty`, `too-large`, `failed`, `rate-limited`), components, the references that resolve to it, and its newest match's counts and base-image counts with the database build. 404 with images off or out of scope. |
+| `/images/{digest}/sbom` | Its SBOM (CycloneDX JSON), streamed as an attachment after its SHA-256 is checked; 404 when it has none. |
 | `/imports` | Documents the import sources received (DESIGN-0008), newest first: `source`, `outcome` (`applied`, `rejected`), `since`, `until`. Each has its subject (matched or not), counts, whether it was a full set, and a rejection's reason. One tied to no repository is listed only to operators. |
 | `/imports/{id}` | One import; one tied to no repository is 404 to anyone but an operator. |
 | `/sources` | The configured import sources, not paged: adapter, mode, `every` and `stale_after` in seconds, the last applied document and rejection, whether the source is stale, its documents, findings and rejects over the last day, and its open and stale findings (owners `"*"` only). Empty with imports off. |

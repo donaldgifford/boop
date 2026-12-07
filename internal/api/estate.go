@@ -154,6 +154,7 @@ func (s *server) GetEstate(ctx context.Context, req gen.GetEstateRequestObject) 
 	}
 	s.estate.observe(ctx, s.opts.Logger, e.Timings)
 	out := estate(e, rng, now)
+	out.FindingsByBucket = estateBuckets(s.opts.Capabilities.Effects, e.Buckets)
 	if o := nonEmpty(req.Params.Owner); o != nil {
 		lower := strings.ToLower(*o)
 		out.Owner = &lower
@@ -213,7 +214,7 @@ func (s *server) GetEstateSeries(ctx context.Context, req gen.GetEstateSeriesReq
 	start := time.Now()
 	points, err := s.opts.Reader.Series(ctx, sc.Store(), metric, origin, last, step)
 	if errors.Is(err, store.ErrUnknownMetric) {
-		return nil, statusError(http.StatusBadRequest, "metric must be open_prs, runs, waiting or merged")
+		return nil, statusError(http.StatusBadRequest, "metric must be open_prs, runs, waiting, merged or findings_by_bucket")
 	}
 	if err != nil {
 		return nil, err
@@ -222,7 +223,7 @@ func (s *server) GetEstateSeries(ctx context.Context, req gen.GetEstateSeriesReq
 	out := gen.EstateSeries{Metric: metric, Range: rng, Bucket: bucket, Points: make([]gen.SeriesPoint, 0, len(points))}
 	for _, p := range points {
 		sp := gen.SeriesPoint{At: p.At, Value: p.Value}
-		if metric == store.SeriesRuns {
+		if metric == store.SeriesRuns || metric == store.SeriesFindingsByBucket {
 			by := p.By
 			if by == nil {
 				by = map[string]int{}

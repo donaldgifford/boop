@@ -27,6 +27,13 @@ limitations under the License.
 //
 // A Config is read-only once built. It never travels as a workflow
 // input or result: it carries secrets.
+//
+// AnnotationRules turns a repository's proposed updates and their fixes
+// into Renovate package rules for the global config (DESIGN-0009 §
+// Surfaces on GitHub, INV-0007): one rule per update, matched by
+// package, current version and new value (or current value and update
+// type for a digest or pin), labelled and, with the full disclosure,
+// noted. RuleOptions makes them RENOVATE_CONFIG entries.
 package config
 
 import (
@@ -152,6 +159,13 @@ type Security struct {
 	// Enabled turns on findings, SBOMs and the features built on them.
 	// It needs the store and its artifacts bucket.
 	Enabled bool
+	// Effects is security.effects (DESIGN-0009): off by default.
+	Effects Effects
+	// Annotate is security.annotate: off for every repository when the
+	// block is absent.
+	Annotate Annotate
+	// Images is security.images (DESIGN-0012): off by default.
+	Images Images
 }
 
 // Capabilities is which optional features this deployment runs, as
@@ -167,7 +181,9 @@ type Capabilities struct {
 	Scans bool
 	// Imports is DESIGN-0008, external finding sources.
 	Imports bool
-	// Effects is DESIGN-0009, which findings an update fixes.
+	// Effects is DESIGN-0009, which findings an update fixes: on with
+	// security.effects, scans and a match runner, whose database the
+	// purls are matched against.
 	Effects bool
 	// Images is DESIGN-0012, image update effects.
 	Images bool
@@ -181,10 +197,13 @@ type Capabilities struct {
 // features after findings turn on as their configuration lands.
 func (c *Config) Capabilities() Capabilities {
 	findings := c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil
+	scans := findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner()
 	return Capabilities{
 		Findings: findings,
-		Scans:    findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner(),
+		Scans:    scans,
 		Imports:  findings && len(c.Sources) > 0,
+		Effects:  scans && c.Security.Effects.Enabled && c.hasMatchRunner(),
+		Images:   scans && c.Security.Effects.Enabled && c.hasMatchRunner() && c.Security.Images.Enabled,
 	}
 }
 
@@ -541,9 +560,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 	cfg.Ingest = b.ingest(raw.Ingest)
 	cfg.Store = b.store(raw.Store)
 	cfg.API = buildAPI(raw.API)
-	if raw.Security != nil {
-		cfg.Security.Enabled = derefOr(raw.Security.Enabled, false)
-	}
+	cfg.Security = b.security(raw.Security)
 	cfg.Scans = b.scans(raw.Scans)
 	cfg.Runners = b.runners(raw.Runners)
 	cfg.Sources = b.sources(raw.Sources)

@@ -94,6 +94,7 @@ type fakeInstall struct {
 	config   github.ConfigProbe // CheckRepo's probe
 	checkErr error              // CheckRepo's error, when set
 	ids      map[string]int64   // slug -> id
+	private  bool               // RepoPrivate's answer
 
 	mu        sync.Mutex
 	limit     int
@@ -168,6 +169,10 @@ func (f *fakeInstall) RepoIDBySlug(_ context.Context, slug string) (int64, error
 
 func (*fakeInstall) ListTree(context.Context, int64, string) (*github.Tree, error) {
 	return &github.Tree{}, nil
+}
+
+func (f *fakeInstall) RepoPrivate(context.Context, int64) (bool, error) {
+	return f.private, nil
 }
 
 func (*fakeInstall) SearchOpenBotPRs(context.Context, string, string) (*github.PRSearch, error) {

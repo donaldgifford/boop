@@ -85,10 +85,10 @@ func runMatchFetch(args []string, stdout, stderr io.Writer) int {
 
 // runMatch is the match runner's wrapper:
 //
-//	boopd-scan match --in /in --out /out --count <n> -- <runner command and args...>
+//	boopd-scan match --in /in --out /out --count <n> [--ext .purls] -- <runner command and args...>
 //
 // For each item it runs the command with {in} and {out} replaced by the
-// item's SBOM and output file, records the exit code in /out/<i>.exit,
+// item's input (an SBOM, or with --ext .purls a purl file) and output file, records the exit code in /out/<i>.exit,
 // and goes on: one SBOM the runner fails on loses only its own result.
 // It exits 0 unless it cannot record.
 func runMatch(args []string, _, stderr io.Writer) int {
@@ -97,14 +97,16 @@ func runMatch(args []string, _, stderr io.Writer) int {
 	in := fs.String("in", "/in", "directory of the SBOMs")
 	out := fs.String("out", "/out", "directory of the outputs and exit files")
 	count := fs.Int("count", 0, "number of items")
-	if err := fs.Parse(args); err != nil || fs.NArg() == 0 || *count <= 0 || *count > scan.MaxMatchBatch {
+	ext := fs.String("ext", scan.SBOMExt, "the inputs' extension: "+scan.SBOMExt+" or "+scan.PurlsExt)
+	if err := fs.Parse(args); err != nil || fs.NArg() == 0 || *count <= 0 || *count > scan.MaxMatchBatch ||
+		(*ext != scan.SBOMExt && *ext != scan.PurlsExt) {
 		return exitUsage
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	argv := fs.Args()
 	for i := range *count {
-		cmdArgs := scan.ExpandArgs(argv[1:], scan.MatchInput(*in, i), scan.MatchOutput(*out, i))
+		cmdArgs := scan.ExpandArgs(argv[1:], scan.MatchInputExt(*in, i, *ext), scan.MatchOutput(*out, i))
 		code := runOne(ctx, argv[0], cmdArgs, stderr)
 		if err := os.WriteFile(filepath.Clean(scan.MatchExit(*out, i)), []byte(strconv.Itoa(code)+"\n"), 0o600); err != nil {
 			return write(stderr, exitInvalid, "boopd-scan match: %v\n", err)

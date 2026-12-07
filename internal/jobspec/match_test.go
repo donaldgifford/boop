@@ -113,6 +113,21 @@ func TestBuildMatchJob_Posture(t *testing.T) {
 	}
 }
 
+// A purl batch tells the wrapper its inputs' extension, ahead of "--".
+func TestBuildMatchJob_PurlInputs(t *testing.T) {
+	t.Parallel()
+	in := matchInput()
+	in.InputExt = ".purls"
+	job, err := jobspec.BuildMatchJob(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := strings.Join(job.Spec.Template.Spec.InitContainers[1].Command, " ")
+	if !strings.Contains(cmd, " --ext .purls -- ") {
+		t.Errorf("runner command = %q, want --ext .purls before --", cmd)
+	}
+}
+
 func TestBuildMatchJob_Invalid(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {

@@ -238,6 +238,40 @@ tests:
           path: data["boopd.hcl"]
           pattern: 'findings_resolved = "9600h"'
 
+  - it: renders security.effects and security.annotate from boopd.security
+    values: [values/security.yaml, values/effects.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^security \{\n  enabled = true\n\n  effects \{\n    enabled = true\n    max_rules = 50\n  \}\n\n  annotate \{\n    private = "full"\n    public = "labels"\n    label = "boop-security"\n  \}\n\}'
+
+  - it: leaves security.effects and security.annotate out with security off
+    values: [values/effects.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^(security|  effects|  annotate) '
+
+  - it: refuses an unknown disclosure
+    values: [values/security.yaml]
+    set:
+      boopd.security.annotate.public: everything
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
+  - it: refuses max_rules outside 1 to 500
+    values: [values/security.yaml]
+    set:
+      boopd.security.effects.maxRules: 0
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
   - it: leaves a runner out when its value is null
     values: [values/security.yaml]
     set:
@@ -287,3 +321,105 @@ tests:
             app.kubernetes.io/name: boopd-scan
             app.kubernetes.io/instance: RELEASE-NAME
         documentIndex: 3
+
+  - it: renders security.images with its registry blocks
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\n  images \{\n    enabled = true\n    platforms = \["linux/amd64"\]\n    max_image_size = "2Gi"\n    max_concurrent = 3\n    tag_ttl = "12h"\n    retention = "720h"\n    allow = \["docker.io","ghcr.io"\]\n'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '    registry "docker.io" \{\n      mirror = "registry.example.internal/dockerhub"\n      credentials_secret_ref \{\n        name = "boopd-image-pull"\n        key  = "docker.io"\n      \}\n    \}'
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'registry "quay.io"'
+
+  - it: leaves security.images out with security off
+    values: [values/effects.yaml, values/images.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^  images '
+
+  - it: mounts the registry pull Secrets in the scan worker with images on
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: secret-a70769ad56, mountPath: /etc/boopd/secrets/boopd-image-pull, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-a70769ad56
+            secret:
+              secretName: boopd-image-pull
+              defaultMode: 0440
+              items:
+                - {key: docker.io, path: docker.io}
+                - {key: registry.example.internal, path: registry.example.internal}
+
+  - it: never mounts the registry pull Secrets in the Renovate worker
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {secret: {secretName: boopd-image-pull}}
+          any: true
+
+  - it: mounts no registry Secret with images off
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      boopd.security.images.enabled: false
+    template: templates/scan-worker.yaml
+    documentIndex: 1
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content: {secret: {secretName: boopd-image-pull}}
+          any: true
+
+  - it: renders the images egress policy with images on
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    template: templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 4
+      - equal:
+          path: spec.podSelector.matchLabels
+          value: {boopd.dev/scan-egress: images}
+        documentIndex: 3
+      - equal:
+          path: spec.ingress
+          value: []
+        documentIndex: 3
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - ipBlock:
+                  cidr: 0.0.0.0/0
+                  except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+            ports:
+              - {port: 443, protocol: TCP}
+        documentIndex: 3
+
+  - it: renders no images egress policy with images off
+    values: [values/security.yaml, values/effects.yaml]
+    template: templates/scan-resources.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+
+  - it: refuses a registry credential without a key
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      boopd.security.images.registries.docker\.io.credentialsSecretRef: {name: boopd-image-pull}
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate: {}

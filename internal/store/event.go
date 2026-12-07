@@ -76,6 +76,21 @@ const (
 	KindImportApplied  Kind = "import.applied"
 	KindImportRejected Kind = "import.rejected"
 	KindSourceStale    Kind = "source.stale"
+
+	// KindEffectsComputed is DESIGN-0009's: a repository's update
+	// effects and finding buckets.
+	KindEffectsComputed Kind = "effects.computed"
+	// KindEffectsCapped is a run plan whose generated package rules hit
+	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub). It is
+	// timeline-only.
+	KindEffectsCapped Kind = "effects.capped"
+
+	// The image kinds (DESIGN-0012 § Data Model): references resolved
+	// to platform digests, an image's SBOM, and its match at one
+	// database build. Fleet-wide, with no repository.
+	KindImageResolved Kind = "image.resolved"
+	KindImageScanned  Kind = "image.scanned"
+	KindImageMatched  Kind = "image.matched"
 )
 
 // Source is who wrote an event.
@@ -188,6 +203,13 @@ var kinds = map[Kind]func() Data{
 	KindImportApplied:  func() Data { return &ImportApplied{} },
 	KindImportRejected: func() Data { return &ImportRejected{} },
 	KindSourceStale:    func() Data { return &SourceStale{} },
+
+	KindEffectsComputed: func() Data { return &EffectsComputed{} },
+	KindEffectsCapped:   func() Data { return &EffectsCapped{} },
+
+	KindImageResolved: func() Data { return &ImageResolved{} },
+	KindImageScanned:  func() Data { return &ImageScanned{} },
+	KindImageMatched:  func() Data { return &ImageMatched{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

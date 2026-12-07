@@ -144,8 +144,9 @@ WHERE findings.last_seen_at <= EXCLUDED.last_seen_at;
 -- name: ResolveOmittedFindings :exec
 -- ResolveOmittedFindings resolves the open findings of a full set's
 -- repository and source that the set does not contain and that were
--- last seen before it.
-UPDATE findings SET state = 'resolved', resolved_at = @observed_at::timestamptz
+-- last seen before it. A resolved finding has no bucket.
+UPDATE findings SET state = 'resolved', resolved_at = @observed_at::timestamptz,
+    bucket = NULL, fixed_by_branch = NULL
 WHERE repo_id IS NOT DISTINCT FROM sqlc.narg(repo_id)
   AND source = @source
   AND state = 'open'
