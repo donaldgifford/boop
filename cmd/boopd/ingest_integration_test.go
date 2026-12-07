@@ -27,7 +27,7 @@ import (
 func TestIngest_StartPingStop(t *testing.T) {
 	secrets := webhookSecrets(t)
 	path := exampleWith(t, func(s string) string {
-		return strings.Replace(s, `secrets_dir = "/etc/boopd/secrets"`, `secrets_dir = "`+secrets+`"`, 1)
+		return strings.Replace(withoutStore(s), `secrets_dir = "/etc/boopd/secrets"`, `secrets_dir = "`+secrets+`"`, 1)
 	})
 	ig := startIngest(t, path)
 	if code := ig.ping(t, "d-ping"); code != http.StatusOK {
@@ -46,7 +46,7 @@ func TestIngest_StoreRecordsDelivery(t *testing.T) {
 	writeSecret(t, secrets, "boopd-store", "worker-dsn", db.RoleDSN(storetest.RoleWorker))
 	writeSecret(t, secrets, "boopd-store", "ingest-dsn", db.RoleDSN(storetest.RoleIngest))
 	path := exampleWith(t, func(s string) string {
-		s = strings.Replace(s, `secrets_dir = "/etc/boopd/secrets"`, `secrets_dir = "`+secrets+`"`, 1)
+		s = strings.Replace(withoutStore(s), `secrets_dir = "/etc/boopd/secrets"`, `secrets_dir = "`+secrets+`"`, 1)
 		return s + `
 store {
   enabled               = true
@@ -204,4 +204,14 @@ func waitReady(t *testing.T, base string) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatal("ingest never ready")
+}
+
+// withoutStore cuts the example's store block and everything after it
+// (the security blocks that need the store), so a role test can append
+// the store it means.
+func withoutStore(s string) string {
+	if i := strings.Index(s, "# The product store (DESIGN-0004)"); i >= 0 {
+		return s[:i]
+	}
+	return s
 }

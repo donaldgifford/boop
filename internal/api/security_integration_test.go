@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -364,6 +365,9 @@ func TestAPI_SecurityOwnerMatrix(t *testing.T) {
 	}
 }
 
+// latency is the measured Postgres latency in a status document.
+var latency = regexp.MustCompile(`"latency_ms":\d+,?`)
+
 // TestAPI_StatusIgnoresSecurityData: /status over a store with security
 // data is the status over the same store without it, field for field
 // (IMPL-0007 4.5; DESIGN-0006 § Authorisation).
@@ -386,7 +390,9 @@ func TestAPI_StatusIgnoresSecurityData(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return b
+		// Postgres latency is measured per request, not read from the
+		// store: drop it before comparing.
+		return latency.ReplaceAll(b, nil)
 	}
 	withSecurity, _ := securitySeeded(t)
 	if got, want := status(withSecurity), status(seeded(t)); !bytes.Equal(got, want) {
