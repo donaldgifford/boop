@@ -294,6 +294,7 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | security.image.repository | string | `"ghcr.io/donaldgifford/boopd-scan"` | The boopd-scan image; its tag follows the chart's version. |
 | security.image.tag | string | `""` | Overrides the chart's appVersion. |
 | security.networkPolicy.enabled | bool | `true` | Render the scan Jobs' egress policies (DESIGN-0007 § Components): pods labelled boopd.dev/scan-egress=restricted (scan and match Jobs: GitHub and the object store) and =vulndb (the database Job: also the database host). Each denies ingress and allows DNS plus the rules below. |
+| security.networkPolicy.images | list | `[{"ports":[{"port":443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","172.16.0.0/12","192.168.0.0/16"]}}]}]` | Egress rules for image Jobs (DESIGN-0012), rendered with boopd.security.images.enabled: registries over 443 at public addresses only. Add a rule for the object store, or for a registry mirror, at a private address. |
 | security.networkPolicy.restricted | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for scan and match Jobs. Narrow to GitHub's and the object store's addresses where the provider allows. |
 | security.networkPolicy.vulndb | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for the database Job. |
 | security.replicaCount | int | `2` | Scan worker replicas: a fixed small count, as the Renovate worker. |

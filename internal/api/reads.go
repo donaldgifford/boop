@@ -632,6 +632,9 @@ func (s *server) GetPullRequest(ctx context.Context, req gen.GetPullRequestReque
 			detail = []gen.AdvisoryEffect{}
 		}
 		out.Effects = &detail
+		if out.ImageEffects, err = s.imageEffects(ctx, fx, branchRef{pr.RepoId, pr.Branch}); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

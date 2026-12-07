@@ -164,6 +164,8 @@ type Security struct {
 	// Annotate is security.annotate: off for every repository when the
 	// block is absent.
 	Annotate Annotate
+	// Images is security.images (DESIGN-0012): off by default.
+	Images Images
 }
 
 // Capabilities is which optional features this deployment runs, as
@@ -201,6 +203,7 @@ func (c *Config) Capabilities() Capabilities {
 		Scans:    scans,
 		Imports:  findings && len(c.Sources) > 0,
 		Effects:  scans && c.Security.Effects.Enabled && c.hasMatchRunner(),
+		Images:   scans && c.Security.Effects.Enabled && c.hasMatchRunner() && c.Security.Images.Enabled,
 	}
 }
 

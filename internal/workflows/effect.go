@@ -95,6 +95,9 @@ type CollectPurlsResult struct {
 	DBVersion string
 	Purls     int
 	Batches   []PurlBatch `json:",omitempty"`
+	// Images is set with image effects on: the pass runs its image
+	// branch (DESIGN-0012).
+	Images bool `json:",omitempty"`
 }
 
 // MatchPurlsInput is MatchPurls' input.
@@ -159,7 +162,9 @@ func recordEffectsOptions(ctx workflow.Context) workflow.Context {
 // EffectRequest. It waits EffectSettle for more, merges them, and makes
 // one pass: CollectPurls writes the purls not cached at the database to
 // objects, MatchPurls matches them in a match Job and caches the
-// answers fleet-wide, and RecordEffects recomputes each repository and
+// answers fleet-wide, the image branch resolves, scans and matches the
+// images of image updates when image effects are on (DESIGN-0012), and
+// RecordEffects recomputes each repository and
 // appends effects.computed where the answer changed. A failed match
 // leaves those purls unmatched, so their effects are unknown until the
 // next pass. It completes after EffectIdle without a request and
@@ -215,6 +220,9 @@ func effectPass(ctx workflow.Context, req *EffectRequest) {
 		}).Get(ctx, &m); err != nil {
 			log.Warn("match purls failed; their effects stay unknown", "purls", col.Purls, "error", err)
 		}
+	}
+	if workflow.GetVersion(ctx, imageEffectsChange, workflow.DefaultVersion, 1) == 1 && col.Images {
+		imagePass(ctx, req, &col, pass)
 	}
 	var rec RecordEffectsResult
 	if err := workflow.ExecuteActivity(recordEffectsOptions(ctx), RecordEffectsActivity,

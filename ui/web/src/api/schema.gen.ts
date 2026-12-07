@@ -530,6 +530,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/images/{digest}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One platform image an update's effect was computed from.
+         * @description Its scan state, size, component count and distribution, its
+         *     newest match counted by severity (and of those, how many are in OS
+         *     packages), and the references that resolve to it (DESIGN-0012).
+         *     Visible to operators and to callers who may see a repository with
+         *     an update whose image effect names it; 404 otherwise, and with
+         *     image effects off.
+         */
+        get: operations["getImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{digest}/sbom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An image's SBOM, streamed from the object store.
+         * @description The syft CycloneDX document of the image, checked against its
+         *     recorded SHA-256 before it is sent, as /repositories/{id}/sbom
+         *     is. 404 when the image is not visible, has no SBOM, or its
+         *     object is gone.
+         */
+        get: operations["getImageSBOM"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scanners": {
         parameters: {
             query?: never;
@@ -756,6 +804,9 @@ export interface components {
          *     - advisory.updated: AdvisoryUpdatedData
          *     - effects.computed: EffectsComputedData
          *     - effects.capped: EffectsCappedData
+         *     - image.resolved: ImageResolvedData
+         *     - image.scanned: ImageScannedData
+         *     - image.matched: ImageMatchedData
          * @example run.finished
          */
         EventKind: string;
@@ -1050,6 +1101,8 @@ export interface components {
             timeline: components["schemas"]["Event"][];
             /** @description Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place. */
             effects?: components["schemas"]["AdvisoryEffect"][];
+            /** @description With image effects on, each image update on the branch, with its digests and matches by component. */
+            image_effects?: components["schemas"]["ImageEffect"][];
         };
         /** @description A page of pull request items. */
         PullRequestList: {
@@ -1441,6 +1494,48 @@ export interface components {
                 [key: string]: number;
             };
         };
+        /** @description References a resolution pass asked a registry about (image.resolved). */
+        ImageResolvedData: {
+            v: number;
+            /** Format: date-time */
+            resolved_at: string;
+            /** @description Each reference's platform digest, or its unknown_reason. */
+            refs: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description One platform image's SBOM, or why it has none (image.scanned). */
+        ImageScannedData: {
+            v: number;
+            digest: string;
+            repository: string;
+            platform: string;
+            /** Format: int64 */
+            size_bytes?: number;
+            state: string;
+            sbom_key?: string;
+            component_count?: number;
+            distro?: string;
+            attempts?: number;
+            /** Format: date-time */
+            retry_at?: string;
+            /** Format: date-time */
+            scanned_at: string;
+        };
+        /** @description One image's matches at one database build (image.matched). */
+        ImageMatchedData: {
+            v: number;
+            digest: string;
+            db_version: string;
+            /** Format: date-time */
+            matched_at: string;
+            matches?: {
+                [key: string]: unknown;
+            }[];
+            counts: {
+                [key: string]: unknown;
+            };
+        };
         /** @description A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept. */
         EffectsCappedData: {
             v: number;
@@ -1664,6 +1759,92 @@ export interface components {
             state: string;
             fixes: components["schemas"]["EffectCounts"];
             introduces: components["schemas"]["EffectCounts"];
+            /**
+             * @description Open enum: package, image. Absent for package updates. An
+             *     image update's counts are the matches of its two images'
+             *     SBOMs by advisory and component (DESIGN-0012), so one
+             *     advisory in two components counts twice; on a branch, they
+             *     add to its package updates' advisories.
+             * @example image
+             */
+            subject?: string;
+            remains?: components["schemas"]["EffectCounts"];
+            /** @description Of an image update's fixes, how many are in OS packages (deb, apk, rpm, alpm). */
+            fixes_base?: number;
+            /**
+             * @description Why an image update's effect is unknown. Open enum: pending,
+             *     registry-denied, unauthorized, not-found, not-an-image,
+             *     no-reference, rate-limited, too-large, no-platform, empty,
+             *     failed.
+             * @example rate-limited
+             */
+            unknown_reason?: string;
+            /** @description An image update's effect in words, such as "412 fixes, 380 in the base image". */
+            summary?: string;
+        };
+        /** @description One image update's effect on a pull request's branch, with its matches by component. */
+        ImageEffect: {
+            package_file: string;
+            package_name: string;
+            /** @description Open enum: known, unknown. */
+            state: string;
+            /** @description As UpdateEffect's. */
+            unknown_reason?: string;
+            /** @description The current image's platform digest; absent when it is not known. */
+            digest_from?: string;
+            /** @description The proposed image's platform digest. */
+            digest_to?: string;
+            /** @description The vulnerability database build the effect was computed at. */
+            db_version?: string;
+            fixes: components["schemas"]["EffectCounts"];
+            introduces: components["schemas"]["EffectCounts"];
+            remains: components["schemas"]["EffectCounts"];
+            fixes_base: number;
+            summary: string;
+            /** @description Each advisory in each component the update fixes, introduces or leaves, by component. */
+            matches: components["schemas"]["ImageMatchEffect"][];
+        };
+        /** @description One advisory in one component of an image update. */
+        ImageMatchEffect: {
+            effect: components["schemas"]["Effect"];
+            advisory_id: string;
+            /** @description The component's purl without its version. */
+            component: string;
+            /** @description The component's version in the image it is counted from (the current one for a fix). */
+            version?: string;
+            severity: components["schemas"]["Severity"];
+            fix_state?: components["schemas"]["FixState"];
+            /** @description Whether the component is an OS package. */
+            base: boolean;
+        };
+        /** @description One platform image (DESIGN-0012). */
+        ImageDetail: {
+            digest: string;
+            /** @description The registry host and path it was first seen under. */
+            repository: string;
+            platform: string;
+            /** @description Open enum: scanned, empty, too-large, failed, rate-limited. */
+            state: string;
+            /** Format: int64 */
+            size_bytes: number;
+            component_count: number;
+            distro: string;
+            /** Format: date-time */
+            scanned_at: string;
+            /** Format: date-time */
+            retry_at?: string | null;
+            /** @description The database build of its newest match; absent with none yet. */
+            db_version?: string;
+            counts?: components["schemas"]["EffectCounts"];
+            base_counts?: components["schemas"]["EffectCounts"];
+            /** @description The tags and digests that resolve to it. */
+            references: components["schemas"]["ImageReference"][];
+        };
+        /** @description A reference that resolves to an image. */
+        ImageReference: {
+            repository: string;
+            reference: string;
+            platform: string;
         };
         /** @description One advisory's effect of one update. */
         AdvisoryEffect: {
@@ -1949,6 +2130,8 @@ export interface components {
         Until: string;
         /** @description How far back. Open enum: 1d, 7d, 30d, 90d. */
         Range: string;
+        /** @description A platform image's manifest digest. */
+        ImageDigest: string;
         /** @description A repository id (GitHub's). */
         RepositoryID: number;
         /** @description Only from this source (a scanner, `import`, or an import source's name). */
@@ -2909,6 +3092,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisoryDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A platform image's manifest digest. */
+                digest: components["parameters"]["ImageDigest"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getImageSBOM: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A platform image's manifest digest. */
+                digest: components["parameters"]["ImageDigest"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SBOM document. */
+            200: {
+                headers: {
+                    /** @description An attachment named for the digest. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             400: components["responses"]["BadRequest"];

@@ -64,6 +64,9 @@ export const FINDING_STATE_VARIANTS: Readonly<Record<string, Variant>> = { open:
 export const SOURCE_VARIANTS: Readonly<Record<string, Variant>> = { stale: "warning" };
 export const POLICY_MODE_VARIANTS: Readonly<Record<string, Variant>> = { gate: "info", prioritize: "info", annotate: "muted", off: "ignored", fallback: "warning" };
 export const RISK_VARIANTS: Readonly<Record<string, Variant>> = { high: "warning", medium: "info", low: "muted", unknown: "muted" };
+// IMAGE_STATE_VARIANTS are an image's scan states (DESIGN-0012): only
+// scanned has an SBOM; the rest say why there is none.
+export const IMAGE_STATE_VARIANTS: Readonly<Record<string, Variant>> = { scanned: "success", empty: "warning", "too-large": "warning", "rate-limited": "warning", failed: "destructive" };
 export const OUTCOME_VARIANTS: Readonly<Record<string, Variant>> = { clean: "success", "fixed-up": "info", reverted: "destructive", abandoned: "ignored" };
 
 // variantOf is a value's variant in a map, case-insensitively, else muted.
@@ -77,6 +80,7 @@ function MapBadge({ map, value }: { map: Readonly<Record<string, Variant>>; valu
 
 export const SeverityBadge = ({ severity }: { severity: string }) => <MapBadge map={SEVERITY_VARIANTS} value={severity} />;
 export const BucketBadge = ({ bucket }: { bucket: string }) => <MapBadge map={BUCKET_VARIANTS} value={bucket} />;
+export const ImageStateBadge = ({ state }: { state: string }) => <MapBadge map={IMAGE_STATE_VARIANTS} value={state} />;
 export const TierBadge = ({ tier }: { tier: string }) => <MapBadge map={TIER_VARIANTS} value={tier} />;
 export const FindingStateBadge = ({ state }: { state: string }) => <MapBadge map={FINDING_STATE_VARIANTS} value={state} />;
 export const PolicyModeBadge = ({ mode }: { mode: string }) => <MapBadge map={POLICY_MODE_VARIANTS} value={mode} />;

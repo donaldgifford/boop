@@ -296,6 +296,7 @@ WHERE ($1::boolean OR lower(r.owner) = ANY($2::text[]))
   AND ($6::int IS NULL OR EXISTS (
         SELECT 1 FROM update_effects e
         WHERE e.repo_id = d.repo_id AND e.branch = d.branch AND d.branch <> '' AND e.effect = 'fixes'
+          AND e.subject = 'package'
           AND (CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
                                WHEN 'low' THEN 1 ELSE 0 END) >= $6::int))
   AND ($7::timestamptz IS NULL OR
@@ -816,7 +817,7 @@ CROSS JOIN LATERAL (
                                         WHEN 'low' THEN 1 ELSE 0 END), -1)::int AS fix_rank,
            count(DISTINCT e.advisory_id)::int AS fix_count
     FROM update_effects e
-    WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'fixes'
+    WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'fixes' AND e.subject = 'package'
 ) fx
 WHERE ($2::boolean OR lower(r.owner) = ANY($3::text[]))
   AND ($4::bigint IS NULL OR p.repo_id = $4::bigint)
@@ -900,8 +901,8 @@ type ListPullRequestsRow struct {
 // Pull requests, oldest opened first (GitHub's updated_at when never
 // seen opened); with @by_severity, those whose branch fixes the most
 // severe finding first, then the most fixes (DESIGN-0009 § Surfaces in
-// boopd). fix_rank and fix_count are of the branch's fixes, distinct
-// advisories; negated, so the keyset compares ascending throughout.
+// boopd). fix_rank and fix_count are of the branch's package fixes,
+// distinct advisories (image effects set no rank, DESIGN-0012); negated, so the keyset compares ascending throughout.
 func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsParams) ([]ListPullRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listPullRequests,
 		arg.BySeverity,

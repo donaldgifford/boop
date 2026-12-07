@@ -185,8 +185,8 @@ LIMIT @lim;
 -- Pull requests, oldest opened first (GitHub's updated_at when never
 -- seen opened); with @by_severity, those whose branch fixes the most
 -- severe finding first, then the most fixes (DESIGN-0009 § Surfaces in
--- boopd). fix_rank and fix_count are of the branch's fixes, distinct
--- advisories; negated, so the keyset compares ascending throughout.
+-- boopd). fix_rank and fix_count are of the branch's package fixes,
+-- distinct advisories (image effects set no rank, DESIGN-0012); negated, so the keyset compares ascending throughout.
 SELECT p.repo_id, r.owner, r.slug, p.number, p.branch, p.state, p.title, p.labels, p.automerge, p.url,
        p.opened_at, p.merged_at, p.closed_at, p.gh_updated_at,
        coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at,
@@ -199,7 +199,7 @@ CROSS JOIN LATERAL (
                                         WHEN 'low' THEN 1 ELSE 0 END), -1)::int AS fix_rank,
            count(DISTINCT e.advisory_id)::int AS fix_count
     FROM update_effects e
-    WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'fixes'
+    WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'fixes' AND e.subject = 'package'
 ) fx
 WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
   AND (sqlc.narg(repo_id)::bigint IS NULL OR p.repo_id = sqlc.narg(repo_id)::bigint)
@@ -249,6 +249,7 @@ WHERE (@all_owners::boolean OR lower(r.owner) = ANY(@owners::text[]))
   AND (sqlc.narg(fixes_rank)::int IS NULL OR EXISTS (
         SELECT 1 FROM update_effects e
         WHERE e.repo_id = d.repo_id AND e.branch = d.branch AND d.branch <> '' AND e.effect = 'fixes'
+          AND e.subject = 'package'
           AND (CASE e.severity WHEN 'critical' THEN 4 WHEN 'high' THEN 3 WHEN 'medium' THEN 2
                                WHEN 'low' THEN 1 ELSE 0 END) >= sqlc.narg(fixes_rank)::int))
   AND (sqlc.narg(after_at)::timestamptz IS NULL OR

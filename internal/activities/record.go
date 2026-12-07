@@ -82,6 +82,7 @@ func runFinished(in *workflows.RecordRunInput, owner string) *store.RunFinished 
 			Manager: t.Manager, Datasource: t.Datasource, UpdateType: t.UpdateType,
 			FromVersion: t.CurrentVersion, ToVersion: t.NewVersion,
 			CurrentValue: t.CurrentValue, NewValue: t.NewValue,
+			CurrentDigest: t.CurrentDigest, NewDigest: t.NewDigest,
 		})
 	}
 	for i := range res.Dependencies {
@@ -89,6 +90,7 @@ func runFinished(in *workflows.RecordRunInput, owner string) *store.RunFinished 
 		d.Dependencies = append(d.Dependencies, store.Dependency{
 			Manager: dep.Manager, PackageFile: dep.PackageFile, PackageName: dep.PackageName, DepName: dep.DepName,
 			Datasource: dep.Datasource, CurrentValue: dep.CurrentValue, CurrentVersion: dep.CurrentVersion,
+			DepType: dep.DepType,
 		})
 	}
 	return d

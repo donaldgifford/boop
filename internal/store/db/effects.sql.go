@@ -16,16 +16,20 @@ import (
 const annotationUpdates = `-- name: AnnotationUpdates :many
 SELECT b.branch, b.package_file, b.package_name, b.update_type, b.from_version,
        b.current_value, b.new_value,
+       coalesce(e.subject, 'package')::text AS subject,
        coalesce(e.advisory_id, '')::text AS advisory_id,
        coalesce(e.severity, '')::text AS severity,
+       coalesce(e.count, 0)::int AS count,
+       coalesce(e.base_count, 0)::int AS base_count,
+       coalesce(e.remains, 0)::int AS remains,
        coalesce(a.kev, false)::boolean AS kev
 FROM branch_updates b
 LEFT JOIN update_effects e
        ON e.repo_id = b.repo_id AND e.branch = b.branch AND e.package_file = b.package_file
       AND e.package_name = b.package_name AND e.effect = 'fixes'
-LEFT JOIN advisories a ON a.id = e.advisory_id
+LEFT JOIN advisories a ON a.id = e.advisory_id AND e.subject = 'package'
 WHERE b.repo_id = $1
-ORDER BY b.branch, b.package_file, b.package_name, e.advisory_id
+ORDER BY b.branch, b.package_file, b.package_name, e.subject, e.severity, e.advisory_id
 `
 
 type AnnotationUpdatesRow struct {
@@ -36,8 +40,12 @@ type AnnotationUpdatesRow struct {
 	FromVersion  string
 	CurrentValue string
 	NewValue     string
+	Subject      string
 	AdvisoryID   string
 	Severity     string
+	Count        int32
+	BaseCount    int32
+	Remains      int32
 	Kev          bool
 }
 
@@ -45,6 +53,9 @@ type AnnotationUpdatesRow struct {
 // package rule matches by, one row per update and advisory it fixes, or
 // one row with no advisory for an update that fixes nothing
 // (IMPL-0007 13.3). The boopd worker reads it as boopd_worker.
+// An image update's fixes come as one row per severity, subject image,
+// with no advisory: its count, how many are in OS packages, and what
+// remains at that severity (DESIGN-0012 § Surfaces).
 func (q *Queries) AnnotationUpdates(ctx context.Context, repoID int64) ([]AnnotationUpdatesRow, error) {
 	rows, err := q.db.Query(ctx, annotationUpdates, repoID)
 	if err != nil {
@@ -62,8 +73,12 @@ func (q *Queries) AnnotationUpdates(ctx context.Context, repoID int64) ([]Annota
 			&i.FromVersion,
 			&i.CurrentValue,
 			&i.NewValue,
+			&i.Subject,
 			&i.AdvisoryID,
 			&i.Severity,
+			&i.Count,
+			&i.BaseCount,
+			&i.Remains,
 			&i.Kev,
 		); err != nil {
 			return nil, err
@@ -77,7 +92,8 @@ func (q *Queries) AnnotationUpdates(ctx context.Context, repoID int64) ([]Annota
 }
 
 const branchEffectStates = `-- name: BranchEffectStates :many
-SELECT s.repo_id, s.branch, s.package_file, s.package_name, s.state, s.db_version, s.computed_at
+SELECT s.repo_id, s.branch, s.package_file, s.package_name, s.state, s.db_version, s.computed_at,
+       s.subject, s.unknown_reason, s.digest_from, s.digest_to
 FROM effect_updates s
 JOIN (SELECT unnest($1::bigint[]) AS repo_id, unnest($2::text[]) AS branch) k
   ON k.repo_id = s.repo_id AND k.branch = s.branch
@@ -108,6 +124,10 @@ func (q *Queries) BranchEffectStates(ctx context.Context, arg BranchEffectStates
 			&i.State,
 			&i.DbVersion,
 			&i.ComputedAt,
+			&i.Subject,
+			&i.UnknownReason,
+			&i.DigestFrom,
+			&i.DigestTo,
 		); err != nil {
 			return nil, err
 		}
@@ -121,13 +141,13 @@ func (q *Queries) BranchEffectStates(ctx context.Context, arg BranchEffectStates
 
 const branchEffects = `-- name: BranchEffects :many
 SELECT e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id, e.effect, e.severity,
-       e.db_version, e.computed_at,
+       e.db_version, e.computed_at, e.subject, e.count, e.base_count, e.remains,
        coalesce(a.kev, false)::boolean AS kev, a.epss
 FROM update_effects e
 JOIN (SELECT unnest($1::bigint[]) AS repo_id, unnest($2::text[]) AS branch) k
   ON k.repo_id = e.repo_id AND k.branch = e.branch
 LEFT JOIN advisories a ON a.id = e.advisory_id
-ORDER BY e.repo_id, e.branch, e.package_file, e.package_name, e.advisory_id
+ORDER BY e.repo_id, e.branch, e.package_file, e.package_name, e.subject, e.effect, e.severity, e.advisory_id
 `
 
 type BranchEffectsParams struct {
@@ -145,6 +165,10 @@ type BranchEffectsRow struct {
 	Severity    string
 	DbVersion   string
 	ComputedAt  time.Time
+	Subject     string
+	Count       int32
+	BaseCount   int32
+	Remains     int32
 	Kev         bool
 	Epss        *float64
 }
@@ -170,6 +194,10 @@ func (q *Queries) BranchEffects(ctx context.Context, arg BranchEffectsParams) ([
 			&i.Severity,
 			&i.DbVersion,
 			&i.ComputedAt,
+			&i.Subject,
+			&i.Count,
+			&i.BaseCount,
+			&i.Remains,
 			&i.Kev,
 			&i.Epss,
 		); err != nil {
@@ -312,6 +340,7 @@ func (q *Queries) DeleteUpdateEffects(ctx context.Context, repoID int64) error {
 
 const effectBranchUpdates = `-- name: EffectBranchUpdates :many
 SELECT b.branch, b.package_file, b.package_name, b.pr_number, b.purl_from, b.purl_to,
+       b.current_value, b.new_value, b.current_digest, b.new_digest,
        coalesce(p.state, '')::text AS pr_state
 FROM branch_updates b
 LEFT JOIN pull_requests p ON p.repo_id = b.repo_id AND p.number = b.pr_number
@@ -320,13 +349,17 @@ ORDER BY b.branch, b.package_file, b.package_name
 `
 
 type EffectBranchUpdatesRow struct {
-	Branch      string
-	PackageFile string
-	PackageName string
-	PrNumber    *int32
-	PurlFrom    *string
-	PurlTo      *string
-	PrState     string
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	PrNumber      *int32
+	PurlFrom      *string
+	PurlTo        *string
+	CurrentValue  string
+	NewValue      string
+	CurrentDigest string
+	NewDigest     string
+	PrState       string
 }
 
 // A repository's proposed updates with the state of their pull request:
@@ -347,6 +380,10 @@ func (q *Queries) EffectBranchUpdates(ctx context.Context, repoID int64) ([]Effe
 			&i.PrNumber,
 			&i.PurlFrom,
 			&i.PurlTo,
+			&i.CurrentValue,
+			&i.NewValue,
+			&i.CurrentDigest,
+			&i.NewDigest,
 			&i.PrState,
 		); err != nil {
 			return nil, err
@@ -570,7 +607,7 @@ SELECT e.branch, e.package_file, e.package_name, e.advisory_id, e.severity,
        coalesce(a.kev, false)::boolean AS kev
 FROM update_effects e
 LEFT JOIN advisories a ON a.id = e.advisory_id
-WHERE e.repo_id = $1 AND e.effect = 'fixes'
+WHERE e.repo_id = $1 AND e.effect = 'fixes' AND e.subject = 'package'
 ORDER BY e.branch, e.package_file, e.package_name, e.advisory_id
 `
 

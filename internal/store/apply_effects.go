@@ -23,6 +23,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/store/db"
 )
 
@@ -74,11 +75,15 @@ func replaceEffects(ctx context.Context, q *db.Queries, repoID int64, d *Effects
 		args := make([]db.InsertUpdateEffectParams, 0, len(d.Effects))
 		for i := range d.Effects {
 			ef := &d.Effects[i]
-			args = append(args, db.InsertUpdateEffectParams{
+			p := db.InsertUpdateEffectParams{
 				RepoID: repoID, Branch: ef.Branch, PackageFile: ef.PackageFile, PackageName: ef.PackageName,
 				AdvisoryID: ef.AdvisoryID, Effect: string(ef.Kind), Severity: string(ef.Severity),
-				DbVersion: d.DBVersion, ComputedAt: at,
-			})
+				DbVersion: d.DBVersion, ComputedAt: at, Subject: string(effects.SubjectPackage), Count: 1,
+			}
+			if ef.Image() {
+				p.Subject, p.Count, p.BaseCount, p.Remains = string(effects.SubjectImage), i32(ef.Count), i32(ef.Base), i32(ef.Remains)
+			}
+			args = append(args, p)
 		}
 		if err := batchErr(q.InsertUpdateEffect(ctx, args)); err != nil {
 			return err
@@ -88,9 +93,14 @@ func replaceEffects(ctx context.Context, q *db.Queries, repoID int64, d *Effects
 		args := make([]db.InsertEffectUpdateParams, 0, len(d.Updates))
 		for i := range d.Updates {
 			u := &d.Updates[i]
+			subject := effects.SubjectPackage
+			if u.Subject != "" {
+				subject = u.Subject
+			}
 			args = append(args, db.InsertEffectUpdateParams{
 				RepoID: repoID, Branch: u.Branch, PackageFile: u.PackageFile, PackageName: u.PackageName,
-				State: string(u.State), DbVersion: d.DBVersion, ComputedAt: at,
+				State: string(u.State), DbVersion: d.DBVersion, ComputedAt: at, Subject: string(subject),
+				UnknownReason: string(u.Reason), DigestFrom: u.DigestFrom, DigestTo: u.DigestTo,
 			})
 		}
 		if err := batchErr(q.InsertEffectUpdate(ctx, args)); err != nil {

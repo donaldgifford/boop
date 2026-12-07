@@ -351,3 +351,54 @@ func TestScanner_Renovate44ForcedFloor(t *testing.T) {
 		t.Errorf("RenovateVersion = %q, want the pinned 44.149.2", got.RenovateVersion)
 	}
 }
+
+// TestScanner_Renovate44ImageDigests pins the nine docker upgrades of
+// INV-0006's fixture (IMPL-0007 14.1): the values as written, so
+// debian keeps its -slim, and the digests exactly where the file pins
+// one or the result will be pinned.
+func TestScanner_Renovate44ImageDigests(t *testing.T) {
+	t.Parallel()
+	got := scan(t, "renovate-44-image-digests.log")
+	const (
+		alpinePin   = "sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+		alpineNext  = "sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+		debianOld   = "sha256:56ff6d36d4eb3db13a741b342ec466f121480b5edded42e4b7ee850ce7a418ee"
+		debianNew   = "sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+		debian13    = "sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
+		staticOld   = "sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab"
+		staticNew   = "sha256:d75cdd72874d4790092fcb1b058493ecf6bb5bf2b2b897045b00ff01d91843f2"
+		golangOld   = "sha256:820153096fda4de6ac1b7194d12e416b7dd8f4e9a33d17e0345b111b945162d8"
+		golangNew   = "sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5"
+		staticImage = "gcr.io/distroless/static-debian12"
+	)
+	type upgrade struct {
+		Branch, Dep, File, Type, FromVersion, ToVersion, FromValue, ToValue, FromDigest, ToDigest string
+	}
+	want := []upgrade{
+		{"renovate-fixture/pin-dependencies", "alpine", "pin-me/Dockerfile", "pinDigest", "3.22", "3.22", "3.22", "3.22", "", alpinePin},
+		{"renovate-fixture/debian-12-slim", "debian", "rebuilt/Dockerfile", "digest", "12", "12-slim", "12-slim", "12-slim", debianOld, debianNew},
+		{"renovate-fixture/gcr.io-distroless-static-debian12", staticImage, "digest-only/Dockerfile", "digest", "", "", "", "", staticOld, staticNew},
+		{"renovate-fixture/golang-1.x", "golang", "unpinned/Dockerfile", "patch", "1.27.2", "1.27.4", "1.27.2", "1.27.4", "", ""},
+		{"renovate-fixture/golang-1.x", "golang", "pinned/Dockerfile", "patch", "1.27.2", "1.27.4", "1.27.2", "1.27.4", golangOld, golangNew},
+		{"renovate-fixture/alpine-3.x", "alpine", "pin-me/Dockerfile", "minor", "3.22", "3.24", "3.22", "3.24", "", alpineNext},
+		{"renovate-fixture/nginx-1.x", "nginx", "compose/docker-compose.yaml", "minor", "1.30.0", "1.31.10", "1.30.0", "1.31.10", "", ""},
+		{"renovate-fixture/redis-8.x", "redis", "k8s/deploy.yaml", "minor", "8.10.0", "8.12.0", "8.10.0", "8.12.0", "", ""},
+		{"renovate-fixture/debian-13.x", "debian", "rebuilt/Dockerfile", "major", "12", "13", "12-slim", "13-slim", debianOld, debian13},
+	}
+	if len(got.Tuples) != len(want) {
+		t.Fatalf("tuples = %d, want %d", len(got.Tuples), len(want))
+	}
+	for i := range want {
+		u := &got.Tuples[i]
+		if u.Datasource != "docker" {
+			t.Errorf("tuple %d datasource = %q, want docker", i, u.Datasource)
+		}
+		g := upgrade{
+			u.BranchName, u.DepName, u.PackageFile, u.UpdateType, u.CurrentVersion, u.NewVersion,
+			u.CurrentValue, u.NewValue, u.CurrentDigest, u.NewDigest,
+		}
+		if g != want[i] {
+			t.Errorf("tuple %d =\n %+v\nwant\n %+v", i, g, want[i])
+		}
+	}
+}

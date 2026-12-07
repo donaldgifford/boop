@@ -84,6 +84,13 @@ const (
 	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub). It is
 	// timeline-only.
 	KindEffectsCapped Kind = "effects.capped"
+
+	// The image kinds (DESIGN-0012 § Data Model): references resolved
+	// to platform digests, an image's SBOM, and its match at one
+	// database build. Fleet-wide, with no repository.
+	KindImageResolved Kind = "image.resolved"
+	KindImageScanned  Kind = "image.scanned"
+	KindImageMatched  Kind = "image.matched"
 )
 
 // Source is who wrote an event.
@@ -199,6 +206,10 @@ var kinds = map[Kind]func() Data{
 
 	KindEffectsComputed: func() Data { return &EffectsComputed{} },
 	KindEffectsCapped:   func() Data { return &EffectsCapped{} },
+
+	KindImageResolved: func() Data { return &ImageResolved{} },
+	KindImageScanned:  func() Data { return &ImageScanned{} },
+	KindImageMatched:  func() Data { return &ImageMatched{} },
 }
 
 // Kinds returns every catalogue kind, for tests and documentation.

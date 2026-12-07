@@ -118,7 +118,7 @@ const truncateProjections = `-- name: TruncateProjections :exec
 TRUNCATE installations, repositories, runs, branch_updates, dependencies,
     pull_requests, dashboard_items, webhook_deliveries, discovery_passes, dashboards,
     scans, sboms, components, advisories, findings, finding_sets, imports, sources,
-    update_effects, effect_updates, effect_sets
+    update_effects, effect_updates, effect_sets, image_refs, images, image_matches
 RESTART IDENTITY
 `
 

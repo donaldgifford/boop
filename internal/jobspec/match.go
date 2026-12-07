@@ -187,7 +187,7 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 	fetch := corev1.Container{
 		Name:                     MatchFetchContainer,
 		Image:                    in.Image,
-		Args:                     []string{"match-fetch", flagDest, MatchInputDir, "--tools", ScanToolsDir},
+		Args:                     []string{"match-fetch", flagDest, MatchInputDir, flagTools, ScanToolsDir},
 		Env:                      append(artifactsEnv(&in.Artifacts), itemsEnv),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
@@ -223,7 +223,7 @@ func matchPod(in *MatchInput, items string) corev1.PodSpec {
 	upload := corev1.Container{
 		Name:                     MatchUploadContainer,
 		Image:                    in.Image,
-		Args:                     []string{"match-upload", "--dir", ScanOutputDir, "--runner", in.Runner.Name},
+		Args:                     []string{"match-upload", flagDir, ScanOutputDir, "--runner", in.Runner.Name},
 		Env:                      append(artifactsEnv(&in.Artifacts), itemsEnv),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageReadFile,

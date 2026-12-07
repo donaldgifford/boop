@@ -107,7 +107,7 @@ func (a *Activities) CollectPurls(ctx context.Context, in *workflows.CollectPurl
 	purls := slices.DeleteFunc(all, func(p string) bool { return !effects.Matchable(p) })
 	slices.Sort(purls)
 	purls = slices.Compact(purls)
-	res := &workflows.CollectPurlsResult{Runner: rc.Name, DBVersion: v, Purls: len(purls)}
+	res := &workflows.CollectPurlsResult{Runner: rc.Name, DBVersion: v, Purls: len(purls), Images: a.imagesOn()}
 	if len(purls) == 0 {
 		return res, nil
 	}
@@ -317,6 +317,13 @@ func (a *Activities) recordEffects(ctx context.Context, repoID int64, dbVersion 
 	input, last, err := a.d.Effects.EffectInput(ctx, repoID, dbVersion)
 	if err != nil {
 		return false, err
+	}
+	if a.imagesOn() {
+		// With image effects on, an image update's effect is its two
+		// images' difference (DESIGN-0012 § The effect).
+		if input.Images, err = a.d.ImageStore.ImageInputs(ctx, repoID, dbVersion, a.d.Config.Security.Images.Platform()); err != nil {
+			return false, err
+		}
 	}
 	r := effects.Compute(input)
 	digest := r.Digest(dbVersion)

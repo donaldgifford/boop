@@ -1025,6 +1025,68 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /images/{digest}:
+    get:
+      operationId: getImage
+      summary: One platform image an update's effect was computed from.
+      description: |
+        Its scan state, size, component count and distribution, its
+        newest match counted by severity (and of those, how many are in OS
+        packages), and the references that resolve to it (DESIGN-0012).
+        Visible to operators and to callers who may see a repository with
+        an update whose image effect names it; 404 otherwise, and with
+        image effects off.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/ImageDigest"
+      responses:
+        "200":
+          description: The image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /images/{digest}/sbom:
+    get:
+      operationId: getImageSBOM
+      summary: An image's SBOM, streamed from the object store.
+      description: |
+        The syft CycloneDX document of the image, checked against its
+        recorded SHA-256 before it is sent, as /repositories/{id}/sbom
+        is. 404 when the image is not visible, has no SBOM, or its
+        object is gone.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/ImageDigest"
+      responses:
+        "200":
+          description: The SBOM document.
+          headers:
+            Content-Disposition:
+              description: An attachment named for the digest.
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /scanners:
     get:
       operationId: listScanners
@@ -1266,6 +1328,14 @@ components:
         type: string
         default: 30d
         examples: [30d]
+    ImageDigest:
+      name: digest
+      in: path
+      description: A platform image's manifest digest.
+      required: true
+      schema:
+        type: string
+        pattern: "^sha256:[a-f0-9]{64}$"
     RepositoryID:
       name: id
       in: path
@@ -1396,6 +1466,9 @@ components:
         - advisory.updated: AdvisoryUpdatedData
         - effects.computed: EffectsComputedData
         - effects.capped: EffectsCappedData
+        - image.resolved: ImageResolvedData
+        - image.scanned: ImageScannedData
+        - image.matched: ImageMatchedData
       type: string
       examples: [run.finished]
     ComponentState:
@@ -1921,6 +1994,11 @@ components:
               description: Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place.
               items:
                 $ref: "#/components/schemas/AdvisoryEffect"
+            image_effects:
+              type: array
+              description: With image effects on, each image update on the branch, with its digests and matches by component.
+              items:
+                $ref: "#/components/schemas/ImageEffect"
     PullRequestList:
       description: A page of pull request items.
       type: object
@@ -2624,6 +2702,76 @@ components:
           description: Open findings per bucket.
           additionalProperties:
             type: integer
+    ImageResolvedData:
+      description: References a resolution pass asked a registry about (image.resolved).
+      type: object
+      required: [v, resolved_at, refs]
+      properties:
+        v:
+          type: integer
+        resolved_at:
+          type: string
+          format: date-time
+        refs:
+          type: array
+          description: Each reference's platform digest, or its unknown_reason.
+          items:
+            type: object
+            additionalProperties: true
+    ImageScannedData:
+      description: One platform image's SBOM, or why it has none (image.scanned).
+      type: object
+      required: [v, digest, repository, platform, state, scanned_at]
+      properties:
+        v:
+          type: integer
+        digest:
+          type: string
+        repository:
+          type: string
+        platform:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        state:
+          type: string
+        sbom_key:
+          type: string
+        component_count:
+          type: integer
+        distro:
+          type: string
+        attempts:
+          type: integer
+        retry_at:
+          type: string
+          format: date-time
+        scanned_at:
+          type: string
+          format: date-time
+    ImageMatchedData:
+      description: One image's matches at one database build (image.matched).
+      type: object
+      required: [v, digest, db_version, matched_at, counts]
+      properties:
+        v:
+          type: integer
+        digest:
+          type: string
+        db_version:
+          type: string
+        matched_at:
+          type: string
+          format: date-time
+        matches:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        counts:
+          type: object
+          additionalProperties: true
     EffectsCappedData:
       description: A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept.
       type: object
@@ -2918,6 +3066,143 @@ components:
           $ref: "#/components/schemas/EffectCounts"
         introduces:
           $ref: "#/components/schemas/EffectCounts"
+        subject:
+          description: |
+            Open enum: package, image. Absent for package updates. An
+            image update's counts are the matches of its two images'
+            SBOMs by advisory and component (DESIGN-0012), so one
+            advisory in two components counts twice; on a branch, they
+            add to its package updates' advisories.
+          type: string
+          examples: [image]
+        remains:
+          $ref: "#/components/schemas/EffectCounts"
+        fixes_base:
+          description: Of an image update's fixes, how many are in OS packages (deb, apk, rpm, alpm).
+          type: integer
+        unknown_reason:
+          description: |
+            Why an image update's effect is unknown. Open enum: pending,
+            registry-denied, unauthorized, not-found, not-an-image,
+            no-reference, rate-limited, too-large, no-platform, empty,
+            failed.
+          type: string
+          examples: [rate-limited]
+        summary:
+          description: An image update's effect in words, such as "412 fixes, 380 in the base image".
+          type: string
+    ImageEffect:
+      description: One image update's effect on a pull request's branch, with its matches by component.
+      type: object
+      required: [package_file, package_name, state, fixes, introduces, remains, fixes_base, summary, matches]
+      properties:
+        package_file:
+          type: string
+        package_name:
+          type: string
+        state:
+          description: "Open enum: known, unknown."
+          type: string
+        unknown_reason:
+          description: As UpdateEffect's.
+          type: string
+        digest_from:
+          description: The current image's platform digest; absent when it is not known.
+          type: string
+        digest_to:
+          description: The proposed image's platform digest.
+          type: string
+        db_version:
+          description: The vulnerability database build the effect was computed at.
+          type: string
+        fixes:
+          $ref: "#/components/schemas/EffectCounts"
+        introduces:
+          $ref: "#/components/schemas/EffectCounts"
+        remains:
+          $ref: "#/components/schemas/EffectCounts"
+        fixes_base:
+          type: integer
+        summary:
+          type: string
+        matches:
+          type: array
+          description: Each advisory in each component the update fixes, introduces or leaves, by component.
+          items:
+            $ref: "#/components/schemas/ImageMatchEffect"
+    ImageMatchEffect:
+      description: One advisory in one component of an image update.
+      type: object
+      required: [effect, advisory_id, component, severity, base]
+      properties:
+        effect:
+          $ref: "#/components/schemas/Effect"
+        advisory_id:
+          type: string
+        component:
+          description: The component's purl without its version.
+          type: string
+        version:
+          description: The component's version in the image it is counted from (the current one for a fix).
+          type: string
+        severity:
+          $ref: "#/components/schemas/Severity"
+        fix_state:
+          $ref: "#/components/schemas/FixState"
+        base:
+          description: Whether the component is an OS package.
+          type: boolean
+    ImageDetail:
+      description: One platform image (DESIGN-0012).
+      type: object
+      required: [digest, repository, platform, state, size_bytes, component_count, distro, scanned_at, references]
+      properties:
+        digest:
+          type: string
+        repository:
+          description: The registry host and path it was first seen under.
+          type: string
+        platform:
+          type: string
+        state:
+          description: "Open enum: scanned, empty, too-large, failed, rate-limited."
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        component_count:
+          type: integer
+        distro:
+          type: string
+        scanned_at:
+          type: string
+          format: date-time
+        retry_at:
+          type: [string, "null"]
+          format: date-time
+        db_version:
+          description: The database build of its newest match; absent with none yet.
+          type: string
+        counts:
+          $ref: "#/components/schemas/EffectCounts"
+        base_counts:
+          $ref: "#/components/schemas/EffectCounts"
+        references:
+          type: array
+          description: The tags and digests that resolve to it.
+          items:
+            $ref: "#/components/schemas/ImageReference"
+    ImageReference:
+      description: A reference that resolves to an image.
+      type: object
+      required: [repository, reference, platform]
+      properties:
+        repository:
+          type: string
+        reference:
+          type: string
+        platform:
+          type: string
     AdvisoryEffect:
       description: One advisory's effect of one update.
       type: object

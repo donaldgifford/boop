@@ -1007,23 +1007,46 @@ The tasks below follow the amended design.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 14.1 `internal/renovate/report.go` reads `currentValue`,
+- [x] 14.1 `internal/renovate/report.go` reads `currentValue`,
   `newValue`, `currentDigest` and `newDigest` into `UpdateTuple`;
   `branch_updates` stores them as `value_from`, `value_to`,
   `digest_from` and `digest_to`. The purls are unchanged. A golden
   test over `testdata/renovate-44-image-digests.log` pins all nine
   upgrades, `debian:12-slim` keeping its `-slim`. First, because the
   rest of the phase resolves from these fields.
-- [ ] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
+  Note (2026-12-06): Phase 13 already stored the values as
+  `current_value` and `new_value` (migration 0013, for the generated
+  rules' matchers), so they are reused, and the digests follow the same
+  naming: `current_digest` and `new_digest`. `TestScanner_Renovate44ImageDigests`
+  is the golden test.
+- [x] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
   `image_refs` keyed by repository, reference and platform; `images`;
   `image_matches` with counts by severity and package type; `subject`, `count`, `remains` and `unknown_reason`
   on `update_effects`.
-- [ ] 14.3 `internal/config`: `security.images` (platforms,
+  Note (2026-12-06): the migration is `0014_images.sql`, since 0013 is
+  Phase 13's `update_values`; it adds only the two digest columns. It
+  also adds `dep_type` to `dependencies`, which DESIGN-0012 § From an
+  update to two digests assumed boopd stored and it did not. An image
+  row of `update_effects` has no advisory, so the primary key gains
+  `subject`, `effect` and `severity`; it carries `count`, `base_count`
+  (the OS-package share, for 14.10) and, on a fixes row, `remains`.
+  `unknown_reason` is a per-update fact, so it sits on `effect_updates`
+  with `subject` and the two platform digests the effect was computed
+  from, which `/images/{digest}` scopes by and retention keeps. The
+  three image tables are projections of `image.resolved`,
+  `image.scanned` and `image.matched`, rebuilt with the rest.
+- [x] 14.3 `internal/config`: `security.images` (platforms,
   `max_image_size`, `max_concurrent`, `tag_ttl`, `retention`, `allow`,
   `registry` blocks with a credential, a `mirror` or both, for private
   and public hosts) with its validation, and a warning when
   `docker.io` is allowed with neither.
-- [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
+  Note (2026-12-06): `images` capability is effects plus
+  `images { enabled = true }`. A host or mirror that is an IP address
+  or a cluster-local name, a duplicate registry and a platform that is
+  not `os/arch` are errors. The credential is `username:password` or a
+  Docker config JSON, read by `ReadImageSecrets`, which only boopd-scan
+  calls.
+- [x] 14.4 `ResolveImages`, per side: the reported digest, else a
   `HEAD` on `<repository>:<value>`; then the platform manifest, always;
   the allowlist; equal digests as "no change"; and every `unknown`
   reason, with `not-an-image` by the dependency's `dep_type`
@@ -1032,27 +1055,134 @@ The tasks below follow the amended design.
   `no-reference`, and `rate-limited` with a retry time on a `429`.
   Rows without a pull request are included; `dashboard_items` is not
   read.
-- [ ] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
+  Note (2026-12-06): the registry client is `internal/scan/registry`
+  on go-containerregistry v0.22.1, which was already in the module
+  graph (v0.20.6, indirect) and is now required; boopd's imports test
+  keeps it out of boopd. The allowlist is checked before any
+  connection, and the transport refuses private, loopback, link-local
+  and shared addresses on dial, so an allowlisted name that resolves
+  inside the cluster gets nothing. A `429` is an answer, not retried:
+  the registry is asked nothing more in that pass and its other
+  references are `rate-limited` until the stated time (an hour when
+  none). A network error is not an answer: the reference keeps what it
+  had and the next pass asks again. A tag is asked again after
+  `tag_ttl`, a digest never. A single manifest (no index) is taken as
+  the platform image; its config's os and architecture are not read.
+  Each pass also runs the image retention (`DeleteUnreferredImages`).
+- [x] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
   layout under a size limit; Syft reads `oci-dir:` with no network;
   upload. Golden YAML.
-- [ ] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
+  Note (2026-12-06): `jobspec.BuildImageJob`, golden
+  `testdata/image.yaml`. The pull credential is a Secret the Job owns,
+  created by `RunImageScan` from the scan worker's copy (the worker
+  needs it to resolve), and mounted in `fetch` only. Every `emptyDir`
+  has a size limit and syft an `ephemeral-storage` limit, both from
+  `max_image_size` (four times it for unpacking). Kubernetes has no
+  per-container network, so "no network" for syft is no credential, no
+  service-account token, `SYFT_CHECK_FOR_APP_UPDATE=false` and the
+  pod's images egress policy (14.11). The SBOM is stored at
+  `sbom/image/<digest, colon as underscore>/syft.cyclonedx-json.json`,
+  and SBOM retention keeps the images' current SBOMs as it keeps the
+  repositories'.
+- [x] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
   and `RecordImage`.
-- [ ] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
+  Note (2026-12-06): the image branch sits in `EffectWorkflow` behind
+  `GetVersion("image-effects")` and runs only when `CollectPurls` says
+  images are on; `effects.json` still replays, and
+  `effects-images.json` and `image-scan.json` are the new baselines.
+  An `ImageScanWorkflow` takes a `capacity/scans` lease; at most
+  `max_concurrent` run at once. The Job runs up to four times (three
+  retries, backoff from a minute), then the image is recorded
+  `failed` and tried again after `tag_ttl`; `too-large`,
+  `rate-limited` and a fetch that finds no image are answers, not
+  retries.
+- [x] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
   digests still referred to.
-- [ ] 14.8 The keyed difference in `internal/effects`; one
+  Note (2026-12-06): `MatchWorkflow` is unchanged. A new database
+  already asks `EffectWorkflow` for a pass over every repository
+  (12.5); that pass's `ResolveImages` returns the referred digests with
+  an SBOM and no match at the new build, and `MatchImages` matches only
+  those. A digest nobody refers to is matched when it is next needed.
+- [x] 14.8 The keyed difference in `internal/effects`; one
   `update_effects` row per severity for an image.
-- [ ] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
+  Note (2026-12-06): `effects.ImageDiff` and `CountImage`, keyed by
+  advisory and component; `Compute` takes the image branch for an
+  update in `Input.Images` and leaves the rest as before, so with images
+  off the effects and their digest are unchanged. Per severity there is
+  a fixes row (count, base count, what remains) and an introduces row
+  when something is introduced. Image rows set no rank (`sort=severity`,
+  `fixes_rank`) and are never urgent.
+- [x] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
   fields; `/images/{digest}` and its SBOM.
-- [ ] 14.10 The effect summary by package type: "N fixes, M in the
+  Note (2026-12-06): `UpdateEffect` gains optional `subject`,
+  `remains`, `fixes_base`, `unknown_reason` and `summary`, and an image
+  update's counts add to its pull request's `fixes` and `introduces`.
+  `PullRequestDetail.image_effects` lists each image update with its
+  digests, database build and matches by component (fixes, introduces,
+  remains, each marked base or not); the advisory list stays the
+  packages'. `GET /images/{digest}` shows an image a repository in the
+  caller's scope refers to, with its references and its newest match's
+  counts; `GET /images/{digest}/sbom` streams the SBOM, checked against
+  its SHA-256, rather than redirecting, since the artifacts client has
+  no presigning. Both are 404 with image effects off. The event kinds
+  `image.resolved`, `image.scanned` and `image.matched` are in the
+  contract. `TestAPI_Images`, `TestAPI_ImagesOff`; the UI's
+  `schema.gen.ts` is regenerated (the pages are 19.8).
+- [x] 14.10 The effect summary by package type: "N fixes, M in the
   base image" in the API and the pull-request note. Image effects set
   no tier; a test proves `PlanRun` ignores them.
-- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets
+  Note (2026-12-06): `effects.ImageSummary`; the API sets `summary` on
+  an image update's effect and on each `image_effects` entry. Under
+  `annotate = "full"` an image-only update's note reads "this image
+  update removes N fixes, M in the base image from the image", with
+  what remains, and carries no severity label. Phase 15's tiers do not
+  exist yet, so `TestPlanRun_ImageEffectsSetNoPriority` proves image
+  effects add no severity label and no urgency, and leave the plan as
+  with no effects apart from the note.
+- [x] 14.11 Chart: the fetch step's egress policy, pull Secrets
   (private registries and Docker Hub) mounted in the fetch container
   only, the ephemeral-storage limit.
+  Note (2026-12-06): `boopd.security.images` renders the `images` block,
+  with `registries` keyed by host as the `registry` blocks. With
+  `images.enabled` the chart renders a third scan egress policy, for
+  pods labelled `boopd.dev/scan-egress=images`: no ingress, DNS, and
+  `security.networkPolicy.images`, by default 443 to every IPv4 address
+  outside the private, loopback, link-local and CGNAT ranges (an object
+  store or mirror at a private address needs a rule added). Each
+  registry's Secret is mounted in the scan worker, which resolves tags
+  with it, and never in the Renovate worker; the image Job's `fetch`
+  container alone mounts the Job-owned copy (14.5). The
+  ephemeral-storage and `emptyDir` limits are in the Job spec, from
+  `max_image_size`, not chart values. Security off, or images off,
+  renders as before. `tests/scan_test.yaml`, and
+  `just helm-config-validate` checks `values/images.yaml`.
 - [ ] 14.12 Tests: the in-process registry for resolution, including
   an index digest, a chart artifact and a `429` with `Retry-After`;
   the allowlist cases; a layer that expands past the limit; the e2e with
   two fixture images in an in-cluster registry.
+  Note (2026-12-06): done but for the last two. `internal/scan/registry`
+  runs an in-process registry: an index resolved to its platform
+  digest, a digest with no matching platform, a Helm chart (not an
+  image, no blob fetched), a `429` with `Retry-After` (not retried,
+  the wait kept), `401` with basic and Docker config credentials, a
+  mirror, a host outside the allowlist with no request made, the
+  private-address dialer, and `Fetch` refusing an image over the cap
+  before any layer. `TestImages_ResolveScanMatchEffect`
+  (`internal/scan/scanrun`, integration) runs resolution, recording,
+  matching and the effect over Postgres and that registry, and a newer
+  database re-matching both digests with no registry request and no
+  image Job.
+  Blocked: a layer that expands past the limit is bounded by the
+  `emptyDir` size limits and syft's `ephemeral-storage` limit, pinned
+  in `testdata/image.yaml`; that the kubelet evicts the pod needs a
+  cluster, so it belongs with the e2e.
+  Blocked: the e2e with two fixture images in an in-cluster registry.
+  `fetch-image` refuses private addresses and `config validate`
+  refuses cluster-local hosts, by design (DESIGN-0012 § Which hosts
+  boopd will fetch from), so an in-cluster registry is unreachable without a test-only
+  escape (an e2e build of the dialer, or a registry behind a public
+  name in the k3d network). Which to add is a decision to make with
+  21.2.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1066,6 +1196,17 @@ The tasks below follow the amended design.
   with one pull per digest across two repositories.
 - A purl for a host outside the allowlist ends as `registry-denied`
   with no connection attempted.
+
+Note (2026-12-06): the four hold, against an in-process registry and
+Postgres rather than in the cluster (14.12).
+`TestImages_ResolveScanMatchEffect` (`internal/scan/scanrun`,
+integration) resolves the fixture's `debian:12-slim` on each side, not
+`debian:12`; ends an OCI Helm chart update as `not-an-image` with no
+blob requested; scans each of the two digests once across repositories
+601 and 602, and shows one fix (a high in `libssl3`, in the base image)
+with one medium remaining; and ends a reference on `evil.example.com`
+as `registry-denied`. `TestResolve_Denied` (`internal/scan/registry`)
+shows the registry received no request.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1346,8 +1487,26 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
 - [x] 19.6 `views/estate.tsx`: three KPIs, the bucket list and the
   `fix-not-proposed` trend, each linking to `/findings`.
 - [x] 19.7 `views/packages.tsx`: the Findings card.
-- [ ] 19.8 Image effects: the image mark, `remains`, the reason for
+- [x] 19.8 Image effects: the image mark, `remains`, the reason for
   `unknown`, and the Image card (after Phase 14).
+  Note (2026-12-06): an image update's counts carry the image mark and
+  what remains wherever Fixes shows (pull requests, waiting, an update
+  row with its summary). The reason for `unknown` is the API's
+  `unknown_reason` where it gives one, in words; the derivation from the
+  updates stays as the fallback for package updates and for images with
+  image effects off. The Security tab gains a card per image update
+  (fixes, the base-image share, introduces, remains, the database, both
+  images from `GET /images/{digest}`, the matches by component). The
+  package page's Image card is partial: the API has no read from a purl
+  to its digests, so it shows the images of the first pending update
+  with a pull request, read from that pull request's `image_effects`,
+  and says so for an image no pull request updates. Tests in
+  `views/effects.test.tsx` ("image effects (19.8)"); axe passed on the
+  pull requests list and panel, the Overview and Security tabs (known
+  and unknown image effects), waiting and an image package, against the
+  BFF and a stub API over the fixtures. `just e2e-ui` passed on the
+  local k3d stack, which runs no image effects, so it saw their off
+  state. The pinned screenshots did not run.
 - [x] 19.9 Tests, screenshots and axe for each.
   Note (2026-12-06): `views/effects.test.tsx` covers 19.1 to 19.7, each
   with its capability on and off. `/imports`, `/sources` and the seeded

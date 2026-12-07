@@ -1,0 +1,20 @@
+---
+# Layered on values/security.yaml and values/effects.yaml: image effects
+# (DESIGN-0012), for scan_test.yaml and `just helm-config-validate`.
+boopd:
+  security:
+    images:
+      enabled: true
+      platforms: [linux/amd64]
+      maxImageSize: 2Gi
+      maxConcurrent: 3
+      tagTTL: 12h
+      retention: 720h
+      allow: [docker.io, ghcr.io]
+      registries:
+        docker.io:
+          mirror: registry.example.internal/dockerhub
+          credentialsSecretRef: {name: boopd-image-pull, key: docker.io}
+        registry.example.internal:
+          credentialsSecretRef: {name: boopd-image-pull, key: registry.example.internal}
+        quay.io: null

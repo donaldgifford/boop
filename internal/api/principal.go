@@ -60,6 +60,12 @@ limitations under the License.
 // estate count open findings by bucket. With it off nothing is attached
 // and the security tab is 404.
 //
+// With the images capability too (DESIGN-0012, images.go) an image
+// update's effect has its subject, what remains, the base-image share
+// and a summary, a pull request's detail lists its image updates with
+// their matches by component, and GET /images/{digest} and its SBOM read
+// an image a repository in scope refers to. With it off /images is 404.
+//
 // problem.go, cursor.go, middleware.go, authn.go, server.go, apitest and
 // oidctest are copied from repo-guardian at a72faf9 (each file says what
 // changed); boop does not import repo-guardian.

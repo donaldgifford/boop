@@ -4,6 +4,7 @@ package workflows_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -598,4 +599,78 @@ func TestRecordAnnotateHistories(t *testing.T) {
 		t.Fatal(err)
 	}
 	write(ctx, t, srv.Client, run, "repo-annotate-rules.json")
+}
+
+// TestRecordImageHistories writes the image baselines (IMPL-0007 14.6,
+// 14.7): an effect pass with image effects on, whose image branch
+// resolves, runs one ImageScanWorkflow and matches, recorded in its idle
+// wait; and that ImageScanWorkflow, its Job failing once then
+// succeeding. It takes EffectSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordImageHistories ./internal/workflows/
+func TestRecordImageHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*workflows.EffectSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.EffectWorkflow, workflow.RegisterOptions{Name: workflows.EffectWorkflowName})
+	w.RegisterWorkflowWithOptions(workflows.ImageScanWorkflow, workflow.RegisterOptions{Name: workflows.ImageScanWorkflowName})
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	const digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	register(workflows.CollectPurlsActivity, func(context.Context, *workflows.CollectPurlsInput) (*workflows.CollectPurlsResult, error) {
+		return &workflows.CollectPurlsResult{Runner: "grype", DBVersion: "2026-12-05T06:20:24Z", Images: true}, nil
+	})
+	register(workflows.ResolveImagesActivity, func(context.Context, *workflows.ResolveImagesInput) (*workflows.ResolveImagesResult, error) {
+		return &workflows.ResolveImagesResult{
+			Resolved: 2, MaxConcurrent: 2, Match: []string{"sha256:old"},
+			Scan: []workflows.ImageScan{{Digest: digest, Repository: "docker.io/library/debian", Platform: "linux/amd64", Attempt: 1}},
+		}, nil
+	})
+	register(workflows.AcquireCapacityActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: "capacity/" + in.UpdateID}, nil
+	})
+	var runs atomic.Int32
+	register(workflows.RunImageScanActivity, func(context.Context, *workflows.ImageScan) (*workflows.ImageScanResult, error) {
+		if runs.Add(1) == 1 {
+			return nil, errors.New("image job failed: fetch exited 1")
+		}
+		return &workflows.ImageScanResult{Outcome: workflows.ImageScanSucceeded, SBOMKey: "sbom/image/x/syft.cyclonedx-json.json"}, nil
+	})
+	register(workflows.RecordImageActivity, func(context.Context, *workflows.RecordImageInput) (*workflows.RecordImageResult, error) {
+		return &workflows.RecordImageResult{State: workflows.ImageStateScanned, Components: 88}, nil
+	})
+	register(workflows.MatchImagesActivity, func(_ context.Context, in *workflows.MatchImagesInput) (*workflows.MatchImagesResult, error) {
+		return &workflows.MatchImagesResult{Matched: len(in.Digests)}, nil
+	})
+	register(workflows.RecordEffectsActivity, func(_ context.Context, in *workflows.RecordEffectsInput) (*workflows.RecordEffectsResult, error) {
+		return &workflows.RecordEffectsResult{Repositories: len(in.RepoIDs), Changed: 1}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	opts := client.StartWorkflowOptions{ID: workflows.EffectWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	if _, err := srv.Client.SignalWithStartWorkflow(ctx, workflows.EffectWorkflowID, workflows.EffectsSignal,
+		&workflows.EffectRequest{RepoIDs: []int64{11}}, opts, workflows.EffectWorkflowName, &workflows.EffectWorkflowInput{}); err != nil {
+		t.Fatal(err)
+	}
+	run := srv.Client.GetWorkflow(ctx, workflows.EffectWorkflowID, "")
+	// collect, resolve, match, record.
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 4 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "effects-images.json")
+	child := srv.Client.GetWorkflow(ctx, workflows.ImageScanWorkflowID(digest), "")
+	waitClosed(ctx, t, srv.Client, child, enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	write(ctx, t, srv.Client, child, "image-scan.json")
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.EffectWorkflowID, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
 }

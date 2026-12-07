@@ -183,22 +183,24 @@ func replaceInventory(ctx context.Context, q *db.Queries, repoID int64, d *RunFi
 		for i := range d.Updates {
 			u := &d.Updates[i]
 			args = append(args, db.InsertBranchUpdateParams{
-				RepoID:       repoID,
-				Branch:       u.Branch,
-				PackageFile:  u.PackageFile,
-				PackageName:  u.PackageName,
-				RunID:        d.RunID,
-				PrNumber:     nullInt32(u.PRNumber),
-				Manager:      u.Manager,
-				Datasource:   u.Datasource,
-				DepName:      u.DepName,
-				UpdateType:   u.UpdateType,
-				FromVersion:  u.FromVersion,
-				ToVersion:    u.ToVersion,
-				PurlFrom:     purlOf(u.Datasource, u.PackageName, u.FromVersion),
-				PurlTo:       purlOf(u.Datasource, u.PackageName, u.ToVersion),
-				CurrentValue: u.CurrentValue,
-				NewValue:     u.NewValue,
+				RepoID:        repoID,
+				Branch:        u.Branch,
+				PackageFile:   u.PackageFile,
+				PackageName:   u.PackageName,
+				RunID:         d.RunID,
+				PrNumber:      nullInt32(u.PRNumber),
+				Manager:       u.Manager,
+				Datasource:    u.Datasource,
+				DepName:       u.DepName,
+				UpdateType:    u.UpdateType,
+				FromVersion:   u.FromVersion,
+				ToVersion:     u.ToVersion,
+				PurlFrom:      purlOf(u.Datasource, u.PackageName, u.FromVersion),
+				PurlTo:        purlOf(u.Datasource, u.PackageName, u.ToVersion),
+				CurrentValue:  u.CurrentValue,
+				NewValue:      u.NewValue,
+				CurrentDigest: u.CurrentDigest,
+				NewDigest:     u.NewDigest,
 			})
 		}
 		if err := batchErr(q.InsertBranchUpdate(ctx, args)); err != nil {
@@ -225,6 +227,7 @@ func replaceInventory(ctx context.Context, q *db.Queries, repoID int64, d *RunFi
 			CurrentValue:   dep.CurrentValue,
 			CurrentVersion: dep.CurrentVersion,
 			Purl:           purlOf(dep.Datasource, dep.PackageName, dep.CurrentVersion),
+			DepType:        dep.DepType,
 		})
 	}
 	return batchErr(q.InsertDependency(ctx, args))

@@ -702,9 +702,77 @@
                   "type": "string"
                 }
               }
+            },
+            "images": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "platforms": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9]+/[a-z0-9]+(/[a-z0-9]+)?$"
+                  }
+                },
+                "maxImageSize": {
+                  "type": "string"
+                },
+                "maxConcurrent": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "tagTTL": {
+                  "type": "string"
+                },
+                "retention": {
+                  "type": "string"
+                },
+                "allow": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "registries": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "mirror": {
+                        "type": "string"
+                      },
+                      "credentialsSecretRef": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "key"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "key": {
+                            "type": "string",
+                            "minLength": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           },
-          "description": "The config's security.effects and security.annotate blocks (DESIGN-0009), rendered with security.enabled."
+          "description": "The config's security.effects, security.annotate and security.images blocks (DESIGN-0009, DESIGN-0012), rendered with security.enabled."
         },
         "scans": {
           "type": "object"
@@ -1030,6 +1098,9 @@
               "type": "array"
             },
             "vulndb": {
+              "type": "array"
+            },
+            "images": {
               "type": "array"
             }
           }

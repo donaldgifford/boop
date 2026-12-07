@@ -17,6 +17,8 @@ limitations under the License.
 package effects
 
 import (
+	"fmt"
+
 	"github.com/donaldgifford/boop/internal/findings"
 )
 
@@ -39,7 +41,33 @@ type Proposed struct {
 	// Fixes are the advisories the update fixes in this repository;
 	// none for an update that fixes nothing.
 	Fixes []Fix
+	// Image is what an image update removes from the image, for its
+	// note (DESIGN-0012 § Surfaces); nil for a package update or an image
+	// update that fixes nothing.
+	Image *ImageFixes
 }
+
+// ImageFixes is an image update's fixes by severity, how many of them
+// are in OS packages, and how many matches remain.
+type ImageFixes struct {
+	Fixes   SeverityCounts
+	Base    int
+	Remains int
+}
+
+// ImageSummary is an image update's fixes in words (DESIGN-0012 §
+// Surfaces): "412 fixes, 380 in the base image".
+func ImageSummary(fixes, base int) string {
+	noun := "fixes"
+	if fixes == 1 {
+		noun = "fix"
+	}
+	return fmt.Sprintf("%d %s, %d in the base image", fixes, noun, base)
+}
+
+// FixesSomething reports whether the update fixes anything: an advisory,
+// or a match in its image.
+func (p *Proposed) FixesSomething() bool { return len(p.Fixes) > 0 || p.Image != nil }
 
 // Fix is one advisory an update fixes.
 type Fix struct {
@@ -67,7 +95,9 @@ func UrgentFixes(es []Effect, kev map[string]bool) map[UrgentKey]bool {
 	out := make(map[UrgentKey]bool)
 	for i := range es {
 		e := &es[i]
-		if e.Kind != Fixes {
+		// An image effect sets no priority (DESIGN-0012 § Image effects
+		// and policy tiers).
+		if e.Kind != Fixes || e.Image() {
 			continue
 		}
 		f := Fix{AdvisoryID: e.AdvisoryID, Severity: e.Severity, KEV: kev[e.AdvisoryID]}

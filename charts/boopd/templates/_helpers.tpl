@@ -976,8 +976,10 @@ mount it.
 {{- end }}
 
 {{/*
-The Secrets the scan worker reads: each scan App's private key and the
-artifacts credential. Never a renovate App's key.
+The Secrets the scan worker reads: each scan App's private key, the
+artifacts credential and, with image effects on, each registry's pull
+credential (the worker resolves tags with it and copies it into the
+image Job's own Secret). Never a renovate App's key.
 */}}
 {{- define "boopd.scan.configSecrets" -}}
 {{- $out := include "boopd.artifactsSecrets" . | fromJson -}}
@@ -988,7 +990,24 @@ artifacts credential. Never a renovate App's key.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- if include "boopd.scan.imagesEnabled" . -}}
+{{- range $host, $r := .Values.boopd.security.images.registries -}}
+{{- with ($r | default dict).credentialsSecretRef -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- toJson $out -}}
+{{- end }}
+
+{{/*
+"true" when image effects are on (security.enabled and
+boopd.security.images.enabled), else empty.
+*/}}
+{{- define "boopd.scan.imagesEnabled" -}}
+{{- if and .Values.security.enabled ((((.Values.boopd.security | default dict).images) | default dict).enabled) -}}
+true
+{{- end -}}
 {{- end }}
 
 {{/*

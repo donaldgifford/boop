@@ -633,9 +633,12 @@ api {
 
 ## security
 
-The `security` block turns on findings and SBOMs (ADR-0010,
-DESIGN-0006), and the features built on them. Everything in it is off
-by default.
+The `security` block turns on the security data (ADR-0010): findings,
+advisories, components and SBOMs (DESIGN-0006), and the features later
+designs build on them. It is off by default, behind the chart's
+`security.enabled`. An enabled block needs an enabled `store` with an
+`artifacts` block, since findings are recorded in the store and SBOMs
+kept in the bucket.
 
 ```hcl
 security {
@@ -651,14 +654,36 @@ security {
     public  = "labels"
     label   = "security"
   }
+
+  images {
+    enabled = true
+  }
 }
 ```
 
 | Setting | Type | Default | Description |
 | - | - | - | - |
-| `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. |
+| `enabled` | bool | `false` | Findings, SBOMs and `boopd-scan`. Needs an enabled `store` with an `artifacts` block. `/api/v1/capabilities` reports `findings` on only with it. |
 | `effects` | block | off | Which findings each proposed update fixes (DESIGN-0009). |
 | `annotate` | block | off | What the pull request says about it. |
+| `images` | block | off | What each image update fixes inside the image (DESIGN-0012). |
+
+`/api/v1/capabilities` reports each feature on only when the
+configuration that runs it is present: `findings` with this block on;
+`scans` with it, an App of role `scan`, the `scans` block and a tree
+runner; `imports` with it and a `source` block; `effects` with scans
+and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
+updates' purls against that runner's database, and the boopd worker
+asks for a pass after a run that changed them); `images` with
+`effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
+scans and matches the images the updates name); `policy` and
+`assessment` with their own blocks, which later phases of IMPL-0007
+add. The effect cache in `purl_matches` is pruned by the `effects`
+maintenance rule a day after its database is superseded, and the
+per-repository effect history after `store.retention.scans`. An image
+no update refers to goes `images.retention` after it was last referred
+to, with its matches and SBOM; an image's matches at an older database
+go a day after a newer one.
 
 ### effects
 
@@ -692,6 +717,78 @@ identifier, no note. `full` adds `<label>:<severity>` for the highest
 severity fixed and a note naming the advisories (up to ten) and which
 are known to be exploited. `off` sends no rule. Without the block both
 are `off` and the run's config is unchanged.
+
+An image update's rule (`images` on) adds the generic label and no
+severity label, under either disclosure; `full` adds a note with the
+counts: "this image update removes 3 critical and 12 high known
+vulnerabilities from the image (14 in the base image); 143 remain".
+Image effects never ask for a sooner run.
+
+### images
+
+`security.images` computes the effect of every update of Renovate's
+`docker` datasource (DESIGN-0012): `boopd-scan` resolves both sides to
+a platform digest, makes an SBOM of each image once for the fleet in an
+image Job (a `fetch` step pulls it to an OCI layout, Syft reads that
+with no network and no credential), matches both with the match runner
+and counts the difference by advisory and component. Needs `effects`
+on.
+
+```hcl
+images {
+  enabled        = true
+  platforms      = ["linux/amd64"]
+  max_image_size = "4Gi"
+  max_concurrent = 2
+  tag_ttl        = "24h"
+  retention      = "720h"
+
+  allow = [
+    "docker.io", "ghcr.io", "quay.io", "gcr.io",
+    "registry.k8s.io", "mcr.microsoft.com", "public.ecr.aws",
+  ]
+
+  registry "registry.example.internal" {
+    credentials_secret_ref {
+      name = "boopd-image-pull"
+      key  = "registry.example.internal"
+    }
+  }
+
+  # A public host: a credential, a mirror, or both.
+  registry "docker.io" {
+    mirror = "registry.example.internal/dockerhub"
+    credentials_secret_ref {
+      name = "boopd-image-pull"
+      key  = "docker.io"
+    }
+  }
+}
+```
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `enabled` | bool | `false` | Image effects. Off, every image update's effect is `unknown` as before. |
+| `platforms` | list of strings | `["linux/amd64"]` | `os/arch` platforms each image is resolved and scanned for; the effect is the first one's. |
+| `max_image_size` | string | `4Gi` | The compressed size cap. A larger image is `unknown`, reason `too-large`, and is never pulled; the image Job's ephemeral storage is limited from it. |
+| `max_concurrent` | number | `2` | Image Jobs at once; each also takes a `capacity/scans` lease. |
+| `tag_ttl` | duration | `24h` | How long a tag's resolution is kept before it is asked again; a failed scan is retried after it too. |
+| `retention` | duration | `720h` | How long an image, its SBOM and its matches are kept after no update refers to it. |
+| `allow` | list of strings | the seven public registries above | Registry hosts `boopd-scan` may fetch from. A `registry` block's host is allowed too. Anything else is `unknown`, reason `registry-denied`, with no connection attempted. |
+| `registry` | block | none | A host's pull credential, a `mirror` fetched from in its place, or both. Labelled with the host. |
+
+In a `registry` block:
+
+| Setting | Type | Default | Description |
+| - | - | - | - |
+| `mirror` | string | none | `host[/path]` of a pull-through cache, fetched from in place of the host. |
+| `credentials_secret_ref` | block | none | `name` and `key` of a Secret holding the pull credential: `username:password`, or a Docker config JSON whose `auths` name the host. Mounted in the scan worker, which resolves tags, and in the image Job's `fetch` container only. |
+
+`boopd config validate` rejects a host or mirror that is an IP address
+or a cluster-local name (`.svc`, `.cluster.local`, `.local`), and a
+platform that is not `os/arch`. It warns when `docker.io` is allowed
+with neither a credential nor a mirror: one pass over a small estate
+ran out of anonymous Docker Hub pulls (INV-0006).
 
 ## scans
 
@@ -841,37 +938,6 @@ repositories and nothing else.
 | `owners` | list of strings | required | The owners the claim may name. Compared case-insensitively. |
 | `formats` | list of strings | `[<adapter>]` | The document formats this writer may push. Each must be a known adapter. |
 
-## security
-
-The `security` block turns on the security data (ADR-0010): findings,
-advisories, components and SBOMs (DESIGN-0006), and the features later
-designs build on them. It is off by default, behind the chart's
-`security.enabled`. An enabled block needs an enabled `store` with an
-`artifacts` block, since findings are recorded in the store and SBOMs
-kept in the bucket.
-
-```hcl
-security {
-  enabled = true
-}
-```
-
-| Setting | Type | Default | Description |
-| - | - | - | - |
-| `enabled` | bool | `false` | Turns the security data on. `/api/v1/capabilities` reports `findings` on only with it. |
-
-`/api/v1/capabilities` reports each feature on only when the
-configuration that runs it is present: `findings` with this block on;
-`scans` with it, an App of role `scan`, the `scans` block and a tree
-runner; `imports` with it and a `source` block; `effects` with scans
-and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
-updates' purls against that runner's database, and the boopd worker
-asks for a pass after a run that changed them); `images`, `policy` and
-`assessment` with their own blocks, which later phases of IMPL-0007
-add. The effect cache in `purl_matches` is pruned by the `effects`
-maintenance rule a day after its database is superseded, and the
-per-repository effect history after `store.retention.scans`.
-
 ## Secrets
 
 Secrets are files, never values in this file and never environment
@@ -880,8 +946,10 @@ variables:
 - Each `*_secret_ref` names a Kubernetes Secret and key. The chart mounts
   it read-only at `<secrets_dir>/<name>/<key>`: a renovate App's key and
   Redis in the worker only, a scan App's key in the scan worker only,
-  the artifacts credential in the scan worker and the API, the webhook
-  secrets in the ingest pods only.
+  the artifacts credential in the scan worker and the API, a registry's
+  pull credential (`security.images`) in the scan worker only, which
+  copies it into a Secret each image Job owns for its `fetch` step, the
+  webhook secrets in the ingest pods only.
 - Each role reads its own once at start. A missing or empty file stops
   it, naming the path.
 - `boopd config validate` does not read them.
@@ -902,7 +970,7 @@ labelled blocks become maps keyed by label:
 | `profile_rule` | `boopd.profileRules`, a list |
 | `ingest.*` | `boopd.ingest.*`: `path`, `settle`, `minInterval`, `auditEvery` |
 | `store` | rendered when top-level `store.enabled`: the four `*_dsn_secret_ref` blocks from `store.existingSecret` and `store.keys` (`owner`, `worker`, `ingest`, `ro`), plus `scan_dsn_secret_ref` (`store.keys.scan`) and `import_dsn_secret_ref` (`store.keys.import`) with `security.enabled`; `retention` from `boopd.store.retention` (`events`, `deliveryPayloads`, `offboarded`, `findingsResolved`, `scans`, `sbomObjects`, `scanObjects`); `artifacts` from `boopd.store.artifacts` with `security.enabled` (`bucket`, `endpoint`, `region`, `credentialsSecretRef.name`, `pathStyle`, `requestChecksum`, `responseChecksum`) |
-| `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version) |
+| `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version); `effects`, `annotate` and `images` from `boopd.security` (`images`: `enabled`, `platforms`, `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and the `registry` blocks as `registries` keyed by host, each with `mirror` and `credentialsSecretRef`; a null value leaves a registry out). With `images.enabled` the scan worker mounts each registry's Secret, and the chart renders the image Jobs' egress policy from `security.networkPolicy.images` (443 to public addresses by default) |
 | `scans` | `boopd.scans.*`, rendered with `security.enabled`: `namespace` (empty: the release namespace), `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`, `minInterval`, `maxTarball`, `includeForks`, `exclude` (`owners`, `repos`) |
 | `runner "<name>"` | `boopd.runners.<name>`, rendered with `security.enabled`: `image`, `phase`, `format`, `scanners`, `db` (`checkEvery`, `maxAge`, `volumeSize`). The chart ships `syft`, `trivy` and `grype`; `trivy`'s empty image is `security.trivyImage` (boop-trivy) at the chart's version; a null value leaves a runner out |
 | `source "<name>"` | `boopd.sources.<name>`, rendered with `security.enabled`: `adapter`, `mode`, `every`, `staleAfter`, `endpoint`, `app`, `writers` (a list of `issuer`, `audience`, `claim`, `owners`, `formats`), `limits` (`maxDocument`, `maxComponents`, `maxFindings`, `perHour`). A null value leaves a source out. Top-level `importApi.enabled` runs the push API, `boopd-scan import-api` ([api.md](api.md#the-push-api)) |

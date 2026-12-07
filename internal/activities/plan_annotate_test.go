@@ -3,6 +3,7 @@ package activities_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -229,5 +230,44 @@ func TestRunRenovate_PackageRulesInGlobalConfig(t *testing.T) {
 		`{"matchPackageNames":["golang.org/x/crypto"],"matchCurrentVersion":"v0.31.0","matchNewValue":"v0.35.0","addLabels":["security"]}]}`
 	if got := runConfig(t, rules); got != want {
 		t.Errorf("RENOVATE_CONFIG with rules = %s, want %s", got, want)
+	}
+}
+
+// Image effects set no priority and no tier (IMPL-0007 14.10,
+// DESIGN-0012 § Image effects and policy tiers): an image update that
+// fixes critical matches gets the generic label alone and, with full,
+// a note of its counts; the plan is otherwise the one an update that
+// fixes nothing gets, and the effect is never urgent.
+func TestPlanRun_ImageEffectsSetNoPriority(t *testing.T) {
+	t.Parallel()
+	image := effects.Proposed{
+		UpdateKey:  effects.UpdateKey{Branch: "renovate/debian", PackageFile: "Dockerfile", PackageName: "debian"},
+		UpdateType: "major", CurrentVersion: "12", CurrentValue: "12-slim", NewValue: "13-slim",
+		Image: &effects.ImageFixes{Fixes: effects.SeverityCounts{Critical: 3, High: 400, Low: 9}, Base: 380, Remains: 12},
+	}
+	gh := &fakeGitHub{installs: map[int64]*fakeInstall{1: {private: true}}}
+	in := &workflows.PlanRunInput{InstallationID: 1, RepoID: 42, Annotate: true}
+	got := plan(t, &activities.Deps{Config: annotateConfig(10), GitHub: gh, Annotations: &memAnnotations{updates: []effects.Proposed{image}}}, in)
+	if len(got.PackageRules) != 1 {
+		t.Fatalf("rules = %+v, want one for the image update", got.PackageRules)
+	}
+	r := got.PackageRules[0]
+	if !slices.Equal(r.AddLabels, []string{config.DefaultAnnotateLabel}) {
+		t.Errorf("labels = %v, want the generic label alone: no severity label for an image", r.AddLabels)
+	}
+	want := "**boop:** this image update removes 412 fixes, 380 in the base image from the image. 12 remain."
+	if len(r.PRBodyNotes) != 1 || r.PRBodyNotes[0] != want {
+		t.Errorf("notes = %q, want %q", r.PRBodyNotes, want)
+	}
+	none := plan(t, &activities.Deps{Config: annotateConfig(10), GitHub: gh, Annotations: &memAnnotations{}}, in)
+	got.PackageRules, none.PackageRules = nil, nil
+	if !reflect.DeepEqual(got, none) {
+		t.Errorf("plan with an image effect = %+v, want the plan without one %+v", got, none)
+	}
+	es := []effects.Effect{{
+		UpdateKey: image.UpdateKey, Kind: effects.Fixes, Severity: findings.SeverityCritical, Subject: effects.SubjectImage, Count: 3,
+	}}
+	if u := effects.UrgentFixes(es, nil); len(u) != 0 {
+		t.Errorf("urgent = %v, want an image effect never urgent", u)
 	}
 }

@@ -1,0 +1,46 @@
+{
+ "matches": [
+  {
+   "vulnerability": {
+    "id": "CVE-2024-0001",
+    "severity": "High",
+    "fix": {
+     "versions": [
+      "3.0.15-1"
+     ],
+     "state": "fixed"
+    }
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "name": "libssl3",
+    "version": "3.0.11-1",
+    "purl": "pkg:deb/debian/libssl3@3.0.11-1?arch=amd64&distro=debian-12",
+    "locations": []
+   }
+  },
+  {
+   "vulnerability": {
+    "id": "CVE-2024-0002",
+    "severity": "Medium",
+    "fix": {
+     "versions": [],
+     "state": "not-fixed"
+    }
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "name": "libc6",
+    "version": "2.36-9",
+    "purl": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12",
+    "locations": []
+   }
+  }
+ ],
+ "descriptor": {
+  "name": "grype",
+  "version": "0.104.0"
+ }
+}

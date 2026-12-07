@@ -61,7 +61,7 @@ export function SeverityCounts({ counts, image = false, remains, empty, classNam
         {image ? <IconBox data-slot="severity-counts-image" className="size-3.5 text-muted-foreground" /> : null}
         <Letters counts={counts} />
         {rest?.long ? (
-          <span className="text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
             remains <Letters counts={remains ?? {}} />
           </span>
         ) : null}
