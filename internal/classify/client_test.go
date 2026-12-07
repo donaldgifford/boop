@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -159,14 +160,13 @@ func TestClassify_NextEndpointAfterFailure(t *testing.T) {
 	})
 	limited := newFakeModel(t, status(http.StatusTooManyRequests))
 	broken := newFakeModel(t, status(http.StatusBadGateway))
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
+	down := deadEndpoint(t)
 	good := newFakeModel(t, answers(validAnswer))
 	c := newOpenAI(t,
 		Endpoint{Name: "slow", URL: slow.URL},
 		Endpoint{Name: "limited", URL: limited.URL},
 		Endpoint{Name: "broken", URL: broken.URL},
-		Endpoint{Name: "down", URL: down.URL},
+		Endpoint{Name: "down", URL: down},
 		Endpoint{Name: "good", URL: good.URL},
 	)
 	out, u, err := c.Classify(t.Context(), &testInput)
@@ -418,4 +418,26 @@ func TestNew_Errors(t *testing.T) {
 			t.Errorf("%s: New succeeded", name)
 		}
 	}
+}
+
+// deadEndpoint is a URL whose connections are dropped before any HTTP
+// answer: a connection failure. The listener stays bound for the test,
+// so no other server can take its port, as a closed server's can.
+func deadEndpoint(t *testing.T) string {
+	t.Helper()
+	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	return "http://" + ln.Addr().String()
 }
