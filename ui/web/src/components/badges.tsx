@@ -86,6 +86,9 @@ export const FindingStateBadge = ({ state }: { state: string }) => <MapBadge map
 export const PolicyModeBadge = ({ mode }: { mode: string }) => <MapBadge map={POLICY_MODE_VARIANTS} value={mode} />;
 export const RiskBadge = ({ risk }: { risk: string }) => <MapBadge map={RISK_VARIANTS} value={risk} />;
 export const OutcomeBadge = ({ outcome }: { outcome: string }) => <MapBadge map={OUTCOME_VARIANTS} value={outcome} />;
+// CI_VARIANTS are a pull request's combined check state (DESIGN-0011 OQ3).
+export const CI_VARIANTS: Readonly<Record<string, Variant>> = { success: "success", failure: "destructive", pending: "pending", none: "muted", unknown: "muted" };
+export const CiBadge = ({ ci }: { ci: string }) => <MapBadge map={CI_VARIANTS} value={ci} />;
 
 // SourceBadge names a finding source; a stale one says so in the warning
 // tone.

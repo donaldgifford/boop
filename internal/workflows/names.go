@@ -60,6 +60,14 @@ limitations under the License.
 // the purls not matched at the database (CollectPurls), matches them in
 // a match Job (MatchPurls) and records each repository's update effects
 // and finding buckets (RecordEffects; IMPL-0007 Phase 12).
+// RepoWorkflow asks PlanRun for a security policy behind the
+// security-policy version gate and carries the plan's RunPolicy to
+// RunRenovate (IMPL-0007 Phase 15). AssessWorkflow (assess.go), one
+// execution signal-started by ingest and the reconcile, computes pull
+// requests' signals and outcomes (ComputeSignals) and records them
+// (RecordAssessment; IMPL-0007 Phase 16); with a classifier it asks for
+// the updates' classifications after each pass (ClassifyUpdate; Phase
+// 17).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -97,6 +105,9 @@ const (
 	// ImageScanWorkflowName scans one platform image, on boopd-scan's
 	// queue (DESIGN-0012 § The image Job).
 	ImageScanWorkflowName = "ImageScanWorkflow"
+	// AssessWorkflowName computes pull requests' signals and outcomes,
+	// on boopd-scan's queue (DESIGN-0011 § Where it runs).
+	AssessWorkflowName = "AssessWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -174,6 +185,18 @@ const (
 	// MatchImagesActivity matches image SBOMs at the database in a match
 	// Job.
 	MatchImagesActivity = "MatchImages"
+	// ComputeSignalsActivity computes a page of pull requests' signals
+	// and outcomes from the store, with no network (DESIGN-0011 § Where
+	// it runs).
+	ComputeSignalsActivity = "ComputeSignals"
+	// RecordAssessmentActivity appends them as update.assessed and
+	// update.outcome.
+	RecordAssessmentActivity = "RecordAssessment"
+	// ClassifyUpdateActivity asks the classifiers for some updates'
+	// classifications and records them (IMPL-0007 17.6). The name keeps
+	// clear of internal/activities/classify.go, which classifies run
+	// outcomes.
+	ClassifyUpdateActivity = "ClassifyUpdate"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
@@ -195,6 +218,9 @@ const (
 	// EffectsSignal hands EffectWorkflow an EffectRequest (IMPL-0007
 	// 12.5).
 	EffectsSignal = "effects"
+	// AssessSignal hands AssessWorkflow an AssessRequest (IMPL-0007
+	// 16.6).
+	AssessSignal = "assess"
 )
 
 // InstallationWorkflow's handlers: acquire is an Update, so the caller
@@ -312,6 +338,10 @@ func ImportPushWorkflowID(source string) string { return "import/" + source + "/
 // EffectWorkflowID is effects: the one EffectWorkflow, which every
 // request signal-starts.
 const EffectWorkflowID = "effects"
+
+// AssessWorkflowID is assess: the one AssessWorkflow, which every
+// request signal-starts.
+const AssessWorkflowID = "assess"
 
 // ImageScanWorkflowID is image/<digest>: one platform image's scan, so
 // two passes that ask for it at once share one Job.

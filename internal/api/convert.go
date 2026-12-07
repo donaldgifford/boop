@@ -164,6 +164,7 @@ func pullRequest(p *db.ListPullRequestsRow, updates []gen.Update) gen.PullReques
 		RepoId: p.RepoID, Owner: p.Owner, Slug: p.Slug, Number: int(p.Number), Branch: p.Branch, State: p.State,
 		Title: p.Title, Labels: labels, Automerge: p.Automerge, Url: p.Url, OpenedAt: p.OpenedAt,
 		MergedAt: p.MergedAt, ClosedAt: p.ClosedAt, UpdatedAt: p.GhUpdatedAt, Updates: updates,
+		Tier: p.Tier, ReleasedBy: p.ReleasedBy,
 	}
 }
 

@@ -35,6 +35,7 @@ func TestReplay_Histories(t *testing.T) {
 			r.RegisterWorkflowWithOptions(workflows.ImportPushWorkflow, workflow.RegisterOptions{Name: workflows.ImportPushWorkflowName})
 			r.RegisterWorkflowWithOptions(workflows.EffectWorkflow, workflow.RegisterOptions{Name: workflows.EffectWorkflowName})
 			r.RegisterWorkflowWithOptions(workflows.ImageScanWorkflow, workflow.RegisterOptions{Name: workflows.ImageScanWorkflowName})
+			r.RegisterWorkflowWithOptions(workflows.AssessWorkflow, workflow.RegisterOptions{Name: workflows.AssessWorkflowName})
 			logger := log.NewStructuredLogger(slog.New(slog.DiscardHandler))
 			if err := r.ReplayWorkflowHistoryFromJSONFile(logger, f); err != nil {
 				t.Errorf("replay %s: %v", f, err)

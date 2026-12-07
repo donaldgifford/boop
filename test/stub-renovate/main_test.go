@@ -84,3 +84,34 @@ func TestRun_DropReport(t *testing.T) {
 		t.Errorf("output kept the report or lost the finished line:\n%s", out.String())
 	}
 }
+
+// TestRun_SecurityFixture: the security e2e's run reports the minimist
+// update with its pull request and the pending checkout major.
+func TestRun_SecurityFixture(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	if err := run(&config{fixture: "security", hangAfter: -1, slug: "o/r"}, &out); err != nil {
+		t.Fatalf("run() = %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	var rep struct {
+		Report struct {
+			Repositories map[string]struct {
+				Branches []struct {
+					BranchName string `json:"branchName"`
+					Result     string `json:"result"`
+				} `json:"branches"`
+			} `json:"repositories"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &rep); err != nil {
+		t.Fatalf("report line: %v", err)
+	}
+	got := map[string]string{}
+	for _, b := range rep.Report.Repositories["o/r"].Branches {
+		got[b.BranchName] = b.Result
+	}
+	if got["renovate/minimist-1.x"] != "pr-created" || got["renovate/actions-checkout-4.x"] != "pending" || len(got) != 2 {
+		t.Errorf("branches = %v", got)
+	}
+}

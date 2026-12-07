@@ -99,14 +99,14 @@ func (s *Server) dependabotAlerts(w http.ResponseWriter, r *http.Request, repo *
 	hi := min(lo+per, len(alerts))
 	out := make([]map[string]any, 0, hi-lo)
 	for i := lo; i < hi; i++ {
-		out = append(out, alerts[i].json(s.URL, repo))
+		out = append(out, alerts[i].json(s.origin(r), repo))
 	}
 	if hi < len(alerts) {
 		q := url.Values{
 			keyState: {state}, "per_page": {strconv.Itoa(per)},
 			"after": {base64.RawURLEncoding.EncodeToString([]byte(strconv.Itoa(hi)))},
 		}
-		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/repos/%s/dependabot/alerts?%s>; rel="next"`, s.URL, repo.Slug, q.Encode()))
+		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/repos/%s/dependabot/alerts?%s>; rel="next"`, s.origin(r), repo.Slug, q.Encode()))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

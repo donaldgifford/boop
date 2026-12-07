@@ -3,7 +3,7 @@ import { IconExternalLink, IconPackage, IconShieldExclamation } from "@tabler/ic
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { useCapabilities, useUIConfig } from "../api/queries";
+import { useCapabilities, useMe, useUIConfig } from "../api/queries";
 import { GROUP_LABELS, navFor, navGroups } from "./nav";
 
 // useCommandShortcut opens the palette on ⌘K or Ctrl+K.
@@ -42,6 +42,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const navigate = useNavigate();
   const links = useUIConfig().data?.links ?? [];
   const caps = useCapabilities();
+  const operator = useMe().data?.operator === true;
   const [input, setInput] = useState("");
   const lookup = caps.findings ? lookupTerm(input) : {};
   const go = (run: () => void) => {
@@ -54,7 +55,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       <CommandInput placeholder="Go to…" value={input} onValueChange={setInput} />
       <CommandList>
         <CommandEmpty>Nothing matches.</CommandEmpty>
-        {navGroups(navFor(caps)).map(([group, items]) => (
+        {navGroups(navFor(caps, operator)).map(([group, items]) => (
           <CommandGroup key={group} heading={GROUP_LABELS[group]}>
             {items.map((n) => (
               <CommandItem key={n.to} value={`${n.label} ${n.to}`} onSelect={() => go(() => void navigate({ to: n.to }))}>

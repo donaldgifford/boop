@@ -47,14 +47,18 @@ func TestSearchOpenBotPRs_AgainstFake(t *testing.T) {
 		prs = append(prs, fakegithub.PR{
 			RepoID: 1, Number: n, Author: testBot, Title: fmt.Sprintf("Update dep %d", n), Branch: fmt.Sprintf("renovate/dep-%d", n),
 			State: fakegithub.PROpen, CreatedAt: at, UpdatedAt: at, Labels: []string{"dependencies"}, Automerge: n == 1,
+			Additions: n, Deletions: 1, ChangedFiles: 2,
 		})
+		if n == 1 {
+			prs[0].Checks = "FAILURE"
+		}
 	}
 	prs = append(prs,
 		fakegithub.PR{RepoID: 1, Number: 900, Author: "alice", State: fakegithub.PROpen, CreatedAt: at, UpdatedAt: at},
 		fakegithub.PR{RepoID: 2, Number: 1, Author: testBot, State: fakegithub.PROpen, CreatedAt: at, UpdatedAt: at},
 		fakegithub.PR{
 			RepoID: 1, Number: 901, Author: testBot, State: fakegithub.PRMerged, Branch: "renovate/x",
-			CreatedAt: at, UpdatedAt: merged, MergedAt: &merged, ClosedAt: &merged,
+			CreatedAt: at, UpdatedAt: merged, MergedAt: &merged, ClosedAt: &merged, Additions: 7, Deletions: 3, ChangedFiles: 1,
 		},
 	)
 	gh.SetPullRequests(prs...)
@@ -72,6 +76,14 @@ func TestSearchOpenBotPRs_AgainstFake(t *testing.T) {
 		first.Branch != "renovate/dep-1" || !slices.Equal(first.Labels, []string{"dependencies"}) || !first.UpdatedAt.Equal(at) {
 		t.Errorf("first PR = %+v", first)
 	}
+	// The size and the head commit's checks (DESIGN-0011 OQ3); a commit
+	// with no checks reads as an empty state, not as unread.
+	if first.Additions == nil || *first.Additions != 1 || *first.ChangedFiles != 2 || first.CheckState == nil || *first.CheckState != "FAILURE" {
+		t.Errorf("first PR size and checks = %v %v %v", first.Additions, first.ChangedFiles, first.CheckState)
+	}
+	if second := got.PRs[1]; second.CheckState == nil || *second.CheckState != "" {
+		t.Errorf("second PR checks = %v, want read and empty", second.CheckState)
+	}
 	if q := gh.SearchQueries()[0]; q != "is:pr is:open author:app/boop-bot user:acme" {
 		t.Errorf("query = %q", q)
 	}
@@ -82,6 +94,9 @@ func TestSearchOpenBotPRs_AgainstFake(t *testing.T) {
 	}
 	if pr.State != ghclient.PRStateMerged || pr.MergedAt == nil || !pr.MergedAt.Equal(merged) || !pr.UpdatedAt.Equal(merged) {
 		t.Errorf("merged PR = %+v", *pr)
+	}
+	if pr.Additions == nil || *pr.Additions != 7 || *pr.ChangedFiles != 1 || pr.CheckState != nil {
+		t.Errorf("merged PR size %v and checks %v, want 7 additions and checks unread", pr.Additions, pr.CheckState)
 	}
 	if _, err := c.GetPullRequest(context.Background(), 1, 404); !errors.Is(err, platform.ErrNotFound) {
 		t.Errorf("GetPullRequest(missing) err = %v, want ErrNotFound", err)

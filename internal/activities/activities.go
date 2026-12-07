@@ -40,7 +40,16 @@ limitations under the License.
 // repository's visibility, and returns the package rules (capped, with
 // effects.capped recorded); RunRenovate appends them to the global
 // config's packageRules. Repos is the signal boopd-scan sends a
-// RepoWorkflow when a fix turns urgent.
+// RepoWorkflow when a fix turns urgent. With the policy capability
+// (Deps.Policy, IMPL-0007 Phase 15) PlanRun also decides the
+// repository's security policy (policy.go): it reads the facts, falls
+// back to annotate on missing or stale data, runs internal/policy's slot
+// arithmetic, records policy.planned and returns the release rules ahead
+// of the annotation rules under the one cap; RunRenovate puts the gate
+// in the global config and the limit and alert options in force. The
+// config probe's OwnApproval reaches PlanRun through CheckRepo and
+// discovery, so a repository that sets approval itself runs as
+// prioritize.
 //
 // RegisterScan is boopd-scan's set (IMPL-0007 Phase 5): its Activities
 // hold only the scan Apps, so the discovery, /rate_limit and PlanScan

@@ -81,7 +81,7 @@ func (s *Server) tarballRedirect(w http.ResponseWriter, r *http.Request, repo *R
 		return
 	}
 	inst := tokenInstallation(r, s.mints)
-	loc := fmt.Sprintf("%s%s%s/legacy.tar.gz/%s?installation=%d", s.URL, codeloadPrefix, repo.Slug, ref, inst)
+	loc := fmt.Sprintf("%s%s%s/legacy.tar.gz/%s?installation=%d", s.origin(r), codeloadPrefix, repo.Slug, ref, inst)
 	w.Header().Set("Location", loc)
 	w.WriteHeader(http.StatusFound)
 }

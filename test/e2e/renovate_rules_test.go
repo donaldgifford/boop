@@ -137,12 +137,18 @@ func chartRenovateImage(t *testing.T) string {
 // rulesFixture writes the fixture repository as one git commit.
 func rulesFixture(t *testing.T) string {
 	t.Helper()
+	return gitFixture(t, map[string]string{"package.json": rulesPackageJSON, "renovate.json": rulesRenovateJSON})
+}
+
+// gitFixture writes files as a repository of one git commit.
+func gitFixture(t *testing.T, files map[string]string) string {
+	t.Helper()
 	dir, err := os.MkdirTemp("", "boop-rules-")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	for name, body := range map[string]string{"package.json": rulesPackageJSON, "renovate.json": rulesRenovateJSON} {
+	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body+"\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}

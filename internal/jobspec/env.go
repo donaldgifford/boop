@@ -70,9 +70,11 @@ const (
 	optAllowedUnsafeExecutions = "allowedUnsafeExecutions"
 	optForce                   = "force"
 	optPackageRules            = "packageRules"
-	presetGitHubPrefix         = "github>"
-	presetJSONSuffix           = ".json"
-	presetJSON5Suffix          = ".json5"
+
+	optDependencyDashboardApproval = "dependencyDashboardApproval"
+	presetGitHubPrefix             = "github>"
+	presetJSONSuffix               = ".json"
+	presetJSON5Suffix              = ".json5"
 )
 
 // forbiddenOptions are rejected in global config and in profile overrides:
@@ -201,6 +203,7 @@ func renovateConfig(in *BuildInput) (string, error) {
 	if err := addPackageRules(merged, in.PackageRules); err != nil {
 		return "", err
 	}
+	addPolicy(merged, in)
 	if len(merged) == 0 {
 		return "", nil
 	}
@@ -230,6 +233,23 @@ func addTierOptions(merged map[string]any, in *BuildInput) error {
 	}
 	merged[optForce] = force
 	return nil
+}
+
+// addPolicy sets the security policy's gate in the global config and
+// merges its forced options into force, beside any floor managers there.
+func addPolicy(merged map[string]any, in *BuildInput) {
+	if in.PolicyGate {
+		merged[optDependencyDashboardApproval] = true
+	}
+	if len(in.ForceOptions) == 0 {
+		return
+	}
+	force, ok := merged[optForce].(map[string]any)
+	if !ok {
+		force = make(map[string]any, len(in.ForceOptions))
+	}
+	maps.Copy(force, in.ForceOptions)
+	merged[optForce] = force
 }
 
 // addPackageRules appends generated rules to the merged packageRules,

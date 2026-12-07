@@ -4,7 +4,7 @@ import { withDOM } from "../../../testing/dom";
 import { describe, expect, test } from "bun:test";
 import { cleanup, render } from "@testing-library/react";
 
-import { ModelOutput } from "./ModelOutput";
+import { ModelOutput, stripBidi } from "./ModelOutput";
 import { SeverityCounts, tally } from "./SeverityCounts";
 import { SlotMeter, slotText } from "./SlotMeter";
 
@@ -73,6 +73,13 @@ describe("SlotMeter", () => {
 });
 
 describe("ModelOutput", () => {
+  test("strips bidirectional controls so a statement displays as it reads", () => {
+    expect(stripBidi("safe \u202eevil\u202c \u2067x\u2069\u200f")).toBe("safe evil x");
+    const { container } = render(<ModelOutput model="m" promptVersion="v1" text={"a\u202eb"} />);
+    expect(container.querySelector("p")?.textContent).toBe("ab");
+  });
+
+
   test("the frame names the label, the model and the prompt version", () => {
     const { getByText, container } = render(<ModelOutput model="qwen3-8b" promptVersion="v3" text={["The API is unchanged.", "Tests cover it."]} />);
     expect(container.querySelector("figure figcaption")).toBeTruthy();

@@ -1,0 +1,35 @@
+---
+# The assessment with classifiers (IMPL-0007 Phase 17), layered on
+# values/security.yaml, for scan_test.yaml and `just
+# helm-config-validate`. Endpoints are placeholders.
+boopd:
+  assessment:
+    enabled: true
+    classifiers:
+      jev:
+        provider: openai-compatible
+        model: jev
+        use: [in-cluster, hosted]
+        endpoints:
+          - name: in-cluster
+            url: http://jev.models.svc:8080/v1
+            local: true
+          - name: hosted
+            url: https://jev.example.com/v1
+            apiKeySecretRef: {name: boopd-classifiers, key: jev}
+      haiku:
+        provider: anthropic
+        model: claude-haiku-5-5
+        apiKeySecretRef: {name: boopd-classifiers, key: anthropic}
+    usePublic: jev
+    usePrivate: jev
+    shadow: [haiku]
+    publicRegistries: [npm, pypi, golang]
+    maxPerDay: 200
+security:
+  networkPolicy:
+    worker:
+      enabled: true
+      egress:
+        - ports:
+            - {port: 7233, protocol: TCP}

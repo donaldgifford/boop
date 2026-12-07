@@ -9,7 +9,7 @@
 //	ISSUER_CLIENT_ID      the UI's client (boopd-ui)
 //	ISSUER_CLIENT_SECRET  its secret (client-secret)
 //	ISSUER_API_AUDIENCE   the API's audience; access tokens become JWTs for it
-//	ISSUER_USERS          JSON {name: {sub, name, groups}}; the cookie picks one
+//	ISSUER_USERS          JSON {name: {sub, name, groups, claims?}}; the cookie picks one
 //	ISSUER_GROUPS         the default user's groups, comma-separated
 import { readFileSync } from "node:fs";
 

@@ -66,6 +66,13 @@ limitations under the License.
 // their matches by component, and GET /images/{digest} and its SBOM read
 // an image a repository in scope refers to. With it off /images is 404.
 //
+// The policy reads (DESIGN-0010, policy.go) answer from Options.Policies,
+// the configured policies and how a slug resolves, and the store's plans:
+// GET /repositories/{id}/policy is a repository's resolved policy and
+// newest plan, GET /policies every policy with the repositories in scope
+// it covers and a page of those repositories, and pull requests carry
+// tier and released_by.
+//
 // problem.go, cursor.go, middleware.go, authn.go, server.go, apitest and
 // oidctest are copied from repo-guardian at a72faf9 (each file says what
 // changed); boop does not import repo-guardian.

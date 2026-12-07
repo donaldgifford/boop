@@ -23,6 +23,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/api/gen"
 	"github.com/donaldgifford/boop/internal/findings"
+	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/store/db"
 )
 
@@ -459,10 +460,20 @@ func (s *server) ListUpdates(ctx context.Context, req gen.ListUpdatesRequestObje
 	if err != nil {
 		return nil, err
 	}
+	var prs []store.PRRef
+	for i := range rows {
+		if n := rows[i].PrNumber; n != nil {
+			prs = append(prs, store.PRRef{RepoID: rows[i].RepoID, Number: int(*n)})
+		}
+	}
+	as, err := s.assessmentsOf(ctx, prs)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]gen.Update, 0, len(rows))
 	for i := range rows {
 		u := update(&rows[i])
-		u.Effect = fx.update(&u)
+		u.Effect, u.Assessment = fx.update(&u), as.update(&u)
 		items = append(items, u)
 	}
 	return gen.ListUpdates200JSONResponse{Items: items, NextCursor: next}, nil
@@ -524,7 +535,8 @@ func (s *server) ListPullRequests(
 		Manager: nonEmpty(p.Manager), UpdateType: nonEmpty(p.UpdateType),
 		PurlExact: m.exact, PurlBase: m.base, PurlPrefix: m.prefix, Lim: limit + 1,
 		BySeverity: p.Sort != nil && *p.Sort == gen.ListPullRequestsParamsSortSeverity, Introduces: p.Introduces,
-		FixesRank: fixesRank(p.FixesSeverity),
+		FixesRank: fixesRank(p.FixesSeverity), Tier: nonEmpty(p.Tier), ReleasedBy: nonEmpty(p.ReleasedBy),
+		Risk: nonEmpty(p.Risk), RiskClassifiers: s.opts.Classifiers.Shown,
 	}
 	if p.OlderThan != nil {
 		before := s.opts.Now().Add(-time.Duration(*p.OlderThan) * 24 * time.Hour)
@@ -547,7 +559,7 @@ func (s *server) ListPullRequests(
 	if err != nil {
 		return nil, err
 	}
-	items, _, err := s.withUpdates(ctx, rows)
+	items, _, _, err := s.withUpdates(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -555,29 +567,37 @@ func (s *server) ListPullRequests(
 }
 
 // withUpdates converts pull requests, attaching each one's branch
-// updates from one read and, with effects on, what they fix and
-// introduce from another.
-func (s *server) withUpdates(ctx context.Context, rows []db.ListPullRequestsRow) ([]gen.PullRequest, *branchEffects, error) {
+// updates from one read, with effects on what they fix and introduce
+// from another, and with assessment on their assessments from a third.
+func (s *server) withUpdates(
+	ctx context.Context, rows []db.ListPullRequestsRow,
+) ([]gen.PullRequest, *branchEffects, *assessments, error) {
 	ids, branches := make([]int64, 0, len(rows)), make([]string, 0, len(rows))
 	refs := make([]branchRef, 0, len(rows))
+	prs := make([]store.PRRef, 0, len(rows))
 	for i := range rows {
 		ids, branches = append(ids, rows[i].RepoID), append(branches, rows[i].Branch)
 		refs = append(refs, branchRef{rows[i].RepoID, rows[i].Branch})
+		prs = append(prs, store.PRRef{RepoID: rows[i].RepoID, Number: int(rows[i].Number)})
 	}
 	fx, err := s.effectsOf(ctx, refs)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	as, err := s.assessmentsOf(ctx, prs)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 	updates := make(map[branchRef][]gen.Update)
 	if len(rows) > 0 {
 		ups, err := s.opts.Reader.BranchUpdates(ctx, ids, branches)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		for i := range ups {
 			k := branchRef{ups[i].RepoID, ups[i].Branch}
 			u := update(&ups[i])
-			u.Effect = fx.update(&u)
+			u.Effect, u.Assessment = fx.update(&u), as.update(&u)
 			updates[k] = append(updates[k], u)
 		}
 	}
@@ -587,9 +607,10 @@ func (s *server) withUpdates(ctx context.Context, rows []db.ListPullRequestsRow)
 		if e := fx.branch(pr.RepoId, pr.Branch); e != nil {
 			pr.Fixes, pr.Introduces = &e.Fixes, &e.Introduces
 		}
+		pr.Assessment = as.pullRequest(pr.RepoId, pr.Number)
 		out = append(out, pr)
 	}
-	return out, fx, nil
+	return out, fx, as, nil
 }
 
 // GetPullRequest is one pull request with its updates and timeline.
@@ -607,7 +628,7 @@ func (s *server) GetPullRequest(ctx context.Context, req gen.GetPullRequestReque
 	if len(rows) == 0 {
 		return nil, errNotFound
 	}
-	prs, fx, err := s.withUpdates(ctx, rows)
+	prs, fx, as, err := s.withUpdates(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -624,7 +645,8 @@ func (s *server) GetPullRequest(ctx context.Context, req gen.GetPullRequestReque
 		RepoId: pr.RepoId, Owner: pr.Owner, Slug: pr.Slug, Number: pr.Number, Branch: pr.Branch, State: pr.State,
 		Title: pr.Title, Labels: pr.Labels, Automerge: pr.Automerge, Url: pr.Url, OpenedAt: pr.OpenedAt,
 		MergedAt: pr.MergedAt, ClosedAt: pr.ClosedAt, UpdatedAt: pr.UpdatedAt, Updates: pr.Updates, Timeline: evs,
-		Fixes: pr.Fixes, Introduces: pr.Introduces,
+		Fixes: pr.Fixes, Introduces: pr.Introduces, Assessment: pr.Assessment,
+		AssessmentDetail: as.detail(pr.RepoId, pr.Number),
 	}
 	if fx != nil {
 		detail := fx.detail[branchRef{pr.RepoId, pr.Branch}]
@@ -696,6 +718,10 @@ func (s *server) ListDashboardItems(
 	if err != nil {
 		return nil, err
 	}
+	plans, err := s.gatePlansOf(ctx, refs)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]gen.DashboardItem, 0, len(rows))
 	for i := range rows {
 		it, err := dashboardItem(&rows[i])
@@ -704,6 +730,7 @@ func (s *server) ListDashboardItems(
 		}
 		if it.Branch != "" {
 			it.Effect = fx.branch(it.RepoId, it.Branch)
+			it.Held = heldPosition(plans[it.RepoId], it.Branch)
 		}
 		items = append(items, it)
 	}

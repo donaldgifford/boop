@@ -1,5 +1,6 @@
 import {
   IconActivity,
+  IconChartDots,
   IconClock,
   IconDatabaseImport,
   IconGitPullRequest,
@@ -9,6 +10,7 @@ import {
   IconPackage,
   IconPlayerPlay,
   IconPlugConnected,
+  IconScale,
   IconShieldExclamation,
   IconWebhook,
   type TablerIcon,
@@ -20,7 +22,7 @@ import type { Capabilities, Capability } from "../api/queries";
 // its entry by editing data, not markup.
 export type NavGroup = "FLEET" | "SECURITY" | "ACTIVITY" | "SYSTEM";
 
-export type AppPath = "/" | "/pulls" | "/waiting" | "/packages" | "/repositories" | "/findings" | "/runs" | "/events" | "/deliveries" | "/imports" | "/sources" | "/status";
+export type AppPath = "/" | "/pulls" | "/waiting" | "/packages" | "/repositories" | "/findings" | "/policy" | "/runs" | "/events" | "/deliveries" | "/imports" | "/sources" | "/assessment" | "/status";
 
 export interface NavItem {
   group: NavGroup;
@@ -31,6 +33,9 @@ export interface NavItem {
   // Capabilities), or a list of which any one will do; an entry without
   // one is always shown.
   capability?: Capability | readonly Capability[];
+  // operator marks an entry for operators only: the page is fleet-wide
+  // and the API answers anyone else 403.
+  operator?: boolean;
 }
 
 export const NAV: readonly NavItem[] = [
@@ -40,12 +45,15 @@ export const NAV: readonly NavItem[] = [
   { group: "FLEET", label: "Packages", to: "/packages", icon: IconPackage },
   { group: "FLEET", label: "Repositories", to: "/repositories", icon: IconList },
   { group: "SECURITY", label: "Findings", to: "/findings", icon: IconShieldExclamation, capability: "findings" },
+  { group: "SECURITY", label: "Policy", to: "/policy", icon: IconScale, capability: "policy" },
   { group: "ACTIVITY", label: "Runs", to: "/runs", icon: IconPlayerPlay },
   { group: "ACTIVITY", label: "Events", to: "/events", icon: IconActivity },
   { group: "ACTIVITY", label: "Deliveries", to: "/deliveries", icon: IconWebhook },
   { group: "ACTIVITY", label: "Imports", to: "/imports", icon: IconDatabaseImport, capability: "imports" },
   // Sources lists the import sources and, below them, boopd's scanners.
   { group: "SYSTEM", label: "Sources", to: "/sources", icon: IconPlugConnected, capability: ["imports", "scans"] },
+  // The classifier eval (DESIGN-0013 § Assessment eval), operators only.
+  { group: "SYSTEM", label: "Assessment eval", to: "/assessment", icon: IconChartDots, capability: "assessment", operator: true },
   { group: "SYSTEM", label: "Status", to: "/status", icon: IconHeartbeat },
 ];
 
@@ -53,10 +61,11 @@ export const GROUP_LABELS: Record<NavGroup, string> = { FLEET: "Fleet", SECURITY
 
 const groupOrder: readonly NavGroup[] = ["FLEET", "SECURITY", "ACTIVITY", "SYSTEM"];
 
-// navFor is the entries the deployment's capabilities allow: with every
-// capability off, the nav is as it was before them.
-export function navFor(caps: Capabilities): NavItem[] {
-  return NAV.filter((n) => allows(caps, n.capability));
+// navFor is the entries the deployment's capabilities allow, and the
+// operators' entries for an operator: with every capability off, the nav
+// is as it was before them.
+export function navFor(caps: Capabilities, operator = false): NavItem[] {
+  return NAV.filter((n) => allows(caps, n.capability) && (operator || n.operator !== true));
 }
 
 // allows is whether caps turn on a capability, or any one of a list.

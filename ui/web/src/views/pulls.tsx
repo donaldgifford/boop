@@ -13,15 +13,18 @@ import { cn } from "@donaldgifford/design-system/lib/utils";
 import { DETAIL_INLINE_QUERY, DetailPanel, DetailSection } from "@donaldgifford/design-system/shell/detail-panel";
 import { IconArrowRight } from "@tabler/icons-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useMemo } from "react";
 
 import type { Schemas } from "../api/client";
 import { type PullRequestFilters, useCapabilities, usePullRequest, usePullRequests } from "../api/queries";
+import { AssessmentSummary, isRisk } from "../components/assessment";
 import { StateBadge } from "../components/badges";
 import { AddFilter, type Preset, RemovableChip } from "../components/chips";
 import { Fixes, Introduces, prEffect } from "../components/effects";
 import { EventTimeline } from "../components/events";
 import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
+import { ReleaseInfo, TierCell } from "../components/policy";
 import { UpdateRow, UpdateSummary } from "../components/updates";
 import { daysSince } from "../lib/format";
 import { AdvisoryEffects, GitHubButton } from "./pull";
@@ -43,12 +46,20 @@ export interface PullsSearch extends ScopeSearch {
   fixes_severity?: string | undefined;
   introduces?: boolean | undefined;
   sort?: "severity" | undefined;
+  // tier and released_by need a security policy (DESIGN-0010).
+  tier?: string | undefined;
+  released_by?: string | undefined;
+  // risk needs assessment (DESIGN-0011): breaking_risk's values only.
+  risk?: Schemas["BreakingRisk"] | undefined;
   open?: string | undefined;
 }
 
 // The filters a chip shows and removes. state and sort have their own
 // controls.
-const CHIP_FILTERS = ["manager", "update_type", "older_than", "automerge", "label", "purl", "fixes_severity", "introduces"] as const;
+const CHIP_FILTERS = ["manager", "update_type", "older_than", "automerge", "label", "purl", "fixes_severity", "introduces", "tier", "released_by", "risk"] as const;
+const EFFECT_CHIPS: readonly string[] = ["fixes_severity", "introduces"];
+const POLICY_CHIPS: readonly string[] = ["tier", "released_by"];
+const ASSESSMENT_CHIPS: readonly string[] = ["risk"];
 
 const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
@@ -56,7 +67,7 @@ export function parsePullsSearch(search: Record<string, unknown>): PullsSearch {
   const out: PullsSearch = parseScopeSearch(search);
   const state = str(search.state);
   if (state && (STATES as readonly string[]).includes(state)) out.state = state;
-  for (const k of ["manager", "update_type", "label", "purl", "fixes_severity", "open"] as const) {
+  for (const k of ["manager", "update_type", "label", "purl", "fixes_severity", "tier", "released_by", "open"] as const) {
     const v = str(search[k]);
     if (v) out[k] = v;
   }
@@ -67,6 +78,7 @@ export function parsePullsSearch(search: Record<string, unknown>): PullsSearch {
   if (search.introduces === true || search.introduces === "true") out.introduces = true;
   if (search.introduces === false || search.introduces === "false") out.introduces = false;
   if (search.sort === "severity") out.sort = "severity";
+  if (isRisk(search.risk)) out.risk = search.risk;
   return out;
 }
 
@@ -86,10 +98,30 @@ const EFFECT_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
   { label: "introduces an advisory", patch: { introduces: true } },
 ];
 
+// POLICY_PRESETS are offered with a security policy.
+const POLICY_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
+  { label: "tier kev", patch: { tier: "kev" } },
+  { label: "tier critical", patch: { tier: "critical" } },
+  { label: "tier high", patch: { tier: "high" } },
+  { label: "released by the policy", patch: { released_by: "policy" } },
+  { label: "released by a tick", patch: { released_by: "tick" } },
+  { label: "raised by a Renovate alert", patch: { released_by: "renovate-alert" } },
+];
+
+// ASSESSMENT_PRESETS are offered with assessment on: the model's risk,
+// for reading, never a decision.
+const ASSESSMENT_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
+  { label: "risk high (model)", patch: { risk: "high" } },
+  { label: "risk medium (model)", patch: { risk: "medium" } },
+  { label: "risk low (model)", patch: { risk: "low" } },
+  { label: "risk unknown (model)", patch: { risk: "unknown" } },
+];
+
 // filtersOf is the page's query. The effect filters and the sort reach
-// the API only with effects on, so a stale link with them is today's
-// list.
-export function filtersOf(s: PullsSearch, effects = false): PullRequestFilters {
+// the API only with effects on, and tier and released_by only with a
+// policy, and risk only with assessment, so a stale link with them is
+// today's list.
+export function filtersOf(s: PullsSearch, effects = false, policy = false, assessment = false): PullRequestFilters {
   return {
     state: s.state ?? "open",
     owner: s.owner,
@@ -100,6 +132,10 @@ export function filtersOf(s: PullsSearch, effects = false): PullRequestFilters {
     label: s.label,
     purl: s.purl,
     ...(effects ? { fixes_severity: s.fixes_severity, introduces: s.introduces, sort: s.sort } : {}),
+    ...(policy ? { tier: s.tier, released_by: s.released_by } : {}),
+    // The router keeps a value parsePullsSearch dropped, so the enum is
+    // checked again here: only breaking_risk's values reach the API.
+    ...(assessment && isRisk(s.risk) ? { risk: s.risk } : {}),
   };
 }
 
@@ -140,8 +176,31 @@ const repositoryColumn = helper.accessor("slug", {
 // first.
 export const pullColumns = helper.columns([repositoryColumn, ...pullDetailColumns]);
 
-// pullColumnsWithEffects add Fixes and Introduces after the update.
-const pullColumnsWithEffects = helper.columns([repositoryColumn, ...pullDetailColumns.slice(0, 1), ...effectColumns, ...pullDetailColumns.slice(1)]);
+// tierColumn is the tier the policy gave the branch, with what released
+// it, with a security policy (DESIGN-0013 § Pull requests list).
+const tierColumn = helper.accessor((pr) => pr.tier ?? "", { id: "tier", header: "Tier", cell: ({ row }) => <TierCell pr={row.original} />, meta: { hideBelow: "lg" } });
+
+// assessmentColumn is the compact assessment, with assessment on
+// (DESIGN-0013 § Pull requests list): size, fleet and the model's risk
+// as schema values only; it collapses first on a narrow screen.
+const assessmentColumn = helper.accessor((pr) => pr.assessment?.classification?.breaking_risk ?? "", {
+  id: "assessment",
+  header: "Assessment",
+  cell: ({ row }) => <AssessmentSummary a={row.original.assessment} />,
+  meta: { hideBelow: "xl" },
+});
+
+// columnsFor adds Fixes and Introduces after the update with effects on,
+// Tier after them with a policy, and Assessment after that.
+export const columnsFor = (effects: boolean, policy: boolean, assessment = false) =>
+  helper.columns([
+    repositoryColumn,
+    ...pullDetailColumns.slice(0, 1),
+    ...(effects ? effectColumns : []),
+    ...(policy ? [tierColumn] : []),
+    ...(assessment ? [assessmentColumn] : []),
+    ...pullDetailColumns.slice(1),
+  ]);
 
 // FixesCell is a row's Fixes: the counts, or "?" with its reason, as a
 // link to the pull request's Security tab; empty when it fixes nothing.
@@ -184,11 +243,12 @@ export function PullsView() {
   const search = useSearch({ strict: false }) as PullsSearch;
   const navigate = useNavigate();
   const inline = useMediaQuery(DETAIL_INLINE_QUERY);
-  const { effects } = useCapabilities();
-  const list = usePullRequests(filtersOf(search, effects));
+  const { effects, policy, assessment } = useCapabilities();
+  const list = usePullRequests(filtersOf(search, effects, policy, assessment));
+  const columns = useMemo(() => columnsFor(effects, policy, assessment), [effects, policy, assessment]);
   const selected = parsePrId(search.open);
   const patch = (next: Partial<PullsSearch>) => void navigate({ to: ".", search: (prev: PullsSearch) => ({ ...prev, ...next }) });
-  const chips = effects ? CHIP_FILTERS : CHIP_FILTERS.filter((k) => k !== "fixes_severity" && k !== "introduces");
+  const chips = CHIP_FILTERS.filter((k) => (effects || !EFFECT_CHIPS.includes(k)) && (policy || !POLICY_CHIPS.includes(k)) && (assessment || !ASSESSMENT_CHIPS.includes(k)));
   const active = chips.filter((k) => search[k] !== undefined);
   const clearAll = Object.fromEntries(chips.map((k) => [k, undefined])) as Partial<PullsSearch>;
   const bySeverity = effects && search.sort === "severity";
@@ -209,14 +269,14 @@ export function PullsView() {
           {active.map((k) => (
             <RemovableChip key={k} name={k} value={String(search[k])} onRemove={() => patch({ [k]: undefined } as Partial<PullsSearch>)} />
           ))}
-          <AddFilter presets={effects ? [...PRESETS, ...EFFECT_PRESETS] : PRESETS} onAdd={patch} />
+          <AddFilter presets={[...PRESETS, ...(effects ? EFFECT_PRESETS : []), ...(policy ? POLICY_PRESETS : []), ...(assessment ? ASSESSMENT_PRESETS : [])]} onAdd={patch} />
         </FilterBar>
       </div>
 
       <div className={cn("grid items-start gap-4", selected && inline && "grid-cols-[minmax(0,1fr)_minmax(0,28rem)]")}>
         <ListCard
           list={list}
-          columns={effects ? pullColumnsWithEffects : pullColumns}
+          columns={columns}
           label={`Pull requests, ${order}`}
           noun="pull requests"
           getRowId={prId}
@@ -224,13 +284,27 @@ export function PullsView() {
           selectedId={search.open}
           compact={Boolean(selected && inline)}
         />
-        <PullDrawer selected={selected} inline={inline} effects={effects} onClose={() => patch({ open: undefined })} />
+        <PullDrawer selected={selected} inline={inline} effects={effects} policy={policy} assessment={assessment} onClose={() => patch({ open: undefined })} />
       </div>
     </>
   );
 }
 
-function PullDrawer({ selected, inline, effects, onClose }: { selected: { repoId: number; number: number } | undefined; inline: boolean; effects: boolean; onClose: () => void }) {
+function PullDrawer({
+  selected,
+  inline,
+  effects,
+  policy,
+  assessment,
+  onClose,
+}: {
+  selected: { repoId: number; number: number } | undefined;
+  inline: boolean;
+  effects: boolean;
+  policy: boolean;
+  assessment: boolean;
+  onClose: () => void;
+}) {
   const detail = usePullRequest(selected?.repoId, selected?.number);
   const pr = detail.data;
   return (
@@ -255,12 +329,12 @@ function PullDrawer({ selected, inline, effects, onClose }: { selected: { repoId
         ) : null
       }
     >
-      {detail.isError ? <ErrorState error={detail.error} /> : pr ? <PullDetail pr={pr} effects={effects} /> : selected ? <InlineLoading /> : null}
+      {detail.isError ? <ErrorState error={detail.error} /> : pr ? <PullDetail pr={pr} effects={effects} policy={policy} assessment={assessment} /> : selected ? <InlineLoading /> : null}
     </DetailPanel>
   );
 }
 
-function PullDetail({ pr, effects }: { pr: Schemas["PullRequestDetail"]; effects: boolean }) {
+function PullDetail({ pr, effects, policy, assessment }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean }) {
   const age = daysSince(pr.opened_at);
   return (
     <>
@@ -273,6 +347,10 @@ function PullDetail({ pr, effects }: { pr: Schemas["PullRequestDetail"]; effects
           { label: "Age", value: age === undefined ? "—" : `${age} days` },
           { label: "Branch", value: <span className="font-mono text-xs">{pr.branch}</span> },
           { label: "Labels", value: pr.labels.length > 0 ? pr.labels.join(", ") : "—" },
+          ...(policy && (pr.tier || pr.released_by) ? [{ label: "Tier", value: <ReleaseInfo pr={pr} /> }] : []),
+          // The compact assessment: the model's statements are on the
+          // page's Assessment tab, framed, never here.
+          ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} /> }] : []),
         ]}
       />
       {effects && pr.effects ? (

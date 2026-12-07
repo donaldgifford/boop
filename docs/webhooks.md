@@ -4,7 +4,7 @@
 each one into a Temporal signal, so a ticked Dependency Dashboard box or
 a pushed config file runs Renovate within seconds instead of at the next
 cadence or discovery pass. This guide enables it on a running boopd.
-The design is [DESIGN-0003](design/0003-webhook-ingest-ingest-role-repoworkflow-event-and-changed.md);
+The design is [DESIGN-0003](design/0003-webhook-ingest-github-events-to-repoworkflow-signals.md);
 the config reference is [config.md](config.md).
 
 <!--toc:start-->
@@ -221,6 +221,62 @@ role that holds its key.
 
 Subscribe the scan App to `push`, `repository`, `installation` and
 `installation_repositories`.
+
+To set it up once ingest runs ([scanning.md](scanning.md) creates the
+App):
+
+1. Create its own secret, in the release namespace:
+
+   ```sh
+   scan_secret="$(openssl rand -hex 32)"
+   kubectl -n boopd create secret generic boop-scan-webhook --from-literal=secret="$scan_secret"
+   ```
+
+2. Name it in the App's `webhook` block and upgrade. Only the ingest
+   pods mount it:
+
+   ```yaml
+   boopd:
+     apps:
+       boop-scan:
+         role: scan
+         # ... appId, privateKeySecretRef
+         webhook:
+           secretRef: {name: boop-scan-webhook, key: secret}
+   ```
+
+3. In the scan App's settings, tick **Webhook → Active**, set the same
+   **Webhook URL** as the Renovate App's and `$scan_secret` as the
+   secret, and under **Subscribe to events** tick **Push** and
+   **Repository**. The one path serves both Apps; each delivery is
+   verified under its own App's secret.
+4. Push to a scanned repository's default branch. A scan Job starts
+   after `scans.settle` (60 s), and no sooner than
+   `scans.min_interval` (15 min) after the repository's last scan.
+
+### Pull requests and the assessment
+
+With assessment on (`assessment { enabled = true }`,
+[config.md § Assessment](config.md#assessment)), a `pull_request`
+delivery about a pull request the bot opened (`opened`, `edited`,
+`labeled`, `unlabeled`, `closed`, `reopened` or `synchronize`) also
+asks `AssessWorkflow`, on the `boopd-scan` queue, for a pass over its
+repository a minute later. The ask is best effort: a lost one is caught
+by the pull-request reconcile and the six-hourly sweep.
+
+The assessment reads these from the delivery, which the store keeps in
+its subset of the payload, never the whole body:
+
+| Field | Used for |
+| - | - |
+| `pull_request.additions`, `deletions`, `changed_files` | the size signals and the diff shape, when GitHub sent them |
+| the body's release-notes section, from the "Release Notes" heading to the "Configuration" one, cut at 32 KiB | the classifier's input; read by the scan worker only |
+| `sender` of a `synchronize` | a human commit when it is not the bot: the outcome `fixed-up` |
+| `merged` on `closed` | the outcome |
+
+No new subscription is needed: the Renovate App already sends
+**Pull request**. The CI state comes from the reconcile, not from
+webhooks.
 
 Ingest answers `202` once the signals are sent, `200` to `ping`, `401`
 on a bad signature, `400` on an unknown App or a body that does not

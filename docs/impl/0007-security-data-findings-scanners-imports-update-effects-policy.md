@@ -1222,45 +1222,129 @@ the homelab.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 15.1 `internal/config`: `security_policy`, `policy_rule` and
+- [x] 15.1 `internal/config`: `security_policy`, `policy_rule` and
   `default_security_policy`; validation (`reserved_routine` below
   `slots`, known tiers, rules naming a policy); the most specific rule
   wins.
-- [ ] 15.2 `internal/policy`: tiers from effects, `epss_promote`,
+  Note (2026-12-06): a rule matches on `owners` and `repos` (globs);
+  every list it sets must match, and an exact repository beats a glob,
+  which beats an owner alone, the first rule winning a tie. Selection by
+  repository custom property (DESIGN-0010 § Policy scope) is not built:
+  boopd reads no custom properties today. A policy without a mode is
+  `off`; one in any other mode needs `security.effects`. The `policy`
+  capability is effects with a policy in `prioritize` or `gate`.
+- [x] 15.2 `internal/policy`: tiers from effects, `epss_promote`,
   `introduces_demote`, order inside a tier, and the slot arithmetic
   (slots, reserve, overflow, `min_tier`, cascade). Pure code with
   table tests for every combination.
-- [ ] 15.3 `PlanRun` computes the release set from effects and open
+  Note (2026-12-06): `policy.Decide` and `policy.Prioritize`.
+  `TestDecide` names the cases (cascade, starvation, overflow and its
+  bound, `min_tier`, open pull requests and Renovate's alert pull
+  requests counted as security); `TestDecide_Combinations` checks the
+  invariants over 153,600 combinations of slots, reserve, overflow,
+  `min_tier`, open pull requests and candidate tiers.
+  `introduces_demote` applies to security tiers only: a routine update
+  fixes no tier to compare with.
+- [x] 15.3 `PlanRun` computes the release set from effects and open
   pull requests, as a set of branches, and returns it in `RunPlan`,
   behind a version gate.
-- [ ] 15.4 `jobinput.go` (INV-0007): the approval gate and the release
+  Note (2026-12-06): `RepoWorkflow` gates it with
+  `GetVersion("security-policy")` (replay history
+  `repo-security-policy.json`); `PlanRun` reads the facts through
+  `PolicyReader` (the store, as `boopd_worker`) and returns
+  `RunPlan.Policy`, carried to `RunInput.Policy`. A branch whose newest
+  pull request closed unmerged is not a candidate. Every plan is
+  recorded as `policy.planned`.
+- [x] 15.4 `jobinput.go` (INV-0007): the approval gate and the release
   rules in the run's global config, with rules for every upgrade of a
   released branch and `prPriority`; only `prConcurrentLimit`, set to
   slots plus overflow, in `force`; one shared cap with Phase 13's
   rules.
-- [ ] 15.4a `CheckRepo` reports a repository whose own config sets
+  Note (2026-12-06): `config.PolicyRules` and `config.PolicyOptions`
+  (golden `testdata/policy/*.json`); `jobspec` sets the gate in the
+  global config and merges the forced options beside the floor
+  managers. The release rules come first; Phase 13's rules take what is
+  left of `max_rules`. Release rules above `max_rules` on their own fall
+  back to annotate with the reason `rule-cap`. Branches with an open
+  pull request stay in the release set and need no rule.
+- [x] 15.4a `CheckRepo` reports a repository whose own config sets
   `dependencyDashboardApproval`, at the top level or in a package
   rule. `PlanRun` marks it policy not enforced with the reason, plans
   it as `prioritize`, and a metric counts such repositories. A release
   the plan did not contain is reported from the next run's result.
-- [ ] 15.5 Mode `prioritize`: `prPriority` only.
-- [ ] 15.6 `renovate_alerts`: `keep` counts alert pull requests against
+  Note (2026-12-06): the config probe (discovery and `CheckRepo`)
+  reports `top-level` or `package-rule`; `RepoState.OwnApproval` carries
+  it to `PlanRun`, which records `not_enforced` and counts
+  `boopd_policy_not_enforced_total`. An unplanned release is found by
+  the next `PlanRun`: an open pull request opened since the previous
+  gate plan with `released_by = none`, recorded in `unplanned` and
+  counted by `boopd_policy_unplanned_total`.
+- [x] 15.5 Mode `prioritize`: `prPriority` only.
+  Note (2026-12-06): security branches only, at `Tier.Priority()`
+  (ten per tier above routine).
+- [x] 15.6 `renovate_alerts`: `keep` counts alert pull requests against
   slots; `disable` forces both alert options off.
-- [ ] 15.7 Failing open: the four fallback conditions, each recorded
+  Note (2026-12-06): an open `*-vulnerability` branch counts as an
+  open security pull request; `disable` forces
+  `vulnerabilityAlerts.enabled` and `osvVulnerabilityAlerts` false, and
+  is the default in gate mode.
+- [x] 15.7 Failing open: the four fallback conditions, each recorded
   with its reason, none sending the base rule.
-- [ ] 15.8 Migration `0014_policy.sql`: `policy_plans`; `tier` and
+  Note (2026-12-06): `store-unreachable`, `findings-stale` (no finding
+  set within `max_findings_age`), `db-stale` (effects not computed
+  against a database within `max_db_age`) and `rule-cap`; each runs as
+  annotate with no gate, no forced option and no policy rule, and is
+  recorded and counted (`TestPlanRun_PolicyFallbacks`).
+- [x] 15.8 Migration `0014_policy.sql`: `policy_plans`; `tier` and
   `released_by` on `pull_requests`. The event `policy.planned`.
-- [ ] 15.9 API: `/repositories/{id}/policy`, `/policies`, `tier` and
+  Note (2026-12-06): the migration is `0015_policy.sql`; 0014 was
+  taken by Phase 14. A pull request takes its tier and `released_by`
+  (`policy`, `tick`, `renovate-alert`, `none`) from the plan in force
+  when it opened, and a plan applied late recomputes the ones opened
+  since, so a rebuild matches. Plans are kept 30 days per repository.
+- [x] 15.9 API: `/repositories/{id}/policy`, `/policies`, `tier` and
   `released_by` as fields and filters.
-- [ ] 15.10 Metrics: releases by tier and policy, held updates, time
+  Note (2026-12-06): `/repositories/{id}/policy` is the policy
+  `boopd.hcl` resolves (null for none) and the newest plan (null until
+  one), held entries with `ahead`. `/policies` lists every policy with
+  the onboarded repositories in scope it covers, and a page of
+  repositories with their newest plan (slots in use under gate). A pull
+  request no plan covered has neither field. `schema.gen.ts`
+  regenerated for the UI.
+- [x] 15.10 Metrics: releases by tier and policy, held updates, time
   from finding to pull request and to merge, fallback runs, slots in
   use.
+  Note (2026-12-06): `boopd_policy_releases_total`,
+  `boopd_policy_held_updates`, `boopd_policy_slots_in_use`,
+  `boopd_policy_fallback_total`, `boopd_policy_not_enforced_total`,
+  `boopd_policy_unplanned_total` and
+  `boopd_policy_finding_to_pr_seconds{tier,stage}`.
 - [ ] 15.11 Tests: replay; golden rules; the e2e with more candidates
   than slots (the release set gets pull requests, the rest are under
   Pending Approval, a tick releases one, a repository's own
   `prConcurrentLimit: 1` does not block a release, a repository's own
   package rule still applies, and a repository that sets approval
   itself is reported as not enforced).
+  Note (2026-12-06): done but for the run against GitHub. Replay
+  history `repo-security-policy.json`;
+  golden rules in `internal/config/testdata/policy`.
+  `TestRenovate_PolicyGateDryRun` (`just e2e-renovate`) runs the pinned
+  Renovate in dry run on its local platform with three candidates and
+  two slots: the two released branches resolve without approval and the
+  held one needs it, the forced limit (3) beats the repository's own
+  `prConcurrentLimit: 1`, and the repository's own package rule labels
+  every branch. The local platform opens no pull requests and has no
+  dashboard, so pull requests for the release set, Pending Approval and
+  a tick are shown on boopd's side instead: `released_by = tick` in
+  `TestPolicy_FactsPlansAndReleases` (store, integration), and not
+  enforced in `TestPlanRun_PolicyNotEnforced` and the probe's
+  `TestParseConfig_OwnApproval`.
+  Blocked: the run against GitHub (pull requests for exactly the
+  release set, the rest under Pending Approval, a tick releasing one)
+  needs a real App and a scratch repository: Renovate's local platform
+  has neither pull requests nor a dashboard, and `test/fakegithub` does
+  not serve what Renovate needs to run against it. It belongs with a
+  person's check like 7.9.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1271,6 +1355,20 @@ the homelab.
   recorded reason.
 - A policy set to `off` produces a run config byte-identical to
   today's.
+
+Note (2026-12-06): the second and third hold; the first holds as far
+as Renovate's local platform goes. `TestRenovate_PolicyGateDryRun`
+shows Renovate resolving exactly the release set without approval and
+the rest needing it; that Renovate then opens pull requests only for
+those is its documented approval behaviour, not exercised against
+GitHub here (15.11, Blocked). `TestPlanRun_PolicyFallbacks` runs each
+of the four fallbacks (and a missing database version) as annotate with
+no gate, no forced option and no policy rule, and records and counts
+the reason; `TestRunRenovate_PolicyConfig` shows a fallback's run
+config byte-identical to one without a policy. `TestPlanRun_PolicyOff`
+shows `off` and `annotate` asking for nothing and planning nothing, and
+`TestRunRenovate_PolicyConfig` and `TestBuildEnv_Policy` that a run
+without a policy builds today's config byte for byte.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1284,26 +1382,78 @@ DESIGN-0011 without a model.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 16.1 `internal/ingest/payload.go`: `pull_request` keeps
+- [x] 16.1 `internal/ingest/payload.go`: `pull_request` keeps
   `additions`, `deletions`, `changed_files` and the release-notes
   section of the body in its decoded subset.
-- [ ] 16.2 The pull-request reconcile reads the combined check
+  Note (2026-12-06): the subset is built in `store_sink.go`, beside
+  the other kinds' subsets, not in `payload.go`. `ReleaseNotes`
+  (`notes.go`) cuts the body from the "Release Notes" heading to the
+  "Configuration" one, capped at 32 KiB on a UTF-8 boundary. The sizes
+  and the author also go into `pull_requests`; boopd_scan reads the
+  notes through a column-level grant on `webhook_deliveries`
+  (`store.ReleaseNotes`, for Phase 17).
+- [x] 16.2 The pull-request reconcile reads the combined check
   conclusion (DESIGN-0011 OQ3).
-- [ ] 16.3 Migration `0015_assessment.sql`: `pr_signals`,
+  Note (2026-12-06): the search asks for
+  `commits(last: 1) { statusCheckRollup { state } }` and the sizes;
+  `pr.synced` carries `checks` (success, failure, pending, none) and the
+  dedupe key includes it, so a change of state is a new event. The
+  reconcile then asks `AssessWorkflow` for a pass over the repositories
+  it synced.
+- [x] 16.3 Migration `0015_assessment.sql`: `pr_signals`,
   `update_outcomes`, `update_classifications`.
-- [ ] 16.4 `internal/assess`: `version_distance` per ecosystem,
+  Note (2026-12-06): `0016_assessment.sql`; 0015 is Phase 15's policy.
+  `pull_requests` gains `additions`, `deletions`, `changed_files`,
+  `checks` and `author`. `pr_signals` stores `fleet_open_since` (the
+  median opened_at) rather than `fleet_open_days`, so signals do not
+  change every day; readers turn it into days. `update_classifications`
+  has the design's columns and is not a projection: a rebuild keeps it.
+  `grant_scan_roles()` is redefined for the three tables.
+- [x] 16.4 `internal/assess`: `version_distance` per ecosystem,
   `diff_shape`, and the fleet signals (`fleet_merged`,
   `fleet_reverted`, `fleet_closed`, `fleet_open_days`).
-- [ ] 16.5 Outcomes from events: `clean`, `fixed-up`, `reverted` and
+  Note (2026-12-06): `VersionDistance` handles `v` prefixes, PEP 440
+  epochs (an epoch change has no distance), four-part and qualified
+  versions; a difference past the numbers sets `other`. `DiffShape`
+  adds `manifest-only` and `unknown` to the design's shapes and is a
+  count, since webhooks name no files. An update's fleet identity is
+  (datasource, package, from, to), as purls may be missing. Fleet counts
+  of a pull request assessed before its siblings settle on the next
+  pass.
+- [x] 16.5 Outcomes from events: `clean`, `fixed-up`, `reverted` and
   `abandoned`; a human commit is a `synchronize` whose pusher is not
   the bot.
-- [ ] 16.6 `AssessWorkflow` on the `boopd-scan` queue with
+  Note (2026-12-06): `assess.DecideOutcome`. A revert is a run started
+  after the merge, within 14 days, that finds the dependency at the old
+  version (or older than the new) or proposes the same update again.
+  Outcomes inside the 14 days, and `abandoned` for a pull request open
+  past 60 days, are recorded with `final = false` and decided again.
+- [x] 16.6 `AssessWorkflow` on the `boopd-scan` queue with
   `ComputeSignals` and `RecordAssessment`; the events `update.assessed`
   and `update.outcome`.
-- [ ] 16.7 API: the compact assessment on `/pull-requests` and
+  Note (2026-12-06): one execution, `assess`, built like
+  `EffectWorkflow` (settle a minute, merge requests, continue as new);
+  ingest asks after a bot pull request's delivery, the reconcile after
+  it synced, both best effort. A sweep over every pull request every 6
+  hours decides the outcomes no event announces. Registered through
+  `worker.ScanOptions.Extra` (`internal/assess/assessrun`, in the
+  `scanOnly` list); on with the `assessment { enabled }` block and the
+  scans capability. Replay history `assess.json`.
+- [x] 16.7 API: the compact assessment on `/pull-requests` and
   `/updates`; the detail on a pull request.
-- [ ] 16.8 Tests: table tests for distance and shape; fixtures for each
+  Note (2026-12-06): `assessment` (AssessmentCompact) on `PullRequest`
+  and `Update` (an update's own distance and fleet with its pull
+  request's size, shape, CI and outcome), and `assessment_detail` on
+  `PullRequestDetail` with each update and the outcome's evidence;
+  `classification` stays absent until Phase 17. Only with the
+  `assessment` capability.
+- [x] 16.8 Tests: table tests for distance and shape; fixtures for each
   outcome, with a revert and a human fix-up commit.
+  Note (2026-12-06): `internal/assess` table tests;
+  `TestAssess_SeededStore` and `TestAssess_ProvisionalThenReverted`
+  (`assessrun`) run both activities against Postgres with a revert, a
+  human push and each outcome; the every-kind apply test and the
+  rebuild log cover both events.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1312,6 +1462,16 @@ DESIGN-0011 without a model.
 - Every open pull request in the seeded store has signals, and every
   closed one an outcome.
 - No request leaves the cluster in this phase.
+
+Note (2026-12-06): both hold. `TestAssess_SeededStore` seeds open,
+merged (clean and fixed-up), reverted and closed pull requests across
+four repositories, runs a sweep, and checks that every open one has a
+`pr_signals` row and every merged or closed one an `update_outcomes`
+row (and the provisional `abandoned` for one open 70 days); a second
+pass records nothing and a rebuild matches. `ComputeSignals` and
+`RecordAssessment` read and write the store only: `assessrun.Deps`
+holds no GitHub client, HTTP client or Temporal client, and the CI
+state comes from the boopd worker's existing reconcile.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1325,33 +1485,125 @@ Gated on task 1.7.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 17.1 `internal/classify`: the `Classifier` interface, `Input`,
+- [x] 17.1 `internal/classify`: the `Classifier` interface, `Input`,
   `Output` and `Usage`; strict validation of the output against the
   schema; length caps.
-- [ ] 17.2 The OpenAI-compatible client with named endpoints and a
+  Note (2026-12-06): `classify.Parse` rejects unknown or missing
+  fields, anything after the JSON, code fences, invalid
+  UTF-8, values outside the enums, a confidence outside 0 to 1, more
+  than 3 statements, and a statement over 200 runes or with control,
+  format (bidi, zero-width) or private-use characters; whitespace is
+  collapsed; the answer is capped at 4 KiB. The interface gains
+  `Local()` and `CanPrivate()` beside the design's methods, so the set
+  can pick classifiers without knowing providers. `Input` has no
+  repository field. Fuzzed (`FuzzParse`).
+- [x] 17.2 The OpenAI-compatible client with named endpoints and a
   `use` order. The next endpoint is tried after a connection failure,
   a timeout, a `429` or a `5xx`, and never after an off-schema answer.
-- [ ] 17.3 The Anthropic Messages client.
-- [ ] 17.4 `internal/config`: `assessment`, `classifier` and `endpoint`
+  Note (2026-12-06): `classify.Client`, plain `net/http`. A strict
+  `json_schema` response format, temperature 0, a 60 s timeout per
+  endpoint (not configurable), redirects not followed, a 1 MiB response
+  cap. Any other status ends the attempt (`StatusError`); the endpoints
+  passed over are on `Usage.Skipped`. A server that rejects
+  `response_format` answers 400 and is not retried elsewhere.
+- [x] 17.3 The Anthropic Messages client.
+  Note (2026-12-06): the same client with the `anthropic` provider:
+  `POST {url}/v1/messages`, `x-api-key`, `anthropic-version:
+  2026-10-21`, `output_config` with a JSON schema format and `effort:
+  low`, no sampling parameters; only `end_turn` with text blocks is
+  read, thinking blocks are ignored, and `529` moves to the next
+  endpoint. Raw HTTP rather than the Anthropic Go SDK, which is not in
+  `go.mod`; one request shape did not justify the dependency.
+- [x] 17.4 `internal/config`: `assessment`, `classifier` and `endpoint`
   blocks, `use_public`, `use_private`, `shadow`, `public_registries`,
   `max_per_day`, `max_input_bytes`.
-- [ ] 17.5 The prompt as a versioned file in the repository, its
+  Note (2026-12-06): a classifier's own `url`, `local` and
+  `api_key_secret_ref` are shorthand for one endpoint; `anthropic`
+  defaults its URL. Validated: providers, unknown and duplicate names,
+  `use_private` needs a local endpoint, a classifier cannot be shown
+  and in shadow, `https` unless local, no user, query or fragment, the
+  bounds (1 to 100000 calls, 4096 to 262144 bytes). `use_public` and
+  `use_private` default to empty, so the block alone runs nothing.
+  Keys are read only by boopd-scan (`Config.ReadClassifierSecrets`).
+- [x] 17.5 The prompt as a versioned file in the repository, its
   version in the cache key.
-- [ ] 17.6 The activity `ClassifyUpdate`. The name avoids
+  Note (2026-12-06): `internal/classify/prompts/v1.txt`, embedded;
+  `PromptVersion = "v1"` is in the `update_classifications` key and
+  the pointer. A test pins each version's hash, so editing a prompt
+  without a new version fails. The notes go in a JSON object the prompt
+  calls data, cut on a character boundary to `max_input_bytes`.
+- [x] 17.6 The activity `ClassifyUpdate`. The name avoids
   `internal/activities/classify.go`, which classifies run outcomes.
-- [ ] 17.7 Privacy: a package is public only by the allowlist; anything
+  Note (2026-12-06): in `internal/assess/assessrun`, registered only
+  when the file names classifiers. `ComputeSignals` decides each open
+  pull request's pointer (`update.assessed` gains `classification`:
+  the shown classifier's row, or `pending`, or `skipped` with a reason)
+  and returns requests for the lead update's missing rows;
+  `AssessWorkflow` holds up to 500 per pass, ordered, asks in batches of
+  10 and passes again over the repositories whose pointers moved.
+  Behind `workflow.GetVersion("assess-classify")`; `assess.json`
+  replays and `assess-classify.json` is recorded. Only an open pull
+  request's lead update is classified, with the whole body's notes.
+  `depguard` keeps `internal/classify` out of workflows and the store
+  out of `internal/classify`.
+- [x] 17.7 Privacy: a package is public only by the allowlist; anything
   else goes to a `local` endpoint or is not classified; the request
   never carries a repository name.
-- [ ] 17.8 The budget: a daily cap that holds under concurrency, and
+  Note (2026-12-06): public means the purl type is in
+  `public_registries`, the purl has no `repository_url`, and its
+  namespace is not a fleet owner's (`github.com/<owner>` in Go,
+  `@<owner>` in npm). The store records no registry URL, so a private
+  registry that mirrors a public type under another namespace is not
+  detected; that is a gap. A private package skips non-local endpoints
+  in the client as well as in the set, and a shadow classifier with no
+  local endpoint is not asked. The model gets the purl without version,
+  the versions, the update type and the notes.
+- [x] 17.8 The budget: a daily cap that holds under concurrency, and
   the order when it is short.
-- [ ] 17.9 Shadow classifiers: run, stored, not shown.
-- [ ] 17.10 `GET /assessments/eval`: per classifier, endpoint and
+  Note (2026-12-06): `classifier_budget` (migration
+  `0017_classifier.sql`), one conditional upsert per call, per
+  classifier and UTC day; a call that reaches no endpoint is given back.
+  Requests are ordered by findings fixed, then repositories affected.
+  With the cap spent the pointer is `skipped` (`budget`) and the next
+  day's pass asks again.
+- [x] 17.9 Shadow classifiers: run, stored, not shown.
+  Note (2026-12-06): the pointer names only the shown classifier, and
+  the API joins only the pointer's row, so a shadow answer reaches no
+  pull request read and no `risk` filter; the eval marks rows `shown`
+  or `shadow`.
+- [x] 17.10 `GET /assessments/eval`: per classifier, endpoint and
   prompt version, against the `update_type` baseline.
-- [ ] 17.11 Chart: the classifier Secret; the scan worker's egress to
+  Note (2026-12-06): `assess.Eval` over the decided pull requests with
+  a final outcome whose lead update has a classification: precision and
+  recall of `high` and of `major`, `beats_baseline` on precision, the
+  `unknown` rate, failed answers apart, and calibration in four
+  confidence buckets. Operators only (403), 404 with assessment off.
+  The API also gains `classification` on the compact assessment (with
+  `conflict`: `low` on a major update, `high` on a lockfile-only patch
+  or digest; the design's "large diff" part is not used) and the
+  detail, and the `risk` filter on `/pull-requests`. A failed answer's
+  error text is not exposed, since it can quote the model.
+- [x] 17.11 Chart: the classifier Secret; the scan worker's egress to
   each configured endpoint host.
-- [ ] 17.12 Tests: fake OpenAI-compatible servers for the endpoint
+  Note (2026-12-06): `boopd.assessment.classifiers`, `usePublic`,
+  `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay`,
+  `maxInputBytes`; keys mount on the scan worker only. The scan worker
+  had no NetworkPolicy, so `security.networkPolicy.worker` (off by
+  default) renders one: DNS, the operator's `egress` rules, and a rule
+  per endpoint host and port (an in-cluster Service's namespace, an IP,
+  else public addresses, since a NetworkPolicy cannot name a host).
+  Defaults render as before.
+- [x] 17.12 Tests: fake OpenAI-compatible servers for the endpoint
   order; injection fixtures; malformed, oversized and off-schema
   responses; the golden set of hand-labelled updates.
+  Note (2026-12-06): `internal/classify` (endpoint order, statuses,
+  private routing, no redirect, request shapes for both providers, 16
+  injection fixtures, `FuzzParse`); `TestClassify_*` in `assessrun`
+  against Postgres and fake servers; `TestAPI_Classification`; chart
+  unit tests. The golden set is 30 synthetic hand-labelled updates
+  (`testdata/golden.json`); `TestGolden_Endpoint` runs it against an
+  endpoint only when `BOOPD_GOLDEN_URL` is set, so it has not run
+  against Jev.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1363,6 +1615,22 @@ Gated on task 1.7.
   `local = false`.
 - With the budget spent, updates are assessed with signals only and
   marked skipped.
+
+Note (2026-12-06): all three hold against stub servers; turning the
+classifier on still waits on task 1.7. `TestClassify_Pass` sends notes
+that tell the model to answer outside the schema to two fake models
+that obey; both answers are recorded `failed` with no risk, and a
+query over `update_classifications` finds no stored value outside the
+schema. The 16 injection fixtures in `internal/classify` either fail
+`Parse` or parse into the schema. The output is read only by the API
+for display (`internal/api/assessment.go`); no workflow, activity,
+policy or rule reads it. In the same test the fleet owner's own
+`@acme/widgets` reaches only the `local = true` endpoint and no shadow
+classifier, and no request carries the repository or branch.
+`TestClassify_Budget` spends a cap of one: the second update's pointer
+is `skipped` (`budget`), every pull request still has signals, and a
+call to a down endpoint is given back; `TestClassify_ReserveConcurrent`
+takes exactly the cap from 40 concurrent reservations.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1558,18 +1826,68 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 20.1 `views/policy.tsx`.
-- [ ] 20.2 The policy card on the repository's Security tab:
+- [x] 20.1 `views/policy.tsx`.
+  Note (2026-12-06): the policies with their settings and what each
+  covers, and the repositories in scope with mode, slots in use
+  (`SlotMeter`), held and any fallback or not-enforced reason; a row
+  opens the repository's Security tab. The route's `policy` and `mode`
+  search parameters (DESIGN-0013 § Routes) are not built: `/policies`
+  filters by `owner` only, and a policy is resolved in Go, not SQL, so
+  a server-side `policy` filter needs more than a query change.
+- [x] 20.2 The policy card on the repository's Security tab:
   `SlotMeter`, the release set, the held queue and any fallback
   reason.
-- [ ] 20.3 Tier and `released_by` on pull requests; held positions on
+  Note (2026-12-06): `components/policy.tsx`; also the not-enforced
+  reason, the branches opened without a release (`unplanned`) and a
+  count of held entries past the plan's first 100.
+- [x] 20.3 Tier and `released_by` on pull requests; held positions on
   waiting items.
-- [ ] 20.4 The Assessment column on the pull requests list, and the
+  Note (2026-12-06): a Tier column, `tier` and `released_by` chips, and
+  the tier in words on the panel and the Overview. Held positions
+  needed the API: `DashboardItem.held` (tier, reason, `ahead`, the
+  plan's `free`, advisories, `planned_at`) from the repository's newest
+  plan under gate, read for a page in one query (`LatestGatePlans`),
+  with the policy capability on only (`TestAPI_Policy`,
+  `TestAPI_PolicyHeldCapabilityOff`). An item past the plan's first 100
+  held entries has no position.
+- [x] 20.4 The Assessment column on the pull requests list, and the
   Assessment tab on the pull request page with `ModelOutput`, the
   conflict notice and the outcome.
-- [ ] 20.5 `views/assessment.tsx`, operators only.
-- [ ] 20.6 Tests: the injection fixtures render inert; model output
+  Note (2026-12-06): `components/assessment.tsx`. The column shows the
+  size, the fleet line and the classification as schema values only:
+  the risk badge from its enum (anything else reads `other`), a
+  confidence in [0, 1], or the state; the conflict is a mark whose
+  tooltip is boopd's fixed words, and its own text is on the tab. The
+  panel and the Overview carry the same summary. A `risk` chip with
+  presets; `filtersOf` checks the enum again, since the router keeps a
+  value `parsePullsSearch` dropped. The tab lists every signal with its
+  source, the outcome with its evidence, the classification (state or
+  skip reason, risk, confidence, classifier, endpoint) with its two
+  statement lists in `ModelOutput`, and each update's own signals.
+  `ModelOutput` now wraps an unbroken statement (`wrap-anywhere`). No
+  `classifier` capability was added: the UI reads a classification's
+  presence from the data, and the `risk` chip and the eval say plainly
+  when no classifier is shown.
+- [x] 20.5 `views/assessment.tsx`, operators only.
+  Note (2026-12-06): per classifier, endpoint and prompt version,
+  shown or shadow, outcomes and not clean, high and the `major`
+  baseline as precision and recall, beats baseline, unknown rate and
+  failed; a `BarBuckets` per row of the observed rate by stated
+  confidence, with its table. `NavItem.operator` keeps the entry from
+  a viewer (`navFor(caps, operator)`, the sidebar and the palette), and
+  a viewer who follows a link gets "Operators only" with no request.
+- [x] 20.6 Tests: the injection fixtures render inert; model output
   appears only inside `ModelOutput`.
+  Note (2026-12-06): the policy half is done: `views/policy.test.tsx`
+  covers 20.1 to 20.3 with the policy capability on and off, and
+  `/policy` joined `PAGES` in `ui/e2e/stack.ts`. The assessment half:
+  `views/assessment.test.tsx` over fixtures in `testing/data.ts` that
+  mirror `internal/classify/testdata/injection.json` (markup, a
+  `javascript:` link in Markdown, a direct instruction, a bidi
+  override, a layout of newlines, an over-long statement) plus a
+  homoglyph risk and a confidence of 100. `/assessment` joined `PAGES`,
+  and a viewer flow checks for no eval. The seeded e2e store has no
+  assessment, so the k3d run sees assessment off.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1577,6 +1895,37 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 
 - A held update shows why it waits and how many are ahead of it.
 - Model text never appears in a table cell, a tooltip or a page title.
+
+Note (2026-12-06): the first holds. In `views/policy.test.tsx` a held
+waiting item reads "held · waits for a free slot · 3 ahead in tier
+high, 0 slots free", on `/waiting` and the repository's Waiting tab,
+and the policy card lists each held entry in rank order with its reason
+and position; `TestAPI_Policy` shows the API giving the position from
+the newest gate plan. Axe passed on `/policy`, the Security tab (gate,
+fallback), the Waiting tab, `/waiting`, `/pulls`, its panel and a pull
+request page, light and dark, in a local run of the built UI against a
+stub API over the fixtures. `just e2e-ui` passed on the local k3d stack
+(`/policy` with axe), which runs no policy, so it saw the off state; a
+first run failed once on the unrelated recheck flow and passed on the
+rerun. The pinned screenshots (`just ui-visual`) did not run. The
+second criterion is M6's (20.4 to 20.6).
+
+Note (2026-12-06): the second holds. In `views/assessment.test.tsx`
+the pull requests list, its panel, the Overview and the Assessment tab
+render the injection fixtures, and a walk over the whole document finds
+every piece of model text inside a `ModelOutput` frame and none in a
+table cell, a heading, an attribute (so no tooltip) or
+`document.title`; no script, image or non-https link appears. The list
+cell shows only the risk enum (an off-enum value reads `other`), a
+confidence in [0, 1] or the state, and the conflict mark's tooltip is
+boopd's fixed words. Axe passed on `/pulls`, its panel, a pull request's
+Overview and Assessment tab (classified and skipped) and `/assessment`
+(operator and viewer), light and dark, in a local run of the built UI
+against a stub API over the fixtures. `just e2e` passed on the local
+k3d cluster, and `just e2e-ui` passed (26 passed, 4 skipped for want of
+scanners or effects in the seeded store), with `/assessment` under axe
+and the viewer flow; the stack runs no assessment, so it saw the off
+state. The pinned screenshots (`just ui-visual`) did not run.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1588,29 +1937,169 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 21.1 `test/e2e/scan_test.go`: a fixture repository with one
+- [x] 21.1 `test/e2e/scan_test.go`: a fixture repository with one
   known-vulnerable dependency, one planted fake secret and one
   misconfigured Terraform file gives three findings, and the secret's
   text is nowhere.
-- [ ] 21.2 `test/e2e/effects_test.go` and `policy_test.go`: the
+  Note (2026-12-06): `TestSecurity` installs the chart with security
+  on, Garage in the namespace as the bucket, and the stub scanner as
+  syft, trivy and grype. The fixture is the new `mixed` tree in
+  `internal/scan/testdata/trees.txtar` (minimist 1.2.5, an SSH rule
+  open to the world, and a `prod.env` with a token planted fresh each
+  run), recorded from the real scanners. The stub puts the scanned
+  file's secret line back into Trivy's redacted recording, so the test
+  shows boopd's own redaction. `Scan_FindingOfEachKind`: one scan Job,
+  no runner reading a Secret, an SBOM object and `sbom.stored`, and
+  after the match pass exactly one open vulnerability
+  (CVE-2021-44906, the canonical id of GHSA-xvch-5gv4-984h), one secret
+  and one misconfiguration. `Scan_SecretNowhere` searches every table
+  in the store and every object in the bucket for the token. On the
+  way: the scan worker crashlooped on the Redis secret, which its role
+  never mounts (`ForRole(RoleScan)` now drops the Redis settings, with
+  `TestScans_ForRoleRedis`); and the stub GitHub panicked on the
+  tarball redirect, which assumed an httptest server (it now uses the
+  request's host).
+- [x] 21.2 `test/e2e/effects_test.go` and `policy_test.go`: the
   scenarios of phases 12, 13 and 15 against the chart.
-- [ ] 21.3 `test/e2e/import_test.go`: a pushed SARIF document.
-- [ ] 21.4 `TestUI_Playwright`: the seeded store gains findings,
+  Note (2026-12-06): the stub Renovate's new `security` fixture
+  proposes minimist 1.2.5 to 1.2.6 (PR 12) and a pending
+  actions/checkout major. `Effects_FixedByOpenPR`: the effect pass
+  records `fixes` critical for minimist only, the finding is in
+  `fixed-by-open-pr`, and `/pull-requests` shows PR 12 with
+  `fixes.critical` 1. `Annotation_And_PolicyPlan`: an operator recheck
+  runs with a rule for minimist alone, carrying `security` and
+  `security:critical` and a note naming the advisory, and no rule for
+  the checkout major. The plan is `gate` with no fallback, releases
+  minimist (as open, so no release rule) and holds the checkout major.
+  `Effects_ClosedUnmerged`: after the pull request closes unmerged,
+  the finding is in `fix-not-proposed` at the next effect pass, here
+  started by an operator rescan. Closing the pull request does not ask
+  for a pass, and the stub Renovate's next run reports the same
+  updates, so that run does not ask for one either. Whether a pull
+  request's closing should ask for a pass is still open.
+  Blocked: 14.12's e2e with two fixture images in an in-cluster
+  registry, and the layer that expands past the limit. `fetch-image`
+  and `config validate` refuse cluster-local hosts by design, and no
+  test-only escape is built into shipped code. It needs a registry
+  behind a public name in the k3d network, or a decision to accept an
+  e2e build.
+  Blocked: 15.11's run against GitHub stays a person's check, like 7.9.
+- [x] 21.3 `test/e2e/import_test.go`: a pushed SARIF document.
+  Note (2026-12-06): `Import_PushedSARIF` posts a two-result SARIF
+  document to the `boopd-import-api` Service as the `ci` writer, whose
+  mock-OIDC token carries `repository_owner` for the repository's owner.
+  The answer is 202, the import is `applied`, and the repository has
+  two open findings from the `ci` source. Another owner's push is 403
+  and records no import. The mock issuer gained per-user claims for it
+  (`ui/server/testing/mock-issuer.ts`).
+- [x] 21.4 `TestUI_Playwright`: the seeded store gains findings,
   effects, a policy plan and an assessment; the four flows of
   DESIGN-0013 § Testing Strategy.
-- [ ] 21.5 `.github/workflows/ci.yml`: the stub scanner image in the
+  Note (2026-12-06): `TestUI` installs the security stack
+  (`installSecurity`) and seeds it. The scan and match give the three
+  findings, PR 12 puts minimist in `fixed-by-open-pr`, a recheck
+  records a gate plan, and the assessment pass records PR 12's signals.
+  `BOOP_E2E_ADVISORY` names CVE-2021-44906. The flows no longer skip
+  without scans or effects. They cover findings by kind, finding to
+  fixing pull request, pull request to the advisory it fixes, the
+  Security tab with axe, the rescan, and the new Assessment tab. The
+  pages list adds `/findings` and the advisory. `just e2e-ui`: 32
+  passed, none skipped.
+- [x] 21.5 `.github/workflows/ci.yml`: the stub scanner image in the
   e2e jobs; a job that runs the real scanner images against the
   fixture trees and does not gate merges (OQ5).
-- [ ] 21.6 `release.yml` and `docker-bake.hcl`: the `boopd-scan` and
+  Note (2026-12-06): "E2E Tests" and "UI E2E Tests" bake and import
+  `boopd-scan` and `stub-scanner`. "Real Scanners (non-gating)",
+  `continue-on-error` and filtered to scanner paths, bakes `boop-trivy`
+  and runs `TestRealScanners` (`internal/scan`, build tag `scanners`;
+  `just test-scanners`). That test runs the pinned syft and grype
+  images and boop-trivy over every fixture tree with boopd's own
+  arguments, sanitizes and parses the output, and checks the mixed
+  tree's answer and that no parsed result holds the planted token. It
+  passes locally; CI has not run, since nothing was pushed.
+- [x] 21.6 `release.yml` and `docker-bake.hcl`: the `boopd-scan` and
   `boop-trivy` images, signed and attested as `boopd` is, at the same
   version.
-- [ ] 21.7 `docs/config.md` for every new block; its completeness test
+  Note (2026-12-06): bake gains `boopd-scan-release` and
+  `boop-trivy-release` (linux/amd64 and arm64, tags from
+  `docker-metadata-action-scan` / `-trivy`), outside the `release`
+  group, whose digest key the `image` job reads. `release.yml` gains
+  `image-scan` and `image-trivy` in the `image-ui` shape: the tag's
+  `{{version}}`, `{{major}}.{{minor}}` and `latest`, VERSION/COMMIT/DATE
+  (build args for boopd-scan, labels for boop-trivy, whose binary is
+  upstream's), the digest from bake's metadata, `cosign sign`, and
+  `image-scan-slsa` / `image-trivy-slsa`. These are the chart's
+  defaults, `security.image.repository` and `security.trivyImage` at
+  the appVersion; `scripts/check-release-refs.sh` now checks both SLSA
+  references and both defaults. boop-trivy's bundle stage runs on the
+  build platform, so the arm64 build does not run Trivy under QEMU.
+  goreleaser already had the `boopd-scan` build (5.2), so its binary is
+  in every release archive; the release notes' header lists the two
+  images. `actionlint`, `yamllint`, `goreleaser check`,
+  `bake --print` and a cache-only multi-arch build of
+  `boop-trivy-release` pass; nothing was pushed. The first release
+  creates both GHCR packages; their visibility must let clusters pull
+  them, as `boopd`'s does.
+- [x] 21.7 `docs/config.md` for every new block; its completeness test
   passes.
-- [ ] 21.8 New `docs/scanning.md` (the scan App, the bucket, the
+  Note (2026-12-06): the blocks were documented phase by phase, and
+  `TestReferenceCoversSchema` passes; there is one `## security`
+  section. This task added what the phases left: the chart-values row
+  for `assessment` (the classifier keys), the scan worker's and push
+  API's DSNs (`scan-dsn`, `import-dsn`) in "One DSN per role" and the
+  RDS section with their roles, a "Security" entry in what the chart
+  adds, links to the two new guides, and a duplicated `policy` in the
+  capabilities paragraph.
+- [x] 21.8 New `docs/scanning.md` (the scan App, the bucket, the
   database role, enabling, rollback) and `docs/policy.md`; updates to
   `docs/api.md`, `docs/ui.md` and `docs/webhooks.md`.
-- [ ] 21.9 `CLAUDE.md`: the layout table, the roles and the
+  Note (2026-12-06): `scanning.md` goes App, bucket and credential (in
+  the scan namespace too), the two roles (setup Job or by hand, then the
+  DSN keys), values, upgrade, and checks with `temporal` and the API;
+  then the grype database, network policies, the features on top,
+  metrics, known issues and rollback (Schedules and workflows left on
+  the `boopd-scan` queue, and how to remove them). Commands are
+  zsh-safe. Known issues it records: the grype PVC stays Pending on a
+  `WaitForFirstConsumer` class until the hourly database Job mounts it,
+  so `helm --wait` hangs (upgrade without it, or use an `Immediate`
+  class, or trigger `match/grype`); the runs ResourceQuota does not
+  count scan pods that share its namespace (a chart gap, see below);
+  the runners share the scan Job's network (6.4); and the Blocked items
+  (14.12, 15.11, the real-scanner CI job, 1.7). `policy.md` covers
+  modes, tiers and `prPriority`, slots, held reasons, what a run is
+  sent and where, alerts, not enforced, failing open, rules, the API
+  and UI views, rollout, metrics and rollback. It records that a new
+  urgent fix asks for a sooner run only with the annotation on
+  (`scanExtras` wires `RepoSignaler` only then), where DESIGN-0010 §
+  Getting a run when it matters has no such condition. `api.md`: the
+  rescan as a second action, the bucket mount and its egress.
+  `ui.md`: links to both guides. `webhooks.md`: the scan App's webhook
+  set up step by step, and the pull-request fields the assessment
+  reads and when a delivery asks for a pass; a broken DESIGN-0003 link
+  fixed.
+  Gap (2026-12-06): the runs ResourceQuota's `pods` counts no scan
+  worker, push API or scan, match, database or image Job; when they
+  share the runs namespace (the default) the quota can refuse their
+  pods or the runs'. `scanning.md` says to add them to
+  `resourceQuota.extraPods` or split the namespaces; the chart should
+  count them.
+- [x] 21.9 `CLAUDE.md`: the layout table, the roles and the
   configuration contract.
+  Note (2026-12-06): the layout gains `internal/artifacts`,
+  `internal/findings`, `internal/scan` (and its runners, `scanrun`,
+  `registry`), `internal/imports` (and `decode`, `osv`, `dependabot`,
+  `importrun`, `api`), `internal/effects`, `internal/images`,
+  `internal/policy`, `internal/assess` (and `assessrun`),
+  `internal/classify`, `images/boop-trivy`, `test/stub-scanner`,
+  `docs/scanning.md` and `docs/policy.md`, each checked with `ls`, and
+  the boopd-scan subcommands and workflows. The contract gains the scan
+  worker (its queue, `BOOPD_SCAN_IMAGE`, `scan-dsn`, the scan Apps'
+  keys, the artifacts credential and its copy in the scan namespace,
+  the pull credentials, the classifier keys), the push API and
+  `security.trivyImage`; Releases the two images and the archives'
+  second binary; Workflows `just e2e-renovate` and `just
+  test-scanners`. In "Decisions already made", only "not built yet"
+  became built through Phase 21, with Phase 22's rollouts a person's.
 - [ ] 21.10 Design statuses moved to Implemented as each milestone's
   rollout completes.
 <!--docz:tasks:end-->
@@ -1620,6 +2109,14 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
 
 - `just e2e` and `just e2e-ui` pass locally and in CI.
 - A reader can enable scanning from `docs/scanning.md` alone.
+
+Note (2026-12-06): the second holds as far as it can be checked
+without a reader on a cluster. `scanning.md` names every Secret, role,
+DSN key, value and command the install needs, in order; only the API
+token for the checks comes from `api.md`, and the other guides are
+linked for the features on top. Its values, with the two Apps and the store, render
+and `boopd config validate` accepts the rendered file. A person
+following it on the homelab (22.2 to 22.4) is the real test.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1633,7 +2130,7 @@ The tasks marked (human) are done by a person on the homelab.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 22.1 Pull requests, one per milestone, each `minor` (OQ2):
+- [x] 22.1 Pull requests, one per milestone, each `minor` (OQ2):
   - A: M1 (phases 1 to 4);
   - B: M2 (phases 5 to 9) with Phase 18;
   - C: M3 (phases 10 and 11);
@@ -1641,6 +2138,14 @@ The tasks marked (human) are done by a person on the homelab.
   - E: image effects (Phase 14);
   - F: M5 (Phase 15) with its part of Phase 20;
   - G: M6 (phases 16 and 17) with the rest of Phase 20.
+  Note (2026-12-06): opened as a stack, each based on the one before:
+  A #65, B #66, C #67, D #68, E #69, F #70, G #71. G also carries
+  Phase 21. `just e2e` and `just e2e-ui` passed locally on G's tree.
+  Note (2026-12-07): merged top-down, G into F's branch and so on to A,
+  then A into main as one `minor` release instead of seven. The rollout
+  of Phase 22 is by setting, not by release: everything ships off, and
+  each milestone is still turned on in order. A draft probe (#72) ran
+  the full CI on G's tree into main first; all 22 checks passed.
 - [ ] 22.2 (human) The bucket on Garage and its credential; the
   database roles `boopd_scan` and `boopd_import`, by hand or with the
   setup Job of task 9.10.

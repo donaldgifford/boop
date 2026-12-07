@@ -88,6 +88,8 @@ func (b *builder) validate(cfg *Config, raw *fileSchema) {
 	b.validateScanning(cfg, raw)
 	b.validateSources(cfg, raw)
 	b.validateEffects(cfg, raw)
+	b.validatePolicies(cfg, raw)
+	b.validateAssessment(cfg, raw.Assessment)
 }
 
 // issuerURL reports whether s is an https URL, or an http one on a

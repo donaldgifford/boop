@@ -66,7 +66,7 @@ function Frame({ me }: { me: Schemas["Me"] }) {
 function AppSidebar({ me }: { me: Schemas["Me"] }) {
   const matchRoute = useMatchRoute();
   const links = useUIConfig().data?.links ?? [];
-  const nav = navFor(useCapabilities());
+  const nav = navFor(useCapabilities(), me.operator);
   const { isMobile, setOpenMobile } = useSidebar();
   const chosen = () => {
     if (isMobile) setOpenMobile(false);

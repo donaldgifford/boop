@@ -186,15 +186,30 @@ func cloneTolerations(in []corev1.Toleration) []corev1.Toleration {
 // most severe first and capped at security.effects.max_rules; dropped
 // is the updates the cap left out, in the same order.
 func (c *Config) AnnotationRules(updates []effects.Proposed, d Disclosure) (rules []workflows.PackageRule, dropped []effects.UpdateKey) {
+	return c.AnnotationRulesUpTo(updates, d, c.MaxRules())
+}
+
+// MaxRules is security.effects.max_rules: the generated rules one run is
+// sent, annotation and policy together.
+func (c *Config) MaxRules() int {
+	if c.Security.Effects.MaxRules <= 0 {
+		return DefaultEffectsMaxRules
+	}
+	return c.Security.Effects.MaxRules
+}
+
+// AnnotationRulesUpTo is AnnotationRules capped at limit rules instead
+// of max_rules: what the policy's rules leave of the shared cap
+// (IMPL-0007 15.4).
+func (c *Config) AnnotationRulesUpTo(updates []effects.Proposed, d Disclosure, limit int) (
+	rules []workflows.PackageRule, dropped []effects.UpdateKey,
+) {
 	if d != AnnotateLabels && d != AnnotateFull {
 		return nil, nil
 	}
 	out := annotationCandidates(updates, d, c.Security.Annotate.Label)
 	slices.SortFunc(out, func(a, b candidate) int { return compareUrgency(a.u, b.u) })
-	limit := c.Security.Effects.MaxRules
-	if limit <= 0 {
-		limit = DefaultEffectsMaxRules
-	}
+	limit = max(limit, 0)
 	for i := range out {
 		if i < limit {
 			rules = append(rules, out[i].rule)

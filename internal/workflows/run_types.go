@@ -85,6 +85,9 @@ type RunInput struct {
 	// PackageRules are the plan's generated rules (IMPL-0007 13.3), sent
 	// in the run's global config. Histories from before them decode none.
 	PackageRules []PackageRule `json:",omitempty"`
+	// Policy is the plan's security-policy options (IMPL-0007 15.4); nil
+	// with no acting policy and in histories from before it.
+	Policy *RunPolicy `json:",omitempty"`
 }
 
 // PackageRule is one Renovate package rule boopd generates from a
@@ -100,6 +103,36 @@ type PackageRule struct {
 	MatchUpdateTypes    []string `json:"matchUpdateTypes,omitempty"`
 	AddLabels           []string `json:"addLabels,omitempty"`
 	PRBodyNotes         []string `json:"prBodyNotes,omitempty"`
+	// DependencyDashboardApproval false releases the update from the
+	// policy's gate, and PRPriority orders it by tier (DESIGN-0010 §
+	// Telling Renovate). Annotation rules set neither.
+	DependencyDashboardApproval *bool `json:"dependencyDashboardApproval,omitempty"`
+	PRPriority                  *int  `json:"prPriority,omitempty"`
+}
+
+// RunPolicy is the security policy's decision for one run (DESIGN-0010):
+// the options it adds to the run's config. The release set's rules
+// travel in PackageRules with the annotation rules; Released names the
+// branches they release, for the history.
+type RunPolicy struct {
+	// Name is the policy; Mode the mode the run runs under, after a
+	// fallback (annotate) or a repository that sets approval itself
+	// (prioritize).
+	Name string
+	Mode string
+	// FallbackReason and NotEnforced say why Mode is not the policy's.
+	FallbackReason string `json:",omitempty"`
+	NotEnforced    string `json:",omitempty"`
+	// Gate sends dependencyDashboardApproval: true in the run's global
+	// config.
+	Gate bool `json:",omitempty"`
+	// PRConcurrentLimit, when positive, is forced: slots plus overflow.
+	PRConcurrentLimit int `json:",omitempty"`
+	// DisableAlerts forces vulnerabilityAlerts and
+	// osvVulnerabilityAlerts off (renovate_alerts = "disable").
+	DisableAlerts bool `json:",omitempty"`
+	// Released are the branches the run's rules release or prioritize.
+	Released []string `json:",omitempty"`
 }
 
 // RunResult is the RunRenovate activity result.
@@ -196,6 +229,9 @@ type Discovered struct {
 	// records (an upgrade adopts running workflows; signals in older
 	// histories lack it, so replay is unchanged).
 	Record bool
+	// OwnApproval is where the probed config sets
+	// dependencyDashboardApproval; "" for nowhere.
+	OwnApproval string `json:",omitempty"`
 }
 
 // Event is the event signal: something on GitHub wants a run
@@ -297,6 +333,9 @@ type RepoState struct {
 	// CauseKey is the key of the last run-scheduled or recheck event, the
 	// cause of the next run.
 	CauseKey string
+	// OwnApproval is where the repository's config sets
+	// dependencyDashboardApproval, from discovery's probe or CheckRepo.
+	OwnApproval string `json:",omitempty"`
 }
 
 // RepoView is RepoWorkflow's state Query answer: the state plus what the
@@ -367,7 +406,18 @@ type CheckRepoResult struct {
 	// Extends is a present repository's config extends; histories from
 	// before it decode it empty.
 	Extends []string
+	// OwnApproval is where a present repository's config sets
+	// dependencyDashboardApproval: ApprovalTopLevel, ApprovalPackageRule,
+	// or "" for nowhere (IMPL-0007 15.4a).
+	OwnApproval string `json:",omitempty"`
 }
+
+// Where a repository's own config sets dependencyDashboardApproval, so
+// a policy's gate cannot hold it (DESIGN-0010 § Telling Renovate).
+const (
+	ApprovalTopLevel    = "top-level"
+	ApprovalPackageRule = "package-rule"
+)
 
 // CheckRepo states.
 const (
@@ -390,6 +440,14 @@ type PlanRunInput struct {
 	// Annotate asks for the repository's generated package rules: set
 	// for the plan just before a run, behind the annotate-rules version.
 	Annotate bool `json:",omitempty"`
+	// Policy asks for the repository's security-policy decision: set for
+	// the plan just before a run, behind the security-policy version.
+	// Slug resolves the policy, and OwnApproval is where the
+	// repository's own config sets dependencyDashboardApproval, "" for
+	// nowhere (IMPL-0007 15.4a).
+	Policy      bool   `json:",omitempty"`
+	Slug        string `json:",omitempty"`
+	OwnApproval string `json:",omitempty"`
 }
 
 // RunPlan is PlanRun's answer from the config file, which never travels
@@ -418,8 +476,12 @@ type RunPlan struct {
 	Record bool
 	// PackageRules are the rules generated from the repository's update
 	// effects for an Annotate plan, most severe first and at most
-	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub).
+	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub). A
+	// Policy plan puts its release rules first, under the same cap.
 	PackageRules []PackageRule `json:",omitempty"`
+	// Policy is the security policy's decision for a Policy plan; nil
+	// when the repository has no policy that prioritizes or gates.
+	Policy *RunPolicy `json:",omitempty"`
 }
 
 // DiscoveryInput is DiscoveryWorkflow's input; the discovery/<app>

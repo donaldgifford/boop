@@ -13,6 +13,7 @@ import { Link, useParams, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
 import { useCapabilities, usePullRequest, useRepositorySecurity } from "../api/queries";
+import { AssessmentSummary, ClassificationCard, distanceText, fleetText, OutcomeCard, SignalList } from "../components/assessment";
 import { KevBadge, SeverityBadge, StateBadge } from "../components/badges";
 import { CapabilityOff } from "../components/capability";
 import { Fixes, imageReason, Introduces, prEffect, severityTally } from "../components/effects";
@@ -20,12 +21,13 @@ import { ImageCard } from "../components/images";
 import { SeverityCounts } from "../components/proposed/SeverityCounts";
 import { EventTimeline } from "../components/events";
 import { parseScopeSearch, type ScopeSearch } from "../components/PageControls";
+import { ReleaseInfo } from "../components/policy";
 import { oneOf, useSearchPatch } from "../components/search";
 import { clip, httpsURL } from "../components/untrusted";
 import { UpdateRow } from "../components/updates";
 import { count, daysSince } from "../lib/format";
 
-const TABS = ["overview", "security", "timeline"] as const;
+const TABS = ["overview", "security", "assessment", "timeline"] as const;
 type Tab = (typeof TABS)[number];
 
 // PullSearch is the pull request page's URL: the scope and its tab.
@@ -65,8 +67,10 @@ export function GitHubButton({ url }: { url: string }) {
 }
 
 // PullView is one pull request as a page (DESIGN-0013 § Pull request
-// page, OQ1): Overview, Security with effects on, and Timeline. The list's
-// panel stays the summary and links here.
+// page, OQ1): Overview, Security with effects on, Assessment with
+// assessment on, and Timeline. The list's panel stays the summary and
+// links here. The model's statements appear on the Assessment tab only,
+// inside ModelOutput; never in the page title or a table.
 export function PullView() {
   const params = useParams({ strict: false }) as { repo?: string; number?: string };
   const repoId = positive(params.repo);
@@ -94,7 +98,7 @@ export function PullView() {
 function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
   const search = useSearch({ strict: false }) as PullSearch;
   const patch = useSearchPatch<PullSearch>();
-  const { effects } = useCapabilities();
+  const { effects, policy, assessment } = useCapabilities();
   const tab = search.tab ?? "overview";
   return (
     <>
@@ -114,12 +118,14 @@ function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
         <TabsList variant="line">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           {effects ? <TabsTrigger value="security">Security</TabsTrigger> : null}
+          {assessment ? <TabsTrigger value="assessment">Assessment</TabsTrigger> : null}
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
-          <Overview pr={pr} effects={effects} />
+          <Overview pr={pr} effects={effects} policy={policy} assessment={assessment} />
         </TabsContent>
         {tab === "security" ? <TabsContent value="security">{effects ? <SecurityTab pr={pr} /> : <CapabilityOff capability="effects" />}</TabsContent> : null}
+        {tab === "assessment" ? <TabsContent value="assessment">{assessment ? <AssessmentTab pr={pr} /> : <CapabilityOff capability="assessment" />}</TabsContent> : null}
         <TabsContent value="timeline">
           <Card>
             <CardContent>{pr.timeline.length > 0 ? <EventTimeline events={pr.timeline} /> : <InlineEmpty>No events.</InlineEmpty>}</CardContent>
@@ -130,7 +136,7 @@ function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
   );
 }
 
-function Overview({ pr, effects }: { pr: Schemas["PullRequestDetail"]; effects: boolean }) {
+function Overview({ pr, effects, policy, assessment }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean }) {
   const age = daysSince(pr.opened_at);
   const e = prEffect(pr);
   return (
@@ -162,6 +168,12 @@ function Overview({ pr, effects }: { pr: Schemas["PullRequestDetail"]; effects: 
                     { label: "Introduces", value: (e.introduces?.total ?? 0) > 0 ? <Introduces introduces={e.introduces} /> : <span className="text-muted-foreground">nothing known</span> },
                   ]
                 : []),
+              // The tier and what released it, with a security policy
+              // (DESIGN-0013 § Pull request page).
+              ...(policy && (pr.tier || pr.released_by) ? [{ label: "Tier", value: <ReleaseInfo pr={pr} /> }] : []),
+              // The compact assessment, schema values only (DESIGN-0013 §
+              // Pull request page); the Assessment tab has the rest.
+              ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} /> }] : []),
             ]}
           />
         </CardContent>
@@ -440,6 +452,77 @@ function SecurityTab({ pr }: { pr: Schemas["PullRequestDetail"] }) {
         )}
       </p>
       <AdvisoryEffects pr={pr} />
+    </div>
+  );
+}
+
+// --- assessment (DESIGN-0011) ---
+
+type Assessed = Schemas["AssessedUpdate"];
+
+const assessedHelper = dataTableColumns<Assessed>();
+// assessedColumns are each update's own signals: computed by boopd from
+// Renovate's report and its events, never from the model.
+const assessedColumns = assessedHelper.columns([
+  assessedHelper.accessor("package_name", {
+    header: "Package",
+    cell: ({ row }) => (
+      <span className="font-mono text-xs">
+        {clip(row.original.package_name, 120)} <span className="text-muted-foreground">{clip(row.original.package_file, 120)}</span>
+      </span>
+    ),
+  }),
+  assessedHelper.accessor("from_version", {
+    header: "From → to",
+    cell: ({ row }) => (
+      <span className="font-mono text-xs">
+        <span className="text-muted-foreground">{clip(row.original.from_version, 60)} →</span> {clip(row.original.to_version, 60)}
+      </span>
+    ),
+  }),
+  assessedHelper.accessor((u) => u.update_type ?? "", { id: "type", header: "Type", cell: ({ getValue }) => <span className="font-mono text-xs">{clip(getValue(), 20)}</span>, meta: { hideBelow: "compact" } }),
+  assessedHelper.accessor((u) => distanceText(u.distance), { id: "distance", header: "Distance", cell: ({ getValue }) => getValue() || "—", meta: { hideBelow: "lg" } }),
+  assessedHelper.accessor((u) => u.fleet.merged, { id: "fleet", header: "Fleet", cell: ({ row }) => <span className="text-xs">{fleetText(row.original.fleet)}</span> }),
+]);
+
+// AssessmentTab is every signal with its source, the model's reading
+// framed as model output with any conflict, and the outcome once known
+// (DESIGN-0011 § Showing it).
+function AssessmentTab({ pr }: { pr: Schemas["PullRequestDetail"] }) {
+  const a = pr.assessment_detail;
+  if (!a) return <InlineEmpty>Not assessed yet: boopd assesses a pull request shortly after Renovate opens or updates it.</InlineEmpty>;
+  return (
+    <div className="grid gap-3">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle render={<h3 />}>Signals</CardTitle>
+            <CardDescription>
+              Computed by boopd without a model
+              {a.computed_at ? (
+                <>
+                  , <Time iso={a.computed_at} style="relative" />
+                </>
+              ) : null}
+              .
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SignalList a={a} />
+          </CardContent>
+        </Card>
+        <OutcomeCard o={a.outcome} />
+      </div>
+      <ClassificationCard c={a.classification} />
+      {a.updates.length > 0 ? (
+        <Card className="gap-0 pb-0">
+          <CardHeader className="pb-3">
+            <CardTitle render={<h3 />}>Each update</CardTitle>
+            <CardDescription>its own distance and fleet history</CardDescription>
+          </CardHeader>
+          <DataTable columns={assessedColumns} data={a.updates} label="Each update's signals" bare sortable={false} getRowId={(u) => `${u.package_file}:${u.package_name}`} />
+        </Card>
+      ) : null}
     </div>
   );
 }

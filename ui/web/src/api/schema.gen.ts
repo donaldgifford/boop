@@ -251,6 +251,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repositories/{id}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository's security policy and its newest plan.
+         * @description The policy boopd.hcl resolves for the repository (the most
+         *     specific policy_rule, else default_security_policy), and the
+         *     newest plan PlanRun recorded under it (DESIGN-0010 § Explaining a
+         *     decision): the slots, the release set, the held queue with each
+         *     entry's position in its tier, and any fallback or not-enforced
+         *     reason. policy is null when no policy covers the repository;
+         *     plan is null until a plan is recorded.
+         */
+        get: operations["getRepositoryPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repositories/{id}/recheck": {
         parameters: {
             query?: never;
@@ -326,6 +352,32 @@ export interface paths {
         };
         /** One pull request with its updates and timeline. */
         get: operations["getPullRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/assessments/eval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The classifier eval, per classifier, endpoint and prompt version.
+         * @description Does breaking_risk predict a pull request that was not clean
+         *     better than update_type alone (DESIGN-0011 § Measuring it)? Over
+         *     the decided pull requests whose lead update has a classification:
+         *     precision and recall of `high` and of the `major` baseline, the
+         *     rate of `unknown`, and calibration of `confidence`. Fleet-wide,
+         *     so operators only; 404 with assessment off. Shadow classifiers
+         *     are marked; their rows are the ones the eval exists for.
+         */
+        get: operations["getAssessmentEval"];
         put?: never;
         post?: never;
         delete?: never;
@@ -669,6 +721,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The configured security policies and the repositories under them.
+         * @description Every security_policy in boopd.hcl, in its order, with its
+         *     settings and how many onboarded repositories in the caller's
+         *     scope it covers; and a page of those repositories by slug, each
+         *     with its resolved policy and its newest plan's mode, slots in use
+         *     and any fallback reason (DESIGN-0010, DESIGN-0013 § Policy).
+         */
+        get: operations["listPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/capabilities": {
         parameters: {
             query?: never;
@@ -807,6 +883,8 @@ export interface components {
          *     - image.resolved: ImageResolvedData
          *     - image.scanned: ImageScannedData
          *     - image.matched: ImageMatchedData
+         *     - update.assessed: UpdateAssessedData
+         *     - update.outcome: UpdateOutcomeData
          * @example run.finished
          */
         EventKind: string;
@@ -1060,6 +1138,8 @@ export interface components {
             purl_to?: string | null;
             run_id?: string;
             effect?: components["schemas"]["UpdateEffect"];
+            /** @description With assessment on, this update's compact assessment on its pull request; absent before the first pass or without a pull request. */
+            assessment?: components["schemas"]["AssessmentCompact"];
         };
         /** @description A page of update items. */
         UpdateList: {
@@ -1094,6 +1174,12 @@ export interface components {
             updates: components["schemas"]["Update"][];
             fixes?: components["schemas"]["EffectCounts"];
             introduces?: components["schemas"]["EffectCounts"];
+            /** @description The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it. */
+            tier?: components["schemas"]["PolicyTier"];
+            /** @description What released it under the plan in force when it opened; absent when no plan covered it. */
+            released_by?: components["schemas"]["ReleasedBy"];
+            /** @description With assessment on, the compact assessment; absent before the first pass. */
+            assessment?: components["schemas"]["AssessmentCompact"];
         };
         /** @description A pull request with its timeline and, with effects on, the advisories its updates fix and introduce. */
         PullRequestDetail: components["schemas"]["PullRequest"] & {
@@ -1103,6 +1189,8 @@ export interface components {
             effects?: components["schemas"]["AdvisoryEffect"][];
             /** @description With image effects on, each image update on the branch, with its digests and matches by component. */
             image_effects?: components["schemas"]["ImageEffect"][];
+            /** @description With assessment on, every signal, each update's own, and the outcome with its evidence; absent before the first pass. */
+            assessment_detail?: components["schemas"]["AssessmentDetail"];
         };
         /** @description A page of pull request items. */
         PullRequestList: {
@@ -1131,6 +1219,24 @@ export interface components {
             ticked_at?: string | null;
             ticked_by?: string | null;
             effect?: components["schemas"]["UpdateEffect"];
+            held?: components["schemas"]["HeldPosition"];
+        };
+        /** @description Where a gate policy holds a dashboard item's branch: its entry in the held queue of the repository's newest plan, which ran under gate (DESIGN-0010 § Explaining a decision, DESIGN-0013 § Waiting). Absent with the policy capability off, when the newest plan did not run under gate, or when the branch is not among the held entries it lists. */
+        HeldPosition: {
+            tier: components["schemas"]["PolicyTier"];
+            /** @description Why the branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher. */
+            reason: string;
+            /** @description How many wait ahead of it in its tier. */
+            ahead: number;
+            /** @description Slots the plan left free. */
+            free: number;
+            /** @description The advisories that set the tier, most severe first. */
+            advisories?: string[];
+            /**
+             * Format: date-time
+             * @description When the plan was recorded.
+             */
+            planned_at: string;
         };
         /** @description A page of dashboard item items. */
         DashboardItemList: {
@@ -1285,6 +1391,12 @@ export interface components {
             closed_at?: string;
             /** Format: date-time */
             updated_at: string;
+            additions?: number;
+            deletions?: number;
+            changed_files?: number;
+            /** @description pr.synced only: the head commit's combined check state. Open enum: success, failure, pending, none, unknown. */
+            checks?: string;
+            author?: string;
         };
         /** @description pr.checkbox. */
         PRCheckboxData: {
@@ -1547,6 +1659,239 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** @description A pull request's signals (update.assessed, DESIGN-0011); `signals` has the fields of AssessmentDetail's. */
+        UpdateAssessedData: {
+            v: number;
+            number: number;
+            branch: string;
+            /** Format: date-time */
+            computed_at: string;
+            digest: string;
+            signals: {
+                [key: string]: unknown;
+            };
+            /** @description The classification the assessment points to; absent until a classifier ran. */
+            classification?: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description A pull request's outcome (update.outcome, DESIGN-0011 § Measuring it). */
+        UpdateOutcomeData: {
+            v: number;
+            number: number;
+            outcome: components["schemas"]["Outcome"];
+            /** Format: date-time */
+            decided_at: string;
+            final: boolean;
+            human_commits?: number;
+            evidence?: string[];
+            /** Format: date-time */
+            recorded_at: string;
+        };
+        /**
+         * @description Open enum: clean, fixed-up, reverted, abandoned.
+         * @example clean
+         */
+        Outcome: string;
+        /** @description How far an update moves, per its ecosystem's versioning; `other` when the versions differ past the numbers (a suffix, a pre-release). */
+        Distance: {
+            majors: number;
+            minors: number;
+            patches: number;
+            other?: boolean;
+        };
+        /** @description What became of the same update (datasource, package, versions) in the other repositories. */
+        Fleet: {
+            /** @description Repositories where it merged. */
+            merged: number;
+            /** @description Of those, where it was reverted or re-pinned within 14 days. */
+            reverted: number;
+            /** @description Repositories where its pull request closed unmerged. */
+            closed: number;
+            /** @description Its other open pull requests. */
+            open: number;
+            /**
+             * Format: double
+             * @description The median age in days of its other open pull requests.
+             */
+            open_days?: number | null;
+        };
+        /** @description What became of a pull request; provisional until `final`. */
+        AssessmentOutcome: {
+            outcome: components["schemas"]["Outcome"];
+            /** Format: date-time */
+            decided_at: string;
+            /** @description False while it can still change, inside a merge's 14 days or for an open pull request. */
+            final: boolean;
+            /** @description Pushes to the branch by someone other than the bot. */
+            human_commits?: number;
+            /** @description Detail only. The keys of the events it was decided from. */
+            evidence?: string[];
+        };
+        /**
+         * @description An update's or pull request's assessment without a model
+         *     (DESIGN-0011): the lead update's type and distance, the size,
+         *     shape and CI of the pull request, the fleet history, and the
+         *     outcome once decided. A field is absent when it is not known.
+         */
+        AssessmentCompact: {
+            update_type?: string;
+            distance?: components["schemas"]["Distance"];
+            additions?: number | null;
+            deletions?: number | null;
+            changed_files?: number | null;
+            /**
+             * @description Open enum: lockfile-only, manifest-only, manifest-and-lockfile, other, unknown.
+             * @example lockfile-only
+             */
+            diff_shape: string;
+            /**
+             * @description Open enum: success, failure, pending, none, unknown.
+             * @example success
+             */
+            ci: string;
+            fleet: components["schemas"]["Fleet"];
+            /** @description With effects on, the advisories the branch fixes. */
+            fixes?: number | null;
+            /** @description With effects on, the advisories the branch introduces. */
+            introduces?: number | null;
+            outcome?: components["schemas"]["AssessmentOutcome"];
+            /**
+             * @description With a classifier, the model's reading of the lead update's
+             *     release notes; on an update's row only for the lead update.
+             *     Absent before the classifier first decides.
+             */
+            classification?: components["schemas"]["Classification"];
+            /** Format: date-time */
+            computed_at?: string | null;
+        };
+        /**
+         * @description Open enum: low, medium, high, unknown. Model output (DESIGN-0011 § Untrusted input).
+         * @example low
+         */
+        BreakingRisk: string;
+        /**
+         * @description The model's reading of an update's release notes (DESIGN-0011 §
+         *     Classification). Model output: shown as text, escaped, beside
+         *     the computed signals, never acted on. A list row carries status,
+         *     reason, breaking_risk, confidence and conflict; a pull request's
+         *     detail carries every field. A shadow classifier's answers are
+         *     not shown here.
+         */
+        Classification: {
+            /**
+             * @description Open enum: pending (asked, no answer yet), classified, failed (the answer was outside the schema and discarded), skipped (see reason).
+             * @example classified
+             */
+            status: string;
+            /**
+             * @description Open enum, with skipped: budget (the day's cap is spent), no-notes, private (no classifier may receive the package), not-shown (no classifier is shown for public packages).
+             * @example budget
+             */
+            reason?: string;
+            breaking_risk?: components["schemas"]["BreakingRisk"];
+            /** Format: double */
+            confidence?: number;
+            /** @description Set when breaking_risk disagrees with the computed signals, saying how; the disagreement is shown, not averaged away. */
+            conflict?: string;
+            /** @description Detail only. The classifier, from boopd.hcl. */
+            classifier?: string;
+            /** @description Detail only. */
+            prompt_version?: string;
+            /** @description Detail only. The model the endpoint was asked for. */
+            model?: string;
+            /** @description Detail only. The endpoint that answered. */
+            endpoint?: string;
+            /** @description Detail only. At most 3 statements of at most 200 characters, model output. */
+            breaking_changes?: string[];
+            /** @description Detail only. At most 3 statements of at most 200 characters, model output. */
+            requires_action?: string[];
+            /**
+             * @description Detail only. Open enum: full, partial, none.
+             * @example full
+             */
+            notes_quality?: string;
+            /**
+             * Format: date-time
+             * @description Detail only. When the answer was recorded.
+             */
+            created_at?: string;
+        };
+        /** @description The eval, one row per classifier, endpoint and prompt version. */
+        EvalList: {
+            items: components["schemas"]["EvalRow"][];
+        };
+        /** @description One classifier, endpoint and prompt version against the update_type baseline (DESIGN-0011 § Measuring it). */
+        EvalRow: {
+            classifier: string;
+            endpoint: string;
+            prompt_version: string;
+            /** @description The classifier is use_public or use_private. */
+            shown: boolean;
+            /** @description The classifier is in shadow, run and stored but not shown. */
+            shadow: boolean;
+            /** @description Decided pull requests classified in the schema. */
+            outcomes: number;
+            /** @description Of those, the ones not clean. */
+            not_clean: number;
+            /** @description Of those, the ones answered unknown. */
+            unknown: number;
+            /** @description Decided pull requests whose answer was outside the schema. */
+            failed: number;
+            /** Format: double */
+            unknown_rate?: number | null;
+            high: components["schemas"]["EvalScore"];
+            baseline: components["schemas"]["EvalScore"];
+            /** @description High's precision over the baseline's; null while either is undefined. */
+            beats_baseline?: boolean | null;
+            calibration: components["schemas"]["EvalBucket"][];
+        };
+        /** @description A prediction of not clean, breaking_risk high or update_type major. */
+        EvalScore: {
+            predicted: number;
+            true_positives: number;
+            /** Format: double */
+            precision?: number | null;
+            /** Format: double */
+            recall?: number | null;
+        };
+        /** @description The answers other than unknown whose stated confidence is in [lower, upper); the last bucket includes 1. */
+        EvalBucket: {
+            /** Format: double */
+            lower: number;
+            /** Format: double */
+            upper: number;
+            count: number;
+            /**
+             * Format: double
+             * @description The mean stated confidence.
+             */
+            stated?: number | null;
+            /**
+             * Format: double
+             * @description How often they were right, high or medium on a pull request not clean, low on a clean one.
+             */
+            observed?: number | null;
+        };
+        /** @description One update on a pull request's branch with its own distance and fleet history. */
+        AssessedUpdate: {
+            package_file: string;
+            package_name: string;
+            dep_name?: string;
+            manager: string;
+            datasource: string;
+            update_type?: string;
+            from_version: string;
+            to_version: string;
+            purl_from?: string;
+            purl_to?: string;
+            distance?: components["schemas"]["Distance"];
+            fleet: components["schemas"]["Fleet"];
+        };
+        /** @description A pull request's full assessment. */
+        AssessmentDetail: components["schemas"]["AssessmentCompact"] & {
+            updates: components["schemas"]["AssessedUpdate"][];
+        };
         /**
          * @description Open enum: applied, rejected.
          * @example applied
@@ -1705,6 +2050,141 @@ export interface components {
             policy: boolean;
             /** @description Update assessment (DESIGN-0011). */
             assessment: boolean;
+        };
+        /**
+         * @description Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
+         * @example critical
+         */
+        PolicyTier: string;
+        /**
+         * @description Open enum: policy, tick, renovate-alert, none (DESIGN-0010).
+         * @example policy
+         */
+        ReleasedBy: string;
+        /** @description One configured security policy (boopd.hcl security_policy). */
+        Policy: {
+            /** @example default */
+            name: string;
+            /**
+             * @description Open enum: off, annotate, prioritize, gate.
+             * @example gate
+             */
+            mode: string;
+            /**
+             * @description Open enum: keep, disable.
+             * @example disable
+             */
+            renovate_alerts: string;
+            slots: number;
+            reserved_routine: number;
+            overflow: number;
+            min_tier: components["schemas"]["PolicyTier"];
+            /** Format: double */
+            epss_promote: number;
+            introduces_demote: boolean;
+            /** Format: int64 */
+            max_findings_age_seconds: number;
+            /** Format: int64 */
+            max_db_age_seconds: number;
+        };
+        /** @description A configured policy with how many repositories in scope it covers. */
+        PolicySummary: components["schemas"]["Policy"] & {
+            /** @description Onboarded repositories in the caller's scope the policy resolves for. */
+            repositories: number;
+        };
+        /** @description A repository with its resolved policy and its newest plan. */
+        PolicyRepository: {
+            /** Format: int64 */
+            repo_id: number;
+            owner: string;
+            slug: string;
+            /** @description The policy boopd.hcl resolves for the repository; null for none. */
+            policy: string | null;
+            /**
+             * Format: date-time
+             * @description When the newest plan was recorded; absent for none.
+             */
+            planned_at?: string;
+            /** @description The policy the newest plan was made under. */
+            planned_policy?: string;
+            /** @description The newest plan's policy mode. Open enum: prioritize, gate. */
+            mode?: string;
+            /** @description The mode the run took. Open enum: annotate, prioritize, gate. */
+            effective_mode?: string;
+            /** @description Why the run fell back to annotate. Open enum: store-unreachable, findings-stale, db-stale, rule-cap. */
+            fallback_reason?: string;
+            /** @description Why a gate policy ran as prioritize: the repository's own config sets dependencyDashboardApproval. Open enum: top-level, package-rule. */
+            not_enforced?: string;
+            slots?: number;
+            /** @description Under gate, open pull requests plus the branches the plan released. */
+            slots_in_use?: number;
+            /** @description Under gate, how many updates the plan held. */
+            held?: number;
+        };
+        /** @description The configured policies and a page of repositories. */
+        PolicyList: {
+            policies: components["schemas"]["PolicySummary"][];
+            /** @description default_security_policy; absent when unset. */
+            default_policy?: string;
+            items: components["schemas"]["PolicyRepository"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description One branch of a plan, released or held. */
+        PolicyEntry: {
+            /** @example renovate/golang.org-x-crypto-0.x */
+            branch: string;
+            tier: components["schemas"]["PolicyTier"];
+            /** @description The advisories that set the tier, most severe first. */
+            advisories?: string[];
+            /** @description How a released branch was released. Open enum: open, slot, overflow, priority. */
+            via?: string;
+            /** @description Why a held branch waits. Open enum: no-slot, overflow-full, introduces, no-matcher. */
+            reason?: string;
+            /** @description How many wait ahead of a held branch in its tier. */
+            ahead?: number;
+        };
+        /** @description The newest plan PlanRun recorded for a repository (policy.planned). */
+        PolicyPlan: {
+            /** Format: date-time */
+            planned_at: string;
+            /** @description The RepoWorkflow run that planned it. */
+            run_id: string;
+            policy: string;
+            /** @description Open enum: prioritize, gate. */
+            mode: string;
+            /** @description Open enum: annotate, prioritize, gate. */
+            effective_mode: string;
+            /** @description Open enum: store-unreachable, findings-stale, db-stale, rule-cap; absent when the policy applied. */
+            fallback_reason?: string;
+            /** @description Open enum: top-level, package-rule; absent when the gate applied or the mode is not gate. */
+            not_enforced?: string;
+            slots: number;
+            reserved: number;
+            overflow: number;
+            /** @description Branches with an open pull request. */
+            open: number;
+            /** @description Of those, the ones at a security tier or raised by Renovate's alerts. */
+            open_security: number;
+            /** @description Slots left after the plan. */
+            free: number;
+            /** @description The release set, or under prioritize the prioritized branches. */
+            released: components["schemas"]["PolicyEntry"][];
+            /** @description The held queue in rank order, at most 100 entries. */
+            held: components["schemas"]["PolicyEntry"][];
+            /** @description Every held branch, beyond the 100 listed. */
+            held_total: number;
+            /** @description Pull requests opened since the previous gate plan that nothing released. */
+            unplanned: string[];
+        };
+        /** @description A repository's resolved policy and its newest plan. */
+        RepositoryPolicy: {
+            /** Format: int64 */
+            repo_id: number;
+            slug: string;
+            /** @description The policy boopd.hcl resolves for the repository, with its settings; null for none. */
+            policy: components["schemas"]["Policy"] | null;
+            /** @description The newest plan; null until one is recorded. */
+            plan: components["schemas"]["PolicyPlan"] | null;
         };
         /**
          * @description Open enum: critical, high, medium, low, unknown.
@@ -2552,6 +3032,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getRepositoryPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The resolved policy and the newest plan. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryPolicy"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
     recheckRepository: {
         parameters: {
             query?: never;
@@ -2669,6 +3176,17 @@ export interface operations {
                 fixes_severity?: components["schemas"]["Severity"];
                 /** @description Only pull requests that do (true) or do not (false) introduce an advisory. */
                 introduces?: boolean;
+                /** @description Only pull requests a security policy released at this tier (DESIGN-0010). */
+                tier?: components["schemas"]["PolicyTier"];
+                /** @description Only pull requests released this way (DESIGN-0010). */
+                released_by?: components["schemas"]["ReleasedBy"];
+                /**
+                 * @description Only pull requests whose shown classification has this
+                 *     breaking_risk (DESIGN-0011). Model output: a filter for
+                 *     reading, never a decision. Matches nothing with no classifier
+                 *     shown.
+                 */
+                risk?: components["schemas"]["BreakingRisk"];
                 /** @description opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened. */
                 sort?: "opened" | "severity";
                 /** @description The next_cursor of the previous page. */
@@ -2722,6 +3240,30 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAssessmentEval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The eval rows. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             default: components["responses"]["Error"];
         };
@@ -3261,6 +3803,37 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPolicies: {
+        parameters: {
+            query?: {
+                /** @description Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404. */
+                owner?: components["parameters"]["Owner"];
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies and a page of repositories. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             default: components["responses"]["Error"];
         };
     };

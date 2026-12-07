@@ -297,6 +297,8 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | security.networkPolicy.images | list | `[{"ports":[{"port":443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","172.16.0.0/12","192.168.0.0/16"]}}]}]` | Egress rules for image Jobs (DESIGN-0012), rendered with boopd.security.images.enabled: registries over 443 at public addresses only. Add a rule for the object store, or for a registry mirror, at a private address. |
 | security.networkPolicy.restricted | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for scan and match Jobs. Narrow to GitHub's and the object store's addresses where the provider allows. |
 | security.networkPolicy.vulndb | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for the database Job. |
+| security.networkPolicy.worker | object | `{"egress":[],"enabled":false}` | The scan worker's own egress policy (IMPL-0007 17.11), off by default: with `enabled`, DNS, the rules in `egress`, and each classifier endpoint's port at its host (an in-cluster Service's namespace, an IP address, else public addresses) and nothing else. |
+| security.networkPolicy.worker.egress | list | `[]` | What else the scan worker reaches: Temporal, Postgres, the object store, GitHub and the Kubernetes API. |
 | security.replicaCount | int | `2` | Scan worker replicas: a fixed small count, as the Renovate worker. |
 | security.resources | object | `{}` | Scan worker container resources. |
 | security.terminationGracePeriodSeconds | int | `3600` | Above the scan activity's StartToClose (58m), so a draining pod finishes its scan. |

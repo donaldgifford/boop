@@ -228,6 +228,47 @@ func TestBuildEnv_PackageRules(t *testing.T) {
 	}
 }
 
+// A gate policy puts dependencyDashboardApproval in the global config,
+// never in force, and merges its forced options beside the floor
+// managers; without one the config is byte-identical (IMPL-0007 15.6).
+func TestBuildEnv_Policy(t *testing.T) {
+	t.Parallel()
+	in := baseInput()
+	in.ForceDisable = []string{"gradle-wrapper"}
+	before, err := jobspec.BuildEnv(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ForceOptions = map[string]any{}
+	if env, err := jobspec.BuildEnv(in); err != nil || envValue(env, envConfig) != envValue(before, envConfig) {
+		t.Errorf("RENOVATE_CONFIG with no policy = %s (%v), want %s", envValue(env, envConfig), err, envValue(before, envConfig))
+	}
+
+	in.PolicyGate = true
+	in.ForceOptions = map[string]any{
+		"prConcurrentLimit":      7,
+		"vulnerabilityAlerts":    map[string]any{"enabled": false},
+		"osvVulnerabilityAlerts": false,
+	}
+	cfg := parsedConfig(t, in)
+	if cfg["dependencyDashboardApproval"] != true {
+		t.Errorf("dependencyDashboardApproval = %v, want true in the global config", cfg["dependencyDashboardApproval"])
+	}
+	force, _ := cfg["force"].(map[string]any)
+	if _, ok := force["dependencyDashboardApproval"]; ok {
+		t.Error("the gate went in force")
+	}
+	if force["prConcurrentLimit"] != float64(7) || force["osvVulnerabilityAlerts"] != false {
+		t.Errorf("force = %v, want the limit and the alerts off", force)
+	}
+	if va, _ := force["vulnerabilityAlerts"].(map[string]any); va["enabled"] != false {
+		t.Errorf("force.vulnerabilityAlerts = %v", force["vulnerabilityAlerts"])
+	}
+	if len(force) < 4 {
+		t.Errorf("force = %v, want the floor managers kept beside the policy", force)
+	}
+}
+
 func TestBuildEnv_ConfigOmittedWhenEmpty(t *testing.T) {
 	t.Parallel()
 	in := baseInput()

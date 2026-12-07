@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import type { Schemas } from "../api/client";
 import { daysSince } from "../lib/format";
 import { Fixes, Introduces, itemEffect } from "./effects";
+import { HeldPosition } from "./policy";
 import type { ListState } from "./ListCard";
 
 type Item = Schemas["DashboardItem"];
@@ -53,8 +54,9 @@ export function dashboardURL(slug: string, url?: string | null): string {
 // WaitingSections is a page of Dependency Dashboard items, one card per
 // section. showRepo adds the repository to each row (the estate-wide
 // page); a repository's own tab leaves it out. effects adds what each
-// held branch fixes (DESIGN-0013 § Waiting).
-export function WaitingSections({ list, showRepo, effects = false }: { list: ListState<Item>; showRepo: boolean; effects?: boolean }) {
+// held branch fixes, and policy where a gate policy holds it: why it
+// waits and how many are ahead of it (DESIGN-0013 § Waiting).
+export function WaitingSections({ list, showRepo, effects = false, policy = false }: { list: ListState<Item>; showRepo: boolean; effects?: boolean; policy?: boolean }) {
   if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (list.isPending) return <InlineLoading />;
   if (list.items.length === 0) return <InlineEmpty>Nothing is waiting on a Dependency Dashboard.</InlineEmpty>;
@@ -72,7 +74,7 @@ export function WaitingSections({ list, showRepo, effects = false }: { list: Lis
           <CardContent>
             <List>
               {s.items.map((it) => (
-                <WaitingRow key={`${it.repo_id}:${it.marker}:${it.branch}`} item={it} showRepo={showRepo} effects={effects} />
+                <WaitingRow key={`${it.repo_id}:${it.marker}:${it.branch}`} item={it} showRepo={showRepo} effects={effects} policy={policy} />
               ))}
             </List>
           </CardContent>
@@ -83,7 +85,7 @@ export function WaitingSections({ list, showRepo, effects = false }: { list: Lis
   );
 }
 
-function WaitingRow({ item, showRepo, effects }: { item: Item; showRepo: boolean; effects: boolean }) {
+function WaitingRow({ item, showRepo, effects, policy }: { item: Item; showRepo: boolean; effects: boolean; policy: boolean }) {
   const days = daysSince(item.first_seen_at);
   return (
     <ListRow
@@ -101,6 +103,7 @@ function WaitingRow({ item, showRepo, effects }: { item: Item; showRepo: boolean
           waiting since <Time iso={item.first_seen_at} />
           {days === undefined ? null : ` (${days} d)`}
           {item.deps.length > 0 ? ` · ${item.deps.join(", ")}` : null}
+          {policy && item.held ? <HeldPosition held={item.held} /> : null}
         </>
       }
       trailing={

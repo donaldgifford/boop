@@ -78,9 +78,11 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		return fmt.Errorf("%s: invalid config", path)
 	}
 	// The worker runs Renovate with Apps of role renovate only, and never
-	// reads a scan App's key (DESIGN-0007 § Components). The effects
-	// capability needs the scan Apps, so it is read first.
-	effects := cfg.Capabilities().Effects
+	// reads a scan App's key (DESIGN-0007 § Components). The effects,
+	// policy and assessment capabilities need the scan Apps, so they are
+	// read first.
+	caps := cfg.Capabilities()
+	effects := caps.Effects
 	cfg = cfg.ForRole(config.RoleRenovate)
 	if err := cfg.ReadSecrets(); err != nil {
 		return err
@@ -146,7 +148,9 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		MetricsHandler: metricsHandler,
 		Store:          rec,
 		Effects:        effects,
+		Assess:         caps.Assessment,
 		Annotations:    annotations(cfg, effects, rec),
+		Policy:         policyReader(caps.Policy, rec),
 	})
 }
 
@@ -158,6 +162,20 @@ func annotations(cfg *config.Config, effects bool, rec activities.Recorder) acti
 		return nil
 	}
 	r, ok := rec.(activities.AnnotationReader)
+	if !ok {
+		return nil
+	}
+	return r
+}
+
+// policyReader is the store's policy read when a policy prioritizes or
+// gates (the policy capability); nil otherwise, and PlanRun then plans
+// no policy.
+func policyReader(on bool, rec activities.Recorder) activities.PolicyReader {
+	if !on {
+		return nil
+	}
+	r, ok := rec.(activities.PolicyReader)
 	if !ok {
 		return nil
 	}

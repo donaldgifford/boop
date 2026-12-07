@@ -11,7 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,8 +30,11 @@ const (
 
 // TestUI_Playwright (IMPL-0005 14.3) installs the store, the API and the
 // UI, seeds a run, a bot pull request and a dashboard item, and runs the
-// UI's Playwright suite (ui/e2e) against the stack from the host. It
-// needs Bun and Playwright's Chromium on the host, so it runs only with
+// UI's Playwright suite (ui/e2e) against the stack from the host. Security
+// is on (IMPL-0007 21.4): the seeded store also has a scan's findings, the
+// pull request's effect, a policy plan and an assessment, so the flows of
+// DESIGN-0013 § Testing Strategy have something to follow. It needs Bun
+// and Playwright's Chromium on the host, so it runs only with
 // BOOPD_E2E_UI=1 (CI's "UI E2E Tests" job; `just e2e-ui` locally).
 func TestUI_Playwright(t *testing.T) {
 	if os.Getenv("BOOPD_E2E_UI") != "1" {
@@ -42,7 +44,7 @@ func TestUI_Playwright(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
 	defer cancel()
 	uiURL := fmt.Sprintf("http://localhost:%d", uiLocalPort)
-	h := installStore(ctx, t, func(ctx context.Context, t *testing.T, ch *chartHarness, values map[string]any) {
+	h := installSecurity(ctx, t, func(ctx context.Context, t *testing.T, ch *chartHarness, values map[string]any) {
 		t.Helper()
 		ch.secret(ctx, t, "boopd-ui", map[string][]byte{
 			"client-secret": []byte("client-secret"),
@@ -50,7 +52,7 @@ func TestUI_Playwright(t *testing.T) {
 		})
 		values["api"].(map[string]any)["authz"].(map[string]any)["owners"] = map[string]any{
 			operatorGroup: []string{"*"},
-			viewerGroup:   []string{ownerOf(runSlug)},
+			viewerGroup:   []string{runOwner},
 		}
 		values["ui"] = map[string]any{
 			"enabled": true, "replicaCount": 1,
@@ -66,6 +68,7 @@ func TestUI_Playwright(t *testing.T) {
 		}
 	})
 	hidden := h.seedUI(ctx, t)
+	h.seedSecurity(ctx, t)
 
 	forwardFrom(ctx, t, h.env, "app.kubernetes.io/name=boopd-ui,app.kubernetes.io/instance=boopd", uiLocalPort, 3000)
 	forwardFrom(ctx, t, h.env, "app=mock-oidc", issuerLocalPort, 9443)
@@ -88,6 +91,7 @@ func TestUI_Playwright(t *testing.T) {
 		"BOOP_E2E_HIDDEN_REPO_ID="+strconv.FormatInt(hidden, 10),
 		"BOOP_E2E_PURL="+purl,
 		fmt.Sprintf("BOOP_E2E_PULL=%d/%d", h.repoID, uiPullNumber),
+		"BOOP_E2E_ADVISORY="+mixedAdvisory,
 		"BOOP_E2E_HOST_RULES=MAP "+issuerHost+" 127.0.0.1",
 		"BOOP_E2E_IGNORE_HTTPS=1",
 	)
@@ -107,7 +111,7 @@ func (h *storeHarness) seedUI(ctx context.Context, t *testing.T) int64 {
 	t.Helper()
 	hidden := h.repoID + 2
 	installations, err := json.Marshal([]fakegithub.Installation{
-		{ID: 1, Account: ownerOf(runSlug)},
+		{ID: 1, Account: runOwner},
 		{ID: 2, Account: hiddenOwner},
 	})
 	if err != nil {
@@ -132,7 +136,9 @@ func (h *storeHarness) seedUI(ctx context.Context, t *testing.T) int64 {
 	})
 
 	repo := h.repos[0]
-	h.deliver(t, http.StatusAccepted, "pull_request", fakegithub.PullRequest("opened", &repo, 1, uiPullNumber, e2eBot, e2eBot))
+	pr := fakegithub.PullRequest("opened", &repo, 1, uiPullNumber, e2eBot, e2eBot)
+	pr["pull_request"].(map[string]any)["head"] = map[string]any{"ref": minimistBranch}
+	h.deliver(t, http.StatusAccepted, "pull_request", pr)
 	box := dashboardBody("- [ ] <!-- approve-branch=renovate/react-19.x -->chore(deps): update react to v19 (`react`)")
 	h.deliver(t, http.StatusAccepted, "issues", dashboardEdit(&repo, box, "", e2eBot))
 	eventually(t, time.Minute, "the pull request and the waiting item", func() bool {
@@ -142,12 +148,36 @@ func (h *storeHarness) seedUI(ctx context.Context, t *testing.T) int64 {
 	return hidden
 }
 
-// uiPullNumber is the bot pull request seedUI opens; the UI suite visits
-// its page (BOOP_E2E_PULL).
+// uiPullNumber is the bot pull request seedUI opens, on the branch that
+// takes minimist past its fix; the UI suite visits its page
+// (BOOP_E2E_PULL).
 const uiPullNumber = 12
 
-// ownerOf is a slug's owner.
-func ownerOf(slug string) string {
-	owner, _, _ := strings.Cut(slug, "/")
-	return owner
+// seedSecurity (IMPL-0007 21.4) gives the security pages something to
+// show, after seedUI: a scan's three findings and their advisory; the
+// open pull request's effect, which puts the vulnerability in
+// fixed-by-open-pr; a gate plan from a recheck that knew the effect; and
+// the pull request's assessment.
+func (h *securityHarness) seedSecurity(ctx context.Context, t *testing.T) {
+	t.Helper()
+	h.scanAndMatch(ctx, t)
+	id := h.repo.ID
+	eventually(t, 4*time.Minute, "the scan's three findings", func() bool {
+		return h.count(ctx, t, "findings", fmt.Sprintf("repo_id = %d AND state = 'open'", id)) == 3
+	})
+	h.waitBucket(ctx, t, "fixed-by-open-pr")
+
+	before := time.Now()
+	api := h.apiClient(ctx, t)
+	if status, body := api.call(ctx, t, "operator", http.MethodPost, fmt.Sprintf("/repositories/%d/recheck", id)); status != http.StatusAccepted {
+		t.Fatalf("recheck = %d %s", status, body)
+	}
+	h.waitRun(ctx, t, id, before, 3*time.Minute)
+	eventually(t, time.Minute, "a gate plan releasing minimist", func() bool {
+		return h.count(ctx, t, "policy_plans", fmt.Sprintf(
+			"repo_id = %d AND effective_mode = 'gate' AND released @> '[{\"branch\": %q}]'", id, minimistBranch)) >= 1
+	})
+	eventually(t, 2*time.Minute, "the pull request's assessment", func() bool {
+		return h.count(ctx, t, "pr_signals", fmt.Sprintf("repo_id = %d AND number = %d", id, uiPullNumber)) == 1
+	})
 }

@@ -8,6 +8,8 @@ name: Release
 #   binary       — goreleaser: archives + checksums + SBOMs + the GitHub Release
 #   image        — multi-arch image via bake, cosign-signed
 #   image-ui     — the boopd-ui image the same way, at the same tag
+#   image-scan   — the boopd-scan image (IMPL-0007 21.6), the same way
+#   image-trivy  — the boop-trivy runner image, the same way
 #   chart        — Helm chart at the tag-derived version, cosign-signed
 #   *-slsa       — SLSA provenance for image and chart
 #
@@ -50,6 +52,8 @@ env:
   REGISTRY: ghcr.io
   IMAGE_REPO: ${{ github.repository_owner }}/boopd
   UI_IMAGE_REPO: ${{ github.repository_owner }}/boopd-ui
+  SCAN_IMAGE_REPO: ${{ github.repository_owner }}/boopd-scan
+  TRIVY_IMAGE_REPO: ${{ github.repository_owner }}/boop-trivy
   CHART_NAMESPACE: ${{ github.repository_owner }}/charts
   CHART_NAME: boopd
 
@@ -412,6 +416,270 @@ jobs:
       # Spelled out like image-slsa's; must match UI_IMAGE_REPO.
       image: ghcr.io/${{ github.repository_owner }}/boopd-ui
       digest: ${{ needs.image-ui.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  # boopd-scan (IMPL-0007 21.6): the image job's shape for bake's
+  # boopd-scan-release target, at the same tag. The chart's `security.image`
+  # default is this image at the chart's appVersion.
+  image-scan:
+    name: Publish scan image
+    runs-on: ubuntu-latest
+    needs: bump-version
+    if: >-
+      !cancelled() &&
+      needs.bump-version.result != 'failure' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.tag != '') ||
+       (github.event_name == 'push' && needs.bump-version.outputs.skipped != 'true' &&
+        needs.bump-version.outputs.tag != ''))
+    env:
+      TAG: ${{ inputs.tag || needs.bump-version.outputs.tag }}
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+      published: ${{ steps.digest.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.SCAN_IMAGE_REPO }}
+          bake-target: docker-metadata-action-scan
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=raw,value=latest
+
+      # As the image job: COMMIT from the checked-out tag; a dry run
+      # builds without pushing (output=cacheonly).
+      - name: Resolve build metadata
+        env:
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: |
+          echo "COMMIT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          if [ "${DRY_RUN}" = "true" ]; then output=type=cacheonly; else output=type=registry; fi
+          echo "BAKE_OUTPUT=${output}" >> "$GITHUB_ENV"
+
+      # VERSION/COMMIT/DATE reach the boopd-scan binary as build args (_common).
+      - name: Build and push image
+        id: bake
+        uses: docker/bake-action@v7
+        env:
+          VERSION: ${{ env.TAG }}
+          COMMIT: ${{ env.COMMIT_SHA }}
+          DATE: ${{ env.BUILD_DATE }}
+        with:
+          targets: boopd-scan-release
+          source: .
+          files: |
+            docker-bake.hcl
+            ${{ steps.meta.outputs.bake-file-tags }}
+            ${{ steps.meta.outputs.bake-file-labels }}
+          set: |-
+            *.cache-from=type=gha,scope=scan
+            *.cache-to=type=gha,mode=max,scope=scan
+            boopd-scan-release.output=${{ env.BAKE_OUTPUT }}
+
+      # See the image job's note: extract the digest in the expression
+      # layer; bake keys metadata by target.
+      - name: Capture image digest
+        id: digest
+        if: steps.bake.conclusion == 'success' && inputs.dry_run != true
+        env:
+          DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['boopd-scan-release']['containerimage.digest'] }}
+        run: |
+          if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
+            echo "ERROR: failed to capture image digest from bake metadata['boopd-scan-release']"
+            exit 1
+          fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign image with cosign
+        if: steps.digest.outputs.published == 'true'
+        run: |
+          cosign sign --yes \
+            "${REGISTRY}/${SCAN_IMAGE_REPO}@${{ steps.digest.outputs.digest }}"
+
+      - name: Write image summary
+        if: always()
+        run: |
+          {
+            echo "## GHCR scan Image Publish"
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Image | \`${REGISTRY}/${SCAN_IMAGE_REPO}\` |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Pushed | \`${{ steps.digest.outputs.published || 'false' }}\` |"
+            if [ -n "${{ steps.digest.outputs.digest }}" ]; then
+              echo "| Digest | \`${{ steps.digest.outputs.digest }}\` |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image-scan-slsa:
+    name: SLSA provenance (scan image)
+    needs: image-scan
+    if: needs.image-scan.outputs.published == 'true'
+    permissions:
+      id-token: write
+      packages: write
+      contents: read
+      actions: read
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
+    with:
+      # Spelled out like image-slsa's; must match SCAN_IMAGE_REPO.
+      image: ghcr.io/${{ github.repository_owner }}/boopd-scan
+      digest: ${{ needs.image-scan.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  # boop-trivy (IMPL-0007 21.6): the image job's shape for bake's
+  # boop-trivy-release target, at the same tag. The chart's `security.trivyImage`
+  # default is this image at the chart's appVersion.
+  image-trivy:
+    name: Publish Trivy image
+    runs-on: ubuntu-latest
+    needs: bump-version
+    if: >-
+      !cancelled() &&
+      needs.bump-version.result != 'failure' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.tag != '') ||
+       (github.event_name == 'push' && needs.bump-version.outputs.skipped != 'true' &&
+        needs.bump-version.outputs.tag != ''))
+    env:
+      TAG: ${{ inputs.tag || needs.bump-version.outputs.tag }}
+    outputs:
+      digest: ${{ steps.digest.outputs.digest }}
+      published: ${{ steps.digest.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.TRIVY_IMAGE_REPO }}
+          bake-target: docker-metadata-action-trivy
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=raw,value=latest
+
+      # As the image job: COMMIT from the checked-out tag; a dry run
+      # builds without pushing (output=cacheonly).
+      - name: Resolve build metadata
+        env:
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: |
+          echo "COMMIT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "BUILD_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+          if [ "${DRY_RUN}" = "true" ]; then output=type=cacheonly; else output=type=registry; fi
+          echo "BAKE_OUTPUT=${output}" >> "$GITHUB_ENV"
+
+      # Trivy is upstream's binary: VERSION/COMMIT/DATE become labels (_trivy).
+      - name: Build and push image
+        id: bake
+        uses: docker/bake-action@v7
+        env:
+          VERSION: ${{ env.TAG }}
+          COMMIT: ${{ env.COMMIT_SHA }}
+          DATE: ${{ env.BUILD_DATE }}
+        with:
+          targets: boop-trivy-release
+          source: .
+          files: |
+            docker-bake.hcl
+            ${{ steps.meta.outputs.bake-file-tags }}
+            ${{ steps.meta.outputs.bake-file-labels }}
+          set: |-
+            *.cache-from=type=gha,scope=trivy
+            *.cache-to=type=gha,mode=max,scope=trivy
+            boop-trivy-release.output=${{ env.BAKE_OUTPUT }}
+
+      # See the image job's note: extract the digest in the expression
+      # layer; bake keys metadata by target.
+      - name: Capture image digest
+        id: digest
+        if: steps.bake.conclusion == 'success' && inputs.dry_run != true
+        env:
+          DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['boop-trivy-release']['containerimage.digest'] }}
+        run: |
+          if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
+            echo "ERROR: failed to capture image digest from bake metadata['boop-trivy-release']"
+            exit 1
+          fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign image with cosign
+        if: steps.digest.outputs.published == 'true'
+        run: |
+          cosign sign --yes \
+            "${REGISTRY}/${TRIVY_IMAGE_REPO}@${{ steps.digest.outputs.digest }}"
+
+      - name: Write image summary
+        if: always()
+        run: |
+          {
+            echo "## GHCR Trivy Image Publish"
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Image | \`${REGISTRY}/${TRIVY_IMAGE_REPO}\` |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Pushed | \`${{ steps.digest.outputs.published || 'false' }}\` |"
+            if [ -n "${{ steps.digest.outputs.digest }}" ]; then
+              echo "| Digest | \`${{ steps.digest.outputs.digest }}\` |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image-trivy-slsa:
+    name: SLSA provenance (Trivy image)
+    needs: image-trivy
+    if: needs.image-trivy.outputs.published == 'true'
+    permissions:
+      id-token: write
+      packages: write
+      contents: read
+      actions: read
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
+    with:
+      # Spelled out like image-slsa's; must match TRIVY_IMAGE_REPO.
+      image: ghcr.io/${{ github.repository_owner }}/boop-trivy
+      digest: ${{ needs.image-trivy.outputs.digest }}
       registry-username: ${{ github.actor }}
     secrets:
       registry-password: ${{ secrets.GITHUB_TOKEN }}

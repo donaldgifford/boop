@@ -231,7 +231,8 @@ func (s *Server) listDeliveries(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if len(all) > per {
-		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/app/hook/deliveries?per_page=%d&cursor=%d>; rel="next"`, s.URL, per, page[len(page)-1].ID))
+		w.Header().Set("Link", fmt.Sprintf(`<%s/api/v3/app/hook/deliveries?per_page=%d&cursor=%d>; rel="next"`,
+			s.origin(r), per, page[len(page)-1].ID))
 	}
 	writeJSON(w, http.StatusOK, out)
 }

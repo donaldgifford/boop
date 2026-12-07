@@ -809,7 +809,8 @@ SELECT p.repo_id, r.owner, r.slug, p.number, p.branch, p.state, p.title, p.label
        p.opened_at, p.merged_at, p.closed_at, p.gh_updated_at,
        coalesce(p.opened_at, p.gh_updated_at)::timestamptz AS sort_at,
        (CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END)::int AS sort_rank,
-       (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count
+       (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END)::int AS sort_count,
+       p.tier, p.released_by
 FROM pull_requests p
 JOIN repositories r ON r.id = p.repo_id
 CROSS JOIN LATERAL (
@@ -843,39 +844,52 @@ WHERE ($2::boolean OR lower(r.owner) = ANY($3::text[]))
   AND ($16::boolean IS NULL OR EXISTS (
         SELECT 1 FROM update_effects e
         WHERE e.repo_id = p.repo_id AND e.branch = p.branch AND e.effect = 'introduces') = $16::boolean)
-  AND ($17::timestamptz IS NULL OR
+  AND ($17::text IS NULL OR p.tier = $17::text)
+  AND ($18::text IS NULL OR p.released_by = $18::text)
+  AND ($19::text IS NULL OR EXISTS (
+        SELECT 1 FROM pr_signals s
+        JOIN update_classifications c
+          ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+         AND c.classifier = s.classification->>'classifier' AND c.prompt_version = s.classification->>'prompt_version'
+        WHERE s.repo_id = p.repo_id AND s.number = p.number AND c.status = 'classified'
+          AND c.breaking_risk = $19::text AND c.classifier = ANY($20::text[])))
+  AND ($21::timestamptz IS NULL OR
        ((CASE WHEN $1::boolean THEN -fx.fix_rank ELSE 0 END),
         (CASE WHEN $1::boolean THEN -fx.fix_count ELSE 0 END),
         coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number) >
-       ($18::int, $19::int,
-        $17::timestamptz, $20::bigint, $21::int))
+       ($22::int, $23::int,
+        $21::timestamptz, $24::bigint, $25::int))
 ORDER BY 16, 17, coalesce(p.opened_at, p.gh_updated_at), p.repo_id, p.number
-LIMIT $22
+LIMIT $26
 `
 
 type ListPullRequestsParams struct {
-	BySeverity   bool
-	AllOwners    bool
-	Owners       []string
-	RepoID       *int64
-	Number       *int32
-	State        *string
-	Automerge    *bool
-	Label        *string
-	OpenedBefore *time.Time
-	Manager      *string
-	UpdateType   *string
-	PurlExact    *string
-	PurlPrefix   *string
-	PurlBase     *string
-	FixesRank    *int32
-	Introduces   *bool
-	AfterAt      *time.Time
-	AfterRank    *int32
-	AfterCount   *int32
-	AfterRepo    *int64
-	AfterNumber  *int32
-	Lim          int32
+	BySeverity      bool
+	AllOwners       bool
+	Owners          []string
+	RepoID          *int64
+	Number          *int32
+	State           *string
+	Automerge       *bool
+	Label           *string
+	OpenedBefore    *time.Time
+	Manager         *string
+	UpdateType      *string
+	PurlExact       *string
+	PurlPrefix      *string
+	PurlBase        *string
+	FixesRank       *int32
+	Introduces      *bool
+	Tier            *string
+	ReleasedBy      *string
+	Risk            *string
+	RiskClassifiers []string
+	AfterAt         *time.Time
+	AfterRank       *int32
+	AfterCount      *int32
+	AfterRepo       *int64
+	AfterNumber     *int32
+	Lim             int32
 }
 
 type ListPullRequestsRow struct {
@@ -896,6 +910,8 @@ type ListPullRequestsRow struct {
 	SortAt      time.Time
 	SortRank    int32
 	SortCount   int32
+	Tier        *string
+	ReleasedBy  *string
 }
 
 // Pull requests, oldest opened first (GitHub's updated_at when never
@@ -903,6 +919,8 @@ type ListPullRequestsRow struct {
 // severe finding first, then the most fixes (DESIGN-0009 § Surfaces in
 // boopd). fix_rank and fix_count are of the branch's package fixes,
 // distinct advisories (image effects set no rank, DESIGN-0012); negated, so the keyset compares ascending throughout.
+// With @risk, only those whose shown classification (one of
+// @risk_classifiers) has that breaking_risk (DESIGN-0011).
 func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsParams) ([]ListPullRequestsRow, error) {
 	rows, err := q.db.Query(ctx, listPullRequests,
 		arg.BySeverity,
@@ -921,6 +939,10 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 		arg.PurlBase,
 		arg.FixesRank,
 		arg.Introduces,
+		arg.Tier,
+		arg.ReleasedBy,
+		arg.Risk,
+		arg.RiskClassifiers,
 		arg.AfterAt,
 		arg.AfterRank,
 		arg.AfterCount,
@@ -953,6 +975,8 @@ func (q *Queries) ListPullRequests(ctx context.Context, arg ListPullRequestsPara
 			&i.SortAt,
 			&i.SortRank,
 			&i.SortCount,
+			&i.Tier,
+			&i.ReleasedBy,
 		); err != nil {
 			return nil, err
 		}

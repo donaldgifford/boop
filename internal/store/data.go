@@ -67,6 +67,19 @@ type PullRequest struct {
 	MergedAt  *time.Time `json:"merged_at,omitempty"`
 	ClosedAt  *time.Time `json:"closed_at,omitempty"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	// Additions, Deletions and ChangedFiles are the diff's size, from
+	// the webhook and the reconcile (DESIGN-0011 § Signals); nil when
+	// the event did not carry them.
+	Additions    *int `json:"additions,omitempty"`
+	Deletions    *int `json:"deletions,omitempty"`
+	ChangedFiles *int `json:"changed_files,omitempty"`
+	// Checks is the head commit's combined check conclusion, from the
+	// reconcile only (DESIGN-0011 OQ3): success, failure, pending or
+	// none; empty when the event did not read it.
+	Checks string `json:"checks,omitempty"`
+	// Author is the bot login that opened the pull request, so a push
+	// by anyone else is a human's (DESIGN-0011 § Measuring it).
+	Author string `json:"author,omitempty"`
 }
 
 // PR states.

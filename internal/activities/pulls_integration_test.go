@@ -19,9 +19,11 @@ limitations under the License.
 package activities_test
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -83,7 +85,10 @@ func TestReconcilePullRequests_MatchesGitHub(t *testing.T) {
 	gh.SetRepos(fakegithub.Repo{ID: 1, NodeID: "R_1", Slug: "acme/api", DefaultBranch: "main"})
 	const bot = "boop-bot[bot]"
 	gh.SetPullRequests(
-		fakegithub.PR{RepoID: 1, Number: 1, Author: bot, State: fakegithub.PROpen, Title: "new", Branch: "renovate/a", CreatedAt: t2, UpdatedAt: t2},
+		fakegithub.PR{
+			RepoID: 1, Number: 1, Author: bot, State: fakegithub.PROpen, Title: "new", Branch: "renovate/a", CreatedAt: t2, UpdatedAt: t2,
+			Additions: 12, Deletions: 4, ChangedFiles: 2, Checks: "FAILURE",
+		},
 		fakegithub.PR{
 			RepoID:    1,
 			Number:    2,
@@ -110,7 +115,8 @@ func TestReconcilePullRequests_MatchesGitHub(t *testing.T) {
 	)
 	cfg := &config.Config{Apps: []*config.App{{Name: "boop-bot", AppID: 1, Endpoint: gh.BaseURL(), PrivateKey: config.NewSecret(gh.PEM)}}}
 	env := (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()
-	activities.New(&activities.Deps{Config: cfg, Store: store.New(worker, storetest.RoleWorker, nil)}).Register(env)
+	assess := &memAssess{}
+	activities.New(&activities.Deps{Config: cfg, Store: store.New(worker, storetest.RoleWorker, nil), Assess: assess}).Register(env)
 	reconcile := func() *workflows.ReconcilePRsResult {
 		t.Helper()
 		val, err := env.ExecuteActivity(workflows.ReconcilePullRequestsActivity,
@@ -157,6 +163,22 @@ func TestReconcilePullRequests_MatchesGitHub(t *testing.T) {
 	check()
 	if n := count(t, owner, "SELECT count(*) FROM events WHERE kind = 'pr.synced'"); n != 4 {
 		t.Errorf("pr.synced events = %d, want 4", n)
+	}
+	// The reconcile reads the size and the combined check state, and asks
+	// for an assessment of the repository it synced (IMPL-0007 16.2, 16.6).
+	var checks string
+	var additions, changed int
+	if err := owner.QueryRow(
+		t.Context(),
+		"SELECT checks, additions, changed_files FROM pull_requests WHERE repo_id = 1 AND number = 1",
+	).Scan(&checks, &additions, &changed); err != nil {
+		t.Fatal(err)
+	}
+	if checks != "failure" || additions != 12 || changed != 2 {
+		t.Errorf("#1 checks %q, additions %d, changed files %d; want failure, 12, 2", checks, additions, changed)
+	}
+	if len(assess.reqs) != 1 || !slices.Equal(assess.reqs[0].RepoIDs, []int64{1}) {
+		t.Errorf("assess requests = %+v, want one for repository 1", assess.reqs)
 	}
 
 	// Only #1 is still open in the store, and GitHub lists it unchanged.
@@ -276,4 +298,14 @@ func TestReconcilePullRequests_SyncsDashboards(t *testing.T) {
 	if n := items(); n != 1 {
 		t.Errorf("rate-limited items after a rewrite = %d, want 1", n)
 	}
+}
+
+// memAssess keeps every assess request.
+type memAssess struct {
+	reqs []workflows.AssessRequest
+}
+
+func (m *memAssess) NotifyAssess(_ context.Context, req *workflows.AssessRequest) error {
+	m.reqs = append(m.reqs, *req)
+	return nil
 }
