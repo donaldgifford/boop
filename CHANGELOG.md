@@ -59,6 +59,12 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(imports)* The importer, decoders, sources, ImportWorkflow and the imports API (10.1–10.12)
 - *(imports)* The push API and the github-dependabot source (11.1–11.5, 11.7)
 - *(chart)* The push API behind importApi.enabled (11.6)
+- *(effects)* Schema, set arithmetic, buckets and effects.computed (12.1–12.3, 12.7)
+- *(effects)* EffectWorkflow, the purl match pass and its triggers (12.4-12.6, 12.9)
+- *(api)* Update effects and finding buckets (12.8)
+- *(effects)* Annotate pull requests with generated package rules (13.1-13.6)
+- *(api)* KEV and EPSS on advisory effects, fixes_severity on dashboard items
+- *(ui)* Sources, imports, update effects and finding buckets (19.1–19.7)
 
 ### Bug Fixes
 
@@ -80,6 +86,10 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - Phase 8 criteria note
 - Phase 18 UI docs
 - Phase 11 docs
+- Phase 12 docs
+- Phase 13 docs
+- *(impl)* 18.1 design-system issues opened
+- Phase 19 docs
 
 ### Testing
 
@@ -95,6 +105,8 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(activities)* The scan onboarding rules
 - *(fakegithub)* A second App, per-installation rates, the tarball and push
 - *(workflows)* ScanWorkflow replay history (6.12)
+- *(e2e)* The pinned Renovate labels exactly the generated rule's update (13.7)
+- *(ui)* Phase 19 pages and flows in the Playwright suite (19.9)
 
 ### Miscellaneous Tasks
 
