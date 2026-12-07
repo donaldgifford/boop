@@ -130,6 +130,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - Scanning and security policy guides
 - CLAUDE.md for boopd-scan's packages, roles and contract
 - *(impl)* 22.1 pull requests opened
+- *(impl)* 22.1 merged top-down as one release
 
 ### Testing
 
