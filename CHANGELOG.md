@@ -71,6 +71,12 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(api)* Image effects, /images and the image note (14.9, 14.10)
 - *(chart)* Security.images, the images egress policy and pull Secrets (14.11)
 - *(ui)* Image effects, the reason for unknown and the Image card (19.8)
+- *(policy)* Security_policy, policy_rule and the slot arithmetic (15.1, 15.2)
+- *(policy)* Plan, release rules, run config and policy_plans (15.3-15.8, 15.10)
+- *(api)* Repository policy, /policies, tier and released_by (15.9)
+- *(chart)* Render security policies from values
+- *(api)* Held positions on dashboard items (20.3)
+- *(ui)* Policy page, policy card, tier and held positions (20.1-20.3)
 
 ### Bug Fixes
 
@@ -99,6 +105,8 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - Phase 14 docs
 - *(config)* One security section
 - 19.8 docs
+- Phase 15 docs
+- Phase 20 policy docs
 
 ### Testing
 
@@ -117,6 +125,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(e2e)* The pinned Renovate labels exactly the generated rule's update (13.7)
 - *(ui)* Phase 19 pages and flows in the Playwright suite (19.9)
 - *(images)* A newer database re-matches with no pull (14.12)
+- *(e2e)* Renovate dry run under a gate policy (15.11)
 
 ### Miscellaneous Tasks
 
