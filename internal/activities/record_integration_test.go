@@ -3,9 +3,11 @@
 package activities_test
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 	"time"
 
@@ -185,5 +187,59 @@ func TestRecordEvents_EveryWorkflowKind(t *testing.T) {
 	}
 	if n := count(t, owner, `SELECT count(*) FROM events`); n != len(in.Events) {
 		t.Errorf("events = %d, want %d", n, len(in.Events))
+	}
+}
+
+// memEffects records the effect requests RecordRun sends.
+type memEffects struct{ reqs []workflows.EffectRequest }
+
+func (m *memEffects) NotifyEffects(_ context.Context, req *workflows.EffectRequest) error {
+	m.reqs = append(m.reqs, *req)
+	return nil
+}
+
+// A run asks for effects only when its report changed the repository's
+// proposed updates: not on a retry, a repeat or a missing report
+// (IMPL-0007 12.5).
+func TestRecordRun_AsksForEffectsOnChange(t *testing.T) {
+	srv := storetest.Start(t)
+	if _, err := store.Migrate(t.Context(), srv.OwnerDSN(), slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	pool, err := store.Open(t.Context(), srv.RoleDSN(storetest.RoleWorker))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	fx := &memEffects{}
+	a := activities.New(&activities.Deps{Config: &config.Config{}, Store: store.New(pool, storetest.RoleWorker, nil), Effects: fx})
+	start := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	run := func(id, to string, report bool) {
+		t.Helper()
+		in := &workflows.RecordRunInput{
+			RunID: id, RepoID: 42, InstallationID: 7, Slug: "acme/api",
+			QueuedAt: start, StartedAt: start, FinishedAt: start.Add(time.Minute), Outcome: workflows.OutcomeSucceeded,
+		}
+		if report {
+			in.Result = &workflows.RunResult{
+				Outcome: workflows.OutcomeSucceeded, RepositoryResult: "done",
+				Tuples: []workflows.UpdateTuple{{
+					BranchName: "renovate/x", PRNumber: 5, Manager: "gomod", Datasource: "go", DepName: "golang.org/x/crypto",
+					PackageFile: "go.mod", UpdateType: "minor", CurrentVersion: "v0.57.0", NewVersion: to,
+				}},
+			}
+		}
+		start = start.Add(time.Hour)
+		if err := a.RecordRun(t.Context(), in); err != nil {
+			t.Fatalf("RecordRun %s: %v", id, err)
+		}
+	}
+	run("r1", "v0.58.0", true)
+	run("r1", "v0.58.0", true) // a retry
+	run("r2", "v0.58.0", true) // the same updates
+	run("r3", "v0.59.0", true) // a new version proposed
+	run("r4", "", false)       // no report: the updates are kept
+	if len(fx.reqs) != 2 || !slices.Equal(fx.reqs[0].RepoIDs, []int64{42}) || !slices.Equal(fx.reqs[1].RepoIDs, []int64{42}) {
+		t.Errorf("requests = %+v, want two for repository 42", fx.reqs)
 	}
 }

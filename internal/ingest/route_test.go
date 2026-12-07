@@ -139,6 +139,57 @@ func TestRoute(t *testing.T) {
 	}
 }
 
+// TestRoute_ScanApp is a scan App's table (IMPL-0007 5.9): a push to
+// the default branch is an event to its ScanWorkflow, whatever it
+// touches; installations start scan discoveries on boopd-scan; the
+// Renovate rows are not its.
+func TestRoute_ScanApp(t *testing.T) {
+	t.Parallel()
+	scanEvent := []Action{{
+		Kind: KindSignal, WorkflowID: "scan/github/101", Signal: workflows.EventSignal,
+		Arg: workflows.Event{Reason: workflows.EventReasonPush, Priority: workflows.PriorityNormal, DeliveryID: "d-1"},
+	}}
+	discovery := Action{
+		Kind: KindStartDiscovery, WorkflowID: "discovery/boop-scan/installation/7", TaskQueue: workflows.ScanTaskQueue,
+		Arg: workflows.DiscoveryInput{App: "boop-scan", Installations: []int64{7}, Scan: true},
+	}
+	suspend := func(s bool) Action {
+		return Action{
+			Kind: KindSignal, WorkflowID: "installation/github/7", Signal: workflows.SuspendSignal,
+			Arg: workflows.Suspend{Suspended: s},
+		}
+	}
+	tests := []struct {
+		name, event, file string
+		want              []Action
+	}{
+		{"push of other files", "push", "push-other-files", scanEvent},
+		{"push adds config", "push", "push-config-added", scanEvent},
+		{"push off the default branch", "push", "push-non-default-branch", nil},
+		{"installation repos added", "installation_repositories", "installation-repos-added", []Action{discovery}},
+		{"installation repos removed", "installation_repositories", "installation-repos-removed", nil},
+		{"installation created", "installation", "installation-created", []Action{discovery}},
+		{"installation suspend", "installation", "installation-suspend", []Action{suspend(true)}},
+		{"installation unsuspend", "installation", "installation-unsuspend", []Action{suspend(false), discovery}},
+		{"dashboard checkbox", "issues", "issues-edited-dashboard", nil},
+		{"pr checkbox", "pull_request", "pull-request-edited", nil},
+		{"repository renamed", "repository", "repository-renamed", nil},
+	}
+	app := testConfig().App("boop-scan")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p, err := Parse(tt.event, "d-1", payload(t, tt.file))
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if diff := cmp.Diff(tt.want, Route(tt.event, p, app, testPaths)); diff != "" {
+				t.Errorf("Route (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 // atCap is a push to the default branch at GitHub's commit cap, none of
 // whose commits touch a config path.
 func atCap(tb testing.TB) []byte {

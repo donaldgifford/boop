@@ -223,6 +223,12 @@ type BuildInput struct {
 	// ordinary run (IMPL-0006 OQ8); nil or true leaves the pod's default.
 	// A sandboxed run never gets one: Kata rejects it.
 	HostUsers *bool
+	// PackageRules are generated package rules (IMPL-0007 13.3), each a
+	// JSON-encodable Renovate rule. They go in RENOVATE_CONFIG, the run's
+	// global config, after the App's and the profile's packageRules and
+	// never in force: in force they would replace the repository's own
+	// rules (INV-0007). None leaves the config as it was.
+	PackageRules []any
 }
 
 // Sandbox is where a sandboxed run executes: the config's sandbox block.
@@ -259,7 +265,7 @@ func Labels(in *BuildInput) map[string]string {
 	out[LabelInstallationID] = strconv.FormatInt(in.Repo.InstallationID, 10)
 	out[LabelProfile] = in.Profile.Name
 	if in.Sandbox != nil {
-		out[LabelSandbox] = "true"
+		out[LabelSandbox] = valueTrue
 	}
 	return out
 }

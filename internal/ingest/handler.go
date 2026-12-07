@@ -244,9 +244,13 @@ func (h *Handler) do(ctx context.Context, a *Action) ActionRecord {
 		opts := client.StartWorkflowOptions{ID: a.WorkflowID, TaskQueue: h.taskQueue}
 		_, err = h.temporal.SignalWithStartWorkflow(ctx, a.WorkflowID, a.Signal, a.Arg, opts, workflows.RepoWorkflowName, &state)
 	case KindStartDiscovery:
+		tq := h.taskQueue
+		if a.TaskQueue != "" {
+			tq = a.TaskQueue
+		}
 		opts := client.StartWorkflowOptions{
 			ID:                       a.WorkflowID,
-			TaskQueue:                h.taskQueue,
+			TaskQueue:                tq,
 			WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
 		}
 		_, err = h.temporal.ExecuteWorkflow(ctx, opts, workflows.DiscoveryWorkflowName, a.Arg)

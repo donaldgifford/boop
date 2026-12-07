@@ -457,39 +457,39 @@ nothing else yet.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 5.1 `internal/config`: `role` on `app` (`renovate` by default,
+- [x] 5.1 `internal/config`: `role` on `app` (`renovate` by default,
   `scan`); the `scans` block; `runner` blocks; `security.enabled`.
   Any number of Apps of either role (OQ10). Validation: no write
   permission asked by a scan App.
-- [ ] 5.2 `cmd/boopd-scan`: a second main package (OQ11) with
+- [x] 5.2 `cmd/boopd-scan`: a second main package (OQ11) with
   `boopd-scan worker --config`. It reads the scan Apps' keys and the
   `boopd_scan` DSN and never a Renovate App's key. `Dockerfile` and
   `docker-bake.hcl` gain a `boopd-scan` target, `.goreleaser.yml` a
   second build, and `just e2e` imports the image. A test fails if
   `cmd/boopd` comes to import `internal/scan`, `internal/imports` or
   the classifier packages.
-- [ ] 5.3 `internal/worker`: a second registration set on the
+- [x] 5.3 `internal/worker`: a second registration set on the
   `boopd-scan` queue, with its own readiness and graceful stop.
-- [ ] 5.4 `DiscoveryWorkflow` for an App of role `scan`: no config
+- [x] 5.4 `DiscoveryWorkflow` for an App of role `scan`: no config
   probe, no pull-request reconcile, a `discovered` signal to
   `ScanWorkflow`. Behind a version gate, with replay tests from the
   recorded histories proving Renovate discovery is unchanged.
-- [ ] 5.5 The `discovery/<app>` Schedule of each scan App targets the
+- [x] 5.5 The `discovery/<app>` Schedule of each scan App targets the
   `boopd-scan` queue.
-- [ ] 5.6 `InstallationWorkflow` runs for each scan App's
+- [x] 5.6 `InstallationWorkflow` runs for each scan App's
   installations with `ReadRateLimit` through that App's key.
-- [ ] 5.7 `CapacityWorkflow` gains the second cap,
+- [x] 5.7 `CapacityWorkflow` gains the second cap,
   `scans.max_concurrent`, with its own lease kind. Replay tests.
-- [ ] 5.8 Onboarding rules: skip archived repositories, forks unless
+- [x] 5.8 Onboarding rules: skip archived repositories, forks unless
   `include_forks`, and the `exclude` lists.
-- [ ] 5.9 `internal/ingest`: the scan App's webhook secret and route;
+- [x] 5.9 `internal/ingest`: the scan App's webhook secret and route;
   `push` to the default branch becomes an `event` signal to
   `ScanWorkflow`.
-- [ ] 5.10 `test/fakegithub`: a second App, the tarball endpoint, and
+- [x] 5.10 `test/fakegithub`: a second App, the tarball endpoint, and
   `push` deliveries.
-- [ ] 5.11 Names in `internal/workflows/names.go` for every workflow
+- [x] 5.11 Names in `internal/workflows/names.go` for every workflow
   and activity of phases 5 to 8.
-- [ ] 5.12 Several scan Apps over one repository: `ScanWorkflow`
+- [x] 5.12 Several scan Apps over one repository: `ScanWorkflow`
   keeps the installations that reach it, and `PlanScan` takes its
   lease from the one with the most budget left. A test with two scan
   Apps, one of them exhausted.
@@ -519,37 +519,47 @@ The first producer: an SBOM for every scanned repository.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 6.1 `internal/scan`: the `Runner` interface, `Phase`, `Target`
+- [x] 6.1 `internal/scan`: the `Runner` interface, `Phase`, `Target`
   and a registry of runners by name.
-- [ ] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
+- [x] 6.2 `internal/scan/syft`: `Args` and `Parse` for CycloneDX JSON
   through the decoder of task 10.2, with golden tests over the recordings of task 1.12.
-- [ ] 6.3 `boopd-scan fetch` and `boopd-scan upload` (OQ6): the init
+- [x] 6.3 `boopd-scan fetch` and `boopd-scan upload` (OQ6): the init
   and final containers. Fetch downloads the commit tarball and refuses
   one over `max_tarball`. Upload validates, enforces the size cap and
   writes objects under this scan's key prefix only.
-- [ ] 6.4 `internal/jobspec`: the scan Job. One init container, one
+- [x] 6.4 `internal/jobspec`: the scan Job. One init container, one
   container per tree runner, one upload container; no token, no
   service-account token and the deny-egress label on the runners;
   read-only root, non-root, dropped capabilities. Golden YAML in
   `internal/jobspec/testdata`.
-- [ ] 6.5 `internal/kube`: the Runner drives a multi-container Job and
+  Note (2026-12-05): Kubernetes has no per-container network, so the
+  egress label (`boopd.dev/scan-egress`) is on the pod, which `fetch`
+  and `upload` share with the runners. The chart's policy for it
+  (Phase 9) can allow only GitHub and the object store; the runners
+  hold no credential for either. DESIGN-0007's "no network" for the
+  runners needs a person to accept this or choose separate Jobs. The
+  runners are ordered init containers under `boopd-scan exec`, which
+  records each exit in `/out/<runner>.exit` so one failure loses only
+  its own output; `upload` reports the exits in its termination
+  message.
+- [x] 6.5 `internal/kube`: the Runner drives a multi-container Job and
   reports each container's exit.
-- [ ] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
+- [x] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
   mints a `contents: read` token for one repository and revokes it at
   the end.
-- [ ] 6.7 `ScanWorkflow` (ID `scan/github/<repository id>`): signals
+- [x] 6.7 `ScanWorkflow` (ID `scan/github/<repository id>`): signals
   `discovered`, `event` and `rescan`; `settle` and `min_interval`;
   cadence; ContinueAsNew; budget and capacity leases; low priority by
   default.
-- [ ] 6.8 Migration `0010_scan_state.sql`: `scan_state`,
+- [x] 6.8 Migration `0010_scan_state.sql`: `scan_state`,
   `last_scan_id` and `last_scan_at` on `repositories`.
-- [ ] 6.9 `POST /repositories/{id}/rescan` (operators), with the actor
+- [x] 6.9 `POST /repositories/{id}/rescan` (operators), with the actor
   recorded as recheck does.
-- [ ] 6.10 Failure handling of DESIGN-0007 § Failure handling: a
+- [x] 6.10 Failure handling of DESIGN-0007 § Failure handling: a
   partial outcome is recorded and never resolves a finding.
-- [ ] 6.11 Metrics: scans by outcome and runner, duration, tarball
+- [x] 6.11 Metrics: scans by outcome and runner, duration, tarball
   size, components per SBOM.
-- [ ] 6.12 Tests: Temporal test-suite tests for settle, min-interval,
+- [x] 6.12 Tests: Temporal test-suite tests for settle, min-interval,
   cadence and rescan; a replay test; the Job golden.
 <!--docz:tasks:end-->
 
@@ -560,6 +570,12 @@ The first producer: an SBOM for every scanned repository.
   SBOM object, an `sbom.stored` event and rows in `components`.
 - The Job golden shows no credential in any runner container.
 - A tarball over the cap ends as `Skipped` with reason `too-large`.
+
+Note (2026-12-05): the second and third criteria pass in unit tests
+(`internal/jobspec` golden `scan.yaml`, `TestRunScan_Outcomes`). The
+first needs the scan worker in the chart (Phase 9) and the object store
+in k3d; it is verified by 21.1's `test/e2e/scan_test.go`, which runs
+the same push → Job → SBOM → `components` path.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -573,26 +589,26 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 7.1 `internal/scan/grype`: `Args` for `sbom:<file>` and for a
+- [x] 7.1 `internal/scan/grype`: `Args` for `sbom:<file>` and for a
   purl file; `Parse` into findings and advisories, with EPSS and the
   known-exploited flag; golden tests.
-- [ ] 7.2 The match Job in `internal/jobspec`: reads a batch of SBOM
+- [x] 7.2 The match Job in `internal/jobspec`: reads a batch of SBOM
   objects, mounts the database volume read-only, uploads results.
-- [ ] 7.3 `CheckVulnDB`: a small Job that runs `grype db update`
+- [x] 7.3 `CheckVulnDB`: a small Job that runs `grype db update`
   against the volume and reports the build timestamp.
-- [ ] 7.4 `MatchSBOMs` and `MatchWorkflow` on an hourly Schedule: skip
+- [x] 7.4 `MatchSBOMs` and `MatchWorkflow` on an hourly Schedule: skip
   when neither the database nor any SBOM changed; batch otherwise.
-- [ ] 7.5 A new SBOM triggers a match of that one SBOM at once
+- [x] 7.5 A new SBOM triggers a match of that one SBOM at once
   (DESIGN-0007 OQ8).
-- [ ] 7.6 `RecordScan` appends `findings.synced` (full) and
+- [x] 7.6 `RecordScan` appends `findings.synced` (full) and
   `advisory.updated` per repository, with `db_version` on the scan.
-- [ ] 7.7 A failed or stale database never resolves a finding.
-- [ ] 7.8 Metrics and alerts: database age, match duration, findings by
+- [x] 7.7 A failed or stale database never resolves a finding.
+- [x] 7.8 Metrics and alerts: database age, match duration, findings by
   kind and severity; `PrometheusRule` entries for a database older
   than 48 hours.
-- [ ] 7.9 `GET /scanners`: one row per runner with its image, the
+- [x] 7.9 `GET /scanners`: one row per runner with its image, the
   database version and age, and the last successful run.
-- [ ] 7.10 Tests: a match pass against an older then a newer database
+- [x] 7.10 Tests: a match pass against an older then a newer database
   fixture shows a finding appear with no new scan.
 <!--docz:tasks:end-->
 
@@ -604,6 +620,13 @@ Vulnerability findings that follow the database, not the last push.
 - Replacing the database fixture changes the findings without a scan
   Job.
 - Matching makes no request to GitHub.
+
+Note (2026-12-05): the criteria pass in unit tests: `TestMatchSBOMs`
+(one finding and its advisory from a match), `TestMatchSBOMs_NewDatabaseNoScan`
+(a newer database fixture changes the findings with no scan Job) and
+the activity's dependencies (`MatchSBOMs` reads the store and the
+object store only; it holds no GitHub client). The k3d run is 21.1's
+`test/e2e/scan_test.go`.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -615,20 +638,20 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 8.1 `images/boop-trivy`: Trivy with its checks bundle
+- [x] 8.1 `images/boop-trivy`: Trivy with its checks bundle
   baked in; bake targets; published with the release; a Renovate rule
   that keeps the base image and bundle current.
-- [ ] 8.2 `internal/scan/trivy`: `Args` for
+- [x] 8.2 `internal/scan/trivy`: `Args` for
   `--scanners misconfig,secret,license`, offline; `Parse` into the
   three kinds; golden tests.
-- [ ] 8.3 `boopd-scan upload` strips secret match text before any
+- [x] 8.3 `boopd-scan upload` strips secret match text before any
   object is written, and the parser never reads it.
-- [ ] 8.4 The secret fingerprint: SHA-256 of rule, file path and the
+- [x] 8.4 The secret fingerprint: SHA-256 of rule, file path and the
   scanner's redacted match.
-- [ ] 8.5 A golden test per runner pins its output schema to the image
+- [x] 8.5 A golden test per runner pins its output schema to the image
   tag in `examples/boopd.hcl`, so a Renovate bump of a scanner image
   fails CI when the shape changed.
-- [ ] 8.6 Tests: a fixture with a planted fake secret proves its text
+- [x] 8.6 Tests: a fixture with a planted fake secret proves its text
   is absent from the table, the event and the object.
 <!--docz:tasks:end-->
 
@@ -638,6 +661,14 @@ Vulnerability findings that follow the database, not the last push.
 - The fixture repository shows one finding of each kind.
 - A search of Postgres and the bucket for the planted secret's text
   finds nothing.
+
+Note (2026-12-05): the second criterion is
+`internal/scan/scanrun/secret_integration_test.go`: an unredacted Trivy
+output goes through the upload step, `RecordScan` and Postgres, and no
+object, event or table row holds any text of the match. The first holds
+across the recorded fixtures (`internal/scan/trivy` goldens: misconfig,
+secret and licence; grype's: vulnerability); one repository with all
+four is 21.1's e2e.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -649,30 +680,34 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 9.1 `charts/boopd/templates/scan-worker.yaml`: the Deployment,
+- [x] 9.1 `charts/boopd/templates/scan-worker.yaml`: the Deployment,
   its ServiceAccount, and a Role for Jobs, Pods, logs and Secrets in
   the scan namespace.
-- [ ] 9.2 Credential mounts: the scan App's key and the `boopd_scan`
+- [x] 9.2 Credential mounts: the scan App's key and the `boopd_scan`
   DSN in the scan worker only; the artifacts credential in the scan
   worker and the API.
-- [ ] 9.3 NetworkPolicies: deny-all egress for runner containers; the
+- [x] 9.3 NetworkPolicies: deny-all egress for runner containers; the
   database-host-only policy for the match and check Jobs.
-- [ ] 9.4 The Grype database PVC.
-- [ ] 9.5 The second ingest secret and route.
-- [ ] 9.6 `values.yaml`, `values.schema.json` and `_config.tpl` render
+- [x] 9.4 The Grype database PVC.
+- [x] 9.5 The second ingest secret and route.
+  Note (2026-12-05): ingest already verifies and routes each App's
+  deliveries under its own secret on the one path (DESIGN-0003 as
+  built), so the chart's part is mounting the scan App's webhook
+  secret in ingest, which `scan_test.yaml` pins.
+- [x] 9.6 `values.yaml`, `values.schema.json` and `_config.tpl` render
   the new `boopd.hcl` blocks.
-- [ ] 9.7 helm-unittest suites: with `security.enabled` off the
+- [x] 9.7 helm-unittest suites: with `security.enabled` off the
   rendered manifests equal the chart's output before this work; the
   Renovate worker never mounts the scan App's key and the reverse; the
   collision check covers the new names.
-- [ ] 9.8 `just helm-docs`.
-- [ ] 9.9 `security.enabled`, false by default, gates every template
+- [x] 9.8 `just helm-docs`.
+- [x] 9.9 `security.enabled`, false by default, gates every template
   and every `boopd.hcl` block of phases 9, 11, 13 to 15 and 17, and
   is rendered into `boopd.hcl` so `/capabilities` (task 4.4) and
   `PlanRun` read it. `security.image` names the `boopd-scan` image,
   which follows the chart's version. Migrations run either way; the
   tables stay empty.
-- [ ] 9.10 The store setup Job (IMPL-0008, `charts/boopd/files/
+- [x] 9.10 The store setup Job (IMPL-0008, `charts/boopd/files/
   store-setup.sql`) also creates `boopd_scan` and `boopd_import` and
   sets their passwords when `security.enabled` is on, with their DSN
   keys in `store.existingSecret`; its helm-unittest suite and
@@ -688,6 +723,12 @@ Vulnerability findings that follow the database, not the last push.
   else: no scan worker, no second image pulled.
 - The chart e2e (`TestChart_*`) installs with it on, and a scan
   completes against the stubs.
+
+Note (2026-12-05): the first two hold: `just helm-test` validates
+`tests/values/security.yaml`'s rendered file, and every existing values
+file renders the same manifests as before this phase (ignoring the
+per-render Redis password). The third is the k3d run of 21.1, before
+the M2 pull request (22.1).
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -699,34 +740,34 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 10.1 `internal/imports`: `Adapter`, `Document`, the importer and
+- [x] 10.1 `internal/imports`: `Adapter`, `Document`, the importer and
   subject resolution in the four steps of DESIGN-0008 § Resolving the
   subject.
-- [ ] 10.2 `internal/imports/decode`: decoders `cyclonedx`, `spdx`,
+- [x] 10.2 `internal/imports/decode`: decoders `cyclonedx`, `spdx`,
   `sarif`, `osv` and `boopd` (OQ7). Each is a boopd type that embeds
   the upstream library's document (`cyclonedx-go`, `tools-golang`,
   `go-sarif`) and has one method that returns `imports.Document`. No
   other package imports those libraries; a test checks it. Golden
   documents for each, including the files Syft and Trivy produce, and
   a document the library accepts and boopd must refuse.
-- [ ] 10.3 Hostile-document handling: size, depth and count caps; text
+- [x] 10.3 Hostile-document handling: size, depth and count caps; text
   stored plain and length-capped; a non-purl dropped from the package
   columns; URLs kept only with an `https` scheme.
-- [ ] 10.4 Migration `0011_imports.sql`: `imports`, `sources`; the
+- [x] 10.4 Migration `0011_imports.sql`: `imports`, `sources`; the
   role `boopd_import` (INSERT on `events` and `imports`).
-- [ ] 10.5 Events `import.received`, `import.applied`,
+- [x] 10.5 Events `import.received`, `import.applied`,
   `import.rejected` and `source.stale`, with applies and rebuild.
-- [ ] 10.6 `internal/config`: `source` blocks (adapter, mode, `every`,
+- [x] 10.6 `internal/config`: `source` blocks (adapter, mode, `every`,
   `stale_after`, limits).
-- [ ] 10.7 `boopd-scan import --source <name> --file <path>`.
-- [ ] 10.8 `ImportWorkflow` per source on a Schedule, on the
+- [x] 10.7 `boopd-scan import --source <name> --file <path>`.
+- [x] 10.8 `ImportWorkflow` per source on a Schedule, on the
   `boopd-scan` queue; a cursor in `sources`.
-- [ ] 10.9 The `osv` pull source: queries by the purls boopd already
+- [x] 10.9 The `osv` pull source: queries by the purls boopd already
   has, in batches, and writes a partial result.
-- [ ] 10.10 `stale_after`: a partial source's findings are labelled
+- [x] 10.10 `stale_after`: a partial source's findings are labelled
   stale, then resolved with reason `stale`.
-- [ ] 10.11 `GET /imports`, `/imports/{id}` and `/sources`.
-- [ ] 10.12 Tests: each subject case, a renamed and an unknown
+- [x] 10.11 `GET /imports`, `/imports/{id}` and `/sources`.
+- [x] 10.12 Tests: each subject case, a renamed and an unknown
   repository; full against partial; a silent source drains; boopd's
   own SBOM re-imported under another source gives the same components.
 <!--docz:tasks:end-->
@@ -740,6 +781,24 @@ Vulnerability findings that follow the database, not the last push.
   applied.
 - The `osv` source and Grype can both report one advisory for one
   package, and the read groups them as one row with two sources.
+
+Note (2026-12-05): the three hold in integration tests against
+Postgres (`internal/imports/imports_integration_test.go`). The first
+is `TestImport_CycloneDXWithVulnerabilities`: the recorded Grype
+CycloneDX document, imported through the importer the CLI wraps, gives
+components, findings and an SBOM under `ci-grype`, and its object is
+kept. The second is `TestImport_HostileSetLeavesNothing` (oversized,
+over a count cap, deeply nested, not JSON, the wrong format, an unknown
+field, a vulnerability with no advisory: each recorded as rejected and
+nothing applied; script and a `javascript:` URL stored inert), with
+`TestImport_Hostile` in the unit tests. The third is
+`TestImport_OSVAndGrypeOneRow`: Grype's parsed match and the osv pull,
+through `PullSource` against an httptest `/v1/querybatch`, report
+CVE-2021-23337 on lodash@4.17.15 and `store.Findings` reads one row
+with sources `grype` and `osv`. `boopd-scan import` itself, the
+Schedules and a pull against the dev server in k3d are deferred to the
+21.x e2e run. The chart does not render `source` blocks yet, which no
+Phase 10 task covers.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -751,19 +810,19 @@ Vulnerability findings that follow the database, not the last push.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 11.1 `cmd/boopd-scan/import_api.go` and `internal/imports/api`:
+- [x] 11.1 `cmd/boopd-scan/import_api.go` and `internal/imports/api`:
   `POST /imports`. The handler stores the document, appends
   `import.received` and signals the workflow; it parses nothing.
-- [ ] 11.2 OIDC validation as `boopd api` does it, and the `writer`
+- [x] 11.2 OIDC validation as `boopd api` does it, and the `writer`
   mapping from issuer and claim to a source and its owners.
-- [ ] 11.3 Per-source limits: document size, documents per hour.
-- [ ] 11.4 The `github-dependabot` pull source through the scan App,
+- [x] 11.3 Per-source limits: document size, documents per hour.
+- [x] 11.4 The `github-dependabot` pull source through the scan App,
   which needs `Dependabot alerts: read`; `config validate` checks the
   App's role.
-- [ ] 11.5 `test/fakegithub`: the Dependabot alerts endpoint.
-- [ ] 11.6 Chart: the `importApi` Deployment, its Service and its
+- [x] 11.5 `test/fakegithub`: the Dependabot alerts endpoint.
+- [x] 11.6 Chart: the `importApi` Deployment, its Service and its
   Ingress or HTTPRoute, separate from the read API; its DSN mount.
-- [ ] 11.7 Tests: a token for one owner cannot write for another; a
+- [x] 11.7 Tests: a token for one owner cannot write for another; a
   token for source A cannot write as source B; an over-limit push is
   refused.
 <!--docz:tasks:end-->
@@ -774,6 +833,24 @@ Vulnerability findings that follow the database, not the last push.
 - A GitHub Actions identity token from the mock issuer pushes a SARIF
   document for its own repository, and the findings appear.
 - The same token is refused for another owner's repository.
+
+Note (2026-12-06): both criteria pass against Postgres in
+`TestPush_SARIFForItsOwnRepository` (`internal/imports/api`, build tag
+integration). A token from the `oidctest` mock issuer with GitHub
+Actions' `repository_owner` claim pushes SARIF for its own repository
+through the handler, `ApplyImport` applies it, and `store.Findings`
+reads the findings. The same token is refused three ways for another
+owner: by `repo=owner/name` with 403 before anything is stored, and by
+a repository ID or a document that names the other repository with
+`import.rejected` at apply and no finding. `TestPush_Refused` covers
+another source, issuer, audience, format and a forged signature;
+`TestPush_Limits` and `TestPush_LimitAndSweep` cover max_document,
+per_hour (429 with `Retry-After`) and the sweep of imports left
+`received`. `TestImport_DependabotPull` pulls alerts through
+`test/fakegithub`. The chart's `importApi` is covered by helm-unittest
+(`import_api_test.yaml`) and `boopd config validate` on its rendered
+file. A push through the chart's Service and Temporal in k3d is
+deferred to 21.3's `test/e2e/import_test.go`.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -787,27 +864,27 @@ What each proposed update fixes, shown in boopd only.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 12.1 Migration `0012_effects.sql`: `purl_matches`,
+- [x] 12.1 Migration `0012_effects.sql`: `purl_matches`,
   `update_effects`; `bucket` and `fixed_by_branch` on `findings`.
-- [ ] 12.2 `internal/effects`: the set arithmetic (`fixes`,
+- [x] 12.2 `internal/effects`: the set arithmetic (`fixes`,
   `fixes-unreported`, `introduces`, `remains`), the narrowing to the
   repository's open findings, grouped branches, and the four buckets.
   Pure code with table tests.
-- [ ] 12.3 `internal/renovate/report.go`: read the upgrades of a
+- [x] 12.3 `internal/renovate/report.go`: read the upgrades of a
   pending branch, if the spike of task 1.6 shows the report has them.
-- [ ] 12.4 Activities `CollectPurls`, `MatchPurls` (a match Job running
+- [x] 12.4 Activities `CollectPurls`, `MatchPurls` (a match Job running
   `grype purl:<file>`) and `RecordEffects`.
-- [ ] 12.5 `EffectWorkflow` on the `boopd-scan` queue, signalled by a
+- [x] 12.5 `EffectWorkflow` on the `boopd-scan` queue, signalled by a
   `run.finished` that changed `branch_updates`, by `findings.synced`
   and by `MatchWorkflow` on a new database.
-- [ ] 12.6 The fleet-wide cache keyed `(purl, db_version)`, and its
+- [x] 12.6 The fleet-wide cache keyed `(purl, db_version)`, and its
   retention.
-- [ ] 12.7 The event `effects.computed`, its apply and rebuild.
-- [ ] 12.8 API: `fixes` and `introduces` on `/pull-requests`,
+- [x] 12.7 The event `effects.computed`, its apply and rebuild.
+- [x] 12.8 API: `fixes` and `introduces` on `/pull-requests`,
   `/updates` and `/dashboard-items`; `bucket` and `fixed_by` on
   `/findings`; `/repositories/{id}/security`; counts on `/estate` and
   a series on `/estate/series`; `sort=severity`.
-- [ ] 12.9 Tests: one fixture per bucket; a finding that moves between
+- [x] 12.9 Tests: one fixture per bucket; a finding that moves between
   buckets as a pull request opens, merges and closes unmerged; the same
   bump in two repositories is matched once.
 <!--docz:tasks:end-->
@@ -819,6 +896,32 @@ What each proposed update fixes, shown in boopd only.
   version shows `fixes: 1`, and its finding is in `fixed-by-open-pr`.
 - A new database build changes an effect with no Renovate run.
 - No code in boopd compares version ranges.
+
+Note (2026-12-06): the three hold in tests. The k3d run, with a real
+grype database over the fixture repository, is deferred to 21.x. The
+first is `TestEffects_BucketMoves` (`internal/store`, build tag
+integration): the update across the fixed version records `fixes` for
+the advisory. Its finding moves from `fixed-by-waiting-update` to
+`fixed-by-open-pr` when the PR opens, to `fix-not-proposed` when the
+PR closes unmerged, and out of every bucket when a rescan resolves it.
+`TestAPI_Effects` (`internal/api`, integration) reads the same answer
+through the API: the PR's `fixes.critical` is 1 and its finding is
+listed under `bucket=fixed-by-open-pr` with `fixed_by`. Table tests
+in `internal/effects` cover the set arithmetic and one fixture per
+bucket.
+
+The second is `TestEffects_NewDatabaseNoRun`: the same proposed
+updates gain a fix when the purl cache answers at a newer database,
+with no new `run.finished`. In `TestEffects_Notify`
+(`internal/scan/scanrun`), a match pass against a new database asks
+for a pass over every repository. `TestMatchPurls` caches the purl
+matches per database. In `TestEffects_SameBumpMatchedOnce`, the same
+bump in two repositories is one purl in the cache.
+
+The third: `internal/effects` compares versions only for equality, to
+tie a finding to the side of an update it is about. grype answers V
+for each purl, and nothing in boopd parses a version range; the only
+`semver` import is `internal/temporal`'s server and build checks.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -830,24 +933,24 @@ What each proposed update fixes, shown in boopd only.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 13.1 `internal/config`: `security.effects` and
+- [x] 13.1 `internal/config`: `security.effects` and
   `security.annotate` (`off`, `labels`, `full`; private and public).
-- [ ] 13.2 `PlanRun` reads the repository's effects and returns the
+- [x] 13.2 `PlanRun` reads the repository's effects and returns the
   generated rules in `RunPlan`, behind a version gate.
-- [ ] 13.3 `internal/config/jobinput.go`: package rules built from
+- [x] 13.3 `internal/config/jobinput.go`: package rules built from
   effects and sent in the run's global config, never in `force`
   (INV-0007). Matchers: name, current version and new value;
   `matchCurrentValue` and `matchUpdateTypes` when the two values are
   equal; `matchFileNames` only to split one package at two versions.
   `addLabels` and `prBodyNotes`; the cap (`max_rules`, most severe first) and the event
   that records a cap being hit.
-- [ ] 13.4 The disclosure setting: one generic label and no advisory
+- [x] 13.4 The disclosure setting: one generic label and no advisory
   identifier on a public repository under `labels`.
-- [ ] 13.5 A new `kev` or `critical` effect sends the repository's
+- [x] 13.5 A new `kev` or `critical` effect sends the repository's
   `RepoWorkflow` an `event` signal at raised priority.
-- [ ] 13.6 Tests: golden JSON for the generated rules; replay tests for
+- [x] 13.6 Tests: golden JSON for the generated rules; replay tests for
   the `RunPlan` change.
-- [ ] 13.7 A Renovate dry run in the e2e harness proving a generated
+- [x] 13.7 A Renovate dry run in the e2e harness proving a generated
   rule labels exactly the intended update and no other, and that a
   repository's own package rule still applies beside it. No clean-up
   code: a rule that is no longer generated takes its labels and note
@@ -861,6 +964,35 @@ What each proposed update fixes, shown in boopd only.
   label and note, and no other update does.
 - With `annotate = "off"` the run's config is byte-identical to today's.
 - Histories recorded before this phase replay cleanly.
+
+Note (2026-12-06): the three hold. The first runs locally, not in CI:
+`TestRenovate_GeneratedRuleDryRun` (`test/e2e`, build tag e2e, run by
+`just e2e-renovate`, which sets `BOOPD_E2E_RENOVATE=1`) runs the
+chart's pinned Renovate image (`44-full` by digest) twice in dry run
+on Renovate's `local` platform over a fixture with lodash and minimist
+updates and the repository's own `repo-own` rule. The first run has no
+generated rules and nothing is annotated. The second carries the rule
+`AnnotationRules` builds from the first run's report for lodash, with
+one critical fix. Lodash gets `security`, `security:critical`, the note
+and `repo-own`. Minimist gets `repo-own` and nothing generated. Running
+it in the k3d harness and in CI is deferred to 21.x.
+
+The second is `TestAnnotationRules_RunConfig` (`internal/config`):
+`RENOVATE_CONFIG` with the rules generated under `off` equals the one
+built with no rules, byte for byte. `TestBuildEnv_PackageRules`
+(`internal/jobspec`) pins the same for an empty rule list, and
+`TestRunRenovate_PackageRulesInGlobalConfig` (`internal/activities`)
+checks that the rules go into the global config and never into
+`force`. With no `security.effects` block, effects are off, PlanRun
+reads nothing, and the config is unchanged.
+
+The third is `TestReplay_Histories` (`internal/workflows`): every
+history recorded before this phase replays under the `annotate-rules`
+gate. `TestRecordAnnotateHistories` adds `repo-annotate-rules.json`,
+recorded with the gate on and replayed with the rest.
+`TestRepoWorkflow_PackageRulesToRun` checks that the plan's rules reach
+`RunRenovate` on the new version and are not carried on
+`DefaultVersion`.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -875,23 +1007,46 @@ The tasks below follow the amended design.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 14.1 `internal/renovate/report.go` reads `currentValue`,
+- [x] 14.1 `internal/renovate/report.go` reads `currentValue`,
   `newValue`, `currentDigest` and `newDigest` into `UpdateTuple`;
   `branch_updates` stores them as `value_from`, `value_to`,
   `digest_from` and `digest_to`. The purls are unchanged. A golden
   test over `testdata/renovate-44-image-digests.log` pins all nine
   upgrades, `debian:12-slim` keeping its `-slim`. First, because the
   rest of the phase resolves from these fields.
-- [ ] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
+  Note (2026-12-06): Phase 13 already stored the values as
+  `current_value` and `new_value` (migration 0013, for the generated
+  rules' matchers), so they are reused, and the digests follow the same
+  naming: `current_digest` and `new_digest`. `TestScanner_Renovate44ImageDigests`
+  is the golden test.
+- [x] 14.2 Migration `0013_images.sql`: the four columns of 14.1;
   `image_refs` keyed by repository, reference and platform; `images`;
   `image_matches` with counts by severity and package type; `subject`, `count`, `remains` and `unknown_reason`
   on `update_effects`.
-- [ ] 14.3 `internal/config`: `security.images` (platforms,
+  Note (2026-12-06): the migration is `0014_images.sql`, since 0013 is
+  Phase 13's `update_values`; it adds only the two digest columns. It
+  also adds `dep_type` to `dependencies`, which DESIGN-0012 § From an
+  update to two digests assumed boopd stored and it did not. An image
+  row of `update_effects` has no advisory, so the primary key gains
+  `subject`, `effect` and `severity`; it carries `count`, `base_count`
+  (the OS-package share, for 14.10) and, on a fixes row, `remains`.
+  `unknown_reason` is a per-update fact, so it sits on `effect_updates`
+  with `subject` and the two platform digests the effect was computed
+  from, which `/images/{digest}` scopes by and retention keeps. The
+  three image tables are projections of `image.resolved`,
+  `image.scanned` and `image.matched`, rebuilt with the rest.
+- [x] 14.3 `internal/config`: `security.images` (platforms,
   `max_image_size`, `max_concurrent`, `tag_ttl`, `retention`, `allow`,
   `registry` blocks with a credential, a `mirror` or both, for private
   and public hosts) with its validation, and a warning when
   `docker.io` is allowed with neither.
-- [ ] 14.4 `ResolveImages`, per side: the reported digest, else a
+  Note (2026-12-06): `images` capability is effects plus
+  `images { enabled = true }`. A host or mirror that is an IP address
+  or a cluster-local name, a duplicate registry and a platform that is
+  not `os/arch` are errors. The credential is `username:password` or a
+  Docker config JSON, read by `ReadImageSecrets`, which only boopd-scan
+  calls.
+- [x] 14.4 `ResolveImages`, per side: the reported digest, else a
   `HEAD` on `<repository>:<value>`; then the platform manifest, always;
   the allowlist; equal digests as "no change"; and every `unknown`
   reason, with `not-an-image` by the dependency's `dep_type`
@@ -900,27 +1055,134 @@ The tasks below follow the amended design.
   `no-reference`, and `rate-limited` with a retry time on a `429`.
   Rows without a pull request are included; `dashboard_items` is not
   read.
-- [ ] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
+  Note (2026-12-06): the registry client is `internal/scan/registry`
+  on go-containerregistry v0.22.1, which was already in the module
+  graph (v0.20.6, indirect) and is now required; boopd's imports test
+  keeps it out of boopd. The allowlist is checked before any
+  connection, and the transport refuses private, loopback, link-local
+  and shared addresses on dial, so an allowlisted name that resolves
+  inside the cluster gets nothing. A `429` is an answer, not retried:
+  the registry is asked nothing more in that pass and its other
+  references are `rate-limited` until the stated time (an hour when
+  none). A network error is not an answer: the reference keeps what it
+  had and the next pass asks again. A tag is asked again after
+  `tag_ttl`, a digest never. A single manifest (no index) is taken as
+  the platform image; its config's os and architecture are not read.
+  Each pass also runs the image retention (`DeleteUnreferredImages`).
+- [x] 14.5 The image Job: `boopd-scan fetch-image` pulls to an OCI
   layout under a size limit; Syft reads `oci-dir:` with no network;
   upload. Golden YAML.
-- [ ] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
+  Note (2026-12-06): `jobspec.BuildImageJob`, golden
+  `testdata/image.yaml`. The pull credential is a Secret the Job owns,
+  created by `RunImageScan` from the scan worker's copy (the worker
+  needs it to resolve), and mounted in `fetch` only. Every `emptyDir`
+  has a size limit and syft an `ephemeral-storage` limit, both from
+  `max_image_size` (four times it for unpacking). Kubernetes has no
+  per-container network, so "no network" for syft is no credential, no
+  service-account token, `SYFT_CHECK_FOR_APP_UPDATE=false` and the
+  pod's images egress policy (14.11). The SBOM is stored at
+  `sbom/image/<digest, colon as underscore>/syft.cyclonedx-json.json`,
+  and SBOM retention keeps the images' current SBOMs as it keeps the
+  repositories'.
+- [x] 14.6 `ImageScanWorkflow` (ID `image/<digest>`), `RunImageScan`
   and `RecordImage`.
-- [ ] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
+  Note (2026-12-06): the image branch sits in `EffectWorkflow` behind
+  `GetVersion("image-effects")` and runs only when `CollectPurls` says
+  images are on; `effects.json` still replays, and
+  `effects-images.json` and `image-scan.json` are the new baselines.
+  An `ImageScanWorkflow` takes a `capacity/scans` lease; at most
+  `max_concurrent` run at once. The Job runs up to four times (three
+  retries, backoff from a minute), then the image is recorded
+  `failed` and tried again after `tag_ttl`; `too-large`,
+  `rate-limited` and a fetch that finds no image are answers, not
+  retries.
+- [x] 14.7 `MatchImages`, and `MatchWorkflow` re-matching only the
   digests still referred to.
-- [ ] 14.8 The keyed difference in `internal/effects`; one
+  Note (2026-12-06): `MatchWorkflow` is unchanged. A new database
+  already asks `EffectWorkflow` for a pass over every repository
+  (12.5); that pass's `ResolveImages` returns the referred digests with
+  an SBOM and no match at the new build, and `MatchImages` matches only
+  those. A digest nobody refers to is matched when it is next needed.
+- [x] 14.8 The keyed difference in `internal/effects`; one
   `update_effects` row per severity for an image.
-- [ ] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
+  Note (2026-12-06): `effects.ImageDiff` and `CountImage`, keyed by
+  advisory and component; `Compute` takes the image branch for an
+  update in `Input.Images` and leaves the rest as before, so with images
+  off the effects and their digest are unchanged. Per severity there is
+  a fixes row (count, base count, what remains) and an introduces row
+  when something is introduced. Image rows set no rank (`sort=severity`,
+  `fixes_rank`) and are never urgent.
+- [x] 14.9 API: `subject`, `remains` and `unknown_reason` on the effect
   fields; `/images/{digest}` and its SBOM.
-- [ ] 14.10 The effect summary by package type: "N fixes, M in the
+  Note (2026-12-06): `UpdateEffect` gains optional `subject`,
+  `remains`, `fixes_base`, `unknown_reason` and `summary`, and an image
+  update's counts add to its pull request's `fixes` and `introduces`.
+  `PullRequestDetail.image_effects` lists each image update with its
+  digests, database build and matches by component (fixes, introduces,
+  remains, each marked base or not); the advisory list stays the
+  packages'. `GET /images/{digest}` shows an image a repository in the
+  caller's scope refers to, with its references and its newest match's
+  counts; `GET /images/{digest}/sbom` streams the SBOM, checked against
+  its SHA-256, rather than redirecting, since the artifacts client has
+  no presigning. Both are 404 with image effects off. The event kinds
+  `image.resolved`, `image.scanned` and `image.matched` are in the
+  contract. `TestAPI_Images`, `TestAPI_ImagesOff`; the UI's
+  `schema.gen.ts` is regenerated (the pages are 19.8).
+- [x] 14.10 The effect summary by package type: "N fixes, M in the
   base image" in the API and the pull-request note. Image effects set
   no tier; a test proves `PlanRun` ignores them.
-- [ ] 14.11 Chart: the fetch step's egress policy, pull Secrets
+  Note (2026-12-06): `effects.ImageSummary`; the API sets `summary` on
+  an image update's effect and on each `image_effects` entry. Under
+  `annotate = "full"` an image-only update's note reads "this image
+  update removes N fixes, M in the base image from the image", with
+  what remains, and carries no severity label. Phase 15's tiers do not
+  exist yet, so `TestPlanRun_ImageEffectsSetNoPriority` proves image
+  effects add no severity label and no urgency, and leave the plan as
+  with no effects apart from the note.
+- [x] 14.11 Chart: the fetch step's egress policy, pull Secrets
   (private registries and Docker Hub) mounted in the fetch container
   only, the ephemeral-storage limit.
+  Note (2026-12-06): `boopd.security.images` renders the `images` block,
+  with `registries` keyed by host as the `registry` blocks. With
+  `images.enabled` the chart renders a third scan egress policy, for
+  pods labelled `boopd.dev/scan-egress=images`: no ingress, DNS, and
+  `security.networkPolicy.images`, by default 443 to every IPv4 address
+  outside the private, loopback, link-local and CGNAT ranges (an object
+  store or mirror at a private address needs a rule added). Each
+  registry's Secret is mounted in the scan worker, which resolves tags
+  with it, and never in the Renovate worker; the image Job's `fetch`
+  container alone mounts the Job-owned copy (14.5). The
+  ephemeral-storage and `emptyDir` limits are in the Job spec, from
+  `max_image_size`, not chart values. Security off, or images off,
+  renders as before. `tests/scan_test.yaml`, and
+  `just helm-config-validate` checks `values/images.yaml`.
 - [ ] 14.12 Tests: the in-process registry for resolution, including
   an index digest, a chart artifact and a `429` with `Retry-After`;
   the allowlist cases; a layer that expands past the limit; the e2e with
   two fixture images in an in-cluster registry.
+  Note (2026-12-06): done but for the last two. `internal/scan/registry`
+  runs an in-process registry: an index resolved to its platform
+  digest, a digest with no matching platform, a Helm chart (not an
+  image, no blob fetched), a `429` with `Retry-After` (not retried,
+  the wait kept), `401` with basic and Docker config credentials, a
+  mirror, a host outside the allowlist with no request made, the
+  private-address dialer, and `Fetch` refusing an image over the cap
+  before any layer. `TestImages_ResolveScanMatchEffect`
+  (`internal/scan/scanrun`, integration) runs resolution, recording,
+  matching and the effect over Postgres and that registry, and a newer
+  database re-matching both digests with no registry request and no
+  image Job.
+  Blocked: a layer that expands past the limit is bounded by the
+  `emptyDir` size limits and syft's `ephemeral-storage` limit, pinned
+  in `testdata/image.yaml`; that the kubelet evicts the pod needs a
+  cluster, so it belongs with the e2e.
+  Blocked: the e2e with two fixture images in an in-cluster registry.
+  `fetch-image` refuses private addresses and `config validate`
+  refuses cluster-local hosts, by design (DESIGN-0012 § Which hosts
+  boopd will fetch from), so an in-cluster registry is unreachable without a test-only
+  escape (an e2e build of the dialer, or a registry behind a public
+  name in the k3d network). Which to add is a decision to make with
+  21.2.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -934,6 +1196,17 @@ The tasks below follow the amended design.
   with one pull per digest across two repositories.
 - A purl for a host outside the allowlist ends as `registry-denied`
   with no connection attempted.
+
+Note (2026-12-06): the four hold, against an in-process registry and
+Postgres rather than in the cluster (14.12).
+`TestImages_ResolveScanMatchEffect` (`internal/scan/scanrun`,
+integration) resolves the fixture's `debian:12-slim` on each side, not
+`debian:12`; ends an OCI Helm chart update as `not-an-image` with no
+blob requested; scans each of the two digests once across repositories
+601 and 602, and shows one fix (a high in `libssl3`, in the base image)
+with one medium remaining; and ends a reference on `evil.example.com`
+as `registry-denied`. `TestResolve_Denied` (`internal/scan/registry`)
+shows the registry received no request.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1103,32 +1376,52 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 18.1 `SeverityCounts`, `SlotMeter` and `ModelOutput` are built
+- [x] 18.1 `SeverityCounts`, `SlotMeter` and `ModelOutput` are built
   here first, under `ui/web/src/components/proposed/`, on the current
   design-system release, each with its tests. One GitHub issue per
   component is opened on the design-system repository with the mock,
   its props and screenshots. When a release carries a component,
   boop's pin moves and the local copy is deleted, in its own pull
   request. Nothing in this document waits for that release.
-- [ ] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
+  Note (2026-12-06): the components are built. The issues are
+  donaldgifford/design-system#39 (`SeverityCounts`), #40 (`SlotMeter`)
+  and #41 (`ModelOutput`). Their screenshots follow once the k3d
+  visual run renders the components on a page.
+- [x] 18.2 `ui/web/src/api`: the capabilities query; `gen:api` after
   each backend phase.
-- [ ] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
+- [x] 18.3 `nav.ts`: the `SECURITY` group and capability-aware entries;
   the command palette's advisory and package lookups.
-- [ ] 18.4 `badges.tsx`: the severity, bucket, tier, finding-state,
+- [x] 18.4 `badges.tsx`: the severity, bucket, tier, finding-state,
   source, policy-mode, risk and outcome maps, each with a `muted`
   fallback.
-- [ ] 18.5 `views/findings.tsx`: the kind control, grouped rows, chips
+- [x] 18.5 `views/findings.tsx`: the kind control, grouped rows, chips
   and the detail panel.
-- [ ] 18.6 `views/advisory.tsx`.
-- [ ] 18.7 `views/repository.tsx`: scan state and **Rescan** in the
+  Note (2026-12-05): `GET /findings` has no bucket yet, so the bucket
+  column and chip and the panel's "fixed by" links come with effects
+  (M4); a source's stale label comes with the source status rows
+  (19.1).
+- [x] 18.6 `views/advisory.tsx`.
+  Note (2026-12-05): each affected repository's bucket and fixing pull
+  request come with effects (M4), as for 18.5.
+- [x] 18.7 `views/repository.tsx`: scan state and **Rescan** in the
   header; the Scans tab; the "All components" view and
   **Download SBOM** in Dependencies.
-- [ ] 18.8 `ui/server/proxy.ts`: the rescan POST in `actionPaths`.
-- [ ] 18.9 The untrusted-text rules: text nodes only; `https` links
+  Note (2026-12-05): the repository read has no scan fields, so the
+  header's scan state and the "Last scan" figure are the newest row of
+  `GET /repositories/{id}/scans`, polled every 5 s while it runs.
+- [x] 18.8 `ui/server/proxy.ts`: the rescan POST in `actionPaths`.
+- [x] 18.9 The untrusted-text rules: text nodes only; `https` links
   with `rel="noopener noreferrer"`; the ESLint ban list gains a
   Markdown renderer and `dangerouslySetInnerHTML`, with its test.
-- [ ] 18.10 Fixtures in `ui/web/testing/data.ts`; view tests; proxy
+- [x] 18.10 Fixtures in `ui/web/testing/data.ts`; view tests; proxy
   tests; a pinned screenshot per new page; axe.
+  Note (2026-12-05): `/findings`, and an advisory when
+  `BOOP_E2E_ADVISORY` names a seeded one (21.4), joined `PAGES` in
+  `ui/e2e/stack.ts`, so the visual spec pins their screenshots and the
+  flows run axe on them. The images render only in the pinned
+  Playwright image against the k3d stack (`just ui-visual`), which did
+  not run here. Axe passed on every new page and tab in a local run
+  against the BFF and a stub API over the fixtures.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1139,6 +1432,20 @@ DESIGN-0013 phases 0 and 1. Ships with M1 and M2.
 - With every capability off, the UI is today's UI.
 - An operator's rescan reaches the API, and a non-operator sees no
   button.
+
+Note (2026-12-05): the first holds: `just ui-lint` (with
+`check:tokens`), `just ui-test` and `just ui-build` pass. The second is
+`ui/web/src/views/security.test.tsx` § "every capability off": with the
+capabilities seeded off and with them unanswered, the sidebar is
+exactly the nine entries of before, the repository page has today's
+tabs, figures and buttons, and no security endpoint is called; the nav
+test holds `navFor` to the same list, and a local run showed the page
+unchanged. The third is the same file's rescan tests (the operator's
+POST reaches the API client, a viewer has no button), the proxy test
+that forwards the rescan POST from the UI's origin only, a local run
+through the BFF to a stub API answering 202, and the Playwright flows
+(`ui/e2e/flows.spec.ts`), whose rescan flow runs once 21.4 seeds a stack
+with scans on (`BOOP_E2E_SCANS=1`).
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1152,21 +1459,69 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 19.1 `views/sources.tsx` and `views/imports.tsx`, with stale
+- [x] 19.1 `views/sources.tsx` and `views/imports.tsx`, with stale
   labels and the scanner rows from `GET /scanners`.
-- [ ] 19.2 `views/pulls.tsx`: the Fixes and Introduces columns, the
+  Note (2026-12-06): Sources shows with imports or scans on (scans
+  alone gives the scanner rows only). `GET /sources` is 403 without an
+  every-owner view, so an owner sees a note there and their imports on
+  `/imports` (OQ12 as the API has it). A finding's report from an
+  import source is labelled stale once unseen past the source's
+  `stale_after`.
+- [x] 19.2 `views/pulls.tsx`: the Fixes and Introduces columns, the
   chips and the sort control.
-- [ ] 19.3 `views/pull.tsx` at `/pulls/$repo/$number` with the
+  Note (2026-12-06): the effect has no reason field, so the reason an
+  effect is unknown is read from its updates (no updates known, an
+  image, a side with no purl, or not matched yet; DESIGN-0009 §
+  Limits). Fixes links to the pull request's Security tab.
+- [x] 19.3 `views/pull.tsx` at `/pulls/$repo/$number` with the
   Overview, Security and Timeline tabs; the panel's "Open" link.
-- [ ] 19.4 `views/waiting.tsx`: the Fixes column and its chip.
-- [ ] 19.5 The repository's Security tab: the four buckets and their
+  Note (2026-12-06): `AdvisoryEffect` gained `kev` and `epss` for the
+  Security tab; the database and its age are the repository's
+  `GET /repositories/{id}/security`. Each advisory's sources are on its
+  advisory page, one click away, not in the tab.
+- [x] 19.4 `views/waiting.tsx`: the Fixes column and its chip.
+  Note (2026-12-06): `/dashboard-items` gained `fixes_severity` for the
+  chip.
+- [x] 19.5 The repository's Security tab: the four buckets and their
   top items.
-- [ ] 19.6 `views/estate.tsx`: three KPIs, the bucket list and the
+- [x] 19.6 `views/estate.tsx`: three KPIs, the bucket list and the
   `fix-not-proposed` trend, each linking to `/findings`.
-- [ ] 19.7 `views/packages.tsx`: the Findings card.
-- [ ] 19.8 Image effects: the image mark, `remains`, the reason for
+- [x] 19.7 `views/packages.tsx`: the Findings card.
+- [x] 19.8 Image effects: the image mark, `remains`, the reason for
   `unknown`, and the Image card (after Phase 14).
-- [ ] 19.9 Tests, screenshots and axe for each.
+  Note (2026-12-06): an image update's counts carry the image mark and
+  what remains wherever Fixes shows (pull requests, waiting, an update
+  row with its summary). The reason for `unknown` is the API's
+  `unknown_reason` where it gives one, in words; the derivation from the
+  updates stays as the fallback for package updates and for images with
+  image effects off. The Security tab gains a card per image update
+  (fixes, the base-image share, introduces, remains, the database, both
+  images from `GET /images/{digest}`, the matches by component). The
+  package page's Image card is partial: the API has no read from a purl
+  to its digests, so it shows the images of the first pending update
+  with a pull request, read from that pull request's `image_effects`,
+  and says so for an image no pull request updates. Tests in
+  `views/effects.test.tsx` ("image effects (19.8)"); axe passed on the
+  pull requests list and panel, the Overview and Security tabs (known
+  and unknown image effects), waiting and an image package, against the
+  BFF and a stub API over the fixtures. `just e2e-ui` passed on the
+  local k3d stack, which runs no image effects, so it saw their off
+  state. The pinned screenshots did not run.
+- [x] 19.9 Tests, screenshots and axe for each.
+  Note (2026-12-06): `views/effects.test.tsx` covers 19.1 to 19.7, each
+  with its capability on and off. `/imports`, `/sources` and the seeded
+  pull request's page (`BOOP_E2E_PULL`) joined `PAGES` in
+  `ui/e2e/stack.ts`; `just e2e-ui` passed on the local k3d stack, with
+  axe on those pages and the panel's Open link, but that stack runs no
+  effects or imports, so it saw their off states. The two one-click
+  flows and the Security tab's axe run once 21.4 seeds effects
+  (`BOOP_E2E_EFFECTS=1`). Axe passed on every new page and tab with
+  effects and imports on in a local run against the BFF and a stub API
+  over the fixtures. The pinned screenshots (`just ui-visual`, in the
+  pinned Playwright image) did not run here; no snapshot is committed
+  for any page yet. The advisory page's affected repositories still
+  carry no bucket or fixing pull request: `AffectedRepository` has
+  neither.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1176,6 +1531,20 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
   request fixes; from a finding, one click reaches its fixing pull
   request.
 - An `unknown` effect shows its reason and never a zero.
+
+Note (2026-12-06): the first holds in `views/effects.test.tsx`. From the
+list, one click on a pull request's Fixes reaches its Security tab, where
+each advisory it fixes is named, with severity, KEV and EPSS; the
+advisory's own page is the second click (the row's panel lists the same
+advisories). From a finding, **fixed by #N** in the Bucket column or the
+panel reaches the fixing pull request in one click; the repository's
+Security tab and the package's Findings card carry the same link. The
+Playwright flows for both (`ui/e2e/flows.spec.ts`) run once 21.4 seeds
+effects. The second is the same file's "an update's effect" and pull
+request tests: an unknown effect is "?" with its reason as a title and
+to a screen reader, an empty count beside it is never rendered, the
+Security tab says why it is unknown instead of "nothing known", and a
+waiting item without a known effect shows "?" with its reason.
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 

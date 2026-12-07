@@ -1,0 +1,70 @@
+{
+  "Format": "github-dependabot",
+  "SubjectRepoID": 702,
+  "SubjectRepo": "acme/api",
+  "SubjectURL": "",
+  "Generator": "github-dependabot",
+  "GeneratorVersion": "",
+  "GeneratedAt": "0001-01-01T00:00:00Z",
+  "Components": [],
+  "Findings": [
+    {
+      "fingerprint": "9e9ffb5ad64bc310174f16e31edd726aa4cc09577a3d9951f6ae04a5bd7b9043",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2021-23337",
+      "purl": "pkg:npm/lodash",
+      "purl_base": "pkg:npm/lodash",
+      "fixed_versions": [
+        "4.17.21"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {
+        "file": "package-lock.json"
+      },
+      "title": "Command Injection in lodash"
+    },
+    {
+      "fingerprint": "01425688b797677f18fa45a6cd0656cc6d112f73ca4386ac9c5249282041a2f2",
+      "kind": "vulnerability",
+      "advisory_id": "CVE-2018-6188",
+      "purl": "pkg:pypi/django",
+      "purl_base": "pkg:pypi/django",
+      "fix_state": "not-fixed",
+      "severity": "medium",
+      "location": {
+        "file": "requirements.txt"
+      },
+      "title": "Django \u003cscript\u003ealert(1)\u003c/script\u003e information leak"
+    }
+  ],
+  "Advisories": [
+    {
+      "id": "CVE-2021-23337",
+      "aliases": [
+        "GHSA-35jh-r3h4-6jhm"
+      ],
+      "summary": "Command Injection in lodash",
+      "severity": "high",
+      "cvss": 7.2,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "published_at": "2021-05-06T16:05:51Z",
+      "modified_at": "2024-01-05T10:00:00Z",
+      "urls": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-23337"
+      ],
+      "range_text": "\u003c 4.17.21"
+    },
+    {
+      "id": "CVE-2018-6188",
+      "aliases": [
+        "GHSA-rf4j-j272-fj86"
+      ],
+      "summary": "Django \u003cscript\u003ealert(1)\u003c/script\u003e information leak",
+      "severity": "medium",
+      "range_text": "\u003e= 2.0.0, \u003c 2.0.2"
+    }
+  ],
+  "SBOMFormat": "",
+  "Full": true
+}

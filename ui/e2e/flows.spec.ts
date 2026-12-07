@@ -40,6 +40,60 @@ test.describe("operator", () => {
     await expect(page.getByRole("status").filter({ hasText: /Recheck requested|Already requested/ })).toBeVisible();
     await expect(page.getByText("action.recheck").first()).toBeVisible({ timeout: 30_000 });
   });
+
+  // DESIGN-0013 § Testing Strategy: an operator's rescan reaches the API.
+  test("rescan is accepted", async ({ page }) => {
+    test.skip(!stack.scans, "the stack runs no scanners (BOOP_E2E_SCANS=1)");
+    await page.goto(`/repositories/${stack.repoId}`);
+    const accepted = page.waitForResponse((r) => r.url().endsWith(`/api/v1/repositories/${stack.repoId}/rescan`) && r.request().method() === "POST");
+    await page.getByRole("button", { name: "Rescan" }).click();
+    expect((await accepted).status()).toBe(202);
+    await expect(page.getByRole("status").filter({ hasText: /Rescan requested|Already requested/ })).toBeVisible();
+  });
+
+  test("the pull requests panel's Open link reaches the pull request page", async ({ page }) => {
+    test.skip(!stack.pull, "no seeded pull request (BOOP_E2E_PULL)");
+    const [repo, number] = stack.pull.split("/");
+    await page.goto(`/pulls?open=${repo}-${number}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Open", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/pulls/${repo}/${number}$`));
+    await expectHeading(page, new RegExp(`#${number}`));
+    await expectNoAxeViolations(page);
+  });
+
+  // DESIGN-0013 § Testing Strategy, IMPL-0007 Phase 19's criteria: one
+  // click from the list reaches what a pull request fixes, one more its
+  // advisory; one click from a finding reaches its fixing pull request.
+  test("from the pull requests list to the advisory a pull request fixes", async ({ page }) => {
+    test.skip(!stack.effects, "the seeded store has no effects (BOOP_E2E_EFFECTS=1)");
+    await page.goto("/pulls?fixes_severity=unknown");
+    await page.getByRole("link", { name: /open its security tab/ }).first().click();
+    await expect(page).toHaveURL(/\/pulls\/\d+\/\d+\?tab=security/);
+    await expectNoAxeViolations(page);
+    await page.getByRole("table", { name: "Fixes: advisories" }).getByRole("link").first().click();
+    await expect(page).toHaveURL(/\/advisories\//);
+  });
+
+  test("from a finding to its fixing pull request", async ({ page }) => {
+    test.skip(!stack.effects, "the seeded store has no effects (BOOP_E2E_EFFECTS=1)");
+    await page.goto("/findings?bucket=fixed-by-open-pr");
+    await page.getByRole("link", { name: /^fixed by #\d+$/ }).first().click();
+    await expect(page).toHaveURL(/\/pulls\/\d+\/\d+\?tab=security/);
+    await expectNoAxeViolations(page);
+  });
+
+  test("a repository's Security tab passes axe", async ({ page }) => {
+    test.skip(!stack.effects, "the seeded store has no effects (BOOP_E2E_EFFECTS=1)");
+    await page.goto(`/repositories/${stack.repoId}?tab=security`);
+    await expect(page.getByRole("list", { name: "Open findings by bucket" })).toBeVisible();
+    await expectNoAxeViolations(page);
+  });
+
+  test("findings: the list, or the empty state that names the setting", async ({ page }) => {
+    await page.goto("/findings");
+    await expectHeading(page, "Findings");
+    await expect(page.getByRole("table").or(page.getByText("Findings are off")).first()).toBeVisible();
+  });
 });
 
 test.describe("viewer", () => {
@@ -49,6 +103,13 @@ test.describe("viewer", () => {
     await page.goto(`/repositories/${stack.repoId}`);
     await expectHeading(page, /\//);
     await expect(page.getByRole("button", { name: "Recheck" })).toHaveCount(0);
+  });
+
+  test("a repository has no rescan button", async ({ page }) => {
+    await page.goto(`/repositories/${stack.repoId}`);
+    await expectHeading(page, /\//);
+    await expect(page.getByText("Live phase")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Rescan" })).toHaveCount(0);
   });
 
   test("a repository under an invisible owner is 404", async ({ page }) => {

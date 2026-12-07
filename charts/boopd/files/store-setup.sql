@@ -20,6 +20,9 @@
 \getenv worker_timeout SETUP_WORKER_STATEMENT_TIMEOUT
 \getenv ingest_timeout SETUP_INGEST_STATEMENT_TIMEOUT
 \getenv ro_timeout SETUP_RO_STATEMENT_TIMEOUT
+\getenv security SETUP_SECURITY
+\getenv scan_password SETUP_SCAN_PASSWORD
+\getenv import_password SETUP_IMPORT_PASSWORD
 
 -- GRANT ... WITH SET is PostgreSQL 16 syntax, and the ownership step
 -- below relies on that release's CREATEROLE rules. Say so before
@@ -69,6 +72,32 @@ ALTER ROLE boopd_owner PASSWORD :'owner_password';
 ALTER ROLE boopd_worker PASSWORD :'worker_password';
 ALTER ROLE boopd_ingest PASSWORD :'ingest_password';
 ALTER ROLE boopd_ro PASSWORD :'ro_password';
+
+-- boopd-scan's roles, with security on (IMPL-0007 9.10): the same
+-- checks and passwords. Their grants come from the migrations, which
+-- apply them whenever the roles exist (grant_scan_roles).
+SELECT :'security' <> '' AS has_security
+\gset
+
+\if :has_security
+DO $$
+DECLARE
+    r text;
+BEGIN
+    FOREACH r IN ARRAY ARRAY['boopd_scan', 'boopd_import'] LOOP
+        IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = r) THEN
+            EXECUTE format('CREATE ROLE %I LOGIN', r);
+        END IF;
+        IF (SELECT rolsuper FROM pg_catalog.pg_roles WHERE rolname = r) THEN
+            RAISE EXCEPTION 'role % is a superuser; the store''s roles must not be', r;
+        END IF;
+        EXECUTE format('ALTER ROLE %I LOGIN NOCREATEROLE NOCREATEDB', r);
+    END LOOP;
+END;
+$$;
+ALTER ROLE boopd_scan PASSWORD :'scan_password';
+ALTER ROLE boopd_import PASSWORD :'import_password';
+\endif
 
 -- Role settings. Migration 0003 tries the first two as boopd_owner and
 -- only warns without CREATEROLE; set here they hold whatever the client

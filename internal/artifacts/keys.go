@@ -27,7 +27,22 @@ const (
 	PrefixSBOM   = "sbom/"
 	PrefixScan   = "scan/"
 	PrefixImport = "import/"
+	// PrefixPurls is the effect pass's purl files, under scan/ so they
+	// are kept as long as raw scanner output.
+	PrefixPurls = PrefixScan + "purls/"
+	// PrefixImageSBOM is the image SBOMs (DESIGN-0012), under sbom/ so
+	// SBOM retention covers them.
+	PrefixImageSBOM = PrefixSBOM + "image/"
 )
+
+// ImageSBOMKey is sbom/image/<digest>/<source>.<format>.json, the
+// digest's colon written as an underscore.
+func ImageSBOMKey(digest, source, format string) string {
+	return fmt.Sprintf("%s%s/%s.%s.json", PrefixImageSBOM, ImageSegment(digest), seg(source), seg(format))
+}
+
+// ImageSegment is a digest as one key segment: sha256:ab is sha256_ab.
+func ImageSegment(digest string) string { return seg(strings.ReplaceAll(digest, ":", "_")) }
 
 // SBOMKey is sbom/<repo_id>/<commit_sha>/<source>.<format>.json.
 func SBOMKey(repoID int64, commitSHA, source, format string) string {
@@ -45,6 +60,12 @@ func ScanKey(repoID int64, commitSHA, source string) string {
 // scan/, so it is kept as long as raw scanner output.
 func FindingsKey(repoID int64, scanID, source string) string {
 	return fmt.Sprintf("%s%d/%s/%s.findings.json", PrefixScan, repoID, seg(scanID), seg(source))
+}
+
+// PurlsKey is scan/purls/<pass>/<n>.purls: batch n of an effect pass's
+// purls, one per line (DESIGN-0009 § Computing V).
+func PurlsKey(pass string, n int) string {
+	return fmt.Sprintf("%s%s/%d.purls", PrefixPurls, seg(pass), n)
 }
 
 // ImportKey is import/<source>/<yyyy>/<mm>/<dd>/<id>.json, dated in UTC.

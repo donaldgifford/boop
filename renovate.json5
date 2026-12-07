@@ -30,5 +30,14 @@
       groupName: null,
       automerge: false,
     },
+    {
+      // Trivy's pins move together: boop-trivy's base image and the
+      // fixture recorder's. A bump changes the output the parser goldens
+      // pin, so it is re-recorded by hand, never automerged (IMPL-0007
+      // 8.1, 8.5).
+      matchPackageNames: ["ghcr.io/aquasecurity/trivy"],
+      groupName: "trivy",
+      automerge: false,
+    },
   ],
 }

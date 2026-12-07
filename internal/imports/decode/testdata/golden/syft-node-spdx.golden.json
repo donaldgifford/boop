@@ -1,0 +1,33 @@
+{
+  "Format": "spdx",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "",
+  "SubjectURL": "",
+  "Generator": "syft",
+  "GeneratorVersion": "1.57.2",
+  "GeneratedAt": "2026-12-05T21:48:28Z",
+  "Components": [
+    {
+      "purl": "pkg:npm/boop-fixture@1.0.0",
+      "purl_base": "pkg:npm/boop-fixture",
+      "version": "1.0.0",
+      "scope": "unknown"
+    },
+    {
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "scope": "unknown"
+    },
+    {
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "scope": "unknown"
+    }
+  ],
+  "Findings": [],
+  "Advisories": [],
+  "SBOMFormat": "spdx-json",
+  "Full": false
+}

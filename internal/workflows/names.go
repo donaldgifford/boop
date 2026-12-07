@@ -35,6 +35,31 @@ limitations under the License.
 // IMPL-0005 Phase 5). A recording discovery pass also records each
 // listed installation (installation.added or .suspended), so the store
 // knows the owners without webhooks. The store is never imported here.
+// On boopd-scan's queue the same DiscoveryWorkflow runs scan passes
+// that signal ScanWorkflow (scan.go), one per repository, which keeps
+// each scan installation that reaches it. It scans on the cadence at
+// low priority, after settle for a push (no sooner than min_interval
+// after the last scan) and at once for an operator's rescan; each scan
+// takes the planned installation's budget lease and a capacity/scans
+// lease (a CapacityWorkflow of kind LeaseScans), runs RunScan and
+// RecordScan, and backs off on failure (IMPL-0007 Phase 6). A scan that
+// stored an SBOM then matches it at once (MatchSBOMs). MatchWorkflow
+// (match.go), on a match/<runner> Schedule, checks the runner's
+// vulnerability database (CheckVulnDB) and matches every SBOM not yet
+// matched at its version; a stale database records findings but
+// resolves none (IMPL-0007 Phase 7). ImportWorkflow (import.go), on an
+// import/<source> Schedule, pulls a pull source (PullSource) and then
+// checks the source for stale findings (CheckSourceStale), the check
+// running even when the pull failed (IMPL-0007 Phase 10); for a push
+// source it first applies documents a lost signal left received
+// (ApplyPendingImports). ImportPushWorkflow (import_push.go), one per
+// push source, applies each document the push API records, in order,
+// on the signal the API sends (ApplyImport; IMPL-0007 Phase 11).
+// EffectWorkflow (effect.go), one execution signal-started by a run that
+// changed proposed updates, a findings set and a new database, collects
+// the purls not matched at the database (CollectPurls), matches them in
+// a match Job (MatchPurls) and records each repository's update effects
+// and finding buckets (RecordEffects; IMPL-0007 Phase 12).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -54,6 +79,24 @@ const (
 	// StoreMaintenanceWorkflowName applies the store's retention daily
 	// (DESIGN-0004 § Retention).
 	StoreMaintenanceWorkflowName = "StoreMaintenanceWorkflow"
+	// ScanWorkflowName is the per-repository scan entity on boopd-scan's
+	// queue (DESIGN-0007 § Components).
+	ScanWorkflowName = "ScanWorkflow"
+	// MatchWorkflowName re-matches stored SBOMs when the vulnerability
+	// database changed, on boopd-scan's queue (DESIGN-0007 § Matching).
+	MatchWorkflowName = "MatchWorkflow"
+	// ImportWorkflowName pulls a source and checks it for stale
+	// findings, on boopd-scan's queue (DESIGN-0008 § The three ways in).
+	ImportWorkflowName = "ImportWorkflow"
+	// ImportPushWorkflowName applies a push source's documents, one at a
+	// time, as the push API signals them (IMPL-0007 Phase 11).
+	ImportPushWorkflowName = "ImportPushWorkflow"
+	// EffectWorkflowName computes update effects and buckets, on
+	// boopd-scan's queue (DESIGN-0009 § Computing V).
+	EffectWorkflowName = "EffectWorkflow"
+	// ImageScanWorkflowName scans one platform image, on boopd-scan's
+	// queue (DESIGN-0012 § The image Job).
+	ImageScanWorkflowName = "ImageScanWorkflow"
 )
 
 // Activity names (DESIGN-0001 § Topology and packages). The activities
@@ -83,6 +126,56 @@ const (
 	RecordEventsActivity = "RecordEvents"
 )
 
+// Scan activity names, registered by boopd-scan only (IMPL-0007 Phases
+// 6 and 7).
+const (
+	// PlanScanActivity decides whether and how a ScanWorkflow scans: the
+	// installation with the most budget left, the runners, the cadence.
+	PlanScanActivity = "PlanScan"
+	// RunScanActivity runs one scan Job: a contents:read token for one
+	// repository, the tarball, the tree runners, the upload.
+	RunScanActivity = "RunScan"
+	// RecordScanActivity records a scan's outcome, SBOM and findings.
+	RecordScanActivity = "RecordScan"
+	// CheckVulnDBActivity updates the vulnerability database volume and
+	// reports its build.
+	CheckVulnDBActivity = "CheckVulnDB"
+	// MatchSBOMsActivity runs a match Job over a batch of stored SBOMs.
+	MatchSBOMsActivity = "MatchSBOMs"
+	// PullSourceActivity pulls a pull source's documents newer than its
+	// cursor and imports each (IMPL-0007 10.8).
+	PullSourceActivity = "PullSource"
+	// CheckSourceStaleActivity labels a source's findings stale, then
+	// resolves them, after stale_after unseen (IMPL-0007 10.10).
+	CheckSourceStaleActivity = "CheckSourceStale"
+	// ApplyImportActivity decodes and applies one pushed document the
+	// push API recorded as received (IMPL-0007 11.1).
+	ApplyImportActivity = "ApplyImport"
+	// ApplyPendingImportsActivity applies a push source's documents
+	// still only received after a while: a signal the push API could
+	// not send.
+	ApplyPendingImportsActivity = "ApplyPendingImports"
+	// CollectPurlsActivity writes the purls of proposed updates not yet
+	// matched at the database to objects (IMPL-0007 12.4).
+	CollectPurlsActivity = "CollectPurls"
+	// MatchPurlsActivity matches purl objects in a match Job and caches
+	// each purl's advisories.
+	MatchPurlsActivity = "MatchPurls"
+	// RecordEffectsActivity recomputes repositories' effects and buckets
+	// and records the ones that changed.
+	RecordEffectsActivity = "RecordEffects"
+	// ResolveImagesActivity resolves the image updates' references to
+	// platform digests and says which images to scan (DESIGN-0012).
+	ResolveImagesActivity = "ResolveImages"
+	// RunImageScanActivity runs one image Job.
+	RunImageScanActivity = "RunImageScan"
+	// RecordImageActivity records an image Job's outcome and SBOM.
+	RecordImageActivity = "RecordImage"
+	// MatchImagesActivity matches image SBOMs at the database in a match
+	// Job.
+	MatchImagesActivity = "MatchImages"
+)
+
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,
 // DESIGN-0003 § RepoWorkflow: event and changed).
 const (
@@ -93,6 +186,15 @@ const (
 	// ChangedSignal asks the workflow to CheckRepo, then refresh or
 	// offboard (Changed).
 	ChangedSignal = "changed"
+	// RescanSignal asks a ScanWorkflow for a scan now, from the API's
+	// rescan with its actor (IMPL-0007 6.9).
+	RescanSignal = "rescan"
+	// ImportReceivedSignal hands ImportPushWorkflow the ID of a document
+	// the push API recorded (IMPL-0007 11.1).
+	ImportReceivedSignal = "import-received"
+	// EffectsSignal hands EffectWorkflow an EffectRequest (IMPL-0007
+	// 12.5).
+	EffectsSignal = "effects"
 )
 
 // InstallationWorkflow's handlers: acquire is an Update, so the caller
@@ -123,14 +225,41 @@ func RepoWorkflowID(repoID int64) string {
 	return "repo/" + Platform + "/" + strconv.FormatInt(repoID, 10)
 }
 
+// ScanWorkflowID is scan/github/<repository id>: one ScanWorkflow per
+// repository, whichever scan Apps reach it (DESIGN-0007).
+func ScanWorkflowID(repoID int64) string {
+	return "scan/" + Platform + "/" + strconv.FormatInt(repoID, 10)
+}
+
 // InstallationWorkflowID is installation/github/<installation id>, the
 // installation's rate budget.
 func InstallationWorkflowID(installationID int64) string {
 	return "installation/" + Platform + "/" + strconv.FormatInt(installationID, 10)
 }
 
-// CapacityWorkflowID is capacity/runs: the one cluster-wide run cap.
-const CapacityWorkflowID = "capacity/runs"
+// CapacityWorkflowID is capacity/runs: the cluster-wide run cap.
+const CapacityWorkflowID = "capacity/" + LeaseRuns
+
+// ScanCapacityWorkflowID is capacity/scans: the cluster-wide scan cap
+// (scans.max_concurrent), a second CapacityWorkflow on boopd-scan's
+// queue (IMPL-0007 5.7).
+const ScanCapacityWorkflowID = "capacity/" + LeaseScans
+
+// The lease kinds a CapacityWorkflow caps.
+const (
+	// LeaseRuns are Renovate runs, capped by runs.max_concurrent.
+	LeaseRuns = "runs"
+	// LeaseScans are scan and image Jobs, capped by scans.max_concurrent.
+	LeaseScans = "scans"
+)
+
+// CapacityID is the CapacityWorkflow ID of a lease kind; "" is runs.
+func CapacityID(kind string) string {
+	if kind == "" {
+		kind = LeaseRuns
+	}
+	return "capacity/" + kind
+}
 
 // DiscoveryScheduleID is discovery/<app name>: one Temporal Schedule per
 // configured GitHub App (DESIGN-0001 § DiscoveryWorkflow).
@@ -163,7 +292,30 @@ var MaintenanceRules = []string{"partitions", "delivery-payloads", "offboarded",
 // FindingsMaintenanceRules are the findings retention rules, which
 // StoreMaintenanceWorkflow runs on ScanTaskQueue after MaintenanceRules
 // when its input names that queue. The store's catalogue is the same.
-var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects"}
+var FindingsMaintenanceRules = []string{"findings-resolved", "scans", "sbom-objects", "scan-objects", "effects"}
+
+// MatchScheduleID is match: the hourly Schedule that starts
+// MatchWorkflow on boopd-scan's queue (IMPL-0007 7.4).
+const MatchScheduleID = "match"
+
+// MatchRunnerScheduleID is match/<runner>: a match runner's Schedule.
+func MatchRunnerScheduleID(runner string) string { return MatchScheduleID + "/" + runner }
+
+// ImportScheduleID is import/<source>: a source's Schedule, which
+// starts ImportWorkflow on boopd-scan's queue.
+func ImportScheduleID(source string) string { return "import/" + source }
+
+// ImportPushWorkflowID is import/<source>/push: the push source's
+// ImportPushWorkflow, which the push API signal-starts.
+func ImportPushWorkflowID(source string) string { return "import/" + source + "/push" }
+
+// EffectWorkflowID is effects: the one EffectWorkflow, which every
+// request signal-starts.
+const EffectWorkflowID = "effects"
+
+// ImageScanWorkflowID is image/<digest>: one platform image's scan, so
+// two passes that ask for it at once share one Job.
+func ImageScanWorkflowID(digest string) string { return "image/" + digest }
 
 // ScanTaskQueue is boopd-scan's task queue (ADR-0010).
 const ScanTaskQueue = "boopd-scan"

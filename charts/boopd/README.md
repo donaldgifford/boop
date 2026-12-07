@@ -191,6 +191,29 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | image.repository | string | `"ghcr.io/donaldgifford/boopd"` | Container image repository |
 | image.tag | string | `""` | Overrides the image tag, used verbatim (default: appVersion without a leading v) |
 | imagePullSecrets | list | `[]` | Image pull secrets |
+| importApi.enabled | bool | `false` | Render the push API's Deployment, ServiceAccount, Service and PDB. |
+| importApi.httpRoute.annotations | object | `{}` | HTTPRoute annotations. |
+| importApi.httpRoute.enabled | bool | `false` | Render a Gateway API HTTPRoute for /api/v1/imports. |
+| importApi.httpRoute.hostnames | list | `[]` | HTTPRoute hostnames. |
+| importApi.httpRoute.parentRefs | list | `[]` | Gateways to attach to. |
+| importApi.ingress.annotations | object | `{}` | Ingress annotations. |
+| importApi.ingress.className | string | `""` | Ingress class. |
+| importApi.ingress.enabled | bool | `false` | Render an Ingress for the push API (pipelines outside the cluster). |
+| importApi.ingress.hosts | list | `[]` | Hosts: `[{host: boop-imports.example.com}]`; each routes /api/v1/imports only. |
+| importApi.ingress.tls | list | `[]` | Ingress TLS entries. |
+| importApi.networkPolicy.from | list | `[]` | Peers allowed to the listen port (an ingress controller). |
+| importApi.networkPolicy.https | list | TCP 443 to anywhere | Egress rules reaching the writers' issuers (discovery and JWKS) and the object store. |
+| importApi.networkPolicy.metricsFrom | list | `[]` | Peers allowed to the metrics port: Prometheus. |
+| importApi.networkPolicy.temporal | list | TCP 7233 to anywhere | Egress rules reaching Temporal. |
+| importApi.pdb.enabled | bool | `true` | Render a PodDisruptionBudget for the push API pods. |
+| importApi.pdb.maxUnavailable | int | `1` | PDB maxUnavailable. |
+| importApi.replicaCount | int | `2` | Push API replicas; stateless. |
+| importApi.resources | object | `{}` | Push API container resources. |
+| importApi.service.port | int | `8080` | Push API Service port, to the listen port. |
+| importApi.service.type | string | `"ClusterIP"` | Push API Service type. |
+| importApi.temporalOidc.clientId | string | `""` | OIDC client ID for the push API. |
+| importApi.temporalOidc.existingSecret | string | `""` | Secret with key `client-secret` for the push API's OIDC client. |
+| importApi.terminationGracePeriodSeconds | int | `45` | Above the push API's 30s drain of pushes in flight. |
 | ingest.enabled | bool | `false` | Render the ingest Deployment, ServiceAccount, Service and PDB. |
 | ingest.httpRoute.annotations | object | `{}` | HTTPRoute annotations. |
 | ingest.httpRoute.enabled | bool | `false` | Render a Gateway API HTTPRoute routing only `boopd.ingest.path`. |
@@ -226,8 +249,8 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. fsGroup makes the 0440 credential files readable by the nonroot worker. |
-| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable`, `containerRestarting`, `runResourceExhausted`, `runOOMKilled`, `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`, `runsNeedSandbox` and `sandboxEgressDenied`, each accepting `enabled`, `for`, `severity`, and `threshold`. |
-| prometheusRule.enabled | bool | `false` | Create the PrometheusRule: the generic DeploymentReplicasUnavailable and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space, out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult, BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled: BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied from Hubble's hubble_drop_total (needs the drop metric with labelsContext=source_namespace). |
+| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable`, `containerRestarting`, `runResourceExhausted`, `runOOMKilled`, `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`, `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled, `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting `enabled`, `for`, `severity`, and `threshold`. |
+| prometheusRule.enabled | bool | `false` | Create the PrometheusRule: the generic DeploymentReplicasUnavailable and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space, out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult, BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled: BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied from Hubble's hubble_drop_total (needs the drop metric with labelsContext=source_namespace). With security.enabled: BoopdVulnDBStale. |
 | prometheusRule.labels | object | `{}` | Additional labels (e.g., to match Prometheus operator `ruleSelector`). |
 | rbac.create | bool | `true` | Create the worker's Role and RoleBinding in the runs namespace: jobs create/get/list/watch/patch/delete, pods get/list/watch, pods/log get, secrets create/get/delete (no list); with sandbox.enabled, events list, and with sandbox.checkRuntimeClass a ClusterRole with get on the sandbox's one RuntimeClass. |
 | readinessProbe.httpGet.path | string | `"/readyz"` |  |
@@ -266,6 +289,20 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | secrets.create | bool | `true` | Create the Secret resource (false = use existingSecret) |
 | secrets.existingSecret | string | `""` | Name of an existing Secret for envFrom (when create=false) |
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret (stringData) and injected via envFrom. Same collision guard as configMap.data. |
+| security.enabled | bool | `false` | Turn the security data and the scanners on. |
+| security.image.pullPolicy | string | `"IfNotPresent"` |  |
+| security.image.repository | string | `"ghcr.io/donaldgifford/boopd-scan"` | The boopd-scan image; its tag follows the chart's version. |
+| security.image.tag | string | `""` | Overrides the chart's appVersion. |
+| security.networkPolicy.enabled | bool | `true` | Render the scan Jobs' egress policies (DESIGN-0007 § Components): pods labelled boopd.dev/scan-egress=restricted (scan and match Jobs: GitHub and the object store) and =vulndb (the database Job: also the database host). Each denies ingress and allows DNS plus the rules below. |
+| security.networkPolicy.images | list | `[{"ports":[{"port":443,"protocol":"TCP"}],"to":[{"ipBlock":{"cidr":"0.0.0.0/0","except":["10.0.0.0/8","100.64.0.0/10","127.0.0.0/8","169.254.0.0/16","172.16.0.0/12","192.168.0.0/16"]}}]}]` | Egress rules for image Jobs (DESIGN-0012), rendered with boopd.security.images.enabled: registries over 443 at public addresses only. Add a rule for the object store, or for a registry mirror, at a private address. |
+| security.networkPolicy.restricted | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for scan and match Jobs. Narrow to GitHub's and the object store's addresses where the provider allows. |
+| security.networkPolicy.vulndb | list | `[{"ports":[{"port":443,"protocol":"TCP"}]}]` | Egress rules for the database Job. |
+| security.replicaCount | int | `2` | Scan worker replicas: a fixed small count, as the Renovate worker. |
+| security.resources | object | `{}` | Scan worker container resources. |
+| security.terminationGracePeriodSeconds | int | `3600` | Above the scan activity's StartToClose (58m), so a draining pod finishes its scan. |
+| security.trivyImage | string | `"ghcr.io/donaldgifford/boop-trivy"` | boop-trivy, the trivy runner's default image (tag: the chart's version) when boopd.runners.trivy.image is empty. |
+| security.vulnDB | object | `{"storageClassName":""}` | The vulnerability database volumes, one per match runner with a `db` block (`boopd-scan-<runner>-db`), sized by its `volumeSize`. |
+| security.vulnDB.storageClassName | string | `""` | StorageClass; empty uses the cluster default. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532}` | Container security context (65532 = distroless nonroot uid) |
 | service.httpPort | int | `80` | HTTP port |
 | service.metricsPort | int | `9090` | Metrics port |
@@ -273,12 +310,12 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | serviceAccount.annotations | object | `{}` | Annotations for the ServiceAccount |
 | serviceAccount.create | bool | `true` | Create a ServiceAccount |
 | serviceAccount.name | string | `""` | Override the ServiceAccount name |
-| serviceMonitor.enabled | bool | `false` | Create Prometheus ServiceMonitors: the worker's, and ingest's and the API's when those roles are enabled. The UI serves no metrics. |
+| serviceMonitor.enabled | bool | `false` | Create Prometheus ServiceMonitors: the worker's, and ingest's, the API's and the scan worker's when those roles are enabled. The UI serves no metrics. |
 | serviceMonitor.interval | string | `"30s"` | Scrape interval |
 | serviceMonitor.labels | object | `{}` | Additional labels for ServiceMonitor |
 | store.enabled | bool | `false` | Record events and projections from the worker and ingest; needed by the API. |
 | store.existingSecret | string | `""` | Secret with the four DSNs (keys below). Required with enabled. |
-| store.keys | object | owner-dsn, worker-dsn, ingest-dsn, ro-dsn | The Secret's key per Postgres role. |
+| store.keys | object | owner-dsn, worker-dsn, ingest-dsn, ro-dsn, scan-dsn, import-dsn | The Secret's key per Postgres role; `scan` and `import` are boopd-scan's, read only with security.enabled. |
 | store.migrate.activeDeadlineSeconds | int | `600` | Deadline of one migrate run, in seconds. |
 | store.migrate.backoffLimit | int | `2` | Retries of the migrate Job. |
 | store.migrate.hook | string | `"helm"` | `helm` (pre-install/pre-upgrade hooks), `argocd` (a PreSync hook) or `argocd-sync` (a Sync hook at `syncWave`, which lets the setup Job run first). Either way the migration finishes before the roles roll. |
@@ -302,6 +339,9 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | store.setup.networkPolicy.egress | list | `[]` | With `networkPolicies.enabled`, the egress rules (NetworkPolicyEgressRule list) of the setup pod, beside DNS. Empty allows TCP `store.setup.port` to anywhere. |
 | store.setup.port | int | `5432` | The instance's port. |
 | store.setup.resources | object | `{}` | Setup container resources. |
+| store.setup.roles.import.existingSecret | string | `""` | Secret with boopd_import's credentials. Required with security.enabled. |
+| store.setup.roles.import.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.import.usernameKey | string | `"username"` | Key of the username, which must be `boopd_import`. |
 | store.setup.roles.ingest.existingSecret | string | `""` | Secret with boopd_ingest's credentials. Required. |
 | store.setup.roles.ingest.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.ingest.usernameKey | string | `"username"` | Key of the username, which must be `boopd_ingest`. |
@@ -311,6 +351,9 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | store.setup.roles.ro.existingSecret | string | `""` | Secret with boopd_ro's credentials. Required. |
 | store.setup.roles.ro.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.ro.usernameKey | string | `"username"` | Key of the username, which must be `boopd_ro`. |
+| store.setup.roles.scan.existingSecret | string | `""` | Secret with boopd_scan's credentials. Required with security.enabled. |
+| store.setup.roles.scan.passwordKey | string | `"password"` | Key of the password. |
+| store.setup.roles.scan.usernameKey | string | `"username"` | Key of the username, which must be `boopd_scan`. |
 | store.setup.roles.worker.existingSecret | string | `""` | Secret with boopd_worker's credentials. Required. |
 | store.setup.roles.worker.passwordKey | string | `"password"` | Key of the password. |
 | store.setup.roles.worker.usernameKey | string | `"username"` | Key of the username, which must be `boopd_worker`. |

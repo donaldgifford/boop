@@ -14,7 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Copied from repo-guardian internal/api/oidctest at a72faf9, unchanged.
+// Copied from repo-guardian internal/api/oidctest at a72faf9. Changes:
+// Token.Extra, for the push API's writer claims (IMPL-0007 11.2).
 
 // Package oidctest is a test OIDC issuer (IMPL-0005 9.4): discovery,
 // a JWKS, and a minter for every token shape the API must accept or
@@ -26,6 +27,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -115,6 +117,9 @@ type Token struct {
 	Rogue bool
 	// HMAC signs with HS256, an algorithm the API refuses.
 	HMAC bool
+	// Extra are more claims, set over the others: a GitHub Actions
+	// token's repository_owner and repository for the push API.
+	Extra map[string]any
 }
 
 // Mint signs t.
@@ -150,6 +155,8 @@ func (i *Issuer) Mint(tb testing.TB, t *Token) string {
 	if t.IDToken {
 		claims["nonce"], claims["at_hash"], claims["typ"] = "n-0S6_WzA2Mj", "77QmUPtjPfzWtF2AnpK9RQ", "ID"
 	}
+
+	maps.Copy(claims, t.Extra)
 
 	key := jose.SigningKey{Algorithm: jose.RS256, Key: i.key}
 

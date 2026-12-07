@@ -1,0 +1,80 @@
+{
+  "repository": {"id": 702, "full_name": "acme/api"},
+  "complete": true,
+  "alerts": [
+    {
+      "number": 2,
+      "state": "open",
+      "html_url": "https://github.com/acme/api/security/dependabot/2",
+      "dependency": {
+        "package": {"ecosystem": "npm", "name": "lodash"},
+        "manifest_path": "package-lock.json",
+        "scope": "runtime"
+      },
+      "security_advisory": {
+        "ghsa_id": "GHSA-35jh-r3h4-6jhm",
+        "cve_id": "CVE-2021-23337",
+        "summary": "Command Injection in lodash",
+        "description": "lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template function.",
+        "severity": "high",
+        "identifiers": [
+          {"value": "GHSA-35jh-r3h4-6jhm", "type": "GHSA"},
+          {"value": "CVE-2021-23337", "type": "CVE"}
+        ],
+        "references": [
+          {"url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337"},
+          {"url": "javascript:alert(1)"}
+        ],
+        "cvss": {"vector_string": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H", "score": 7.2},
+        "epss": [{"percentage": 0.0123, "percentile": "0.85"}],
+        "published_at": "2021-05-06T16:05:51Z",
+        "updated_at": "2024-01-05T10:00:00Z",
+        "withdrawn_at": null
+      },
+      "security_vulnerability": {
+        "package": {"ecosystem": "npm", "name": "lodash"},
+        "severity": "high",
+        "vulnerable_version_range": "< 4.17.21",
+        "first_patched_version": {"identifier": "4.17.21"}
+      },
+      "created_at": "2026-11-01T10:00:00Z"
+    },
+    {
+      "number": 3,
+      "state": "open",
+      "dependency": {
+        "package": {"ecosystem": "pip", "name": "Django"},
+        "manifest_path": "requirements.txt"
+      },
+      "security_advisory": {
+        "ghsa_id": "GHSA-rf4j-j272-fj86",
+        "cve_id": "CVE-2018-6188",
+        "summary": "Django <script>alert(1)</script> information leak",
+        "severity": "medium",
+        "identifiers": [{"value": "GHSA-rf4j-j272-fj86", "type": "GHSA"}],
+        "references": [],
+        "withdrawn_at": null
+      },
+      "security_vulnerability": {
+        "package": {"ecosystem": "pip", "name": "Django"},
+        "severity": "medium",
+        "vulnerable_version_range": ">= 2.0.0, < 2.0.2",
+        "first_patched_version": null
+      }
+    },
+    {
+      "number": 1,
+      "state": "fixed",
+      "dependency": {"package": {"ecosystem": "npm", "name": "minimist"}, "manifest_path": "package-lock.json"},
+      "security_advisory": {"ghsa_id": "GHSA-xvch-5gv4-984h", "cve_id": "CVE-2021-44906", "severity": "critical"},
+      "security_vulnerability": {"package": {"ecosystem": "npm", "name": "minimist"}, "severity": "critical"}
+    },
+    {
+      "number": 4,
+      "state": "open",
+      "dependency": {"package": {"ecosystem": "npm", "name": "left-pad"}, "manifest_path": "package-lock.json"},
+      "security_advisory": {"ghsa_id": "GHSA-aaaa-bbbb-cccc", "severity": "low", "withdrawn_at": "2025-01-01T00:00:00Z"},
+      "security_vulnerability": {"package": {"ecosystem": "npm", "name": "left-pad"}, "severity": "low"}
+    }
+  ]
+}

@@ -37,6 +37,28 @@ var all = []registration{
 	{StoreMaintenanceWorkflow, StoreMaintenanceWorkflowName},
 }
 
+// scan is every workflow boopd-scan's worker runs, on ScanTaskQueue
+// (DESIGN-0007 § Workflow types): discovery and the budget and
+// capacity entities for the scan Apps.
+var scan = []registration{
+	{InstallationWorkflow, InstallationWorkflowName},
+	{DiscoveryWorkflow, DiscoveryWorkflowName},
+	{CapacityWorkflow, CapacityWorkflowName},
+	{ScanWorkflow, ScanWorkflowName},
+	{MatchWorkflow, MatchWorkflowName},
+	{ImportWorkflow, ImportWorkflowName},
+	{ImportPushWorkflow, ImportPushWorkflowName},
+	{EffectWorkflow, EffectWorkflowName},
+	{ImageScanWorkflow, ImageScanWorkflowName},
+}
+
+// RegisterScan registers boopd-scan's workflows.
+func RegisterScan(r worker.WorkflowRegistry) {
+	for _, reg := range scan {
+		r.RegisterWorkflowWithOptions(reg.fn, workflow.RegisterOptions{Name: reg.name})
+	}
+}
+
 // Register registers the worker's workflows.
 func Register(r worker.WorkflowRegistry) {
 	for _, reg := range all {

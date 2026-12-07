@@ -70,7 +70,7 @@ func (s *server) ListFindings(ctx context.Context, req gen.ListFindingsRequestOb
 
 	q := &db.ListFindingsParams{
 		RepoID: p.Repo, Kind: nonEmpty(p.Kind), State: nonEmpty(p.State), Source: nonEmpty(p.Source),
-		Advisory: nonEmpty(p.Advisory), Kev: p.Kev, FixState: nonEmpty(p.FixState),
+		Advisory: nonEmpty(p.Advisory), Kev: p.Kev, FixState: nonEmpty(p.FixState), Bucket: nonEmpty(p.Bucket),
 		Unattached: p.Unattached != nil && *p.Unattached, Lim: limit + 1,
 	}
 	if p.Severity != nil && *p.Severity != "" {
@@ -320,4 +320,40 @@ func sbomFilename(slug, source, format string) string {
 // configuration at start.
 func (s *server) GetCapabilities(context.Context, gen.GetCapabilitiesRequestObject) (gen.GetCapabilitiesResponseObject, error) {
 	return gen.GetCapabilities200JSONResponse(s.opts.Capabilities), nil
+}
+
+// ListScanners lists the configured scan runners with their last
+// successful run and, for a match runner, its database's version and
+// age (DESIGN-0007 § API). The database version is its build time.
+func (s *server) ListScanners(ctx context.Context, _ gen.ListScannersRequestObject) (gen.ListScannersResponseObject, error) {
+	items := make([]gen.Scanner, 0, len(s.opts.Scanners))
+	if len(s.opts.Scanners) == 0 {
+		return gen.ListScanners200JSONResponse{Items: items}, nil
+	}
+	rows, err := s.opts.Reader.ScannerRuns(ctx)
+	if err != nil {
+		return nil, err
+	}
+	runs := make(map[string]*db.ScannerRunsRow, len(rows))
+	for i := range rows {
+		runs[rows[i].Source] = &rows[i]
+	}
+	now := s.opts.Now()
+	for _, sc := range s.opts.Scanners {
+		item := gen.Scanner{Name: sc.Name, Image: sc.Image, Phase: sc.Phase}
+		if r := runs[sc.Name]; r != nil {
+			item.LastSuccessAt = &r.LastSuccess
+			if r.DbVersion != "" {
+				item.DbVersion = &r.DbVersion
+				if built, err := time.Parse(time.RFC3339, r.DbVersion); err == nil {
+					age := max(now.Sub(built), 0)
+					secs := int64(age / time.Second)
+					stale := sc.MaxAge > 0 && age > sc.MaxAge
+					item.DbAgeSeconds, item.DbStale = &secs, &stale
+				}
+			}
+		}
+		items = append(items, item)
+	}
+	return gen.ListScanners200JSONResponse{Items: items}, nil
 }

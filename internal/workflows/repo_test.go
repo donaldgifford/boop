@@ -78,8 +78,10 @@ type rwProbe struct {
 
 	settle, minInterval time.Duration // PlanRun's ingest timings
 	checkInputs         []CheckRepoInput
-	sandboxed           bool     // PlanRun answers the sandboxed profile "python"
-	plan                *RunPlan // PlanRun answers this when set
+	sandboxed           bool          // PlanRun answers the sandboxed profile "python"
+	plan                *RunPlan      // PlanRun answers this when set
+	rules               []PackageRule // PlanRun answers these to an Annotate plan
+	annotates           []bool        // each PlanRun's Annotate
 
 	recordedRuns []RecordRunInput
 	recorded     []RecordedEvent
@@ -98,6 +100,10 @@ func newRW(t *testing.T, script ...runReply) *rwProbe {
 		defer p.mu.Unlock()
 		p.plans++
 		p.managers = append(p.managers, slices.Clone(in.Managers))
+		p.annotates = append(p.annotates, in.Annotate)
+		if in.Annotate && p.rules != nil {
+			return &RunPlan{Profile: "default", Cadence: testCadence, PackageRules: slices.Clone(p.rules)}, nil
+		}
 		if p.plan != nil {
 			plan := *p.plan
 			return &plan, nil
@@ -728,6 +734,43 @@ func TestRepoWorkflow_FloorEvidenceToRun(t *testing.T) {
 			in := p.runs[0]
 			if in.WouldSandbox != tt.would || !slices.Equal(in.FloorManagers, []string{"bundler"}) {
 				t.Errorf("run input would_sandbox=%v floor=%v; want %v [bundler]", in.WouldSandbox, in.FloorManagers, tt.would)
+			}
+		})
+	}
+}
+
+// The plan before each run asks for the generated package rules and the
+// run gets them; the first plan, for the cadence, does not ask
+// (IMPL-0007 13.2). Before the annotate-rules change no plan asks and no
+// run gets rules.
+func TestRepoWorkflow_PackageRulesToRun(t *testing.T) {
+	t.Parallel()
+	rules := []PackageRule{
+		{MatchPackageNames: []string{"lodash"}, MatchCurrentVersion: "4.17.15", MatchNewValue: "^4.17.21", AddLabels: []string{"security"}},
+	}
+	for name, v := range map[string]workflow.Version{"current": 1, "before the change": workflow.DefaultVersion} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newRW(t, succeeded())
+			p.rules = rules
+			p.env.OnGetVersion(annotateChange, workflow.DefaultVersion, 1).Return(v)
+			p.keepSeen(2 * testCadence)
+			if err := p.run(state(t0), testCadence/2); err != nil && !isCanceled(err) {
+				t.Fatalf("workflow: %v", err)
+			}
+			if len(p.runs) != 1 {
+				t.Fatalf("runs = %d, want 1", len(p.runs))
+			}
+			wantAsk := []bool{false, v == 1}
+			if !slices.Equal(p.annotates, wantAsk) {
+				t.Errorf("plans asked to annotate = %v, want %v", p.annotates, wantAsk)
+			}
+			got := p.runs[0].PackageRules
+			if v == 1 && (len(got) != 1 || got[0].MatchNewValue != "^4.17.21") {
+				t.Errorf("run rules = %+v, want the plan's", got)
+			}
+			if v != 1 && got != nil {
+				t.Errorf("run rules = %+v on the old version, want none", got)
 			}
 		})
 	}

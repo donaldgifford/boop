@@ -30,10 +30,15 @@ import (
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
-// CapacityConfig is runs.max_concurrent and the lease TTL, handed to the
+// CapacityConfig is a lease kind's cap and the lease TTL, handed to the
 // CapacityWorkflow the activity starts.
 type CapacityConfig struct {
-	// MaxConcurrentRuns is the cluster-wide cap; 0 disables it, and
+	// Kind is workflows.LeaseRuns (or "") for boopd's runs, or
+	// workflows.LeaseScans for boopd-scan's Jobs; each is its own
+	// CapacityWorkflow, capacity/<kind>.
+	Kind string
+	// MaxConcurrentRuns is the cluster-wide cap of the kind:
+	// runs.max_concurrent or scans.max_concurrent. 0 disables it, and
 	// AcquireCapacity then grants without a lease.
 	MaxConcurrentRuns int
 	LeaseTTL          time.Duration
@@ -57,7 +62,7 @@ func NewCapacity(c client.Client, taskQueue string, cfg CapacityConfig) *Capacit
 	return &Capacity{client: c, taskQueue: taskQueue, cfg: cfg}
 }
 
-// AcquireCapacity sends acquire to capacity/runs, starting the
+// AcquireCapacity sends acquire to capacity/<kind>, starting the
 // CapacityWorkflow if it is not running. Without a cap it grants at once
 // with no lease id, so the caller has nothing to report. The same
 // UpdateID returns the first attempt's answer.
@@ -76,12 +81,12 @@ func (c *Capacity) AcquireCapacity(ctx context.Context, in *workflows.AcquireInp
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("acquire on %s: %w", workflows.CapacityWorkflowID, err)
+		return nil, fmt.Errorf("acquire on %s: %w", c.id(), err)
 	}
 
 	var res workflows.AcquireResult
 	if err := handle.Get(ctx, &res); err != nil {
-		return nil, fmt.Errorf("acquire on %s: %w", workflows.CapacityWorkflowID, err)
+		return nil, fmt.Errorf("acquire on %s: %w", c.id(), err)
 	}
 
 	return &res, nil
@@ -94,10 +99,10 @@ func (c *Capacity) SetCap(ctx context.Context) error {
 	sig := &workflows.Capacity{MaxConcurrentRuns: c.cfg.MaxConcurrentRuns}
 
 	if c.cfg.MaxConcurrentRuns <= 0 {
-		err := c.client.SignalWorkflow(ctx, workflows.CapacityWorkflowID, "", workflows.CapacitySignal, sig)
+		err := c.client.SignalWorkflow(ctx, c.id(), "", workflows.CapacitySignal, sig)
 		var notFound *serviceerror.NotFound
 		if err != nil && !errors.As(err, &notFound) {
-			return fmt.Errorf("lift the cap on %s: %w", workflows.CapacityWorkflowID, err)
+			return fmt.Errorf("lift the cap on %s: %w", c.id(), err)
 		}
 
 		return nil
@@ -105,19 +110,22 @@ func (c *Capacity) SetCap(ctx context.Context) error {
 
 	// Signal-with-Start signals a running workflow by definition, so it
 	// takes no conflict policy.
-	opts := client.StartWorkflowOptions{ID: workflows.CapacityWorkflowID, TaskQueue: c.taskQueue}
-	_, err := c.client.SignalWithStartWorkflow(ctx, workflows.CapacityWorkflowID, workflows.CapacitySignal, sig,
+	opts := client.StartWorkflowOptions{ID: c.id(), TaskQueue: c.taskQueue}
+	_, err := c.client.SignalWithStartWorkflow(ctx, c.id(), workflows.CapacitySignal, sig,
 		opts, workflows.CapacityWorkflowName, c.input())
 	if err != nil {
-		return fmt.Errorf("set the cap on %s: %w", workflows.CapacityWorkflowID, err)
+		return fmt.Errorf("set the cap on %s: %w", c.id(), err)
 	}
 
 	return nil
 }
 
+// id is the kind's CapacityWorkflow ID.
+func (c *Capacity) id() string { return workflows.CapacityID(c.cfg.Kind) }
+
 func (c *Capacity) startOptions() client.StartWorkflowOptions {
 	return client.StartWorkflowOptions{
-		ID:                       workflows.CapacityWorkflowID,
+		ID:                       c.id(),
 		TaskQueue:                c.taskQueue,
 		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
 	}
@@ -126,6 +134,7 @@ func (c *Capacity) startOptions() client.StartWorkflowOptions {
 func (c *Capacity) input() *workflows.CapacityWorkflowInput {
 	return &workflows.CapacityWorkflowInput{
 		MaxConcurrentRuns: c.cfg.MaxConcurrentRuns,
+		Kind:              c.cfg.Kind,
 		LeaseTTL:          c.cfg.LeaseTTL,
 		MaxHandled:        c.cfg.MaxHandled,
 	}

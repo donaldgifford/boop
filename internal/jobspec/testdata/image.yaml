@@ -1,0 +1,190 @@
+metadata:
+  annotations:
+    boopd.dev/image-digest: sha256:4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6
+    boopd.dev/run-id: run-1
+    boopd.dev/workflow-id: image/sha256:4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6
+  labels:
+    app.kubernetes.io/component: image
+    app.kubernetes.io/managed-by: boopd
+    app.kubernetes.io/name: boopd
+    boopd.dev/scan-egress: images
+  name: image-4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a-1
+  namespace: boopd-scan
+spec:
+  activeDeadlineSeconds: 1800
+  backoffLimit: 0
+  suspend: true
+  template:
+    metadata:
+      annotations:
+        boopd.dev/image-digest: sha256:4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6
+        boopd.dev/run-id: run-1
+        boopd.dev/workflow-id: image/sha256:4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6
+      labels:
+        app.kubernetes.io/component: image
+        app.kubernetes.io/managed-by: boopd
+        app.kubernetes.io/name: boopd
+        boopd.dev/scan-egress: images
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - upload
+        - --dir
+        - /out
+        - --image
+        - sha256:4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6
+        - --runners
+        - syft
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              key: access_key_id
+              name: boopd-scan-upload
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              key: secret_access_key
+              name: boopd-scan-upload
+        - name: BOOPD_ARTIFACTS_BUCKET
+          value: boopd-artifacts
+        - name: BOOPD_ARTIFACTS_ENDPOINT
+          value: https://s3.example
+        - name: BOOPD_ARTIFACTS_PATH_STYLE
+          value: "true"
+        - name: BOOPD_ARTIFACTS_REGION
+          value: garage
+        - name: BOOPD_ARTIFACTS_REQUEST_CHECKSUM
+          value: when_required
+        - name: BOOPD_ARTIFACTS_RESPONSE_CHECKSUM
+          value: when_required
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: upload
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /out
+          name: out
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      initContainers:
+      - args:
+        - fetch-image
+        - --repository
+        - docker.io/library/debian
+        - --digest
+        - sha256:4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f6
+        - --dest
+        - /work/image
+        - --tools
+        - /tools
+        - --max-bytes
+        - "4294967296"
+        - --termination-log
+        - /dev/termination-log
+        - --mirror
+        - registry.example.com/dockerhub
+        - --credential-file
+        - /etc/boopd-scan/pull/credential
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: fetch
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: FallbackToLogsOnError
+        volumeMounts:
+        - mountPath: /work/image
+          name: image
+        - mountPath: /tools
+          name: tools
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /etc/boopd-scan/pull
+          name: pull
+          readOnly: true
+      - args:
+        - scan
+        - oci-dir:/work/image
+        - --quiet
+        - -o
+        - cyclonedx-json=/out/syft.json
+        command:
+        - /tools/boopd-scan
+        - exec
+        - --exit-file
+        - /out/syft.exit
+        - --
+        - /syft
+        env:
+        - name: HOME
+          value: /tmp
+        - name: TMPDIR
+          value: /tmp
+        - name: SYFT_CHECK_FOR_APP_UPDATE
+          value: "false"
+        image: ghcr.io/anchore/syft:v1.38.0@sha256:00
+        name: syft
+        resources:
+          limits:
+            ephemeral-storage: 16640Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /work/image
+          name: image
+          readOnly: true
+        - mountPath: /out
+          name: out
+        - mountPath: /tools
+          name: tools
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - emptyDir:
+          sizeLimit: 4352Mi
+        name: image
+      - emptyDir:
+          sizeLimit: 256Mi
+        name: out
+      - emptyDir:
+          sizeLimit: 256Mi
+        name: tools
+      - emptyDir:
+          sizeLimit: 16640Mi
+        name: tmp
+      - name: pull
+        secret:
+          defaultMode: 256
+          items:
+          - key: credential
+            path: credential
+          secretName: image-4e0ed1f4b0b5b2f8d0f6a1b2c3d4e5f60718293a-1
+  ttlSecondsAfterFinished: 3600
+status: {}

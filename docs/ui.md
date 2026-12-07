@@ -2,11 +2,14 @@
 
 `boopd-ui` is boop's management UI: the estate, Renovate's pull
 requests, what is waiting on a human, packages, repositories, runs and
-events, plus a public status page. It is a Bun process, a BFF
+events, plus a public status page. With security on, it also shows
+findings, advisories and scans. It is a Bun process, a BFF
 (backend-for-frontend) that signs users in, holds the session and
 proxies `/api` to [`boopd api`](api.md), and it serves the React SPA.
 
-- The design is [DESIGN-0004 § The UI](design/0004-boopd-api-and-management-ui-event-store-pr-inventory-and-estate.md).
+- The design is [DESIGN-0004 § The UI](design/0004-boopd-api-and-management-ui-event-store-pr-inventory-and-estate.md),
+  with the security pages in
+  [DESIGN-0013](design/0013-boop-ui-security-policy-and-assessment-views.md).
 - The code is in [`ui/`](../ui/README.md).
 
 <!--toc:start-->
@@ -17,6 +20,7 @@ proxies `/api` to [`boopd api`](api.md), and it serves the React SPA.
 - [4. Verify](#4-verify)
 - [Sessions and key rotation](#sessions-and-key-rotation)
 - [Pages](#pages)
+- [Security pages](#security-pages)
 - [The status page](#the-status-page)
 - [Security](#security)
 - [Rollback](#rollback)
@@ -125,6 +129,8 @@ ui:
 4. As an operator, open a repository and press **Recheck**. The
    repository's timeline shows `action.recheck` with your name, and the
    run follows.
+5. With scans on, press **Rescan** on the same page. The status line
+   says "Rescan requested", and the scan appears on the **Scans** tab.
 
 ## Sessions and key rotation
 
@@ -170,6 +176,38 @@ repository with a run in progress every 5 s.
 The owner scope and the time range stay with you as you move between
 pages, and they live in the URL, so a link shares the view.
 
+## Security pages
+
+The UI reads `GET /api/v1/capabilities` once per session and shows a
+feature only when the API runs it. With every capability off, which is
+the default, the UI is exactly the pages above. A link to a page whose
+feature is off shows an empty state that names the setting that turns
+it on.
+
+| Page or control | Where | Needs | What |
+| - | - | - | - |
+| Findings | `/findings`, under **Security** in the sidebar | `findings` | Known issues by repository, most severe first. One row per repository and issue, whatever the number of sources that reported it. **Kind** picks Vulnerabilities, Misconfiguration, Secrets or Licences. Filters are chips in the URL: `repo`, `severity`, `state`, `source`, `kev`, `fix_state`, `bucket`, `advisory`, `purl`, and `unattached` for operators. A row opens a panel with the advisory summary, each source's report and the location. A report from an import source unseen past the source's `stale_after` is labelled stale. A secret shows its rule, file and lines; its match is never stored. With `effects` on, a **Bucket** column and the panel say where the fix stands, and **fixed by #N** opens the fixing pull request's Security tab. Refreshes every 60 s. |
+| Advisory | `/advisories/<id>` | `findings` | One advisory by identifier or alias: severity, CVSS, EPSS, KEV, dates, the affected range, its https references and the repositories it affects that you can see. A row opens that finding. |
+| Scan state | repository header | `scans` | The newest scan's state beside the run state, and **Last scan** in the figures. Refreshes every 5 s while a scan runs. |
+| **Rescan** | repository header | `scans`, operators | Asks the repository's scan workflow for a scan now, past `min_interval`. A second press within a minute is not signalled again. |
+| Scans tab | `/repositories/<id>?tab=scans` | `scans` or `imports` | The repository's scans and imports: source and version, commit, database, outcome and duration. |
+| All components | Dependencies tab, `view=components` | `findings` | Every component of the current SBOM, filtered by `scope` and by text in the purl, beside Renovate's declared dependencies. |
+| **Download SBOM** | Dependencies tab | `findings` | The current SBOM as the scanner wrote it, streamed by the API through the UI's own origin. |
+| Package findings | `/packages/<purl>` | `findings` | A **Findings** card: the repositories with an open vulnerability in the package, the version each has, the advisory, and with `effects` on the update that fixes each. |
+| Sources | `/sources`, under **System** | `imports` or `scans` | Each import source's last import, its documents, findings and rejects over the last day, its open and stale findings, its last error and a **stale** badge when no document was applied within `stale_after`; a row links to its imports. Below, boopd's scanners: phase, image, the database a match runner last used, its age and a **stale** badge past `max_age`. The source rows need a view of every owner (`"*"`); anyone else sees a note there. |
+| Imports | `/imports`, under **Activity** | `imports` | Every document an import source received, newest first: source, format, repository or "unattached", outcome and counts. **Outcome** and a `source` chip filter it. A row opens a panel with the reject reason and the subject the document named, as text. An owner sees the imports of their repositories; an import tied to none is for operators. |
+| Fixes and Introduces | `/pulls` | `effects` | What each pull request fixes, as counts by severity (`1C 2H`), and a warning mark when it would introduce an advisory. Fixes links to the pull request's Security tab. An effect boopd cannot know yet is **?**, with the reason on hover, and never a zero: the API's `unknown_reason` for an image (still scanning, registry not allowed, rate-limited, too large, no packages found, and the rest), else what the update shows (an image with image effects off, no package URL, not matched yet); counts known beside an unknown are a floor, marked **+?**. Chips `fixes_severity` and `introduces`; **Sort** puts the most severe fix first. |
+| Pull request | `/pulls/<repo id>/<number>` | none | A pull request as a page: **Overview** (state, branch, updates with what each fixes), **Security** with `effects` on (each advisory it fixes, introduces or leaves in place, with severity, KEV, EPSS, both versions, and the database it was matched at), and **Timeline**. The list's panel lists the advisories and has **Open**. |
+| Waiting fixes | `/waiting`, a repository's Waiting tab | `effects` | What each held branch fixes, as on pull requests, and a `fixes_severity` chip: "waiting criticals" is one click. |
+| Security tab | `/repositories/<id>?tab=security` | `effects` | The repository's open vulnerabilities in four buckets (fixed by an open pull request, fixed by a waiting update, fix not proposed, no fix) as a bar list, and each bucket's most severe items with where their fix is. Each links to `/findings`. |
+| Estate security | `/` | `effects` | Open criticals, open highs and fix-not-proposed after waiting; criticals and highs by bucket; the fix-not-proposed trend. Each links to `/findings` with its chips set. |
+| Image effects | `/pulls`, `/waiting`, a pull request's Overview | `images` | An image update's counts carry an image mark (a box icon) and, after them, what the update leaves in place (`2C 3H remains 5H 10M`): fixing 12 reads differently when 143 remain. An update row gives the summary, such as "412 fixes, 380 in the base image". |
+| Image card | a pull request's Security tab; `/packages/<purl>` for a `pkg:docker` or `pkg:oci` purl | `images` | On the Security tab, each image update: its fixes, how many are in the base image, what it introduces and leaves, the database, the current and proposed images, and the matches by component (advisory, severity, component, version, base image or application; the first 100 of each). Each image shows its state, digest, repository, platform, size, component count, distribution, scan time, counts by severity and the base image's share, its references, and **Download SBOM** once scanned. An unknown image update says why and shows no zero. The package page shows the images of the first pending update with a pull request; the API has no read from a purl to its digests, so an image no pull request updates has no card body. |
+
+The command palette (⌘K) also looks up an advisory when you type its
+identifier (`CVE-2024-1234`, `GHSA-…`) and a package when you type a
+purl (`pkg:npm/lodash`), with findings on.
+
 ## The status page
 
 `/status` needs no sign-in. It shows aggregates only, with no owner or
@@ -189,15 +227,26 @@ the page then works only for signed-in users.
   'none'; script-src 'self'`. The build is checked for `data:` URLs and
   third-party font URLs (`check:dist`), so the policy needs no
   exceptions.
-- **The proxy is read-only except one action.** It forwards GET and
-  HEAD. The single POST it forwards is
-  `/api/v1/repositories/{id}/recheck`, and only from the UI's own
+- **The proxy is read-only except two actions.** It forwards GET and
+  HEAD. The only POSTs it forwards are
+  `/api/v1/repositories/{id}/recheck` and
+  `/api/v1/repositories/{id}/rescan`, and only from the UI's own
   `Origin`, which refuses cross-site requests. The API still checks the
   operator group.
 - **Tokens stay server-side.** They live in the sealed cookie, which
   only the BFF can open, and never reach the page's JavaScript.
-- **Authorization is the API's.** The UI hides **Recheck** from
-  non-operators as a courtesy; the API is what refuses them.
+- **Authorization is the API's.** The UI hides **Recheck** and
+  **Rescan** from non-operators as a courtesy; the API is what refuses
+  them.
+- **Text boopd did not write stays text.** Advisory summaries, finding
+  titles and references come from scanners and advisory databases;
+  an import's subject and reject reason and a source's last error from
+  the documents sources send. They
+  are rendered as plain text and cut at a length cap, never as Markdown
+  or HTML; ESLint bans Markdown and HTML renderers and
+  `dangerouslySetInnerHTML` in the SPA. A URL becomes a link only when
+  it is `https`, shows its host, and opens in a new tab with
+  `rel="noopener noreferrer"`.
 
 ## Rollback
 

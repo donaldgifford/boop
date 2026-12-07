@@ -34,8 +34,15 @@ import (
 // one bad installation never blocks the others. A recording pass then
 // reconciles each discovered installation's bot PRs into the store
 // (ReconcilePullRequests) and records itself as discovery.finished.
+//
+// A pass for an App of role scan (in.Scan) runs on boopd-scan's queue
+// behind the scan-discovery gate: its DiscoverInstallation probes no
+// config and signals ScanWorkflows, and it skips the reconcile and the
+// recording. A Renovate pass never reaches the gate, so its commands
+// and histories are unchanged.
 func DiscoveryWorkflow(ctx workflow.Context, in *DiscoveryInput) (*DiscoveryResult, error) {
 	log := workflow.GetLogger(ctx)
+	scan := in.Scan && workflow.GetVersion(ctx, scanDiscoveryChange, workflow.DefaultVersion, 1) >= 1
 	var installs []InstallationInfo
 	err := workflow.ExecuteActivity(shortOptions(ctx, PriorityNormal, 0), ListInstallationsActivity,
 		&ListInstallationsInput{App: in.App}).Get(ctx, &installs)
@@ -66,7 +73,7 @@ func DiscoveryWorkflow(ctx workflow.Context, in *DiscoveryInput) (*DiscoveryResu
 		}
 		id := installs[i].ID
 		passes = append(passes, pass{id, installs[i].Account, workflow.ExecuteActivity(discoverOptions(ctx, id),
-			DiscoverInstallationActivity, &DiscoverInput{App: in.App, InstallationID: id})})
+			DiscoverInstallationActivity, &DiscoverInput{App: in.App, InstallationID: id, Scan: scan})})
 	}
 
 	// A budget that does not exist yet has nothing to suspend.
@@ -88,18 +95,30 @@ func DiscoveryWorkflow(ctx workflow.Context, in *DiscoveryInput) (*DiscoveryResu
 		out.ProbeCost += sum.ProbeCost
 		discovered = append(discovered, InstallationInfo{ID: p.id, Account: p.account})
 	}
-	if in.Record && workflow.GetVersion(ctx, prReconcileChange, workflow.DefaultVersion, 1) >= 1 {
-		reconcilePRs(ctx, in.App, discovered, out)
+	if !scan && in.Record {
+		finishPass(ctx, in.App, installs, discovered, out)
 	}
-	if in.Record && workflow.GetVersion(ctx, storeRecordChange, workflow.DefaultVersion, 1) >= 1 {
+	return out, nil
+}
+
+// finishPass is a recording Renovate pass's tail: the pull request
+// reconcile and the pass's record, each behind its gate.
+func finishPass(ctx workflow.Context, app string, installs, discovered []InstallationInfo, out *DiscoveryResult) {
+	if workflow.GetVersion(ctx, prReconcileChange, workflow.DefaultVersion, 1) >= 1 {
+		reconcilePRs(ctx, app, discovered, out)
+	}
+	if workflow.GetVersion(ctx, storeRecordChange, workflow.DefaultVersion, 1) >= 1 {
 		var seen []InstallationInfo
 		if workflow.GetVersion(ctx, installationRecordChange, workflow.DefaultVersion, 1) >= 1 {
 			seen = installs
 		}
 		recordPass(ctx, out, seen)
 	}
-	return out, nil
 }
+
+// scanDiscoveryChange gates a pass for an App of role scan (IMPL-0007
+// 5.4).
+const scanDiscoveryChange = "scan-discovery"
 
 // prReconcileChange gates ReconcilePullRequests in a recording pass
 // (IMPL-0005 7.2); passes recorded before it replay without it.

@@ -26,13 +26,16 @@ func TestLoad_Example(t *testing.T) {
 	if cfg.Runs.PendingTimeout != 10*time.Minute || cfg.Runs.Namespace != "boopd" || cfg.Runs.MaxConcurrent != 20 {
 		t.Errorf("runs = %+v, want boopd/10m/20", cfg.Runs)
 	}
-	if len(cfg.Apps) != 1 {
-		t.Fatalf("apps = %d, want 1", len(cfg.Apps))
+	if len(cfg.Apps) != 2 || len(cfg.RenovateApps()) != 1 || len(cfg.ScanApps()) != 1 {
+		t.Fatalf("apps = %d, want boop-bot and the scan App", len(cfg.Apps))
 	}
 	app := cfg.Apps[0]
 	if app.Name != "boop-bot" || app.AppID != 123456 || app.Cadence != 24*time.Hour ||
 		app.Discovery.Every != 6*time.Hour || app.Discovery.Probe != config.ProbeGraphQL {
 		t.Errorf("app = %+v, want the example's boop-bot", app)
+	}
+	if !cfg.Security.Enabled || cfg.Scans == nil || len(cfg.Runners) != 3 {
+		t.Errorf("security %v, scans %+v, runners %d; want the example's scanning", cfg.Security.Enabled, cfg.Scans, len(cfg.Runners))
 	}
 	if got := cfg.Profiles["python"]; got == nil || !got.Sandboxed || got.Pod.RuntimeClassName != nil {
 		t.Errorf("profile python = %+v, want sandboxed with no runtime class of its own", got)

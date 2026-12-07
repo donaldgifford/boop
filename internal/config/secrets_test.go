@@ -38,6 +38,7 @@ func TestReadSecrets(t *testing.T) {
 	cfg := loadExample(t)
 	cfg.SecretsDir = t.TempDir()
 	writeSecret(t, cfg.SecretsDir, "boop-bot-app", "private-key.pem", "-----BEGIN RSA PRIVATE KEY-----\nxyz\n")
+	writeSecret(t, cfg.SecretsDir, "boop-scan-app", "private-key.pem", "-----BEGIN RSA PRIVATE KEY-----\nxyz\n")
 	writeSecret(t, cfg.SecretsDir, "boopd-redis", "url", "redis://boopd-redis:6379\n")
 
 	if err := cfg.ReadSecrets(); err != nil {
@@ -58,6 +59,7 @@ func TestReadSecrets_NeverFromEnv(t *testing.T) {
 	cfg := loadExample(t)
 	cfg.SecretsDir = t.TempDir()
 	writeSecret(t, cfg.SecretsDir, "boop-bot-app", "private-key.pem", "pem")
+	writeSecret(t, cfg.SecretsDir, "boop-scan-app", "private-key.pem", "pem")
 
 	err := cfg.ReadSecrets()
 	if err == nil {
@@ -93,6 +95,7 @@ func TestSecret_Redacts(t *testing.T) {
 	cfg := loadExample(t)
 	cfg.SecretsDir = t.TempDir()
 	writeSecret(t, cfg.SecretsDir, "boop-bot-app", "private-key.pem", "TOPSECRET")
+	writeSecret(t, cfg.SecretsDir, "boop-scan-app", "private-key.pem", "TOPSECRET")
 	writeSecret(t, cfg.SecretsDir, "boopd-redis", "url", "redis://TOPSECRET")
 	if err := cfg.ReadSecrets(); err != nil {
 		t.Fatal(err)
@@ -149,6 +152,7 @@ func TestReadSecrets_RedisURLWithPassword(t *testing.T) {
 			cfg := loadExample(t)
 			cfg.SecretsDir = t.TempDir()
 			writeSecret(t, cfg.SecretsDir, "boop-bot-app", "private-key.pem", "pem")
+			writeSecret(t, cfg.SecretsDir, "boop-scan-app", "private-key.pem", "pem")
 			cfg.Renovate.RedisSecretRef = nil
 			cfg.Renovate.RedisEndpoint = tt.endpoint
 			if tt.password != "" {
@@ -170,6 +174,7 @@ func TestReadSecrets_RedisPasswordMissing(t *testing.T) {
 	cfg := loadExample(t)
 	cfg.SecretsDir = t.TempDir()
 	writeSecret(t, cfg.SecretsDir, "boop-bot-app", "private-key.pem", "pem")
+	writeSecret(t, cfg.SecretsDir, "boop-scan-app", "private-key.pem", "pem")
 	cfg.Renovate.RedisSecretRef = nil
 	cfg.Renovate.RedisEndpoint = "redis://renovate@boopd-redis:6379"
 	cfg.Renovate.RedisPasswordSecretRef = &config.SecretRef{Name: "boopd-redis-password", Key: "password"}

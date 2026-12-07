@@ -84,7 +84,16 @@ const (
 	// RuleScanObjects deletes objects under scan/ older than
 	// Retention.ScanObjects.
 	RuleScanObjects MaintenanceRule = "scan-objects"
+	// RuleEffects drops the purl cache's rows of an older database
+	// build than the newest, matched more than PurlMatchGrace ago, and
+	// effect sets computed before Retention.Scans but each repository's
+	// newest (DESIGN-0009 § Computing V).
+	RuleEffects MaintenanceRule = "effects"
 )
+
+// PurlMatchGrace keeps an older build's cached matches for a pass that
+// is still running against it.
+const PurlMatchGrace = 24 * time.Hour
 
 // MaintenanceRules is every rule the worker runs, in order.
 func MaintenanceRules() []MaintenanceRule {
@@ -93,7 +102,7 @@ func MaintenanceRules() []MaintenanceRule {
 
 // FindingsMaintenanceRules is every rule boopd-scan runs, in order.
 func FindingsMaintenanceRules() []MaintenanceRule {
-	return []MaintenanceRule{RuleFindingsResolved, RuleScans, RuleSBOMObjects, RuleScanObjects}
+	return []MaintenanceRule{RuleFindingsResolved, RuleScans, RuleSBOMObjects, RuleScanObjects, RuleEffects}
 }
 
 // ObjectStore is what the object rules need of the object store: an
@@ -148,9 +157,25 @@ func (s *Store) Maintain(ctx context.Context, rule MaintenanceRule, now time.Tim
 		return keep(r.ScanObjects, func() (int64, error) {
 			return s.deleteObjects(ctx, artifacts.PrefixScan, now.Add(-r.ScanObjects), nil)
 		})
+	case RuleEffects:
+		return maintainEffects(ctx, q, now, r)
 	default:
 		return 0, fmt.Errorf("unknown maintenance rule %q", rule)
 	}
+}
+
+// maintainEffects is RuleEffects: the purl cache's older builds, and
+// effect sets past Retention.Scans.
+func maintainEffects(ctx context.Context, q *db.Queries, now time.Time, r Retention) (int64, error) {
+	n, err := q.DeleteStalePurlMatches(ctx, now.Add(-PurlMatchGrace))
+	if err != nil {
+		return n, fmt.Errorf("purl matches: %w", err)
+	}
+	sets, err := keep(r.Scans, func() (int64, error) { return q.DeleteEffectSetsBefore(ctx, now.Add(-r.Scans)) })
+	if err != nil {
+		return n, fmt.Errorf("effect sets: %w", err)
+	}
+	return n + sets, nil
 }
 
 // deleteObjects deletes the objects under prefix last modified before

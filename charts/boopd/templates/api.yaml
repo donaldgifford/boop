@@ -89,6 +89,9 @@ spec:
               subPath: authz.yaml
               readOnly: true
             {{- include "boopd.storeDSNMount" (list . .Values.store.keys.ro) | nindent 12 }}
+            {{- with include "boopd.secretMounts" (list . (include "boopd.artifactsSecrets" .)) }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- include "boopd.temporalMounts" $tv | nindent 12 }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -117,6 +120,9 @@ spec:
           configMap:
             name: {{ include "boopd.role.fullname" (list . "api-authz") }}
         {{- include "boopd.storeDSNVolume" (list . .Values.store.keys.ro) | nindent 8 }}
+        {{- with include "boopd.secretVolumes" (list . (include "boopd.artifactsSecrets" .)) }}
+        {{- . | nindent 8 }}
+        {{- end }}
         {{- include "boopd.temporalVolumes" $tv | nindent 8 }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

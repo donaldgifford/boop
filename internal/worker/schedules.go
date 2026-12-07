@@ -18,6 +18,9 @@ limitations under the License.
 // Interface Changes): the discovery schedules, the clients, the
 // activities and workflows on one Temporal worker, and the health and
 // metrics endpoints. cmd/boopd calls it, and so does the e2e suite.
+// RunScan is boopd-scan's worker (IMPL-0007 Phase 5): the scan Apps'
+// discovery Schedules, budgets and capacity/scans on the boopd-scan
+// queue and worker deployment.
 package worker
 
 import (
@@ -34,17 +37,65 @@ import (
 
 // DiscoverySchedules is one Schedule per configured App: discovery/<app>
 // every discovery.every, starting DiscoveryWorkflow for that app, with
-// overlap skip (EnsureSchedule's policy).
+// overlap skip (EnsureSchedule's policy). An App of role scan gets a
+// scan pass (DiscoveryInput.Scan), which records nothing; boopd-scan
+// ensures those on its own queue (IMPL-0007 5.5).
 func DiscoverySchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
 	out := make([]*temporal.Schedule, 0, len(cfg.Apps))
 	for _, app := range cfg.Apps {
+		scan := app.Role == config.RoleScan
 		out = append(out, &temporal.Schedule{
-			ID:        workflows.DiscoveryScheduleID(app.Name),
-			Every:     app.Discovery.Every,
-			Workflow:  workflows.DiscoveryWorkflowName,
-			Args:      []any{&workflows.DiscoveryInput{App: app.Name, Record: cfg.Store.Enabled}},
+			ID:       workflows.DiscoveryScheduleID(app.Name),
+			Every:    app.Discovery.Every,
+			Workflow: workflows.DiscoveryWorkflowName,
+			Args: []any{&workflows.DiscoveryInput{
+				App: app.Name, Record: cfg.Store.Enabled && !scan, Scan: scan,
+			}},
 			TaskQueue: taskQueue,
 			Priority:  workflows.TaskPriority(workflows.PriorityNormal, 0),
+		})
+	}
+	return out
+}
+
+// MatchSchedules is one Schedule per match runner with a database:
+// match/<runner> every db.check_every, starting MatchWorkflow on
+// boopd-scan's queue, overlap skip (DESIGN-0007 § Matching).
+func MatchSchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
+	var out []*temporal.Schedule
+	for _, r := range cfg.Runners {
+		if r.Phase != config.PhaseMatch || r.DB == nil {
+			continue
+		}
+		out = append(out, &temporal.Schedule{
+			ID:        workflows.MatchRunnerScheduleID(r.Name),
+			Every:     r.DB.CheckEvery,
+			Workflow:  workflows.MatchWorkflowName,
+			Args:      []any{&workflows.MatchWorkflowInput{Runner: r.Name}},
+			TaskQueue: taskQueue,
+			Priority:  workflows.TaskPriority(workflows.PriorityLow, 0),
+		})
+	}
+	return out
+}
+
+// ImportSchedules is one Schedule per source: import/<source> every
+// source's every, starting ImportWorkflow on boopd-scan's queue, overlap
+// skip (DESIGN-0008 § The three ways in). A pull source pulls, then is
+// checked for stale findings; a push source has the documents a lost
+// signal left received applied, then is checked.
+func ImportSchedules(cfg *config.Config, taskQueue string) []*temporal.Schedule {
+	out := make([]*temporal.Schedule, 0, len(cfg.Sources))
+	for _, s := range cfg.Sources {
+		out = append(out, &temporal.Schedule{
+			ID:       workflows.ImportScheduleID(s.Name),
+			Every:    s.Every,
+			Workflow: workflows.ImportWorkflowName,
+			Args: []any{&workflows.ImportWorkflowInput{
+				Source: s.Name, Pull: s.Mode == config.SourcePull, Push: s.Mode == config.SourcePush,
+			}},
+			TaskQueue: taskQueue,
+			Priority:  workflows.TaskPriority(workflows.PriorityLow, 0),
 		})
 	}
 	return out

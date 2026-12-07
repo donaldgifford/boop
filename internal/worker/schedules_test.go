@@ -35,6 +35,71 @@ func TestDiscoverySchedules(t *testing.T) {
 	}
 }
 
+// A scan App's Schedule targets the scan queue with a scan pass that
+// records nothing (IMPL-0007 5.5).
+func TestDiscoverySchedules_ScanApp(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Apps: []*config.App{
+		{Name: "boop-scan", Role: config.RoleScan, Discovery: config.Discovery{Every: 6 * time.Hour}},
+	}}
+	cfg.Store.Enabled = true
+	s := worker.DiscoverySchedules(cfg, workflows.ScanTaskQueue)[0]
+	in, ok := s.Args[0].(*workflows.DiscoveryInput)
+	if s.ID != "discovery/boop-scan" || s.TaskQueue != workflows.ScanTaskQueue || !ok || !in.Scan || in.Record {
+		t.Errorf("schedule = %+v args %+v, want a scan pass on %s", s, s.Args, workflows.ScanTaskQueue)
+	}
+}
+
+// A match runner with a database gets match/<runner> every
+// db.check_every on boopd-scan's queue; a tree runner gets none.
+func TestMatchSchedules(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Runners: []*config.Runner{
+		{Name: "syft", Phase: config.PhaseTree},
+		{Name: "grype", Phase: config.PhaseMatch, DB: &config.RunnerDB{CheckEvery: time.Hour}},
+	}}
+	got := worker.MatchSchedules(cfg, workflows.ScanTaskQueue)
+	if len(got) != 1 {
+		t.Fatalf("schedules = %d, want one", len(got))
+	}
+	s := got[0]
+	in, ok := s.Args[0].(*workflows.MatchWorkflowInput)
+	if s.ID != "match/grype" || s.Every != time.Hour || s.Workflow != workflows.MatchWorkflowName ||
+		s.TaskQueue != workflows.ScanTaskQueue || !ok || in.Runner != "grype" {
+		t.Errorf("schedule = %+v", s)
+	}
+}
+
+// Each source gets import/<source> every source.every on boopd-scan's
+// queue; only a pull source pulls (IMPL-0007 10.8), and only a push
+// source sweeps its pending documents (11.1).
+func TestImportSchedules(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{Sources: []*config.Source{
+		{Name: "osv", Adapter: "osv", Mode: config.SourcePull, Every: 6 * time.Hour},
+		{Name: "ci-grype", Adapter: "cyclonedx", Mode: config.SourcePush, Every: time.Hour},
+	}}
+	got := worker.ImportSchedules(cfg, workflows.ScanTaskQueue)
+	if len(got) != 2 {
+		t.Fatalf("schedules = %d, want one per source", len(got))
+	}
+	for i, want := range []struct {
+		id    string
+		every time.Duration
+		in    workflows.ImportWorkflowInput
+	}{
+		{"import/osv", 6 * time.Hour, workflows.ImportWorkflowInput{Source: "osv", Pull: true}},
+		{"import/ci-grype", time.Hour, workflows.ImportWorkflowInput{Source: "ci-grype", Push: true}},
+	} {
+		s := got[i]
+		in, ok := s.Args[0].(*workflows.ImportWorkflowInput)
+		if s.ID != want.id || s.Every != want.every || s.Workflow != workflows.ImportWorkflowName ||
+			s.TaskQueue != workflows.ScanTaskQueue || !ok || *in != want.in {
+			t.Errorf("schedule %d = %+v args %+v", i, s, s.Args)
+		}
+	}
+}
+
 // Only Apps with a webhook block get a delivery-audit Schedule.
 func TestDeliveryAuditSchedules(t *testing.T) {
 	t.Parallel()

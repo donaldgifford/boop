@@ -1,0 +1,196 @@
+metadata:
+  annotations:
+    boopd.dev/run-id: run-1
+    boopd.dev/workflow-id: match
+  labels:
+    app.kubernetes.io/component: match
+    app.kubernetes.io/managed-by: boopd
+    app.kubernetes.io/name: boopd
+    boopd.dev/scan-egress: restricted
+  name: match-20261205t1200-0
+  namespace: boopd-scan
+spec:
+  activeDeadlineSeconds: 1800
+  backoffLimit: 0
+  template:
+    metadata:
+      annotations:
+        boopd.dev/run-id: run-1
+        boopd.dev/workflow-id: match
+      labels:
+        app.kubernetes.io/component: match
+        app.kubernetes.io/managed-by: boopd
+        app.kubernetes.io/name: boopd
+        boopd.dev/scan-egress: restricted
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - match-upload
+        - --dir
+        - /out
+        - --runner
+        - grype
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              key: access_key_id
+              name: boopd-scan-upload
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              key: secret_access_key
+              name: boopd-scan-upload
+        - name: BOOPD_ARTIFACTS_BUCKET
+          value: boopd-artifacts
+        - name: BOOPD_ARTIFACTS_ENDPOINT
+          value: https://s3.example
+        - name: BOOPD_ARTIFACTS_PATH_STYLE
+          value: "true"
+        - name: BOOPD_ARTIFACTS_REGION
+          value: garage
+        - name: BOOPD_ARTIFACTS_REQUEST_CHECKSUM
+          value: when_required
+        - name: BOOPD_ARTIFACTS_RESPONSE_CHECKSUM
+          value: when_required
+        - name: BOOPD_MATCH_ITEMS
+          value: '[{"repo_id":42,"commit_sha":"aaa","key":"sbom/42/aaa/syft.cyclonedx-json.json","sha256":"11"},{"repo_id":43,"commit_sha":"bbb","key":"sbom/43/bbb/syft.cyclonedx-json.json","sha256":"22"}]'
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: match-upload
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /out
+          name: out
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      initContainers:
+      - args:
+        - match-fetch
+        - --dest
+        - /in
+        - --tools
+        - /tools
+        env:
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              key: access_key_id
+              name: boopd-scan-upload
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              key: secret_access_key
+              name: boopd-scan-upload
+        - name: BOOPD_ARTIFACTS_BUCKET
+          value: boopd-artifacts
+        - name: BOOPD_ARTIFACTS_ENDPOINT
+          value: https://s3.example
+        - name: BOOPD_ARTIFACTS_PATH_STYLE
+          value: "true"
+        - name: BOOPD_ARTIFACTS_REGION
+          value: garage
+        - name: BOOPD_ARTIFACTS_REQUEST_CHECKSUM
+          value: when_required
+        - name: BOOPD_ARTIFACTS_RESPONSE_CHECKSUM
+          value: when_required
+        - name: BOOPD_MATCH_ITEMS
+          value: '[{"repo_id":42,"commit_sha":"aaa","key":"sbom/42/aaa/syft.cyclonedx-json.json","sha256":"11"},{"repo_id":43,"commit_sha":"bbb","key":"sbom/43/bbb/syft.cyclonedx-json.json","sha256":"22"}]'
+        image: ghcr.io/donaldgifford/boopd-scan:1.0.0@sha256:00
+        name: match-fetch
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        terminationMessagePolicy: FallbackToLogsOnError
+        volumeMounts:
+        - mountPath: /in
+          name: in
+        - mountPath: /tools
+          name: tools
+        - mountPath: /tmp
+          name: tmp
+      - args:
+        - sbom:{in}
+        - --quiet
+        - -o
+        - json
+        - --file
+        - '{out}'
+        command:
+        - /tools/boopd-scan
+        - match
+        - --in
+        - /in
+        - --out
+        - /out
+        - --count
+        - "2"
+        - --
+        - /grype
+        env:
+        - name: HOME
+          value: /tmp
+        - name: GRYPE_DB_CACHE_DIR
+          value: /db
+        - name: GRYPE_DB_AUTO_UPDATE
+          value: "false"
+        image: ghcr.io/anchore/grype:v0.122.1@sha256:00
+        name: grype
+        resources: {}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /in
+          name: in
+          readOnly: true
+        - mountPath: /out
+          name: out
+        - mountPath: /tools
+          name: tools
+          readOnly: true
+        - mountPath: /db
+          name: db
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      restartPolicy: Never
+      securityContext:
+        fsGroup: 65532
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - emptyDir: {}
+        name: in
+      - emptyDir: {}
+        name: out
+      - emptyDir: {}
+        name: tools
+      - emptyDir: {}
+        name: tmp
+      - name: db
+        persistentVolumeClaim:
+          claimName: boopd-grype-db
+          readOnly: true
+  ttlSecondsAfterFinished: 3600
+status: {}

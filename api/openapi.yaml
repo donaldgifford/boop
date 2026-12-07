@@ -93,13 +93,14 @@ paths:
       summary: One metric over time, in daily or hourly buckets.
       description: |
         `1d` is hourly; longer ranges are daily. `runs` carries the count
-        per outcome in `by`; the other metrics carry only `value`.
+        per outcome in `by`, `findings_by_bucket` the open findings per
+        bucket (DESIGN-0009); the other metrics carry only `value`.
       tags: [estate]
       parameters:
         - name: metric
           in: query
           required: true
-          description: "Open enum: open_prs, runs, waiting, merged."
+          description: "Open enum: open_prs, runs, waiting, merged, findings_by_bucket."
           schema:
             type: string
             examples: [open_prs]
@@ -385,6 +386,33 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /repositories/{id}/security:
+    get:
+      operationId: getRepositorySecurity
+      summary: The repository's open findings in the four buckets, with the top items of each.
+      description: |
+        Each open vulnerability finding with a purl is in one bucket
+        (DESIGN-0009 § Buckets for a finding): fixed-by-open-pr,
+        fixed-by-waiting-update, fix-not-proposed or no-fix. Empty until
+        the effects are first computed; 404 with effects off.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/RepositoryID"
+      responses:
+        "200":
+          description: The buckets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepositorySecurity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /repositories/{id}/recheck:
     post:
       operationId: recheckRepository
@@ -414,6 +442,50 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: The repository has no running workflow (`type` ends in `workflow_missing`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: Temporal is unreachable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        default:
+          $ref: "#/components/responses/Error"
+  /repositories/{id}/rescan:
+    post:
+      operationId: rescanRepository
+      summary: Ask the repository's scan workflow for a scan now.
+      description: |
+        Operators only. Signals `rescan` to the repository's
+        `ScanWorkflow` with the caller as actor and the request ID; the
+        scan runs at normal priority, past `min_interval`, and its scan
+        rows carry the request ID as their cause. A second request for
+        the same repository within a minute is answered 202 again
+        without a second signal. A repository no scan App reaches, or a
+        deployment with security off, has no scan workflow: 409.
+      tags: [repositories]
+      parameters:
+        - $ref: "#/components/parameters/RepositoryID"
+      responses:
+        "202":
+          description: The rescan was signalled, or one was already within the last minute.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RescanAccepted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The repository has no running scan workflow (`type` ends in `workflow_missing`).
           content:
             application/problem+json:
               schema:
@@ -467,6 +539,22 @@ paths:
           schema:
             type: string
         - $ref: "#/components/parameters/Purl"
+        - name: fixes_severity
+          in: query
+          description: Only pull requests that fix a finding of this Severity or worse (DESIGN-0009).
+          schema:
+            $ref: "#/components/schemas/Severity"
+        - name: introduces
+          in: query
+          description: Only pull requests that do (true) or do not (false) introduce an advisory.
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          description: "opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened."
+          schema:
+            type: string
+            enum: [opened, severity]
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -534,6 +622,11 @@ paths:
             type: string
         - $ref: "#/components/parameters/Owner"
         - $ref: "#/components/parameters/Repo"
+        - name: fixes_severity
+          in: query
+          description: Only items whose branch fixes a finding of this Severity or worse (DESIGN-0009, DESIGN-0013 § Waiting).
+          schema:
+            $ref: "#/components/schemas/Severity"
         - name: waiting_longer_than
           in: query
           description: Only items first seen longer ago than this many days.
@@ -840,6 +933,11 @@ paths:
           description: Only findings in this FixState.
           schema:
             $ref: "#/components/schemas/FixState"
+        - name: bucket
+          in: query
+          description: Only open findings in this FindingBucket (DESIGN-0009).
+          schema:
+            $ref: "#/components/schemas/FindingBucket"
         - name: unattached
           in: query
           description: Only findings tied to no repository. Operators only; anyone else gets an empty list.
@@ -925,6 +1023,184 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /images/{digest}:
+    get:
+      operationId: getImage
+      summary: One platform image an update's effect was computed from.
+      description: |
+        Its scan state, size, component count and distribution, its
+        newest match counted by severity (and of those, how many are in OS
+        packages), and the references that resolve to it (DESIGN-0012).
+        Visible to operators and to callers who may see a repository with
+        an update whose image effect names it; 404 otherwise, and with
+        image effects off.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/ImageDigest"
+      responses:
+        "200":
+          description: The image.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /images/{digest}/sbom:
+    get:
+      operationId: getImageSBOM
+      summary: An image's SBOM, streamed from the object store.
+      description: |
+        The syft CycloneDX document of the image, checked against its
+        recorded SHA-256 before it is sent, as /repositories/{id}/sbom
+        is. 404 when the image is not visible, has no SBOM, or its
+        object is gone.
+      tags: [security]
+      parameters:
+        - $ref: "#/components/parameters/ImageDigest"
+      responses:
+        "200":
+          description: The SBOM document.
+          headers:
+            Content-Disposition:
+              description: An attachment named for the digest.
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /scanners:
+    get:
+      operationId: listScanners
+      summary: boopd's scanners, one row per configured runner.
+      description: |
+        Each runner's image from the configuration, and from its scan
+        records its last successful run and, for a match runner, the
+        vulnerability database it last matched against (DESIGN-0007
+        § API). Empty with scans off.
+      tags: [security]
+      responses:
+        "200":
+          description: The scanners.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScannerList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /imports:
+    get:
+      operationId: listImports
+      summary: Imported documents, newest first, with their outcomes.
+      description: |
+        Each document an import source received (DESIGN-0008): applied
+        or rejected with its reason, its subject and its counts. An
+        import tied to no repository, unmatched or rejected before its
+        subject was known, is listed only to operators.
+      tags: [security]
+      parameters:
+        - name: source
+          in: query
+          description: Only imports of this source.
+          schema:
+            type: string
+            maxLength: 63
+        - name: outcome
+          in: query
+          description: Only imports with this ImportOutcome.
+          schema:
+            $ref: "#/components/schemas/ImportOutcome"
+        - $ref: "#/components/parameters/Since"
+        - $ref: "#/components/parameters/Until"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The imports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+  /imports/{id}:
+    get:
+      operationId: getImport
+      summary: One imported document.
+      description: |
+        Its outcome, counts, rejection reason and subject, matched or
+        not. An import tied to no repository is 404 to anyone but an
+        operator.
+      tags: [security]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: An import id.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+      responses:
+        "200":
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Import"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+  /sources:
+    get:
+      operationId: listSources
+      summary: The configured import sources and their status.
+      description: |
+        One row per source in the configuration, in its order: the last
+        applied document and error, whether it is stale, and its counts
+        over the last day. Needs an owner-wide view (`"*"`); others get
+        403. Empty with imports off.
+      tags: [security]
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Error"
   /capabilities:
@@ -1052,6 +1328,14 @@ components:
         type: string
         default: 30d
         examples: [30d]
+    ImageDigest:
+      name: digest
+      in: path
+      description: A platform image's manifest digest.
+      required: true
+      schema:
+        type: string
+        pattern: "^sha256:[a-f0-9]{64}$"
     RepositoryID:
       name: id
       in: path
@@ -1180,6 +1464,11 @@ components:
         - sbom.stored: SBOMStoredData
         - findings.synced: FindingsSyncedData
         - advisory.updated: AdvisoryUpdatedData
+        - effects.computed: EffectsComputedData
+        - effects.capped: EffectsCappedData
+        - image.resolved: ImageResolvedData
+        - image.scanned: ImageScannedData
+        - image.matched: ImageMatchedData
       type: string
       examples: [run.finished]
     ComponentState:
@@ -1274,6 +1563,11 @@ components:
           description: Open pull requests by Renovate manager, most first.
           items:
             $ref: "#/components/schemas/Bucket"
+        findings_by_bucket:
+          type: array
+          description: Open findings by FindingBucket and severity, in bucket order; absent with effects off (DESIGN-0009).
+          items:
+            $ref: "#/components/schemas/BucketCounts"
     Bucket:
       description: A labelled count.
       type: object
@@ -1457,6 +1751,20 @@ components:
         deduplicated:
           type: boolean
           description: True when a recheck was already signalled within the last minute.
+    RescanAccepted:
+      description: The rescan was accepted.
+      type: object
+      required: [repo_id, request_id, deduplicated]
+      properties:
+        repo_id:
+          type: integer
+          format: int64
+        request_id:
+          type: string
+          description: The cause key of the scan's rows.
+        deduplicated:
+          type: boolean
+          description: True when a rescan was already signalled within the last minute.
     Spend:
       description: One resource's remaining budget before and after a run.
       type: object
@@ -1606,6 +1914,8 @@ components:
           type: [string, "null"]
         run_id:
           type: string
+        effect:
+          $ref: "#/components/schemas/UpdateEffect"
     UpdateList:
       description: A page of update items.
       type: object
@@ -1663,8 +1973,12 @@ components:
           description: The updates on the pull request's branch.
           items:
             $ref: "#/components/schemas/Update"
+        fixes:
+          $ref: "#/components/schemas/EffectCounts"
+        introduces:
+          $ref: "#/components/schemas/EffectCounts"
     PullRequestDetail:
-      description: A pull request with its timeline.
+      description: A pull request with its timeline and, with effects on, the advisories its updates fix and introduce.
       allOf:
         - $ref: "#/components/schemas/PullRequest"
         - type: object
@@ -1675,6 +1989,16 @@ components:
               description: The pull request's events, oldest first.
               items:
                 $ref: "#/components/schemas/Event"
+            effects:
+              type: array
+              description: Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place.
+              items:
+                $ref: "#/components/schemas/AdvisoryEffect"
+            image_effects:
+              type: array
+              description: With image effects on, each image update on the branch, with its digests and matches by component.
+              items:
+                $ref: "#/components/schemas/ImageEffect"
     PullRequestList:
       description: A page of pull request items.
       type: object
@@ -1724,6 +2048,8 @@ components:
           format: date-time
         ticked_by:
           type: [string, "null"]
+        effect:
+          $ref: "#/components/schemas/UpdateEffect"
     DashboardItemList:
       description: A page of dashboard item items.
       type: object
@@ -2340,6 +2666,322 @@ components:
           items:
             type: object
             additionalProperties: true
+    EffectsComputedData:
+      description: A repository's update effects and finding buckets at a database (effects.computed).
+      type: object
+      required: [v, db_version, computed_at, digest]
+      properties:
+        v:
+          type: integer
+        db_version:
+          type: string
+        computed_at:
+          type: string
+          format: date-time
+        digest:
+          type: string
+          description: The digest of the answer; a pass that computes the same appends nothing.
+        updates:
+          type: array
+          description: Each update's effect state.
+          items:
+            type: object
+            additionalProperties: true
+        effects:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        buckets:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        counts:
+          type: object
+          description: Open findings per bucket.
+          additionalProperties:
+            type: integer
+    ImageResolvedData:
+      description: References a resolution pass asked a registry about (image.resolved).
+      type: object
+      required: [v, resolved_at, refs]
+      properties:
+        v:
+          type: integer
+        resolved_at:
+          type: string
+          format: date-time
+        refs:
+          type: array
+          description: Each reference's platform digest, or its unknown_reason.
+          items:
+            type: object
+            additionalProperties: true
+    ImageScannedData:
+      description: One platform image's SBOM, or why it has none (image.scanned).
+      type: object
+      required: [v, digest, repository, platform, state, scanned_at]
+      properties:
+        v:
+          type: integer
+        digest:
+          type: string
+        repository:
+          type: string
+        platform:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        state:
+          type: string
+        sbom_key:
+          type: string
+        component_count:
+          type: integer
+        distro:
+          type: string
+        attempts:
+          type: integer
+        retry_at:
+          type: string
+          format: date-time
+        scanned_at:
+          type: string
+          format: date-time
+    ImageMatchedData:
+      description: One image's matches at one database build (image.matched).
+      type: object
+      required: [v, digest, db_version, matched_at, counts]
+      properties:
+        v:
+          type: integer
+        digest:
+          type: string
+        db_version:
+          type: string
+        matched_at:
+          type: string
+          format: date-time
+        matches:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        counts:
+          type: object
+          additionalProperties: true
+    EffectsCappedData:
+      description: A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept.
+      type: object
+      required: [v, max_rules, generated]
+      properties:
+        v:
+          type: integer
+        max_rules:
+          type: integer
+        generated:
+          type: integer
+          description: The rules generated before the cap.
+        dropped:
+          type: array
+          description: The updates left without a rule, each its branch, package file and package name.
+          items:
+            type: object
+            additionalProperties: true
+    ImportOutcome:
+      description: "Open enum: applied, rejected."
+      type: string
+      examples: [applied]
+    ImportList:
+      description: A page of imports.
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Import"
+        next_cursor:
+          $ref: "#/components/schemas/NextCursor"
+    Import:
+      description: One document an import source received, and what came of it.
+      type: object
+      required: [id, source, mode, format, outcome, unmatched, components, findings, advisories, full, sha256, size, received_at]
+      properties:
+        id:
+          type: string
+        source:
+          type: string
+          description: The source's name, from the configuration.
+          examples: [osv]
+        mode:
+          type: string
+          description: "Open enum: pull, push."
+        format:
+          type: string
+          description: "The adapter that read it. Open enum: cyclonedx, spdx, sarif, osv, boopd."
+        repo_id:
+          type: [integer, "null"]
+          format: int64
+          description: The resolved repository; null when none was.
+        owner:
+          type: [string, "null"]
+        slug:
+          type: [string, "null"]
+        subject:
+          type: [string, "null"]
+          description: How the document named its subject.
+        unmatched:
+          type: boolean
+          description: Set when the document named a repository boopd does not know.
+        outcome:
+          $ref: "#/components/schemas/ImportOutcome"
+        reject_reason:
+          type: [string, "null"]
+          description: Why a rejected document was refused; nothing of it was applied.
+        components:
+          type: integer
+          format: int32
+          minimum: 0
+        findings:
+          type: integer
+          format: int32
+          minimum: 0
+        advisories:
+          type: integer
+          format: int32
+          minimum: 0
+        full:
+          type: boolean
+          description: Set when the document was its source's whole view of the repository, so it resolved what it left out.
+        sha256:
+          type: string
+        size:
+          type: integer
+          format: int64
+          minimum: 0
+        received_at:
+          type: string
+          format: date-time
+        applied_at:
+          type: [string, "null"]
+          format: date-time
+    SourceList:
+      description: The configured import sources, in configuration order.
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Source"
+    Source:
+      description: One configured import source and its status.
+      type: object
+      required: [name, adapter, mode, every_seconds, stale_after_seconds, stale, documents, findings, rejects, open_findings, stale_findings]
+      properties:
+        name:
+          type: string
+          examples: [osv]
+        adapter:
+          type: string
+        mode:
+          type: string
+          description: "Open enum: pull, push."
+        every_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How often it is pulled and checked for stale findings.
+        stale_after_seconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How long a finding goes unseen before it is labelled stale.
+        last_ok_at:
+          type: [string, "null"]
+          format: date-time
+          description: When its last document was applied.
+        last_error:
+          type: [string, "null"]
+          description: Its last rejection's reason.
+        last_error_at:
+          type: [string, "null"]
+          format: date-time
+        stale:
+          type: boolean
+          description: Set when no document was applied within stale_after.
+        stale_checked_at:
+          type: [string, "null"]
+          format: date-time
+        documents:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Documents received in the last day.
+        findings:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Findings in the documents applied in the last day.
+        rejects:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Documents rejected in the last day.
+        open_findings:
+          type: integer
+          format: int32
+          minimum: 0
+        stale_findings:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Open findings labelled stale, resolved at the next check unless seen again.
+    ScannerList:
+      description: The configured scan runners, in configuration order.
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/Scanner"
+    Scanner:
+      description: One configured scan runner and its health.
+      type: object
+      required: [name, image, phase]
+      properties:
+        name:
+          type: string
+          description: The runner's name, the source its findings carry.
+          examples: [grype]
+        image:
+          type: string
+          description: The image it runs.
+        phase:
+          type: string
+          description: "Open enum: tree (reads the repository) or match (reads SBOMs)."
+          examples: [match]
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: When its last successful run finished; absent when none has.
+        dbVersion:
+          type: string
+          description: A match runner's vulnerability database, as its last successful match recorded it.
+        dbAgeSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          description: That database's age, from its build time.
+        dbStale:
+          type: boolean
+          description: Set when the database is older than the runner's max_age.
     Capabilities:
       description: The optional features this deployment runs; each off hides its UI.
       type: object
@@ -2382,6 +3024,258 @@ components:
       description: "Open enum: fixed, not-fixed, wont-fix, unknown."
       type: string
       examples: [fixed]
+    FindingBucket:
+      description: "Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding)."
+      type: string
+      examples: [fixed-by-open-pr]
+    Effect:
+      description: "Open enum: fixes, fixes-unreported, introduces, remains."
+      type: string
+      examples: [fixes]
+    EffectCounts:
+      description: Distinct advisories by severity.
+      type: object
+      required: [critical, high, medium, low, unknown, total]
+      properties:
+        critical:
+          type: integer
+        high:
+          type: integer
+        medium:
+          type: integer
+        low:
+          type: integer
+        unknown:
+          type: integer
+        total:
+          type: integer
+    UpdateEffect:
+      description: |
+        What an update, or the updates on a dashboard item's branch, fix
+        and introduce. `state` is unknown when a side's purl could not be
+        matched yet, or the branch's updates are not known; the counts are
+        then what is known.
+      type: object
+      required: [state, fixes, introduces]
+      properties:
+        state:
+          description: "Open enum: known, unknown."
+          type: string
+          examples: [known]
+        fixes:
+          $ref: "#/components/schemas/EffectCounts"
+        introduces:
+          $ref: "#/components/schemas/EffectCounts"
+        subject:
+          description: |
+            Open enum: package, image. Absent for package updates. An
+            image update's counts are the matches of its two images'
+            SBOMs by advisory and component (DESIGN-0012), so one
+            advisory in two components counts twice; on a branch, they
+            add to its package updates' advisories.
+          type: string
+          examples: [image]
+        remains:
+          $ref: "#/components/schemas/EffectCounts"
+        fixes_base:
+          description: Of an image update's fixes, how many are in OS packages (deb, apk, rpm, alpm).
+          type: integer
+        unknown_reason:
+          description: |
+            Why an image update's effect is unknown. Open enum: pending,
+            registry-denied, unauthorized, not-found, not-an-image,
+            no-reference, rate-limited, too-large, no-platform, empty,
+            failed.
+          type: string
+          examples: [rate-limited]
+        summary:
+          description: An image update's effect in words, such as "412 fixes, 380 in the base image".
+          type: string
+    ImageEffect:
+      description: One image update's effect on a pull request's branch, with its matches by component.
+      type: object
+      required: [package_file, package_name, state, fixes, introduces, remains, fixes_base, summary, matches]
+      properties:
+        package_file:
+          type: string
+        package_name:
+          type: string
+        state:
+          description: "Open enum: known, unknown."
+          type: string
+        unknown_reason:
+          description: As UpdateEffect's.
+          type: string
+        digest_from:
+          description: The current image's platform digest; absent when it is not known.
+          type: string
+        digest_to:
+          description: The proposed image's platform digest.
+          type: string
+        db_version:
+          description: The vulnerability database build the effect was computed at.
+          type: string
+        fixes:
+          $ref: "#/components/schemas/EffectCounts"
+        introduces:
+          $ref: "#/components/schemas/EffectCounts"
+        remains:
+          $ref: "#/components/schemas/EffectCounts"
+        fixes_base:
+          type: integer
+        summary:
+          type: string
+        matches:
+          type: array
+          description: Each advisory in each component the update fixes, introduces or leaves, by component.
+          items:
+            $ref: "#/components/schemas/ImageMatchEffect"
+    ImageMatchEffect:
+      description: One advisory in one component of an image update.
+      type: object
+      required: [effect, advisory_id, component, severity, base]
+      properties:
+        effect:
+          $ref: "#/components/schemas/Effect"
+        advisory_id:
+          type: string
+        component:
+          description: The component's purl without its version.
+          type: string
+        version:
+          description: The component's version in the image it is counted from (the current one for a fix).
+          type: string
+        severity:
+          $ref: "#/components/schemas/Severity"
+        fix_state:
+          $ref: "#/components/schemas/FixState"
+        base:
+          description: Whether the component is an OS package.
+          type: boolean
+    ImageDetail:
+      description: One platform image (DESIGN-0012).
+      type: object
+      required: [digest, repository, platform, state, size_bytes, component_count, distro, scanned_at, references]
+      properties:
+        digest:
+          type: string
+        repository:
+          description: The registry host and path it was first seen under.
+          type: string
+        platform:
+          type: string
+        state:
+          description: "Open enum: scanned, empty, too-large, failed, rate-limited."
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        component_count:
+          type: integer
+        distro:
+          type: string
+        scanned_at:
+          type: string
+          format: date-time
+        retry_at:
+          type: [string, "null"]
+          format: date-time
+        db_version:
+          description: The database build of its newest match; absent with none yet.
+          type: string
+        counts:
+          $ref: "#/components/schemas/EffectCounts"
+        base_counts:
+          $ref: "#/components/schemas/EffectCounts"
+        references:
+          type: array
+          description: The tags and digests that resolve to it.
+          items:
+            $ref: "#/components/schemas/ImageReference"
+    ImageReference:
+      description: A reference that resolves to an image.
+      type: object
+      required: [repository, reference, platform]
+      properties:
+        repository:
+          type: string
+        reference:
+          type: string
+        platform:
+          type: string
+    AdvisoryEffect:
+      description: One advisory's effect of one update.
+      type: object
+      required: [package_file, package_name, advisory_id, effect, severity, kev]
+      properties:
+        package_file:
+          type: string
+        package_name:
+          type: string
+        advisory_id:
+          type: string
+        effect:
+          $ref: "#/components/schemas/Effect"
+        severity:
+          $ref: "#/components/schemas/Severity"
+        kev:
+          type: boolean
+          description: Whether the advisory is in CISA's KEV catalogue; false when boopd has no record of it.
+        epss:
+          type: [number, "null"]
+          format: double
+          description: The advisory's EPSS probability, 0 to 1; null when unknown.
+    FixedBy:
+      description: The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets.
+      type: object
+      required: [branch]
+      properties:
+        branch:
+          type: string
+        pr_number:
+          type: [integer, "null"]
+    BucketCounts:
+      description: One bucket's open findings by severity.
+      type: object
+      required: [bucket, counts]
+      properties:
+        bucket:
+          $ref: "#/components/schemas/FindingBucket"
+        counts:
+          $ref: "#/components/schemas/EffectCounts"
+    RepositorySecurity:
+      description: A repository's open findings by bucket (DESIGN-0009).
+      type: object
+      required: [repo_id, buckets]
+      properties:
+        repo_id:
+          type: integer
+          format: int64
+        computed_at:
+          type: [string, "null"]
+          format: date-time
+          description: When its effects were last computed; null for never.
+        db_version:
+          type: [string, "null"]
+          description: The vulnerability database they were computed against.
+        buckets:
+          type: array
+          description: The four buckets in order, each with its counts and its most severe open findings, at most 5.
+          items:
+            $ref: "#/components/schemas/SecurityBucket"
+    SecurityBucket:
+      description: One bucket of a repository's findings.
+      type: object
+      required: [bucket, counts, top]
+      properties:
+        bucket:
+          $ref: "#/components/schemas/FindingBucket"
+        counts:
+          $ref: "#/components/schemas/EffectCounts"
+        top:
+          type: array
+          items:
+            $ref: "#/components/schemas/Finding"
     ComponentScope:
       description: "Open enum: direct, transitive, unknown."
       type: string
@@ -2444,6 +3338,11 @@ components:
         last_seen_at:
           type: string
           format: date-time
+        bucket:
+          type: [string, "null"]
+          description: The open finding's FindingBucket; null until effects are computed, or for a finding without a purl.
+        fixed_by:
+          $ref: "#/components/schemas/FixedBy"
     FindingList:
       description: A page of finding items.
       type: object

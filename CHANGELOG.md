@@ -25,10 +25,57 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(store)* Owner-scoped reads of findings, advisories, components, scans and SBOMs
 - *(api)* Findings, advisory, components, scans and SBOM handlers
 - *(config)* Security block and the capabilities it turns on
+- *(config)* Scan Apps, the scans block and runner blocks
+- *(worker)* Boopd-scan's registration set on its own queue
+- *(boopd-scan)* The second binary and image
+- *(workflows)* Scan discovery passes signal ScanWorkflow
+- *(worker)* Scan Apps' discovery schedules on boopd-scan
+- *(workflows)* Capacity/scans, the scans.max_concurrent lease kind
+- *(ingest)* The scan App's webhook route
+- *(workflows)* Names for the scan and match workflows and activities
+- *(activities)* PlanScan takes the installation with the most budget left
+- *(scan)* The Runner interface, phases, targets and the registry
+- *(scan)* The syft runner through the CycloneDX decoder
+- *(boopd-scan)* Fetch and upload, the scan Job's first and last steps
+- *(jobspec)* The scan Job
+- *(kube)* Every container's exit of a multi-container Job
+- *(scan)* RunScan and RecordScan activities (6.6)
+- *(workflows)* The ScanWorkflow loop (6.7)
+- *(store)* Repositories' scan state (6.8)
+- *(api)* POST /repositories/{id}/rescan (6.9)
+- *(scan)* Failure handling (6.10)
+- *(scan)* Scan metrics (6.11)
+- *(scan)* The grype runner (7.1)
+- *(jobspec)* The match Job (7.2)
+- *(scan)* CheckVulnDB and the database Job (7.3)
+- *(scan)* MatchWorkflow and MatchSBOMs (7.4–7.7, 7.10)
+- *(chart)* BoopdVulnDBStale alert (7.8)
+- *(api)* GET /scanners (7.9)
+- *(images)* Boop-trivy, Trivy with its checks bundle (8.1)
+- *(scan)* The trivy runner, secret stripping and runner pins (8.2–8.6)
+- *(chart)* Boopd-scan behind security.enabled (9.1–9.10)
+- *(ui)* SeverityCounts, SlotMeter and ModelOutput as proposed components (18.1)
+- *(ui)* Findings, advisory, scans and rescan behind capabilities (18.2–18.10)
+- *(imports)* The importer, decoders, sources, ImportWorkflow and the imports API (10.1–10.12)
+- *(imports)* The push API and the github-dependabot source (11.1–11.5, 11.7)
+- *(chart)* The push API behind importApi.enabled (11.6)
+- *(effects)* Schema, set arithmetic, buckets and effects.computed (12.1–12.3, 12.7)
+- *(effects)* EffectWorkflow, the purl match pass and its triggers (12.4-12.6, 12.9)
+- *(api)* Update effects and finding buckets (12.8)
+- *(effects)* Annotate pull requests with generated package rules (13.1-13.6)
+- *(api)* KEV and EPSS on advisory effects, fixes_severity on dashboard items
+- *(ui)* Sources, imports, update effects and finding buckets (19.1–19.7)
+- *(effects)* Image digests, the image tables and the keyed difference (14.1, 14.2, 14.8)
+- *(config)* Security.images (14.3)
+- *(images)* Resolve, scan and match images (14.4-14.7)
+- *(api)* Image effects, /images and the image note (14.9, 14.10)
+- *(chart)* Security.images, the images egress policy and pull Secrets (14.11)
+- *(ui)* Image effects, the reason for unknown and the Image card (19.8)
 
 ### Bug Fixes
 
 - Strip line breaks from client values in log records; allow Unlicense
+- *(imports)* Strip line breaks from pushed values in log records; no sum in an allocation
 
 ### Documentation
 
@@ -39,6 +86,19 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(store)* Package doc for the findings kinds and the scan role
 - *(store)* Package doc for object-backed sets and findings retention
 - The security reads and capabilities in the API docs and package doc
+- Phase 5's scan discovery, capacity and PlanScan in the package docs
+- Phase 6 package docs; deflake the scan tests
+- Phase 7 package docs and criteria note
+- Phase 8 criteria note
+- Phase 18 UI docs
+- Phase 11 docs
+- Phase 12 docs
+- Phase 13 docs
+- *(impl)* 18.1 design-system issues opened
+- Phase 19 docs
+- Phase 14 docs
+- *(config)* One security section
+- 19.8 docs
 
 ### Testing
 
@@ -50,6 +110,13 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(store)* Oversized sets, tampered objects, SBOM restore and retention
 - *(api)* Security contract tests, owner matrix and status privacy guard
 - *(cmd,api)* Role tests cut the example's store; status compare ignores latency
+- *(activities)* Scan installations read /rate_limit through the scan App
+- *(activities)* The scan onboarding rules
+- *(fakegithub)* A second App, per-installation rates, the tarball and push
+- *(workflows)* ScanWorkflow replay history (6.12)
+- *(e2e)* The pinned Renovate labels exactly the generated rule's update (13.7)
+- *(ui)* Phase 19 pages and flows in the Playwright suite (19.9)
+- *(images)* A newer database re-matches with no pull (14.12)
 
 ### Miscellaneous Tasks
 

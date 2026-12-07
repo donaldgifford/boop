@@ -133,6 +133,14 @@ func securityEvents() []store.Event {
 			}}},
 		},
 		scan("g-site", 1, 10), scan("g-ledger", 3, 20),
+		{
+			Key: store.ScanFinishedKey("match-ledger"), OccurredAt: at, Kind: store.KindScanFinished, Source: store.SourceWorker,
+			InstallationID: 20, RepoID: 3, Summary: "match finished",
+			Data: &store.Scan{V: 1, Scan: findings.Scan{
+				ID: "match-ledger", RepoID: 3, Source: "grype", Outcome: "Succeeded", StartedAt: ago(20 * time.Minute),
+				FinishedAt: &at, DBVersion: ago(30 * time.Hour).Format(time.RFC3339),
+			}},
+		},
 		sbom(1, 10, "acme-web/site", sha([]byte(sbomSite))),
 		sbom(3, 20, "acme-pay/ledger", sha([]byte("gone"))),
 	}
@@ -397,5 +405,36 @@ func TestAPI_StatusIgnoresSecurityData(t *testing.T) {
 	withSecurity, _ := securitySeeded(t)
 	if got, want := status(withSecurity), status(seeded(t)); !bytes.Equal(got, want) {
 		t.Errorf("status with security data:\n%s\nwithout:\n%s", got, want)
+	}
+}
+
+// TestAPI_Scanners: /scanners lists the configured runners, with a
+// match runner's last success and database age from its scan rows, and
+// nothing with scans off (IMPL-0007 7.9).
+func TestAPI_Scanners(t *testing.T) {
+	st, _ := securitySeeded(t)
+	off := newSeededAPI(t, st)
+	if l := get[gen.ScannerList](t, off, "/scanners", off.team); len(l.Items) != 0 {
+		t.Errorf("scanners with scans off = %+v", l.Items)
+	}
+
+	a := newSeededAPI(t, st, func(o *boopapi.Options) {
+		o.Scanners = []boopapi.Scanner{
+			{Name: "syft", Image: "syft:1", Phase: "tree"},
+			{Name: "grype", Image: "grype:1", Phase: "match", MaxAge: 24 * time.Hour},
+		}
+	})
+	l := get[gen.ScannerList](t, a, "/scanners", a.team)
+	if len(l.Items) != 2 {
+		t.Fatalf("scanners = %+v, want syft and grype", l.Items)
+	}
+	syft, grype := l.Items[0], l.Items[1]
+	if syft.Name != "syft" || syft.Image != "syft:1" || syft.LastSuccessAt != nil || syft.DbVersion != nil {
+		t.Errorf("syft = %+v, want its image and no runs", syft)
+	}
+	want := int64((30 * time.Hour).Seconds())
+	if grype.LastSuccessAt == nil || !grype.LastSuccessAt.Equal(ago(10*time.Minute)) ||
+		grype.DbAgeSeconds == nil || *grype.DbAgeSeconds != want || grype.DbStale == nil || !*grype.DbStale {
+		t.Errorf("grype = %+v, want last success 10m ago and a 30h database, stale past 24h", grype)
 	}
 }

@@ -203,6 +203,25 @@ a burst gives one run. An event for a repository boopd has not
 onboarded is ignored, except the config push, which onboards it after
 checking it really has a config file.
 
+### A scan App
+
+An App of `role = "scan"` (DESIGN-0007) with a `webhook` block is
+verified under its own secret and routed by its own table. Its
+discoveries run on the `boopd-scan` queue, in the scan worker, the only
+role that holds its key.
+
+| Event | When | What boopd does |
+| --- | --- | --- |
+| any | the sender is the bot | nothing |
+| `push` | to the default branch, whatever it touches | an `event` to the repository's `ScanWorkflow`: a scan after `scans.settle` |
+| `installation_repositories` | `added` | a scan discovery of that installation |
+| `installation` | `created`, `new_permissions_accepted` | a scan discovery of that installation |
+| `installation` | `suspend`, `unsuspend` | pause or resume scans; `unsuspend` also discovers |
+| anything else | | nothing; the next discovery pass catches renames and removals |
+
+Subscribe the scan App to `push`, `repository`, `installation` and
+`installation_repositories`.
+
 Ingest answers `202` once the signals are sent, `200` to `ping`, `401`
 on a bad signature, `400` on an unknown App or a body that does not
 decode, `413` above 25 MiB, and `503` when Temporal does not answer

@@ -32,6 +32,16 @@ check_username worker "${SETUP_WORKER_USERNAME:?}" boopd_worker
 check_username ingest "${SETUP_INGEST_USERNAME:?}" boopd_ingest
 check_username ro "${SETUP_RO_USERNAME:?}" boopd_ro
 
+# boopd-scan's roles, with security.enabled (IMPL-0007 9.10).
+export SETUP_SECURITY="${SETUP_SECURITY:-}"
+if [ -n "${SETUP_SECURITY}" ]; then
+    : "${SETUP_SCAN_PASSWORD:?}" "${SETUP_IMPORT_PASSWORD:?}"
+    check_username scan "${SETUP_SCAN_USERNAME:?}" boopd_scan
+    check_username import "${SETUP_IMPORT_USERNAME:?}" boopd_import
+else
+    export SETUP_SCAN_PASSWORD="" SETUP_IMPORT_PASSWORD=""
+fi
+
 # Wait for the server to accept connections; pg_isready needs no login.
 deadline="${SETUP_WAIT_TIMEOUT_SECONDS:-120}"
 waited=0

@@ -85,6 +85,9 @@ func (b *builder) validate(cfg *Config, raw *fileSchema) {
 	b.validateAPI(raw.API)
 	b.validateSecurity(raw.Security, raw.Store)
 	b.validateApps(raw.Apps)
+	b.validateScanning(cfg, raw)
+	b.validateSources(cfg, raw)
+	b.validateEffects(cfg, raw)
 }
 
 // issuerURL reports whether s is an https URL, or an http one on a
@@ -157,6 +160,8 @@ func (b *builder) validateStore(s *storeBlock) {
 		{"store.dsn_secret_ref", s.DSNSecretRef},
 		{"store.ingest_dsn_secret_ref", s.IngestDSNSecretRef},
 		{"store.ro_dsn_secret_ref", s.RODSNSecretRef},
+		{"store.scan_dsn_secret_ref", s.ScanDSNSecretRef},
+		{"store.import_dsn_secret_ref", s.ImportDSNSecretRef},
 	}
 	for _, r := range refs {
 		if r.ref != nil {

@@ -135,6 +135,7 @@ artifacts on every release.
 
 ```text
 cmd/boopd/                # main package: `boopd worker`, `boopd ingest`, `boopd api`, `boopd migrate`, `boopd store rebuild`, `boopd config validate`
+cmd/boopd-scan/           # second main package (ADR-0010, IMPL-0007 OQ11): `boopd-scan worker`, the scan Apps on the boopd-scan queue; Dockerfile stage and bake target `boopd-scan`
 internal/                 # library code; not importable outside this module
 internal/platform/        # GitHub discovery, config probe, token minting
 internal/temporal/        # Temporal client config, worker, versioning, schedules

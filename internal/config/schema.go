@@ -39,6 +39,9 @@ type fileSchema struct {
 	Store           *storeBlock        `hcl:"store,block"`
 	API             *apiBlock          `hcl:"api,block"`
 	Security        *securityBlock     `hcl:"security,block"`
+	Scans           *scansBlock        `hcl:"scans,block"`
+	Runners         []runnerBlock      `hcl:"runner,block"`
+	Sources         []sourceBlock      `hcl:"source,block"`
 	Apps            []appBlock         `hcl:"app,block"`
 }
 
@@ -50,6 +53,8 @@ type storeBlock struct {
 	DSNSecretRef       *secretRefBlock `hcl:"dsn_secret_ref,block"`
 	IngestDSNSecretRef *secretRefBlock `hcl:"ingest_dsn_secret_ref,block"`
 	RODSNSecretRef     *secretRefBlock `hcl:"ro_dsn_secret_ref,block"`
+	ScanDSNSecretRef   *secretRefBlock `hcl:"scan_dsn_secret_ref,block"`
+	ImportDSNSecretRef *secretRefBlock `hcl:"import_dsn_secret_ref,block"`
 	Retention          *retentionBlock `hcl:"retention,block"`
 	Artifacts          *artifactsBlock `hcl:"artifacts,block"`
 	DefRange           hcl.Range       `hcl:",def_range"`
@@ -83,8 +88,32 @@ type credentialsSecretBlock struct {
 // securityBlock turns on the security data (ADR-0010, DESIGN-0006):
 // findings, SBOMs and the features built on them.
 type securityBlock struct {
-	Enabled  *bool     `hcl:"enabled,optional"`
-	DefRange hcl.Range `hcl:",def_range"`
+	Enabled  *bool          `hcl:"enabled,optional"`
+	Effects  *effectsBlock  `hcl:"effects,block"`
+	Annotate *annotateBlock `hcl:"annotate,block"`
+	Images   *imagesBlock   `hcl:"images,block"`
+	DefRange hcl.Range      `hcl:",def_range"`
+}
+
+// effectsBlock is security.effects (DESIGN-0009 § boopd.hcl): which
+// findings each proposed update fixes, and the cap on the package rules
+// generated from them per run.
+type effectsBlock struct {
+	Enabled       *bool     `hcl:"enabled,optional"`
+	MaxRules      *int      `hcl:"max_rules,optional"`
+	MaxRulesRange hcl.Range `hcl:"max_rules,attr_value_range"`
+	DefRange      hcl.Range `hcl:",def_range"`
+}
+
+// annotateBlock is security.annotate (DESIGN-0009 § What is disclosed):
+// what the generated rules put on a pull request, by the repository's
+// visibility.
+type annotateBlock struct {
+	Private    hcl.Expression `hcl:"private,optional"`
+	Public     hcl.Expression `hcl:"public,optional"`
+	Label      *string        `hcl:"label,optional"`
+	LabelRange hcl.Range      `hcl:"label,attr_value_range"`
+	DefRange   hcl.Range      `hcl:",def_range"`
 }
 
 // apiBlock configures the API role (DESIGN-0004 § boopd.hcl).
@@ -240,18 +269,21 @@ type profileRuleBlock struct {
 }
 
 type appBlock struct {
-	Name                string          `hcl:"name,label"`
-	Endpoint            *string         `hcl:"endpoint,optional"`
-	EndpointRange       hcl.Range       `hcl:"endpoint,attr_value_range"`
-	AppID               int64           `hcl:"app_id"`
-	AppIDRange          hcl.Range       `hcl:"app_id,attr_value_range"`
-	PrivateKeySecretRef secretRefBlock  `hcl:"private_key_secret_ref,block"`
-	Installations       hcl.Expression  `hcl:"installations,optional"`
-	Cadence             hcl.Expression  `hcl:"cadence,optional"`
-	Discovery           *discoveryBlock `hcl:"discovery,block"`
-	Budget              *budgetBlock    `hcl:"budget,block"`
-	Webhook             *webhookBlock   `hcl:"webhook,block"`
-	DefRange            hcl.Range       `hcl:",def_range"`
+	Name                string            `hcl:"name,label"`
+	Endpoint            *string           `hcl:"endpoint,optional"`
+	EndpointRange       hcl.Range         `hcl:"endpoint,attr_value_range"`
+	AppID               int64             `hcl:"app_id"`
+	AppIDRange          hcl.Range         `hcl:"app_id,attr_value_range"`
+	PrivateKeySecretRef secretRefBlock    `hcl:"private_key_secret_ref,block"`
+	Installations       hcl.Expression    `hcl:"installations,optional"`
+	Cadence             hcl.Expression    `hcl:"cadence,optional"`
+	Discovery           *discoveryBlock   `hcl:"discovery,block"`
+	Budget              *budgetBlock      `hcl:"budget,block"`
+	Webhook             *webhookBlock     `hcl:"webhook,block"`
+	Role                hcl.Expression    `hcl:"role,optional"`
+	Permissions         map[string]string `hcl:"permissions,optional"`
+	PermissionsRange    hcl.Range         `hcl:"permissions,attr_value_range"`
+	DefRange            hcl.Range         `hcl:",def_range"`
 }
 
 // webhookBlock is an App's webhook: its bot login and signing secret.

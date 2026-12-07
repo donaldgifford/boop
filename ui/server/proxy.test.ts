@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
-import { publicApiPaths, type UpstreamFetch } from "./proxy";
+import { actionPaths, publicApiPaths, type UpstreamFetch } from "./proxy";
 import { type Session, sessionCookie } from "./session";
 import { type MockIssuer, startMockIssuer } from "./testing/mock-issuer";
 import { type Harness, harness, signIn } from "./testing/signin";
@@ -64,24 +64,40 @@ describe("api proxy", () => {
     expect(seen).toHaveLength(0);
   });
 
-  test("the recheck POST is forwarded from our own origin only", async () => {
-    const { browser, seen } = await signedIn();
-    const path = "/api/v1/repositories/42/recheck";
+  test.each(["recheck", "rescan"])("the %s POST is forwarded from our own origin only", async (action) => {
+    const { browser, seen } = await signedIn(issuer, () => Response.json({ repo_id: 42, request_id: "r", deduplicated: false }, { status: 202 }));
+    const path = `/api/v1/repositories/42/${action}`;
     expect((await browser.request(path, { method: "POST", headers: { origin: "https://evil.example" } })).status).toBe(403);
     expect((await browser.request(path, { method: "POST" })).status).toBe(403);
     expect(seen).toHaveLength(0);
 
     const res = await browser.request(path, { method: "POST", headers: { origin: ours } });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(202);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.method).toBe("POST");
     expect(seen[0]?.url).toBe(`http://boopd-api${path}`);
     expect(seen[0]?.headers.get("authorization")).toMatch(/^Bearer \S+$/);
   });
 
+  test("an anonymous rescan from our origin is 401 and never goes upstream", async () => {
+    const { browser, seen } = setup();
+    expect((await browser.request("/api/v1/repositories/42/rescan", { method: "POST", headers: { origin: ours } })).status).toBe(401);
+    expect(seen).toHaveLength(0);
+  });
+
   test("no other POST, even from our origin", async () => {
     const { browser, seen } = await signedIn();
-    for (const path of ["/api/v1/repositories/42", "/api/v1/repositories/x/recheck", "/api/v1/repositories/0/recheck", "/api/v1/repositories/42/recheck/x"]) {
+    for (const path of [
+      "/api/v1/repositories/42",
+      "/api/v1/repositories/x/recheck",
+      "/api/v1/repositories/0/recheck",
+      "/api/v1/repositories/42/recheck/x",
+      "/api/v1/repositories/x/rescan",
+      "/api/v1/repositories/0/rescan",
+      "/api/v1/repositories/42/rescan/x",
+      "/api/v1/repositories/42/sbom",
+      "/api/v1/findings",
+    ]) {
       expect((await browser.request(path, { method: "POST", headers: { origin: ours } })).status).toBe(405);
     }
     expect(seen).toHaveLength(0);
@@ -259,5 +275,9 @@ test("the only POSTs the proxy forwards are the spec's POST operations", async (
   const posts = Object.entries(doc.paths)
     .filter(([, ops]) => "post" in ops)
     .map(([p]) => p);
-  expect(posts).toEqual(["/repositories/{id}/recheck"]);
+  expect(posts).toEqual(["/repositories/{id}/recheck", "/repositories/{id}/rescan"]);
+  // Each is forwarded, and nothing else is.
+  const concrete = posts.map((p) => `/api/v1${p.replace("{id}", "42")}`);
+  expect(concrete.every((p) => actionPaths.some((re) => re.test(p)))).toBe(true);
+  expect(actionPaths).toHaveLength(posts.length);
 });

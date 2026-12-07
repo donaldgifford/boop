@@ -4,6 +4,7 @@ package workflows_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -16,6 +17,7 @@ import (
 	"go.temporal.io/sdk/client"
 	sdktemporal "go.temporal.io/sdk/temporal"
 	sdkworker "go.temporal.io/sdk/worker"
+	"go.temporal.io/sdk/workflow"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/donaldgifford/boop/internal/temporal"
@@ -169,6 +171,62 @@ func TestRecordReplayHistories(t *testing.T) {
 	write(ctx, t, srv.Client, run, "discovery-two-installations.json")
 }
 
+// TestRecordCapacityHistories writes the CapacityWorkflow baselines:
+// two acquires against a cap of one, a report and a cap Signal, then a
+// ContinueAsNew at MaxHandled.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordCapacityHistories ./internal/workflows/
+func TestRecordCapacityHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	workflows.Register(w)
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	for _, c := range capacityRecordings {
+		run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: c.id, TaskQueue: srv.Config.TaskQueue},
+			workflows.CapacityWorkflowName, c.input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lease string
+		for i, holder := range []string{"a", "b"} {
+			h, err := srv.Client.UpdateWorkflow(ctx, client.UpdateWorkflowOptions{
+				WorkflowID: c.id, UpdateName: workflows.AcquireUpdate, WaitForStage: client.WorkflowUpdateStageCompleted,
+				Args: []any{&workflows.AcquireRequest{Holder: holder, Priority: workflows.PriorityLow}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var res workflows.AcquireResult
+			if err := h.Get(ctx, &res); err != nil || res.Granted != (i == 0) {
+				t.Fatalf("acquire %s = %+v, %v", holder, res, err)
+			}
+			if i == 0 {
+				lease = res.LeaseID
+			}
+		}
+		if err := srv.Client.SignalWorkflow(ctx, c.id, "", workflows.ReportSignal, workflows.Report{LeaseID: lease}); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.Client.SignalWorkflow(ctx, c.id, "", workflows.CapacitySignal, c.cap); err != nil {
+			t.Fatal(err)
+		}
+		waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW)
+		write(ctx, t, srv.Client, run, c.file)
+		if err := srv.Client.TerminateWorkflow(ctx, c.id, "", "recorded"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func signal(ctx context.Context, t *testing.T, c client.Client, repoID int64, name string, arg any) {
 	t.Helper()
 	if err := c.SignalWorkflow(ctx, workflows.RepoWorkflowID(repoID), "", name, arg); err != nil {
@@ -224,6 +282,395 @@ func write(ctx context.Context, t *testing.T, c client.Client, run client.Workfl
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join("testdata", "replay", name), append(b, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// capacityRecordings are TestRecordCapacityHistories' workflows.
+var capacityRecordings = []struct {
+	id, file string
+	input    *workflows.CapacityWorkflowInput
+	cap      *workflows.Capacity
+}{
+	{
+		workflows.CapacityWorkflowID, "capacity-runs.json",
+		&workflows.CapacityWorkflowInput{MaxConcurrentRuns: 1, MaxHandled: 4}, &workflows.Capacity{MaxConcurrentRuns: 2},
+	},
+	{
+		workflows.ScanCapacityWorkflowID, "capacity-scans.json",
+		&workflows.CapacityWorkflowInput{MaxConcurrentRuns: 1, MaxHandled: 4, Kind: workflows.LeaseScans},
+		&workflows.Capacity{MaxConcurrentRuns: 2},
+	},
+}
+
+// TestRecordScanHistories writes the ScanWorkflow baseline: a rescan
+// that scans and records, a push event and a discovered signal, then a
+// ContinueAsNew at MaxScanIterations.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordScanHistories ./internal/workflows/
+func TestRecordScanHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.ScanWorkflow, workflow.RegisterOptions{Name: workflows.ScanWorkflowName})
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	register(workflows.PlanScanActivity, func(_ context.Context, in *workflows.PlanScanInput) (*workflows.ScanPlan, error) {
+		plan := &workflows.ScanPlan{Settle: time.Hour, MinInterval: time.Hour, Cadence: 168 * time.Hour, Record: true}
+		if len(in.Installations) > 0 {
+			plan.App, plan.InstallationID = in.Installations[0].App, in.Installations[0].InstallationID
+		}
+		return plan, nil
+	})
+	grant := func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: in.UpdateID}, nil
+	}
+	register(workflows.AcquireBudgetActivity, grant)
+	register(workflows.AcquireCapacityActivity, grant)
+	register(workflows.RunScanActivity, func(_ context.Context, in *workflows.RunScanInput) (*workflows.ScanRunResult, error) {
+		now := time.Now().UTC()
+		return &workflows.ScanRunResult{
+			ScanID: in.ScanID, CommitSHA: "abc", Outcome: workflows.ScanSucceeded, StartedAt: now, FinishedAt: now,
+			Runners: []string{"syft"}, Exits: map[string]int{"syft": 0},
+		}, nil
+	})
+	register(workflows.RecordScanActivity, func(context.Context, *workflows.RecordScanInput) (*workflows.RecordScanResult, error) {
+		return &workflows.RecordScanResult{Components: 1}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	id := workflows.ScanWorkflowID(7)
+	// The rescan comes with the start, so it is buffered before the
+	// first wait and the iteration count is the same on every record.
+	run, err := srv.Client.SignalWithStartWorkflow(ctx, id, workflows.RescanSignal,
+		workflows.Recheck{Actor: "alice", RequestID: "req-1"},
+		client.StartWorkflowOptions{ID: id, TaskQueue: srv.Config.TaskQueue},
+		workflows.ScanWorkflowName, &workflows.ScanState{
+			RepoID: 7, Slug: "acme/api", DefaultBranch: "main",
+			Installations: []workflows.ScanInstallation{{App: "boop-scan", InstallationID: 20, LastSeen: time.Now().UTC()}},
+			NextDue:       time.Now().Add(24 * time.Hour).UTC(),
+			Iterations:    workflows.MaxScanIterations - 3,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(name string, arg any) {
+		t.Helper()
+		if err := srv.Client.SignalWorkflow(ctx, id, "", name, arg); err != nil {
+			t.Fatalf("signal %s: %v", name, err)
+		}
+	}
+	for ctx.Err() == nil {
+		v, err := srv.Client.QueryWorkflow(ctx, id, "", workflows.StateQuery)
+		var s workflows.ScanState
+		if err == nil && v.Get(&s) == nil && s.LastScan != nil {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	send(workflows.EventSignal, workflows.Event{Reason: workflows.EventReasonPush})
+	send(workflows.DiscoveredSignal, workflows.ScanDiscovered{App: "boop-scan", InstallationID: 20, Slug: "acme/api"})
+	waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_CONTINUED_AS_NEW)
+	write(ctx, t, srv.Client, run, "scan.json")
+	if err := srv.Client.TerminateWorkflow(ctx, id, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRecordImportHistories writes the ImportWorkflow baseline: a pull
+// source's pass, a pull then the stale check.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordImportHistories ./internal/workflows/
+func TestRecordImportHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.ImportWorkflow, workflow.RegisterOptions{Name: workflows.ImportWorkflowName})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.PullSourceInput) (*workflows.PullSourceResult, error) {
+		return &workflows.PullSourceResult{Documents: 2, Applied: 2, Cursor: "2026-12-05T12:00:00Z"}, nil
+	}, activity.RegisterOptions{Name: workflows.PullSourceActivity})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.CheckSourceStaleInput) (*workflows.SourceStaleResult, error) {
+		return &workflows.SourceStaleResult{Due: 1, Recorded: true}, nil
+	}, activity.RegisterOptions{Name: workflows.CheckSourceStaleActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: "import/osv", TaskQueue: srv.Config.TaskQueue},
+		workflows.ImportWorkflowName, &workflows.ImportWorkflowInput{Source: "osv", Pull: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitClosed(ctx, t, srv.Client, run, enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	write(ctx, t, srv.Client, run, "import-pull.json")
+}
+
+// TestRecordImportPushHistories writes the ImportPushWorkflow baseline:
+// two documents signalled by the push API, each applied, then the idle
+// wait, during which it is recorded.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordImportPushHistories ./internal/workflows/
+func TestRecordImportPushHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*workflows.ImportPushIdle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.ImportPushWorkflow, workflow.RegisterOptions{Name: workflows.ImportPushWorkflowName})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.ApplyImportInput) (*workflows.ApplyImportResult, error) {
+		return &workflows.ApplyImportResult{Outcome: "applied"}, nil
+	}, activity.RegisterOptions{Name: workflows.ApplyImportActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	id := workflows.ImportPushWorkflowID("ci")
+	opts := client.StartWorkflowOptions{ID: id, TaskQueue: srv.Config.TaskQueue}
+	for _, imp := range []string{"0123456789abcdef01234567", "89abcdef0123456789abcdef"} {
+		if _, err := srv.Client.SignalWithStartWorkflow(ctx, id, workflows.ImportReceivedSignal, imp, opts,
+			workflows.ImportPushWorkflowName, &workflows.ImportPushInput{Source: "ci"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Both applied, the workflow waits out ImportPushIdle; the history is
+	// recorded there, and the run terminated.
+	run := srv.Client.GetWorkflow(ctx, id, "")
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 2 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "import-push.json")
+	if err := srv.Client.TerminateWorkflow(ctx, id, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestRecordEffectHistories writes the EffectWorkflow baseline: two
+// requests merged over EffectSettle into one pass (collect, match,
+// record), then the idle wait, during which it is recorded. It takes
+// EffectSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordEffectHistories ./internal/workflows/
+func TestRecordEffectHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*workflows.EffectSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.EffectWorkflow, workflow.RegisterOptions{Name: workflows.EffectWorkflowName})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.CollectPurlsInput) (*workflows.CollectPurlsResult, error) {
+		return &workflows.CollectPurlsResult{
+			Runner: "grype", DBVersion: "2026-12-05T06:20:24Z", Purls: 2,
+			Batches: []workflows.PurlBatch{{Key: "scan/purls/" + in.Pass + "/0.purls", SHA256: "00", Count: 2}},
+		}, nil
+	}, activity.RegisterOptions{Name: workflows.CollectPurlsActivity})
+	w.RegisterActivityWithOptions(func(context.Context, *workflows.MatchPurlsInput) (*workflows.MatchPurlsResult, error) {
+		return &workflows.MatchPurlsResult{Matched: 2}, nil
+	}, activity.RegisterOptions{Name: workflows.MatchPurlsActivity})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.RecordEffectsInput) (*workflows.RecordEffectsResult, error) {
+		return &workflows.RecordEffectsResult{Repositories: len(in.RepoIDs), Changed: 1}, nil
+	}, activity.RegisterOptions{Name: workflows.RecordEffectsActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	opts := client.StartWorkflowOptions{ID: workflows.EffectWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	for _, id := range []int64{11, 12} {
+		if _, err := srv.Client.SignalWithStartWorkflow(ctx, workflows.EffectWorkflowID, workflows.EffectsSignal,
+			&workflows.EffectRequest{RepoIDs: []int64{id}}, opts, workflows.EffectWorkflowName, &workflows.EffectWorkflowInput{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := srv.Client.GetWorkflow(ctx, workflows.EffectWorkflowID, "")
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 3 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "effects.json")
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.EffectWorkflowID, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// completedActivities counts the activities run has completed so far.
+func completedActivities(ctx context.Context, t *testing.T, c client.Client, run client.WorkflowRun) int {
+	t.Helper()
+	n := 0
+	it := c.GetWorkflowHistory(ctx, run.GetID(), run.GetRunID(), false, 0)
+	for it.HasNext() {
+		e, err := it.Next()
+		if err != nil {
+			t.Fatalf("history of %s: %v", run.GetID(), err)
+		}
+		if e.GetEventType() == enumspb.EVENT_TYPE_ACTIVITY_TASK_COMPLETED {
+			n++
+		}
+	}
+	return n
+}
+
+// TestRecordAnnotateHistories writes the annotate-rules baseline
+// (IMPL-0007 13.2, 13.5): a run whose plan carries generated package
+// rules, then an effects event at high priority, from boopd-scan on a new
+// critical fix, runs it again with the rules.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordAnnotateHistories ./internal/workflows/
+func TestRecordAnnotateHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	if err := temporal.EnsureSearchAttributes(ctx, srv.Client, srv.Config.Namespace, workflows.SearchAttributes); err != nil {
+		t.Fatal(err)
+	}
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	workflows.Register(w)
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	rules := []workflows.PackageRule{{
+		MatchPackageNames: []string{"golang.org/x/crypto"}, MatchCurrentVersion: "v0.31.0", MatchNewValue: "v0.35.0",
+		AddLabels:   []string{"security", "security:critical"},
+		PRBodyNotes: []string{"**boop:** this update fixes 1 critical finding in this repository: CVE-2024-45337."},
+	}}
+	register(workflows.PlanRunActivity, func(_ context.Context, in *workflows.PlanRunInput) (*workflows.RunPlan, error) {
+		plan := &workflows.RunPlan{Profile: "default", Cadence: time.Hour, Settle: time.Second}
+		if in.Annotate {
+			plan.PackageRules = rules
+		}
+		return plan, nil
+	})
+	register(workflows.AcquireBudgetActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: in.UpdateID}, nil
+	})
+	register(workflows.AcquireCapacityActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: "capacity/" + in.UpdateID}, nil
+	})
+	var runs atomic.Int32
+	register(workflows.RunRenovateActivity, func(_ context.Context, in *workflows.RunInput) (*workflows.RunResult, error) {
+		if len(in.PackageRules) != 1 {
+			return nil, sdktemporal.NewNonRetryableApplicationError("run without the plan's rules", "test", nil)
+		}
+		runs.Add(1)
+		return &workflows.RunResult{Outcome: workflows.OutcomeSucceeded, RepositoryResult: "done"}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	now := time.Now()
+	run, err := srv.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: workflows.RepoWorkflowID(105), TaskQueue: srv.Config.TaskQueue},
+		workflows.RepoWorkflowName, &workflows.RepoState{
+			RepoID: 105, Slug: "boop-e2e/annotated", DefaultBranch: "main", InstallationID: 1,
+			DiscoveryInterval: time.Hour, LastSeen: now, NextDue: now,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(ctx, t, srv.Client, 105, func(s *workflows.RepoState) bool { return s.LastRun != nil })
+	signal(ctx, t, srv.Client, 105, workflows.EventSignal, workflows.Event{Reason: workflows.EventReasonEffects, Priority: workflows.PriorityHigh})
+	for ctx.Err() == nil && runs.Load() < 2 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	waitState(ctx, t, srv.Client, 105, func(s *workflows.RepoState) bool { return s.Iterations >= 2 && s.LastRun != nil })
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.RepoWorkflowID(105), "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	write(ctx, t, srv.Client, run, "repo-annotate-rules.json")
+}
+
+// TestRecordImageHistories writes the image baselines (IMPL-0007 14.6,
+// 14.7): an effect pass with image effects on, whose image branch
+// resolves, runs one ImageScanWorkflow and matches, recorded in its idle
+// wait; and that ImageScanWorkflow, its Job failing once then
+// succeeding. It takes EffectSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordImageHistories ./internal/workflows/
+func TestRecordImageHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 4*workflows.EffectSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.EffectWorkflow, workflow.RegisterOptions{Name: workflows.EffectWorkflowName})
+	w.RegisterWorkflowWithOptions(workflows.ImageScanWorkflow, workflow.RegisterOptions{Name: workflows.ImageScanWorkflowName})
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	const digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	register(workflows.CollectPurlsActivity, func(context.Context, *workflows.CollectPurlsInput) (*workflows.CollectPurlsResult, error) {
+		return &workflows.CollectPurlsResult{Runner: "grype", DBVersion: "2026-12-05T06:20:24Z", Images: true}, nil
+	})
+	register(workflows.ResolveImagesActivity, func(context.Context, *workflows.ResolveImagesInput) (*workflows.ResolveImagesResult, error) {
+		return &workflows.ResolveImagesResult{
+			Resolved: 2, MaxConcurrent: 2, Match: []string{"sha256:old"},
+			Scan: []workflows.ImageScan{{Digest: digest, Repository: "docker.io/library/debian", Platform: "linux/amd64", Attempt: 1}},
+		}, nil
+	})
+	register(workflows.AcquireCapacityActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: "capacity/" + in.UpdateID}, nil
+	})
+	var runs atomic.Int32
+	register(workflows.RunImageScanActivity, func(context.Context, *workflows.ImageScan) (*workflows.ImageScanResult, error) {
+		if runs.Add(1) == 1 {
+			return nil, errors.New("image job failed: fetch exited 1")
+		}
+		return &workflows.ImageScanResult{Outcome: workflows.ImageScanSucceeded, SBOMKey: "sbom/image/x/syft.cyclonedx-json.json"}, nil
+	})
+	register(workflows.RecordImageActivity, func(context.Context, *workflows.RecordImageInput) (*workflows.RecordImageResult, error) {
+		return &workflows.RecordImageResult{State: workflows.ImageStateScanned, Components: 88}, nil
+	})
+	register(workflows.MatchImagesActivity, func(_ context.Context, in *workflows.MatchImagesInput) (*workflows.MatchImagesResult, error) {
+		return &workflows.MatchImagesResult{Matched: len(in.Digests)}, nil
+	})
+	register(workflows.RecordEffectsActivity, func(_ context.Context, in *workflows.RecordEffectsInput) (*workflows.RecordEffectsResult, error) {
+		return &workflows.RecordEffectsResult{Repositories: len(in.RepoIDs), Changed: 1}, nil
+	})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	opts := client.StartWorkflowOptions{ID: workflows.EffectWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	if _, err := srv.Client.SignalWithStartWorkflow(ctx, workflows.EffectWorkflowID, workflows.EffectsSignal,
+		&workflows.EffectRequest{RepoIDs: []int64{11}}, opts, workflows.EffectWorkflowName, &workflows.EffectWorkflowInput{}); err != nil {
+		t.Fatal(err)
+	}
+	run := srv.Client.GetWorkflow(ctx, workflows.EffectWorkflowID, "")
+	// collect, resolve, match, record.
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 4 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "effects-images.json")
+	child := srv.Client.GetWorkflow(ctx, workflows.ImageScanWorkflowID(digest), "")
+	waitClosed(ctx, t, srv.Client, child, enumspb.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	write(ctx, t, srv.Client, child, "image-scan.json")
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.EffectWorkflowID, "", "recorded"); err != nil {
 		t.Fatal(err)
 	}
 }

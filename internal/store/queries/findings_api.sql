@@ -7,8 +7,10 @@
 -- issue; its nullable columns are '' when unset. Its rank is the
 -- highest severity a source gave (critical 4 to unknown 0), its state
 -- open while any report is. Report filters narrow
--- the reports; severity and state filter the items. Most severe first,
--- then by the item's id, its lowest report id.
+-- the reports; severity, state and bucket filter the items. An item's
+-- bucket and fixing branch are its reports' (DESIGN-0009 § Buckets for
+-- a finding), with the branch's pull request. Most severe first, then
+-- by the item's id, its lowest report id.
 WITH items AS (
     SELECT f.repo_id, f.fingerprint,
            min(f.id)::bigint AS id,
@@ -30,7 +32,9 @@ WITH items AS (
                  ELSE 'unknown' END)::text AS fix_state,
            array_agg(DISTINCT f.source ORDER BY f.source)::text[] AS sources,
            min(f.first_seen_at)::timestamptz AS first_seen_at,
-           max(f.last_seen_at)::timestamptz AS last_seen_at
+           max(f.last_seen_at)::timestamptz AS last_seen_at,
+           coalesce(max(f.bucket), '')::text AS bucket,
+           coalesce(max(f.fixed_by_branch), '')::text AS fixed_by_branch
     FROM findings f
     LEFT JOIN repositories r ON r.id = f.repo_id
     WHERE ((f.repo_id IS NULL AND @operator::boolean) OR
@@ -48,13 +52,16 @@ WITH items AS (
 )
 SELECT i.id, i.repo_id, r.owner, r.slug, i.kind, i.advisory_id, i.rule_id, i.purl, i.purl_base, i.version,
        i.distro, i.title, i.rank, i.state, i.fix_state, coalesce(a.kev, false)::boolean AS kev, i.sources,
-       i.first_seen_at, i.last_seen_at
+       i.first_seen_at, i.last_seen_at, i.bucket, i.fixed_by_branch,
+       coalesce((SELECT max(b.pr_number) FROM branch_updates b
+                 WHERE b.repo_id = i.repo_id AND b.branch = i.fixed_by_branch), 0)::int AS fixed_by_pr
 FROM items i
 LEFT JOIN repositories r ON r.id = i.repo_id
 LEFT JOIN advisories a ON a.id = nullif(i.advisory_id, '')
 WHERE (sqlc.narg(rank)::int IS NULL OR i.rank = sqlc.narg(rank)::int)
   AND (sqlc.narg(state)::text IS NULL OR i.state = sqlc.narg(state)::text)
   AND (sqlc.narg(kev)::boolean IS NULL OR coalesce(a.kev, false) = sqlc.narg(kev)::boolean)
+  AND (sqlc.narg(bucket)::text IS NULL OR i.bucket = sqlc.narg(bucket)::text)
   AND (sqlc.narg(after_rank)::int IS NULL OR i.rank < sqlc.narg(after_rank)::int OR
        (i.rank = sqlc.narg(after_rank)::int AND i.id > sqlc.narg(after_id)::bigint))
 ORDER BY i.rank DESC, i.id
@@ -136,3 +143,15 @@ WHERE repo_id = @repo_id
   AND (sqlc.narg(format)::text IS NULL OR format = sqlc.narg(format)::text)
 ORDER BY source
 LIMIT 1;
+
+-- name: ScannerRuns :many
+-- Each source's last successful run and the newest database it
+-- matched against; db_version is a build time in RFC 3339, so the
+-- greatest is the newest.
+SELECT source,
+       max(finished_at)::timestamptz AS last_success,
+       coalesce(max(db_version) FILTER (WHERE db_version <> ''), '')::text AS db_version
+FROM scans
+WHERE outcome = 'Succeeded' AND finished_at IS NOT NULL
+GROUP BY source
+ORDER BY source;

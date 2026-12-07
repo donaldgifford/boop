@@ -127,12 +127,13 @@ test-renovate:
 # GitHub images, and the boopd image the chart e2e installs
 [group('test')]
 e2e: k3d-up
-    @docker buildx bake --load boopd stub-renovate stub-github stub-oidc
+    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner
     @docker pull --quiet {{ e2e_postgres_image }}
     @docker pull --quiet {{ e2e_setup_image }}
     @# One image per import: a batch import has left stale images in the node.
     @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} \
-        {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev; do \
+        {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev \
+        ghcr.io/donaldgifford/boopd-scan:dev ghcr.io/donaldgifford/boopd-stub-scanner:dev; do \
         k3d image import "$image" --cluster {{ project_name }}; done
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" \
         go test -v -count=1 -timeout 15m -tags e2e ./test/e2e/...
@@ -145,6 +146,19 @@ e2e-ui: k3d-up ui-docker-build
     @k3d image import ghcr.io/donaldgifford/boopd-ui:dev --cluster {{ project_name }}
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" BOOPD_E2E_UI=1 \
         go test -v -count=1 -timeout 25m -tags e2e -run TestUI_Playwright ./test/e2e/...
+
+# TestRenovate_GeneratedRuleDryRun (IMPL-0007 13.7): the chart's pinned
+# Renovate, in dry run on its local platform, proves a generated package
+# rule labels exactly its update. Needs Docker and the npm registry; no
+# cluster, and nothing is written to GitHub.
+# Run the pinned Renovate over a fixture with boopd's generated rules
+[group('test')]
+e2e-renovate:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    image="$(sed -n 's/^    image: \(ghcr.io\/renovatebot\/renovate:.*\)$/\1/p' charts/boopd/values.yaml)"
+    docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
+    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run TestRenovate_GeneratedRuleDryRun ./test/e2e/...
 
 # Delete the k3d cluster the e2e suite runs in
 [group('test')]

@@ -72,3 +72,6 @@ ui/node_modules/
 ui/dist/
 ui/test-results/
 ui/playwright-report/
+
+# Local builds of the second binary (go build ./cmd/boopd-scan)
+/boopd-scan

@@ -1,0 +1,51 @@
+---
+# security.enabled with the store, the API, ingest and a scan App, for
+# scan_test.yaml (and `just helm-config-validate`).
+temporal:
+  address: temporal-frontend:7233
+boopd:
+  apps:
+    boop-bot:
+      appId: 123456
+      privateKeySecretRef: {name: boop-bot-app, key: private-key.pem}
+      webhook:
+        secretRef: {name: boop-bot-webhook, key: secret}
+    boop-scan:
+      role: scan
+      appId: 654321
+      privateKeySecretRef: {name: boop-scan-app, key: private-key.pem}
+      webhook:
+        secretRef: {name: boop-scan-webhook, key: secret}
+  store:
+    retention: {events: 9600h, findingsResolved: 9600h, scanObjects: 2160h}
+    artifacts:
+      bucket: boopd-artifacts
+      endpoint: https://garage.example.internal
+      region: garage
+      pathStyle: true
+      requestChecksum: when_required
+      responseChecksum: when_required
+      credentialsSecretRef: {name: boopd-artifacts}
+  scans:
+    namespace: boopd-scans
+    maxConcurrent: 5
+    exclude:
+      repos: [donaldgifford/large-fixtures]
+  api:
+    auth:
+      issuer: https://keycloak.example/realms/fartlab
+      audience: boopd-api
+ingest:
+  enabled: true
+store:
+  enabled: true
+  existingSecret: boopd-store
+api:
+  enabled: true
+  authz:
+    owners: {platform: ["*"]}
+    operators: [platform]
+security:
+  enabled: true
+  vulnDB:
+    storageClassName: fast

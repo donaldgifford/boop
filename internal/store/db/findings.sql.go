@@ -140,7 +140,8 @@ func (q *Queries) ReattachFindings(ctx context.Context, arg ReattachFindingsPara
 }
 
 const resolveOmittedFindings = `-- name: ResolveOmittedFindings :exec
-UPDATE findings SET state = 'resolved', resolved_at = $1::timestamptz
+UPDATE findings SET state = 'resolved', resolved_at = $1::timestamptz,
+    bucket = NULL, fixed_by_branch = NULL
 WHERE repo_id IS NOT DISTINCT FROM $2
   AND source = $3
   AND state = 'open'
@@ -157,13 +158,42 @@ type ResolveOmittedFindingsParams struct {
 
 // ResolveOmittedFindings resolves the open findings of a full set's
 // repository and source that the set does not contain and that were
-// last seen before it.
+// last seen before it. A resolved finding has no bucket.
 func (q *Queries) ResolveOmittedFindings(ctx context.Context, arg ResolveOmittedFindingsParams) error {
 	_, err := q.db.Exec(ctx, resolveOmittedFindings,
 		arg.ObservedAt,
 		arg.RepoID,
 		arg.Source,
 		arg.Fingerprints,
+	)
+	return err
+}
+
+const setRepoScanState = `-- name: SetRepoScanState :exec
+UPDATE repositories SET
+    scan_state   = $1,
+    last_scan_id = $2,
+    last_scan_at = $3
+WHERE id = $4
+  AND (last_scan_at IS NULL OR last_scan_at <= $3)
+`
+
+type SetRepoScanStateParams struct {
+	ScanState  *string
+	LastScanID *string
+	LastScanAt *time.Time
+	RepoID     int64
+}
+
+// SetRepoScanState records a repository's newest scan: an event older
+// than the one recorded changes nothing, and a repository with no row
+// (not onboarded for Renovate) is left alone.
+func (q *Queries) SetRepoScanState(ctx context.Context, arg SetRepoScanStateParams) error {
+	_, err := q.db.Exec(ctx, setRepoScanState,
+		arg.ScanState,
+		arg.LastScanID,
+		arg.LastScanAt,
+		arg.RepoID,
 	)
 	return err
 }

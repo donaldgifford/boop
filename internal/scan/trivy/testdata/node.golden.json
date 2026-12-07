@@ -1,0 +1,33 @@
+{
+  "findings": [
+    {
+      "fingerprint": "31dc6488ed044d069ff10ebc5be99549aea21465a331875b7973f9d910086844",
+      "kind": "license",
+      "rule_id": "MIT",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "package-lock.json"
+      },
+      "title": "MIT licence (notice)"
+    },
+    {
+      "fingerprint": "449f6f968359c56870cd40bc08d5351f7c91dae100deea87d4df16715f520894",
+      "kind": "license",
+      "rule_id": "MIT",
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "package-lock.json"
+      },
+      "title": "MIT licence (notice)"
+    }
+  ],
+  "full": true
+}

@@ -1,0 +1,39 @@
+{
+  "sbom": {
+    "repo_id": 7,
+    "commit_sha": "0123456789abcdef",
+    "source": "syft",
+    "format": "cyclonedx-json",
+    "object_key": "",
+    "sha256": "",
+    "component_count": 3,
+    "generated_at": "2026-12-05T18:57:47Z"
+  },
+  "components": [
+    {
+      "purl": "pkg:pypi/django@3.2.0",
+      "purl_base": "",
+      "scope": "unknown",
+      "locations": [
+        "/requirements.txt"
+      ]
+    },
+    {
+      "purl": "pkg:pypi/pyyaml@5.3",
+      "purl_base": "",
+      "scope": "unknown",
+      "locations": [
+        "/requirements.txt"
+      ]
+    },
+    {
+      "purl": "pkg:pypi/requests@2.19.0",
+      "purl_base": "",
+      "scope": "unknown",
+      "locations": [
+        "/requirements.txt"
+      ]
+    }
+  ],
+  "full": false
+}

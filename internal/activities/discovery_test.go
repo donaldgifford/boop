@@ -35,6 +35,7 @@ type signalCall struct {
 	ID     string
 	Signal string
 	Arg    workflows.Discovered
+	Scan   workflows.ScanDiscovered
 	Opts   client.StartWorkflowOptions
 	Type   any
 	State  *workflows.RepoState
@@ -46,7 +47,13 @@ func (s *starter) SignalWithStartWorkflow(_ context.Context, id, signal string, 
 ) (client.WorkflowRun, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	c := signalCall{ID: id, Signal: signal, Arg: arg.(workflows.Discovered), Opts: opts, Type: wf}
+	c := signalCall{ID: id, Signal: signal, Opts: opts, Type: wf}
+	switch v := arg.(type) {
+	case workflows.Discovered:
+		c.Arg = v
+	case workflows.ScanDiscovered:
+		c.Scan = v
+	}
 	if len(args) == 1 {
 		c.State, _ = args[0].(*workflows.RepoState)
 	}
@@ -244,6 +251,86 @@ func TestDiscoverInstallation_GraphQL(t *testing.T) {
 	}
 	if c.State == nil || c.State.RepoID != 1 || c.State.Platform != workflows.Platform || c.State.LastSeen.IsZero() {
 		t.Errorf("start state = %+v", c.State)
+	}
+}
+
+// TestDiscoverInstallation_ScanPass: a scan App's pass signals
+// ScanWorkflow for every repository but forks and excluded ones, with no
+// config probe (IMPL-0007 5.4).
+func TestDiscoverInstallation_ScanPass(t *testing.T) {
+	t.Parallel()
+	repos := fleet(30)
+	gh := fastFake(t, repos)
+	h := newDiscovery(t, gh, config.ProbeGraphQL, func(d *activities.Deps) {
+		d.Config.Scans = &config.Scans{ExcludeRepos: []string{"acme/r2"}}
+	})
+	val, err := h.env.ExecuteActivity(workflows.DiscoverInstallationActivity,
+		&workflows.DiscoverInput{App: "main", InstallationID: 1, Scan: true})
+	if err != nil {
+		t.Fatalf("DiscoverInstallation: %v", err)
+	}
+	var sum workflows.DiscoverSummary
+	if err := val.Get(&sum); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i := range repos {
+		if r := &repos[i]; !r.Fork && r.Slug != "acme/r2" {
+			want = append(want, workflows.ScanWorkflowID(r.ID))
+		}
+	}
+	if got := h.start.ids(); !slices.Equal(got, want) {
+		t.Fatalf("signalled %v, want %v", got, want)
+	}
+	if sum.Onboarded != len(want) || sum.ProbeCost != 0 || len(gh.ProbeSizes()) != 0 {
+		t.Errorf("summary = %+v, probes %v; want %d onboarded and no probe", sum, gh.ProbeSizes(), len(want))
+	}
+	c := h.start.calls[0]
+	if c.Type != workflows.ScanWorkflowName || c.Signal != workflows.DiscoveredSignal ||
+		c.Scan != (workflows.ScanDiscovered{App: "main", InstallationID: 1, Slug: "acme/r1", DefaultBranch: "main"}) {
+		t.Errorf("call = %+v", c)
+	}
+}
+
+// TestDiscoverInstallation_ScanOnboardingRules: archived repositories
+// never, forks only with include_forks, and neither an excluded owner
+// nor an excluded repository (IMPL-0007 5.8, DESIGN-0007 OQ5).
+func TestDiscoverInstallation_ScanOnboardingRules(t *testing.T) {
+	t.Parallel()
+	repos := []fakegithub.Repo{
+		{ID: 1, Slug: "acme/api", DefaultBranch: "main"},
+		{ID: 2, Slug: "acme/old", DefaultBranch: "main", Archived: true},
+		{ID: 3, Slug: "acme/fork", DefaultBranch: "main", Fork: true},
+		{ID: 4, Slug: "Archive/thing", DefaultBranch: "main"},
+		{ID: 5, Slug: "acme/Large-Fixtures", DefaultBranch: "main"},
+		{ID: 6, Slug: "acme/web", DefaultBranch: "trunk"},
+	}
+	for name, tt := range map[string]struct {
+		scans *config.Scans
+		want  []int64
+	}{
+		"defaults":      {&config.Scans{}, []int64{1, 4, 5, 6}},
+		"include forks": {&config.Scans{IncludeForks: true}, []int64{1, 3, 4, 5, 6}},
+		"exclude": {
+			&config.Scans{ExcludeOwners: []string{"archive"}, ExcludeRepos: []string{"acme/large-fixtures"}},
+			[]int64{1, 6},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h := newDiscovery(t, fastFake(t, repos), config.ProbeGraphQL, func(d *activities.Deps) { d.Config.Scans = tt.scans })
+			if _, err := h.env.ExecuteActivity(workflows.DiscoverInstallationActivity,
+				&workflows.DiscoverInput{App: "main", InstallationID: 1, Scan: true}); err != nil {
+				t.Fatalf("DiscoverInstallation: %v", err)
+			}
+			want := make([]string, len(tt.want))
+			for i, id := range tt.want {
+				want[i] = workflows.ScanWorkflowID(id)
+			}
+			if got := h.start.ids(); !slices.Equal(got, want) {
+				t.Errorf("signalled %v, want %v", got, want)
+			}
+		})
 	}
 }
 

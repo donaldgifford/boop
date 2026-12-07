@@ -65,7 +65,21 @@ const (
 	APIRequestsTotal     = "boopd_api_requests_total"
 	APIRequestSeconds    = "boopd_api_request_seconds"
 	APIAuthFailuresTotal = "boopd_api_auth_failures_total"
+	// boopd-scan's (DESIGN-0007 § Observability).
+	ScansTotal          = "boopd_scans_total"
+	ScanDurationSeconds = "boopd_scan_duration_seconds"
+	ScanTarballBytes    = "boopd_scan_tarball_bytes"
+	SBOMComponents      = "boopd_sbom_components"
+	VulnDBAgeSeconds    = "boopd_vulndb_age_seconds"
+	MatchDurationSecs   = "boopd_match_duration_seconds"
+	FindingsTotal       = "boopd_findings_total"
 )
+
+// tarballBuckets span a small repository's tarball to the 2 GiB cap.
+var tarballBuckets = []float64{1 << 16, 1 << 20, 1 << 22, 1 << 24, 1 << 26, 1 << 28, 1 << 30, 1 << 31}
+
+// componentBuckets span an SBOM of a handful of components to a monorepo's.
+var componentBuckets = []float64{10, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 50000}
 
 // runBuckets span a pod start of seconds to a run of the full hour.
 var runBuckets = []float64{1, 5, 10, 30, 60, 120, 300, 600, 1200, 1800, 2700, 3600}
@@ -75,7 +89,7 @@ var temporalBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5
 
 // Metrics records the boopd metric set. It implements
 // activities.Metrics, kube.RequestRecorder, ingest.Metrics,
-// store.Metrics and api.Metrics. The budget gauges and
+// store.Metrics, api.Metrics and scanrun.Metrics. The budget gauges and
 // the repository counters come from workflow code through the
 // Temporal SDK's metrics handler (internal/workflows).
 type Metrics struct {
@@ -104,6 +118,13 @@ type Metrics struct {
 	apiReqs     metric.Int64Counter
 	apiTime     metric.Float64Histogram
 	apiAuth     metric.Int64Counter
+	scans       metric.Int64Counter
+	scanTime    metric.Float64Histogram
+	tarball     metric.Int64Histogram
+	components  metric.Int64Histogram
+	vulnDBAge   metric.Float64Gauge
+	matchTime   metric.Float64Histogram
+	findings    metric.Int64Counter
 }
 
 // NewMetrics creates the instruments on mp's boopd meter. Call it once
@@ -156,21 +177,80 @@ func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
 	add(err)
 	out.temporal = temporal
 	out.appends = counter(StoreAppendTotal, "Events appended to the store, by role, kind and outcome (applied, duplicate, error).")
-	appendTime, err := m.Float64Histogram(StoreAppendSeconds, metric.WithDescription("Append transactions, event inserts and applies, by role."),
+	out.appendTime, err = m.Float64Histogram(StoreAppendSeconds, metric.WithDescription("Append transactions, event inserts and applies, by role."),
 		metric.WithExplicitBucketBoundaries(temporalBuckets...))
 	add(err)
-	out.appendTime = appendTime
 	out.dashParse = counter(DashboardParseTotal, "Dependency dashboard bodies parsed, by outcome (parsed, unknown-marker, not-dashboard).")
 	out.apiReqs = counter(APIRequestsTotal, "API requests by route pattern and status code.")
-	apiTime, err := m.Float64Histogram(APIRequestSeconds, metric.WithDescription("API request latency by route pattern."),
+	out.apiTime, err = m.Float64Histogram(APIRequestSeconds, metric.WithDescription("API request latency by route pattern."),
 		metric.WithExplicitBucketBoundaries(temporalBuckets...))
 	add(err)
-	out.apiTime = apiTime
 	out.apiAuth = counter(APIAuthFailuresTotal, "API bearer tokens refused, by reason.")
+	add(out.scanInstruments(m, counter, hist))
 	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
 	return &out, nil
+}
+
+// scanInstruments creates boopd-scan's instruments (DESIGN-0007 §
+// Observability).
+func (m *Metrics) scanInstruments(
+	meter metric.Meter, counter func(name, desc string) metric.Int64Counter, hist func(name, desc string) metric.Float64Histogram,
+) error {
+	m.scans = counter(ScansTotal, "Scan runner results by runner and outcome (Succeeded, Failed, Skipped).")
+	m.scanTime = hist(ScanDurationSeconds, "Scan Job start to finish, by outcome.")
+	var err1, err2 error
+	m.tarball, err1 = meter.Int64Histogram(ScanTarballBytes, metric.WithDescription("Size of the repository tarballs scans fetched."),
+		metric.WithExplicitBucketBoundaries(tarballBuckets...))
+	m.components, err2 = meter.Int64Histogram(SBOMComponents, metric.WithDescription("Components per stored SBOM, by runner."),
+		metric.WithExplicitBucketBoundaries(componentBuckets...))
+	var err3 error
+	m.vulnDBAge, err3 = meter.Float64Gauge(VulnDBAgeSeconds,
+		metric.WithDescription("Age of each match runner's vulnerability database at its last check, by runner."))
+	m.matchTime = hist(MatchDurationSecs, "Match Job creation to its end, by runner.")
+	m.findings = counter(FindingsTotal, "Findings each source reported, by source, kind and severity.")
+	return errors.Join(err1, err2, err3)
+}
+
+// MatchFinished implements scanrun.Metrics.
+func (m *Metrics) MatchFinished(runner string, d time.Duration, _ int) {
+	m.matchTime.Record(context.Background(), d.Seconds(), metric.WithAttributes(attribute.String("runner", runner)))
+}
+
+// Finding implements scanrun.Metrics.
+func (m *Metrics) Finding(source, kind, severity string) {
+	m.findings.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("source", source), attribute.String("kind", kind), attribute.String("severity", severity)))
+}
+
+// VulnDBAge implements scanrun.Metrics.
+func (m *Metrics) VulnDBAge(runner string, age time.Duration) {
+	m.vulnDBAge.Record(context.Background(), age.Seconds(), metric.WithAttributes(attribute.String("runner", runner)))
+}
+
+// ScanRunner implements scanrun.Metrics: one runner's result of a scan.
+func (m *Metrics) ScanRunner(runner, outcome string) {
+	m.scans.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("runner", runner), attribute.String("outcome", outcome)))
+}
+
+// ScanFinished implements scanrun.Metrics: the scan's duration by
+// outcome and, when known, its tarball's size.
+func (m *Metrics) ScanFinished(outcome string, duration time.Duration, tarballBytes int64) {
+	ctx := context.Background()
+	if duration > 0 {
+		m.scanTime.Record(ctx, duration.Seconds(), metric.WithAttributes(attribute.String("outcome", outcome)))
+	}
+	if tarballBytes > 0 {
+		m.tarball.Record(ctx, tarballBytes)
+	}
+}
+
+// SBOMStored implements scanrun.Metrics: one stored SBOM's component
+// count.
+func (m *Metrics) SBOMStored(runner string, components int) {
+	m.components.Record(context.Background(), int64(components), metric.WithAttributes(attribute.String("runner", runner)))
 }
 
 // RunStarted implements activities.Metrics.

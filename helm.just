@@ -49,12 +49,24 @@ helm-config-validate:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p {{ build_dir }}
-    for v in {{ chart_dir }}/ci/ci-values.yaml {{ chart_dir }}/tests/values/example.yaml {{ chart_dir }}/tests/values/ingest.yaml {{ chart_dir }}/tests/values/sandbox-report.yaml {{ chart_dir }}/tests/values/sandbox-enforce.yaml {{ chart_dir }}/tests/values/store-api-ui.yaml; do
+    for v in {{ chart_dir }}/ci/ci-values.yaml {{ chart_dir }}/tests/values/example.yaml {{ chart_dir }}/tests/values/ingest.yaml {{ chart_dir }}/tests/values/sandbox-report.yaml {{ chart_dir }}/tests/values/sandbox-enforce.yaml {{ chart_dir }}/tests/values/store-api-ui.yaml {{ chart_dir }}/tests/values/security.yaml {{ chart_dir }}/tests/values/import-api.yaml; do
         out="{{ build_dir }}/$(basename "$v" .yaml).hcl"
         helm template {{ chart_name }} {{ chart_dir }} -f "$v" --show-only templates/config.yaml \
             | yq '.data["boopd.hcl"]' > "$out"
         go run ./cmd/boopd config validate "$out"
     done
+    # values/effects.yaml is layered on values/security.yaml.
+    out="{{ build_dir }}/effects.hcl"
+    helm template {{ chart_name }} {{ chart_dir }} -f {{ chart_dir }}/tests/values/security.yaml \
+        -f {{ chart_dir }}/tests/values/effects.yaml --show-only templates/config.yaml \
+        | yq '.data["boopd.hcl"]' > "$out"
+    go run ./cmd/boopd config validate "$out"
+    # values/images.yaml is layered on both.
+    out="{{ build_dir }}/images.hcl"
+    helm template {{ chart_name }} {{ chart_dir }} -f {{ chart_dir }}/tests/values/security.yaml \
+        -f {{ chart_dir }}/tests/values/effects.yaml -f {{ chart_dir }}/tests/values/images.yaml \
+        --show-only templates/config.yaml | yq '.data["boopd.hcl"]' > "$out"
+    go run ./cmd/boopd config validate "$out"
 
 # Render twice with an existing redis Secret and fail on any difference:
 # a GitOps tool renders with `helm template`, where lookup is empty, so

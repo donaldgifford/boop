@@ -306,3 +306,114 @@ func TestGrants_Findings(t *testing.T) {
 		}
 	}
 }
+
+// scan.started and scan.finished set the repository's scan state
+// through boopd_scan's column grant; an older scan never overwrites a
+// newer one, and a repository with no row is left alone (IMPL-0007 6.8).
+func TestApply_RepoScanState(t *testing.T) {
+	srv := migrated(t)
+	owner := pool(t, srv.OwnerDSN())
+	s := store.New(pool(t, srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil)
+	ctx := t.Context()
+	const repo = 420
+	if _, err := owner.Exec(ctx,
+		`INSERT INTO repositories (id, installation_id, owner, slug, updated_at) VALUES ($1, 1, 'acme', 'acme/api', $2)`,
+		repo, base); err != nil {
+		t.Fatal(err)
+	}
+	scanEv := func(kind store.Kind, id string, at time.Time, outcome string) store.Event {
+		sc := findings.Scan{ID: id, Source: "syft", StartedAt: at, Outcome: outcome}
+		if kind == store.KindScanFinished {
+			fin := at.Add(time.Minute)
+			sc.FinishedAt = &fin
+		}
+		return ev(kind, string(kind)+"/"+id, at, repo, &store.Scan{V: 1, Scan: sc})
+	}
+	state := func() (st, id string, at time.Time) {
+		t.Helper()
+		if err := owner.QueryRow(ctx,
+			`SELECT scan_state, last_scan_id, last_scan_at FROM repositories WHERE id = $1`, repo).Scan(&st, &id, &at); err != nil {
+			t.Fatal(err)
+		}
+		return st, id, at
+	}
+
+	t1 := base.Add(time.Hour)
+	if err := s.Append(ctx, scanEv(store.KindScanStarted, "s1-syft", t1, "")); err != nil {
+		t.Fatal(err)
+	}
+	if st, id, at := state(); st != store.ScanStateRunning || id != "s1-syft" || !at.Equal(t1) {
+		t.Errorf("after the start = %s %s %s", st, id, at)
+	}
+	if err := s.Append(ctx, scanEv(store.KindScanFinished, "s1-syft", t1, "Succeeded")); err != nil {
+		t.Fatal(err)
+	}
+	if st, _, at := state(); st != "Succeeded" || !at.Equal(t1.Add(time.Minute)) {
+		t.Errorf("after the finish = %s %s", st, at)
+	}
+	if err := s.Append(ctx,
+		scanEv(store.KindScanFinished, "s0-syft", base, "Failed"),
+		ev(store.KindScanFinished, "sf/none", t1, 999, &store.Scan{V: 1, Scan: findings.Scan{ID: "x", Source: "syft", StartedAt: t1}}),
+	); err != nil {
+		t.Fatal(err)
+	}
+	if st, id, _ := state(); st != "Succeeded" || id != "s1-syft" {
+		t.Errorf("an older scan overwrote the state: %s %s", st, id)
+	}
+}
+
+// PendingMatches lists the SBOMs a runner has not matched against a
+// database version: all after an update, only new ones otherwise; a
+// failed match stays pending. LastDBVersion is the newest match's.
+func TestStore_PendingMatches(t *testing.T) {
+	srv := migrated(t)
+	s := store.New(pool(t, srv.RoleDSN(storetest.RoleScan)), storetest.RoleScan, nil)
+	ctx := t.Context()
+	sbom := func(repo int64, sha string) store.Event {
+		return ev(store.KindSBOMStored, fmt.Sprintf("sb/%d/%s", repo, sha), base, repo, &store.SBOMStored{V: 1, SBOM: findings.SBOM{
+			RepoID: repo, CommitSHA: sha, Source: "syft", Format: "cyclonedx-json", ObjectKey: fmt.Sprintf("sbom/%d/%s", repo, sha),
+			SHA256: sha, GeneratedAt: base,
+		}})
+	}
+	match := func(repo int64, sha, db, outcome string, at time.Time) store.Event {
+		return ev(store.KindScanFinished, fmt.Sprintf("m/%d/%s/%s", repo, db, outcome), at, repo, &store.Scan{V: 1, Scan: findings.Scan{
+			ID: fmt.Sprintf("match-%d-%s-%s", repo, db, outcome), Source: "grype", CommitSHA: sha, DBVersion: db,
+			Outcome: outcome, StartedAt: at,
+		}})
+	}
+	if err := s.Append(ctx, sbom(500, "a"), sbom(501, "b"), sbom(502, "c"),
+		match(500, "a", "v1", "Succeeded", base.Add(time.Hour)),
+		match(501, "b", "v1", "Failed", base.Add(time.Hour)),
+	); err != nil {
+		t.Fatal(err)
+	}
+	repos := func(db string, repo int64) []int64 {
+		t.Helper()
+		got, err := s.PendingMatches(ctx, "grype", db, repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int64
+		for _, p := range got {
+			if p.RepoID >= 500 && p.RepoID < 600 {
+				out = append(out, p.RepoID)
+			}
+		}
+		return out
+	}
+	if got := repos("v1", 0); fmt.Sprint(got) != "[501 502]" {
+		t.Errorf("pending at v1 = %v, want the failed and the new", got)
+	}
+	if got := repos("v2", 0); fmt.Sprint(got) != "[500 501 502]" {
+		t.Errorf("pending at v2 = %v, want all after an update", got)
+	}
+	if got := repos("v1", 502); fmt.Sprint(got) != "[502]" {
+		t.Errorf("pending for 502 = %v", got)
+	}
+	if v, err := s.LastDBVersion(ctx, "grype"); err != nil || v != "v1" {
+		t.Errorf("LastDBVersion = %q, %v", v, err)
+	}
+	if v, err := s.LastDBVersion(ctx, "nothing"); err != nil || v != "" {
+		t.Errorf("LastDBVersion of nothing = %q, %v", v, err)
+	}
+}

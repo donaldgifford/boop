@@ -120,3 +120,13 @@ func (s *Store) SBOM(ctx context.Context, p *db.GetSBOMParams) (*db.Sbom, error)
 	}
 	return &row, nil
 }
+
+// ScannerRuns reads each scan source's last successful run and the
+// newest database it matched against, for GET /scanners.
+func (s *Store) ScannerRuns(ctx context.Context) ([]db.ScannerRunsRow, error) {
+	rows, err := db.New(s.pool).ScannerRuns(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read scanner runs: %w", err)
+	}
+	return rows, nil
+}
