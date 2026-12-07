@@ -196,7 +196,9 @@ func (d *Dependabot) subject() *DependabotRepo {
 // severity, CVSS, references and dates. GitHub's EPSS is not read: an
 // import cannot set it (DESIGN-0008 § Trust).
 func (a *DependabotAlert) advisory() findings.Advisory {
-	names := make([]string, 0, 2+len(a.Advisory.Identifiers))
+	// No sum in the capacity: the two fixed identifiers fit on the
+	// first growth.
+	names := make([]string, 0, len(a.Advisory.Identifiers))
 	names = append(names, a.Advisory.GHSAID, a.Advisory.CVEID)
 	for _, id := range a.Advisory.Identifiers {
 		names = append(names, id.Value)

@@ -50,6 +50,7 @@ import (
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/imports"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
@@ -161,8 +162,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		format = src.Adapter
 	}
 	repo := strings.TrimSpace(q.Get("repo"))
+	// What the log records carry; the client chose each of them.
+	logged := []any{"source", observability.LogSafe(src.Name), "writer", observability.LogSafe(g.writer)}
 	if status, msg := g.check(format, repo); status != 0 {
-		h.log.Info("push refused", "source", src.Name, "writer", g.writer, "format", format, "repo", repo, "reason", msg)
+		h.log.Info("push refused", append(logged, "format", observability.LogSafe(format), "repo", observability.LogSafe(repo),
+			"reason", observability.LogSafe(msg))...)
 		boopapi.WriteProblem(w, r, status, msg)
 		return
 	}
@@ -174,26 +178,26 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if status == http.StatusTooManyRequests {
 			w.Header().Set("Retry-After", strconv.Itoa(int(time.Hour.Seconds())))
 		}
-		h.log.Info("push refused", "source", src.Name, "writer", g.writer, "reason", msg)
+		h.log.Info("push refused", append(logged, "reason", observability.LogSafe(msg))...)
 		boopapi.WriteProblem(w, r, status, msg)
 		return
 	}
 	body, status, msg := readBody(w, r, src.MaxDocument)
 	if status != 0 {
-		h.log.Info("push refused", "source", src.Name, "writer", g.writer, "reason", msg)
+		h.log.Info("push refused", append(logged, "reason", observability.LogSafe(msg))...)
 		boopapi.WriteProblem(w, r, status, msg)
 		return
 	}
 
 	acc, err := h.receive(ctx, src, format, repo, g, body, at)
 	if err != nil {
-		h.log.Error("push not recorded", "source", src.Name, "writer", g.writer, "error", err)
+		h.log.Error("push not recorded", append(logged, "error", observability.LogSafe(err.Error()))...)
 		boopapi.WriteProblem(w, r, http.StatusServiceUnavailable, "the document could not be recorded; retry")
 		return
 	}
 	h.signal(ctx, src.Name, acc.ID)
-	h.log.Info("push received", "source", src.Name, "import", acc.ID, "format", format, "repo", repo,
-		"writer", g.writer, "size", acc.Size)
+	h.log.Info("push received", append(logged, "import", acc.ID, "format", observability.LogSafe(format),
+		"repo", observability.LogSafe(repo), "size", acc.Size)...)
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Location", boopapi.BaseURL+"/imports/"+acc.ID)
 	w.WriteHeader(http.StatusAccepted)
@@ -250,11 +254,11 @@ func (h *Handler) authorize(r *http.Request, src *config.Source) (*grant, error)
 
 func (h *Handler) refuse(w http.ResponseWriter, r *http.Request, src *config.Source, err error) {
 	if errors.Is(err, errNoWriter) {
-		h.log.Info("push refused", "source", src.Name, "reason", err)
+		h.log.Info("push refused", "source", observability.LogSafe(src.Name), "reason", observability.LogSafe(err.Error()))
 		boopapi.WriteProblem(w, r, http.StatusForbidden, fmt.Sprintf("the token may not write to source %q", src.Name))
 		return
 	}
-	h.log.Info("push refused", "source", src.Name, "reason", boopapi.RefusalReason(err))
+	h.log.Info("push refused", "source", observability.LogSafe(src.Name), "reason", observability.LogSafe(boopapi.RefusalReason(err)))
 	boopapi.WriteAuthError(w, r, err)
 }
 
