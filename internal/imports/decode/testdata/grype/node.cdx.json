@@ -1,0 +1,1042 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.7",
+  "serialNumber": "urn:uuid:06c102d5-b4b2-40d2-a8b3-cf9675fbeea2",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-05T21:48:30Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "author": "anchore",
+          "name": "grype",
+          "version": "0.122.1"
+        }
+      ]
+    },
+    "component": {
+      "bom-ref": "dfcd457ff0b35452",
+      "type": "file",
+      "name": "/src"
+    }
+  },
+  "components": [
+    {
+      "bom-ref": "pkg:npm/boop-fixture@1.0.0?package-id=pkg%3Anpm%2Fboop-fixture%401.0.0%3Fpackage-id%3Ddee057e8af922fbd",
+      "type": "library",
+      "name": "boop-fixture",
+      "version": "1.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "cpe": "cpe:2.3:a:boop-fixture:boop-fixture:1.0.0:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/boop-fixture@1.0.0",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "javascript"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "javascript-npm-package-lock-entry"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:boop-fixture:boop_fixture:1.0.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:boop_fixture:boop-fixture:1.0.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:boop_fixture:boop_fixture:1.0.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:boop:boop-fixture:1.0.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:cpe23",
+          "value": "cpe:2.3:a:boop:boop_fixture:1.0.0:*:*:*:*:*:*:*"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+      "type": "library",
+      "name": "lodash",
+      "version": "4.17.15",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "cpe": "cpe:2.3:a:lodash:lodash:4.17.15:*:*:*:*:node.js:*:*",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "javascript"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "javascript-npm-package-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "pkg:npm/minimist@1.2.0?package-id=pkg%3Anpm%2Fminimist%401.2.0%3Fpackage-id%3Dd3b1454a6df5c08f",
+      "type": "library",
+      "name": "minimist",
+      "version": "1.2.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "cpe": "cpe:2.3:a:minimist:minimist:1.2.0:*:*:*:*:*:*:*",
+      "purl": "pkg:npm/minimist@1.2.0",
+      "properties": [
+        {
+          "name": "syft:package:foundBy",
+          "value": "javascript-lock-cataloger"
+        },
+        {
+          "name": "syft:package:language",
+          "value": "javascript"
+        },
+        {
+          "name": "syft:package:type",
+          "value": "npm"
+        },
+        {
+          "name": "syft:package:metadataType",
+          "value": "javascript-npm-package-lock-entry"
+        },
+        {
+          "name": "syft:location:0:path",
+          "value": "/package-lock.json"
+        }
+      ]
+    },
+    {
+      "bom-ref": "fd71c2238fc07657",
+      "type": "file",
+      "name": "/package-lock.json",
+      "hashes": [
+        {
+          "alg": "SHA-1",
+          "content": "969055179d7a8230095b3dd4b78139d06fc30c3f"
+        },
+        {
+          "alg": "SHA-256",
+          "content": "6ae6346335505e00ac106c47780e76b8145df0b9311c43740a7a64cedd3ad91b"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "pkg:npm/boop-fixture@1.0.0?package-id=pkg%3Anpm%2Fboop-fixture%401.0.0%3Fpackage-id%3Ddee057e8af922fbd",
+      "dependsOn": [
+        "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+        "pkg:npm/minimist@1.2.0?package-id=pkg%3Anpm%2Fminimist%401.2.0%3Fpackage-id%3Dd3b1454a6df5c08f"
+      ]
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "bom-ref": "urn:uuid:d3df7b4a-dd6c-4f65-82f8-f054bf6c48de",
+      "id": "GHSA-35jh-r3h4-6jhm",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+      },
+      "references": [
+        {
+          "id": "GHSA-35jh-r3h4-6jhm",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 7.2,
+          "severity": "high",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.20608,
+          "method": "other"
+        }
+      ],
+      "description": "Command Injection in lodash",
+      "advisories": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/commit/3469357cff396a26c363f8c1b5a91dde28ba4b1c"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-LODASH-1040724"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/lodash.js#L14851"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGFUJIONWEBJARS-1074932"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARS-1074930"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWER-1074928"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWERGITHUBLODASH-1074931"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSNPM-1074929"
+        },
+        {
+          "url": "https://www.oracle.com//security-alerts/cpujul2021.html"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpuoct2021.html"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujan2022.html"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujul2022.html"
+        },
+        {
+          "url": "https://cert-portal.siemens.com/productcert/pdf/ssa-637483.pdf"
+        },
+        {
+          "url": "https://security.netapp.com/advisory/ntap-20210312-0006"
+        },
+        {
+          "url": "https://github.com/rubysec/ruby-advisory-db/blob/master/gems/lodash-rails/CVE-2021-23337.yml"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+          "versions": [
+            {
+              "version": "4.17.15",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=4.17.21",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:2739d594-81af-4245-9b75-1ed45bf48998",
+      "id": "GHSA-xvch-5gv4-984h",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-xvch-5gv4-984h"
+      },
+      "references": [
+        {
+          "id": "GHSA-xvch-5gv4-984h",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-xvch-5gv4-984h"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 9.8,
+          "severity": "critical",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.04581,
+          "method": "other"
+        }
+      ],
+      "description": "Prototype Pollution in minimist",
+      "advisories": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2021-44906"
+        },
+        {
+          "url": "https://github.com/substack/minimist/issues/164"
+        },
+        {
+          "url": "https://github.com/substack/minimist/blob/master/index.js#L69"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-MINIMIST-559764"
+        },
+        {
+          "url": "https://stackoverflow.com/questions/8588563/adding-custom-properties-to-a-function/20278068#20278068"
+        },
+        {
+          "url": "https://github.com/Marynk/JavaScript-vulnerability-detection/blob/main/minimist%20PoC.zip"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/issues/11"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/pull/24"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/34e20b8461118608703d6485326abbb8e35e1703"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/bc8ecee43875261f4f17eb20b1243d3ed15e70eb"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/c2b981977fa834b223b408cfb860f933c9811e4d"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/ef9153fc52b6cea0744b2239921c5dcae4697f11"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commits/v0.2.4"
+        },
+        {
+          "url": "https://security.netapp.com/advisory/ntap-20240621-0006"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/minimist@1.2.0?package-id=pkg%3Anpm%2Fminimist%401.2.0%3Fpackage-id%3Dd3b1454a6df5c08f",
+          "versions": [
+            {
+              "version": "1.2.0",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=1.2.6",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:dbdace8d-7a4d-44be-a580-c94c5a7f7d41",
+      "id": "GHSA-p6mc-m468-83gw",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-p6mc-m468-83gw"
+      },
+      "references": [
+        {
+          "id": "GHSA-p6mc-m468-83gw",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-p6mc-m468-83gw"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 7.4,
+          "severity": "high",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.05213,
+          "method": "other"
+        }
+      ],
+      "description": "Prototype Pollution in lodash",
+      "advisories": [
+        {
+          "url": "https://github.com/lodash/lodash/issues/4744"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/commit/c84fe82760fb2d3e03a63379b297a1cc1a2fce12"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-8203"
+        },
+        {
+          "url": "https://hackerone.com/reports/712065"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/issues/4874"
+        },
+        {
+          "url": "https://github.com/github/advisory-database/pull/2884"
+        },
+        {
+          "url": "https://hackerone.com/reports/864701"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/wiki/Changelog#v41719"
+        },
+        {
+          "url": "https://web.archive.org/web/20210914001339/https://github.com/lodash/lodash/issues/4744"
+        },
+        {
+          "url": "https://security.netapp.com/advisory/ntap-20200724-0006"
+        },
+        {
+          "url": "https://github.com/rubysec/ruby-advisory-db/blob/master/gems/lodash-rails/CVE-2020-8203.yml"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+          "versions": [
+            {
+              "version": "4.17.15",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=4.17.19",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:6445eba7-022a-4e93-b977-fb5cfc9790f3",
+      "id": "GHSA-29mw-wpgm-hmr9",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-29mw-wpgm-hmr9"
+      },
+      "references": [
+        {
+          "id": "GHSA-29mw-wpgm-hmr9",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-29mw-wpgm-hmr9"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 5.3,
+          "severity": "medium",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.07424,
+          "method": "other"
+        }
+      ],
+      "description": "Regular Expression Denial of Service (ReDoS) in lodash",
+      "advisories": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-28500"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/pull/5065"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/pull/5065/commits/02906b8191d3c100c193fe6f7b27d1c40f200bb7"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/blob/npm/trimEnd.js%23L8"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-LODASH-1018905"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGFUJIONWEBJARS-1074896"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARS-1074894"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWER-1074892"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWERGITHUBLODASH-1074895"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSNPM-1074893"
+        },
+        {
+          "url": "https://www.oracle.com//security-alerts/cpujul2021.html"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpuoct2021.html"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujan2022.html"
+        },
+        {
+          "url": "https://www.oracle.com/security-alerts/cpujul2022.html"
+        },
+        {
+          "url": "https://cert-portal.siemens.com/productcert/pdf/ssa-637483.pdf"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/commit/c4847ebe7d14540bb28a8b932a9ce1b9ecbfee1a"
+        },
+        {
+          "url": "https://security.netapp.com/advisory/ntap-20210312-0006"
+        },
+        {
+          "url": "https://github.com/rubysec/ruby-advisory-db/blob/master/gems/lodash-rails/CVE-2020-28500.yml"
+        },
+        {
+          "url": "https://github.com/github/advisory-database/pull/6139"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+          "versions": [
+            {
+              "version": "4.17.15",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=4.17.21",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:24f405a4-43d2-49e2-bee2-ad4ddde0116c",
+      "id": "GHSA-r5fr-rjxr-66jc",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-r5fr-rjxr-66jc"
+      },
+      "references": [
+        {
+          "id": "GHSA-r5fr-rjxr-66jc",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-r5fr-rjxr-66jc"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 8.1,
+          "severity": "high",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.03067,
+          "method": "other"
+        }
+      ],
+      "description": "lodash vulnerable to Code Injection via `_.template` imports key names",
+      "advisories": [
+        {
+          "url": "https://github.com/lodash/lodash/security/advisories/GHSA-r5fr-rjxr-66jc"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-4800"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/commit/3469357cff396a26c363f8c1b5a91dde28ba4b1c"
+        },
+        {
+          "url": "https://cna.openjsf.org/security-advisories.html"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+          "versions": [
+            {
+              "version": "4.17.15",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=4.18.0",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:6102c1f3-c939-4343-9f9e-a2f9244c5f78",
+      "id": "GHSA-xxjr-mmjv-4gpg",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-xxjr-mmjv-4gpg"
+      },
+      "references": [
+        {
+          "id": "GHSA-xxjr-mmjv-4gpg",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-xxjr-mmjv-4gpg"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 6.5,
+          "severity": "medium",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L"
+        },
+        {
+          "score": 6.9,
+          "severity": "medium",
+          "method": "other",
+          "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:L/SC:H/SI:H/SA:H/E:P"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.01823,
+          "method": "other"
+        }
+      ],
+      "description": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+      "advisories": [
+        {
+          "url": "https://github.com/lodash/lodash/security/advisories/GHSA-xxjr-mmjv-4gpg"
+        },
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2025-13465"
+        },
+        {
+          "url": "https://github.com/lodash/lodash/commit/edadd452146f7e4bad4ea684e955708931d84d81"
+        },
+        {
+          "url": "https://cert-portal.siemens.com/productcert/html/ssa-253495.html"
+        },
+        {
+          "url": "https://security.access.redhat.com/data/csaf/v2/vex/2025/cve-2025-13465.json"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41928"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41064"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40984"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40945"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40138"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:40118"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3962"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3960"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3958"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3884"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3874"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3870"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3869"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3825"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3782"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3710"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:36882"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:36651"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:34608"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3422"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:34100"
+        },
+        {
+          "url": "https://cna.openjsf.org/security-advisories.html"
+        },
+        {
+          "url": "https://bugzilla.redhat.com/show_bug.cgi?id=2431740"
+        },
+        {
+          "url": "https://access.redhat.com/security/cve/CVE-2025-13465"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:9848"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:8229"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:8218"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6567"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6497"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6288"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:6192"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:57487"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:5636"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:5633"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4782"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4630"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4467"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4466"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:4423"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41944"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:41941"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:24331"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:21658"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2149"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2148"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2147"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2145"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2119"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2078"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:20088"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:20042"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:19712"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:18868"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:18480"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:1845"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:17469"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:15091"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:14871"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:14870"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:14774"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:13829"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:13548"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:13542"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:11414"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:33371"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:33154"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:3087"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2990"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2984"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2926"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2900"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2819"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2818"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2817"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2816"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2694"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2675"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2672"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2661"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2651"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:25089"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2484"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2469"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2465"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2462"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2452"
+        },
+        {
+          "url": "https://access.redhat.com/errata/RHSA-2026:2438"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/lodash@4.17.15?package-id=pkg%3Anpm%2Flodash%404.17.15%3Fpackage-id%3D9d61b0b91adf9787",
+          "versions": [
+            {
+              "version": "4.17.15",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=4.17.23",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "bom-ref": "urn:uuid:0bcc5bd1-b0e4-461e-b766-dbc7185821d8",
+      "id": "GHSA-vh95-rmgr-6w4m",
+      "source": {
+        "name": "github-language-javascript",
+        "url": "https://github.com/advisories/GHSA-vh95-rmgr-6w4m"
+      },
+      "references": [
+        {
+          "id": "GHSA-vh95-rmgr-6w4m",
+          "source": {
+            "name": "github-language-javascript",
+            "url": "https://github.com/advisories/GHSA-vh95-rmgr-6w4m"
+          }
+        }
+      ],
+      "ratings": [
+        {
+          "score": 5.6,
+          "severity": "medium",
+          "method": "CVSSv31",
+          "vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L"
+        },
+        {
+          "source": {
+            "name": "FIRST",
+            "url": "https://www.first.org/epss/"
+          },
+          "score": 0.01931,
+          "method": "other"
+        }
+      ],
+      "description": "Prototype Pollution in minimist",
+      "advisories": [
+        {
+          "url": "https://nvd.nist.gov/vuln/detail/CVE-2020-7598"
+        },
+        {
+          "url": "https://snyk.io/vuln/SNYK-JS-MINIMIST-559764"
+        },
+        {
+          "url": "http://lists.opensuse.org/opensuse-security-announce/2020-06/msg00024.html"
+        },
+        {
+          "url": "https://www.npmjs.com/advisories/1179"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/10bd4cdf49d9686d48214be9d579a9cdfda37c68"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/38a4d1caead72ef99e824bb420a2528eec03d9ab"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/4cf1354839cb972e38496d35e12f806eea92c11f#diff-a1e0ee62c91705696ddb71aa30ad4f95"
+        },
+        {
+          "url": "https://github.com/minimistjs/minimist/commit/63e7ed05aa4b1889ec2f3b196426db4500cbda94"
+        }
+      ],
+      "affects": [
+        {
+          "ref": "pkg:npm/minimist@1.2.0?package-id=pkg%3Anpm%2Fminimist%401.2.0%3Fpackage-id%3Dd3b1454a6df5c08f",
+          "versions": [
+            {
+              "version": "1.2.0",
+              "status": "affected"
+            },
+            {
+              "range": "vers:npm/>=1.2.3",
+              "status": "unaffected"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,12 +1,14 @@
 import {
   IconActivity,
   IconClock,
+  IconDatabaseImport,
   IconGitPullRequest,
   IconHeartbeat,
   IconLayoutGrid,
   IconList,
   IconPackage,
   IconPlayerPlay,
+  IconPlugConnected,
   IconShieldExclamation,
   IconWebhook,
   type TablerIcon,
@@ -18,7 +20,7 @@ import type { Capabilities, Capability } from "../api/queries";
 // its entry by editing data, not markup.
 export type NavGroup = "FLEET" | "SECURITY" | "ACTIVITY" | "SYSTEM";
 
-export type AppPath = "/" | "/pulls" | "/waiting" | "/packages" | "/repositories" | "/findings" | "/runs" | "/events" | "/deliveries" | "/status";
+export type AppPath = "/" | "/pulls" | "/waiting" | "/packages" | "/repositories" | "/findings" | "/runs" | "/events" | "/deliveries" | "/imports" | "/sources" | "/status";
 
 export interface NavItem {
   group: NavGroup;
@@ -26,8 +28,9 @@ export interface NavItem {
   to: AppPath;
   icon: TablerIcon;
   // capability is the feature the entry needs (DESIGN-0013 §
-  // Capabilities); an entry without one is always shown.
-  capability?: Capability;
+  // Capabilities), or a list of which any one will do; an entry without
+  // one is always shown.
+  capability?: Capability | readonly Capability[];
 }
 
 export const NAV: readonly NavItem[] = [
@@ -40,6 +43,9 @@ export const NAV: readonly NavItem[] = [
   { group: "ACTIVITY", label: "Runs", to: "/runs", icon: IconPlayerPlay },
   { group: "ACTIVITY", label: "Events", to: "/events", icon: IconActivity },
   { group: "ACTIVITY", label: "Deliveries", to: "/deliveries", icon: IconWebhook },
+  { group: "ACTIVITY", label: "Imports", to: "/imports", icon: IconDatabaseImport, capability: "imports" },
+  // Sources lists the import sources and, below them, boopd's scanners.
+  { group: "SYSTEM", label: "Sources", to: "/sources", icon: IconPlugConnected, capability: ["imports", "scans"] },
   { group: "SYSTEM", label: "Status", to: "/status", icon: IconHeartbeat },
 ];
 
@@ -50,7 +56,13 @@ const groupOrder: readonly NavGroup[] = ["FLEET", "SECURITY", "ACTIVITY", "SYSTE
 // navFor is the entries the deployment's capabilities allow: with every
 // capability off, the nav is as it was before them.
 export function navFor(caps: Capabilities): NavItem[] {
-  return NAV.filter((n) => n.capability === undefined || caps[n.capability]);
+  return NAV.filter((n) => allows(caps, n.capability));
+}
+
+// allows is whether caps turn on a capability, or any one of a list.
+export function allows(caps: Capabilities, need: Capability | readonly Capability[] | undefined): boolean {
+  if (need === undefined) return true;
+  return typeof need === "string" ? caps[need as Capability] : need.some((c) => caps[c]);
 }
 
 export function navGroups(items: readonly NavItem[]): [NavGroup, NavItem[]][] {

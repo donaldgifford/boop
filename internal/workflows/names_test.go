@@ -37,7 +37,9 @@ func TestScanNames(t *testing.T) {
 		ScanWorkflowName: "ScanWorkflow", MatchWorkflowName: "MatchWorkflow",
 		PlanScanActivity: "PlanScan", RunScanActivity: "RunScan", RecordScanActivity: "RecordScan",
 		CheckVulnDBActivity: "CheckVulnDB", MatchSBOMsActivity: "MatchSBOMs", MaintainFindingsActivity: "MaintainFindings",
-		RescanSignal: "rescan", MatchScheduleID: "match", ScanTaskQueue: "boopd-scan",
+		ImportWorkflowName: "ImportWorkflow", PullSourceActivity: "PullSource", CheckSourceStaleActivity: "CheckSourceStale",
+		ImportScheduleID("osv"): "import/osv",
+		RescanSignal:            "rescan", MatchScheduleID: "match", ScanTaskQueue: "boopd-scan",
 		ScanWorkflowID(42): "scan/github/42", ScanCapacityWorkflowID: "capacity/scans", CapacityWorkflowID: "capacity/runs",
 	} {
 		if got != want {

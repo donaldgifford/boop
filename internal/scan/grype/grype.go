@@ -69,7 +69,16 @@ func (Runner) Args(t *scan.Target) []string {
 	if strings.HasSuffix(t.SBOMPath, PURLFileSuffix) {
 		input = "purl:" + t.SBOMPath
 	}
-	return []string{input, "--quiet", "-o", "json", "--file", t.OutputPath}
+	return args(input, t.OutputPath)
+}
+
+// args matches input and writes JSON to out.
+func args(input, out string) []string { return []string{input, "--quiet", "-o", "json", "--file", out} }
+
+// PurlArgs matches the purl file at t.SBOMPath, whatever its name, for
+// the effect pass (scan.PurlMatcher).
+func (Runner) PurlArgs(t *scan.Target) []string {
+	return args("purl:"+t.SBOMPath, t.OutputPath)
 }
 
 // document is the part of grype's JSON output Parse reads.

@@ -26,10 +26,12 @@ import (
 
 // JSON keys the builders repeat.
 const (
-	keyLogin = "login"
-	keyName  = "name"
-	keyFrom  = "from"
-	keyType  = "type"
+	keyLogin  = "login"
+	keyName   = "name"
+	keyFrom   = "from"
+	keyType   = "type"
+	keyState  = "state"
+	keyNumber = "number"
 )
 
 // PushCommitCap is how many commits GitHub lists in a push payload at
@@ -75,7 +77,7 @@ func IssuesEdited(repo *Repo, installationID int64, author, sender string) map[s
 	p := base("edited", repo, installationID, sender)
 	const box = "<!-- approve-branch=renovate/x -->"
 	p["issue"] = map[string]any{
-		"number": 1, "title": "Dependency Dashboard", "user": user(author), "body": "- [x] " + box,
+		keyNumber: 1, "title": "Dependency Dashboard", "user": user(author), "body": "- [x] " + box,
 		"html_url": "https://github.com/" + repo.Slug + "/issues/1",
 	}
 	p["changes"] = map[string]any{"body": map[string]any{keyFrom: "- [ ] " + box}}
@@ -85,13 +87,13 @@ func IssuesEdited(repo *Repo, installationID int64, author, sender string) map[s
 // PullRequest is a pull_request event (edited, closed, ...) on PR number.
 func PullRequest(action string, repo *Repo, installationID int64, number int, author, sender string) map[string]any {
 	p := base(action, repo, installationID, sender)
-	p["number"] = number
+	p[keyNumber] = number
 	state := "open"
 	if action == "closed" {
 		state = "closed"
 	}
 	p["pull_request"] = map[string]any{
-		"number": number, "user": user(author), "state": state,
+		keyNumber: number, "user": user(author), keyState: state,
 		"head": map[string]any{"ref": "renovate/all"}, "base": map[string]any{"ref": repo.DefaultBranch},
 	}
 	return p

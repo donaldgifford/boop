@@ -1,0 +1,249 @@
+{{- include "boopd.importApi.validate" . -}}
+{{- if .Values.importApi.enabled -}}
+{{- $tv := dict "Values" (include "boopd.importApi.temporalValues" . | fromJson) "Chart" .Chart -}}
+{{- $role := "import-api" -}}
+{{- $name := include "boopd.role.fullname" (list . $role) -}}
+{{- $artifacts := include "boopd.artifactsSecrets" . -}}
+# The push API, boopd-scan import-api (DESIGN-0008 § The push API):
+# POST /api/v1/imports, separate from the read API. The boopd_import DSN,
+# the object store and Temporal; no App key, no ServiceAccount token, no
+# Role.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . $role) | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . $role) | nindent 4 }}
+spec:
+  replicas: {{ .Values.importApi.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "boopd.role.selectorLabels" (list . $role) | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include "boopd.configFile" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "boopd.role.labels" (list . $role) | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.importApi.terminationGracePeriodSeconds }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: import-api
+          image: {{ include "boopd.scan.image" . | quote }}
+          imagePullPolicy: {{ .Values.security.image.pullPolicy }}
+          args:
+            - import-api
+            - --config
+            - /etc/boopd/boopd.hcl
+          ports:
+            - containerPort: {{ .Values.config.port }}
+              name: http
+              protocol: TCP
+            - containerPort: {{ .Values.config.metricsPort }}
+              name: metrics
+              protocol: TCP
+          env:
+            - name: LISTEN_ADDR
+              value: ":{{ .Values.config.port }}"
+            - name: METRICS_ADDR
+              value: ":{{ .Values.config.metricsPort }}"
+            - name: LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            {{- include "boopd.temporalEnv" $tv | nindent 12 }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/boopd/boopd.hcl
+              subPath: boopd.hcl
+              readOnly: true
+            {{- include "boopd.storeDSNMount" (list . .Values.store.keys.import) | nindent 12 }}
+            {{- with include "boopd.secretMounts" (list . $artifacts) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- include "boopd.temporalMounts" $tv | nindent 12 }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.importApi.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "boopd.fullname" . }}-config
+        {{- include "boopd.storeDSNVolume" (list . .Values.store.keys.import) | nindent 8 }}
+        {{- with include "boopd.secretVolumes" (list . $artifacts) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- include "boopd.temporalVolumes" $tv | nindent 8 }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . $role) | nindent 4 }}
+spec:
+  type: {{ .Values.importApi.service.type }}
+  ports:
+    - port: {{ .Values.importApi.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+    - port: {{ .Values.service.metricsPort }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+  selector:
+    {{- include "boopd.role.selectorLabels" (list . $role) | nindent 4 }}
+{{- if .Values.importApi.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list . $role) | nindent 4 }}
+spec:
+  maxUnavailable: {{ .Values.importApi.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "boopd.role.selectorLabels" (list . $role) | nindent 6 }}
+{{- end }}
+{{- with .Values.importApi.ingress }}
+{{- if .enabled }}
+---
+# Routes /api/v1/imports only: never /healthz, /readyz or metrics.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list $ $role) | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          - path: /api/v1/imports
+            pathType: Exact
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- with .Values.importApi.httpRoute }}
+{{- if .enabled }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "boopd.role.labels" (list $ $role) | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- if not .parentRefs }}
+    {{- fail "importApi.httpRoute.parentRefs needs at least one Gateway" }}
+    {{- end }}
+    {{- toYaml .parentRefs | nindent 4 }}
+  {{- with .hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /api/v1/imports
+          method: POST
+      backendRefs:
+        - name: {{ $name }}
+          port: {{ $.Values.importApi.service.port }}
+{{- end }}
+{{- end }}
+{{- end }}

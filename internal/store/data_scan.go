@@ -87,6 +87,10 @@ type AdvisoryUpdated struct {
 	Source     string              `json:"source"`
 	ObservedAt time.Time           `json:"observed_at"`
 	Advisories []findings.Advisory `json:"advisories"`
+	// FillOnly is an imported source's report: it adds aliases and URLs,
+	// raises the severity and CVSS, and fills what is unknown, but
+	// changes nothing another source already said (DESIGN-0008 § Trust).
+	FillOnly bool `json:"fill_only,omitempty"`
 }
 
 // The idempotency keys of the findings kinds.

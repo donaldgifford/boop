@@ -26,20 +26,24 @@ type Advisory struct {
 }
 
 type BranchUpdate struct {
-	RepoID      int64
-	Branch      string
-	PackageFile string
-	PackageName string
-	RunID       string
-	PrNumber    *int32
-	Manager     string
-	Datasource  string
-	DepName     string
-	UpdateType  string
-	FromVersion string
-	ToVersion   string
-	PurlFrom    *string
-	PurlTo      *string
+	RepoID        int64
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	RunID         string
+	PrNumber      *int32
+	Manager       string
+	Datasource    string
+	DepName       string
+	UpdateType    string
+	FromVersion   string
+	ToVersion     string
+	PurlFrom      *string
+	PurlTo        *string
+	CurrentValue  string
+	NewValue      string
+	CurrentDigest string
+	NewDigest     string
 }
 
 type Component struct {
@@ -83,6 +87,7 @@ type Dependency struct {
 	CurrentValue   string
 	CurrentVersion string
 	Purl           *string
+	DepType        string
 }
 
 type DiscoveryPass struct {
@@ -93,6 +98,28 @@ type DiscoveryPass struct {
 	Onboarded  int32
 	Failed     int32
 	ProbeCost  int32
+}
+
+type EffectSet struct {
+	RepoID     int64
+	ComputedAt time.Time
+	DbVersion  string
+	Digest     string
+	Counts     json.RawMessage
+}
+
+type EffectUpdate struct {
+	RepoID        int64
+	Branch        string
+	PackageFile   string
+	PackageName   string
+	State         string
+	DbVersion     string
+	ComputedAt    time.Time
+	Subject       string
+	UnknownReason string
+	DigestFrom    string
+	DigestTo      string
 }
 
 type Event struct {
@@ -135,27 +162,31 @@ type EventsDefault struct {
 }
 
 type Finding struct {
-	ID            int64
-	Fingerprint   string
-	RepoID        *int64
-	Source        string
-	Kind          string
-	AdvisoryID    *string
-	RuleID        *string
-	Purl          *string
-	PurlBase      *string
-	Version       *string
-	Distro        *string
-	FixedVersions []string
-	FixState      string
-	Severity      string
-	Location      json.RawMessage
-	Title         string
-	State         string
-	FirstSeenAt   time.Time
-	LastSeenAt    time.Time
-	ResolvedAt    *time.Time
-	ScanID        *string
+	ID             int64
+	Fingerprint    string
+	RepoID         *int64
+	Source         string
+	Kind           string
+	AdvisoryID     *string
+	RuleID         *string
+	Purl           *string
+	PurlBase       *string
+	Version        *string
+	Distro         *string
+	FixedVersions  []string
+	FixState       string
+	Severity       string
+	Location       json.RawMessage
+	Title          string
+	State          string
+	FirstSeenAt    time.Time
+	LastSeenAt     time.Time
+	ResolvedAt     *time.Time
+	ScanID         *string
+	Stale          bool
+	ResolvedReason *string
+	Bucket         *string
+	FixedByBranch  *string
 }
 
 type FindingSet struct {
@@ -163,6 +194,63 @@ type FindingSet struct {
 	Source     string
 	ObservedAt time.Time
 	ScanID     string
+}
+
+type Image struct {
+	Digest         string
+	Repository     string
+	Platform       string
+	SizeBytes      int64
+	State          string
+	SbomKey        *string
+	Sha256         *string
+	ComponentCount int32
+	Distro         string
+	Attempts       int32
+	RetryAt        *time.Time
+	ScannedAt      time.Time
+	LastReferredAt time.Time
+}
+
+type ImageMatch struct {
+	Digest    string
+	DbVersion string
+	Matches   json.RawMessage
+	Counts    json.RawMessage
+	MatchedAt time.Time
+}
+
+type ImageRef struct {
+	Repository    string
+	Reference     string
+	Platform      string
+	IndexDigest   string
+	Digest        string
+	SizeBytes     int64
+	UnknownReason string
+	RetryAt       *time.Time
+	ResolvedAt    time.Time
+}
+
+type Import struct {
+	ID           string
+	Source       string
+	Mode         string
+	Format       string
+	ObjectKey    string
+	Sha256       string
+	Size         int64
+	RepoID       *int64
+	Subject      string
+	Unmatched    bool
+	Outcome      string
+	RejectReason string
+	Components   int32
+	Findings     int32
+	Advisories   int32
+	FullSet      bool
+	ReceivedAt   time.Time
+	AppliedAt    *time.Time
 }
 
 type Installation struct {
@@ -188,6 +276,13 @@ type PullRequest struct {
 	MergedAt    *time.Time
 	ClosedAt    *time.Time
 	GhUpdatedAt time.Time
+}
+
+type PurlMatch struct {
+	Purl        string
+	DbVersion   string
+	AdvisoryIds []string
+	MatchedAt   time.Time
 }
 
 type Repository struct {
@@ -252,9 +347,37 @@ type Scan struct {
 	UpdatedAt     time.Time
 }
 
+type Source struct {
+	Name           string
+	Adapter        string
+	Mode           string
+	Cursor         string
+	LastOkAt       *time.Time
+	LastError      string
+	LastErrorAt    *time.Time
+	Stale          bool
+	StaleCheckedAt *time.Time
+}
+
 type StoreMetum struct {
 	OnlyRow       bool
 	SchemaVersion int32
+}
+
+type UpdateEffect struct {
+	RepoID      int64
+	Branch      string
+	PackageFile string
+	PackageName string
+	AdvisoryID  string
+	Effect      string
+	Severity    string
+	DbVersion   string
+	ComputedAt  time.Time
+	Subject     string
+	Count       int32
+	BaseCount   int32
+	Remains     int32
 }
 
 type WebhookDelivery struct {

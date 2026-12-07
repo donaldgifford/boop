@@ -18,8 +18,8 @@ limitations under the License.
 // App endpoints (installations, mint, revoke), installation repository
 // paging, the GraphQL config probe (with GitHub's 100-id cap and an
 // optional lookup limit that times out as GitHub does), the REST contents probe, repository
-// lookups, /rate_limit (per installation when set), further Apps and
-// the tarball endpoint. It serves the GHES path shape go-github uses
+// lookups, /rate_limit (per installation when set), further Apps, the
+// tarball endpoint and a repository's Dependabot alerts. It serves the GHES path shape go-github uses
 // for a non-github.com base URL (/api/v3/..., /api/graphql) and records
 // mints and revokes for assertions.
 package fakegithub
@@ -53,6 +53,8 @@ type Repo struct {
 	DefaultBranch string
 	Fork          bool
 	Archived      bool
+	// Private makes the repository private; public otherwise.
+	Private bool
 	// Config is the config file's text; HasConfig says whether it exists.
 	// ConfigPath is where it lives; empty means renovate.json.
 	Config     string
@@ -215,6 +217,11 @@ type Server struct {
 	installRates  map[int64]map[string]Rate
 	tarballStatus int
 	tarballReads  []TarballRead
+	// Dependabot alerts by repository slug, and the repositories with
+	// them turned off.
+	dependabot      map[string][]DependabotAlert
+	dependabotOff   map[string]bool
+	dependabotReads int
 }
 
 // NewFake returns a fake GitHub with one installation (id 1) and
@@ -641,10 +648,18 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 func repoJSON(r *Repo) map[string]any {
 	owner, name, _ := strings.Cut(r.Slug, "/")
 	return map[string]any{
-		"id": r.ID, "node_id": r.NodeID, "full_name": r.Slug, "name": name,
+		"id": r.ID, "node_id": r.NodeID, "full_name": r.Slug, keyName: name,
 		"owner":          map[string]any{"login": owner},
 		"default_branch": r.DefaultBranch, "fork": r.Fork, "archived": r.Archived,
+		"private": r.Private, "visibility": visibility(r.Private),
 	}
+}
+
+func visibility(private bool) string {
+	if private {
+		return "private"
+	}
+	return "public"
 }
 
 func (s *Server) listRepos(w http.ResponseWriter, r *http.Request) {
@@ -752,7 +767,7 @@ func (s *Server) probe(w http.ResponseWriter, r *http.Request) {
 	s.probeSizes = append(s.probeSizes, len(ids))
 	if len(ids) > MaxNodeIDs {
 		writeJSON(w, http.StatusOK, map[string]any{"errors": []any{map[string]any{
-			"type":    "ARGUMENT_LIMIT",
+			keyType:   "ARGUMENT_LIMIT",
 			"path":    []string{"nodes"},
 			"message": fmt.Sprintf("You may not provide more than %d node ids; you provided %d.", MaxNodeIDs, len(ids)),
 		}}})
@@ -843,7 +858,7 @@ func (*Server) contents(w http.ResponseWriter, repo *Repo, parts []string) {
 
 // entry is one contents API object.
 func entry(kind, name, p string) map[string]any {
-	return map[string]any{keyType: kind, "name": name, keyPath: p}
+	return map[string]any{keyType: kind, keyName: name, keyPath: p}
 }
 
 func (s *Server) repoByID(w http.ResponseWriter, id string) {
@@ -904,7 +919,8 @@ func (s *Server) tree(w http.ResponseWriter, r *http.Request, rest string) {
 
 // repoPath serves /repos/{owner}/{name},
 // /repos/{owner}/{name}/contents/{path} (the config file, or a listing
-// of the directory it is in) and /repos/{owner}/{name}/tarball/{ref}.
+// of the directory it is in), /repos/{owner}/{name}/tarball/{ref} and
+// /repos/{owner}/{name}/dependabot/alerts.
 func (s *Server) repoPath(w http.ResponseWriter, r *http.Request, rest string) {
 	parts := strings.SplitN(rest, "/", 4)
 	if len(parts) < 2 {
@@ -926,6 +942,8 @@ func (s *Server) repoPath(w http.ResponseWriter, r *http.Request, rest string) {
 			s.contents(w, repo, parts)
 		case len(parts) == 4 && parts[2] == "commits":
 			s.commit(w, r, repo, parts[3])
+		case len(parts) == 4 && parts[2] == "dependabot" && parts[3] == "alerts":
+			s.dependabotAlerts(w, r, repo)
 		case len(parts) >= 3 && strings.HasPrefix(parts[2], "tarball"):
 			_, ref, _ := strings.Cut(strings.Join(parts[2:], "/"), "tarball/")
 			s.tarballRedirect(w, r, repo, ref)

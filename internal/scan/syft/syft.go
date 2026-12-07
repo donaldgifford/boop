@@ -23,7 +23,6 @@ package syft
 import (
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/imports/decode"
@@ -69,12 +68,7 @@ func (Runner) Parse(r io.Reader, t *scan.Target) (*findings.Result, error) {
 	}
 	sbom := &findings.SBOM{
 		RepoID: t.RepoID, CommitSHA: t.CommitSHA, Source: Name, Format: Format,
-		ComponentCount: len(doc.Components),
-	}
-	if bom.Metadata != nil {
-		if at, err := time.Parse(time.RFC3339, bom.Metadata.Timestamp); err == nil {
-			sbom.GeneratedAt = at.UTC()
-		}
+		ComponentCount: len(doc.Components), GeneratedAt: doc.GeneratedAt,
 	}
 	return &findings.Result{SBOM: sbom, Components: doc.Components}, nil
 }

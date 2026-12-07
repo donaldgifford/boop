@@ -54,7 +54,8 @@ export interface paths {
         /**
          * One metric over time, in daily or hourly buckets.
          * @description `1d` is hourly; longer ranges are daily. `runs` carries the count
-         *     per outcome in `by`; the other metrics carry only `value`.
+         *     per outcome in `by`, `findings_by_bucket` the open findings per
+         *     bucket (DESIGN-0009); the other metrics carry only `value`.
          */
         get: operations["getEstateSeries"];
         put?: never;
@@ -219,6 +220,29 @@ export interface paths {
         };
         /** The repository's scans and imports, newest first. */
         get: operations["listRepositoryScans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repositories/{id}/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repository's open findings in the four buckets, with the top items of each.
+         * @description Each open vulnerability finding with a purl is in one bucket
+         *     (DESIGN-0009 § Buckets for a finding): fixed-by-open-pr,
+         *     fixed-by-waiting-update, fix-not-proposed or no-fix. Empty until
+         *     the effects are first computed; 404 with effects off.
+         */
+        get: operations["getRepositorySecurity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -506,6 +530,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/images/{digest}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One platform image an update's effect was computed from.
+         * @description Its scan state, size, component count and distribution, its
+         *     newest match counted by severity (and of those, how many are in OS
+         *     packages), and the references that resolve to it (DESIGN-0012).
+         *     Visible to operators and to callers who may see a repository with
+         *     an update whose image effect names it; 404 otherwise, and with
+         *     image effects off.
+         */
+        get: operations["getImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/images/{digest}/sbom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An image's SBOM, streamed from the object store.
+         * @description The syft CycloneDX document of the image, checked against its
+         *     recorded SHA-256 before it is sent, as /repositories/{id}/sbom
+         *     is. 404 when the image is not visible, has no SBOM, or its
+         *     object is gone.
+         */
+        get: operations["getImageSBOM"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scanners": {
         parameters: {
             query?: never;
@@ -521,6 +593,74 @@ export interface paths {
          *     § API). Empty with scans off.
          */
         get: operations["listScanners"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Imported documents, newest first, with their outcomes.
+         * @description Each document an import source received (DESIGN-0008): applied
+         *     or rejected with its reason, its subject and its counts. An
+         *     import tied to no repository, unmatched or rejected before its
+         *     subject was known, is listed only to operators.
+         */
+        get: operations["listImports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One imported document.
+         * @description Its outcome, counts, rejection reason and subject, matched or
+         *     not. An import tied to no repository is 404 to anyone but an
+         *     operator.
+         */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The configured import sources and their status.
+         * @description One row per source in the configuration, in its order: the last
+         *     applied document and error, whether it is stale, and its counts
+         *     over the last day. Needs an owner-wide view (`"*"`); others get
+         *     403. Empty with imports off.
+         */
+        get: operations["listSources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -662,6 +802,11 @@ export interface components {
          *     - sbom.stored: SBOMStoredData
          *     - findings.synced: FindingsSyncedData
          *     - advisory.updated: AdvisoryUpdatedData
+         *     - effects.computed: EffectsComputedData
+         *     - effects.capped: EffectsCappedData
+         *     - image.resolved: ImageResolvedData
+         *     - image.scanned: ImageScannedData
+         *     - image.matched: ImageMatchedData
          * @example run.finished
          */
         EventKind: string;
@@ -711,6 +856,8 @@ export interface components {
             top_packages: components["schemas"]["Package"][];
             /** @description Open pull requests by Renovate manager, most first. */
             ecosystems: components["schemas"]["Bucket"][];
+            /** @description Open findings by FindingBucket and severity, in bucket order; absent with effects off (DESIGN-0009). */
+            findings_by_bucket?: components["schemas"]["BucketCounts"][];
         };
         /** @description A labelled count. */
         Bucket: {
@@ -912,6 +1059,7 @@ export interface components {
             purl_from?: string | null;
             purl_to?: string | null;
             run_id?: string;
+            effect?: components["schemas"]["UpdateEffect"];
         };
         /** @description A page of update items. */
         UpdateList: {
@@ -944,11 +1092,17 @@ export interface components {
             updated_at: string;
             /** @description The updates on the pull request's branch. */
             updates: components["schemas"]["Update"][];
+            fixes?: components["schemas"]["EffectCounts"];
+            introduces?: components["schemas"]["EffectCounts"];
         };
-        /** @description A pull request with its timeline. */
+        /** @description A pull request with its timeline and, with effects on, the advisories its updates fix and introduce. */
         PullRequestDetail: components["schemas"]["PullRequest"] & {
             /** @description The pull request's events, oldest first. */
             timeline: components["schemas"]["Event"][];
+            /** @description Each advisory an update on the branch fixes, leaves unreported, introduces or leaves in place. */
+            effects?: components["schemas"]["AdvisoryEffect"][];
+            /** @description With image effects on, each image update on the branch, with its digests and matches by component. */
+            image_effects?: components["schemas"]["ImageEffect"][];
         };
         /** @description A page of pull request items. */
         PullRequestList: {
@@ -976,6 +1130,7 @@ export interface components {
             /** Format: date-time */
             ticked_at?: string | null;
             ticked_by?: string | null;
+            effect?: components["schemas"]["UpdateEffect"];
         };
         /** @description A page of dashboard item items. */
         DashboardItemList: {
@@ -1316,6 +1471,191 @@ export interface components {
                 [key: string]: unknown;
             }[];
         };
+        /** @description A repository's update effects and finding buckets at a database (effects.computed). */
+        EffectsComputedData: {
+            v: number;
+            db_version: string;
+            /** Format: date-time */
+            computed_at: string;
+            /** @description The digest of the answer; a pass that computes the same appends nothing. */
+            digest: string;
+            /** @description Each update's effect state. */
+            updates?: {
+                [key: string]: unknown;
+            }[];
+            effects?: {
+                [key: string]: unknown;
+            }[];
+            buckets?: {
+                [key: string]: unknown;
+            }[];
+            /** @description Open findings per bucket. */
+            counts?: {
+                [key: string]: number;
+            };
+        };
+        /** @description References a resolution pass asked a registry about (image.resolved). */
+        ImageResolvedData: {
+            v: number;
+            /** Format: date-time */
+            resolved_at: string;
+            /** @description Each reference's platform digest, or its unknown_reason. */
+            refs: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** @description One platform image's SBOM, or why it has none (image.scanned). */
+        ImageScannedData: {
+            v: number;
+            digest: string;
+            repository: string;
+            platform: string;
+            /** Format: int64 */
+            size_bytes?: number;
+            state: string;
+            sbom_key?: string;
+            component_count?: number;
+            distro?: string;
+            attempts?: number;
+            /** Format: date-time */
+            retry_at?: string;
+            /** Format: date-time */
+            scanned_at: string;
+        };
+        /** @description One image's matches at one database build (image.matched). */
+        ImageMatchedData: {
+            v: number;
+            digest: string;
+            db_version: string;
+            /** Format: date-time */
+            matched_at: string;
+            matches?: {
+                [key: string]: unknown;
+            }[];
+            counts: {
+                [key: string]: unknown;
+            };
+        };
+        /** @description A run plan's generated package rules hit security.effects.max_rules (effects.capped); the most severe were kept. */
+        EffectsCappedData: {
+            v: number;
+            max_rules: number;
+            /** @description The rules generated before the cap. */
+            generated: number;
+            /** @description The updates left without a rule, each its branch, package file and package name. */
+            dropped?: {
+                [key: string]: unknown;
+            }[];
+        };
+        /**
+         * @description Open enum: applied, rejected.
+         * @example applied
+         */
+        ImportOutcome: string;
+        /** @description A page of imports. */
+        ImportList: {
+            items: components["schemas"]["Import"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description One document an import source received, and what came of it. */
+        Import: {
+            id: string;
+            /**
+             * @description The source's name, from the configuration.
+             * @example osv
+             */
+            source: string;
+            /** @description Open enum: pull, push. */
+            mode: string;
+            /** @description The adapter that read it. Open enum: cyclonedx, spdx, sarif, osv, boopd. */
+            format: string;
+            /**
+             * Format: int64
+             * @description The resolved repository; null when none was.
+             */
+            repo_id?: number | null;
+            owner?: string | null;
+            slug?: string | null;
+            /** @description How the document named its subject. */
+            subject?: string | null;
+            /** @description Set when the document named a repository boopd does not know. */
+            unmatched: boolean;
+            outcome: components["schemas"]["ImportOutcome"];
+            /** @description Why a rejected document was refused; nothing of it was applied. */
+            reject_reason?: string | null;
+            /** Format: int32 */
+            components: number;
+            /** Format: int32 */
+            findings: number;
+            /** Format: int32 */
+            advisories: number;
+            /** @description Set when the document was its source's whole view of the repository, so it resolved what it left out. */
+            full: boolean;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            received_at: string;
+            /** Format: date-time */
+            applied_at?: string | null;
+        };
+        /** @description The configured import sources, in configuration order. */
+        SourceList: {
+            items: components["schemas"]["Source"][];
+        };
+        /** @description One configured import source and its status. */
+        Source: {
+            /** @example osv */
+            name: string;
+            adapter: string;
+            /** @description Open enum: pull, push. */
+            mode: string;
+            /**
+             * Format: int64
+             * @description How often it is pulled and checked for stale findings.
+             */
+            every_seconds: number;
+            /**
+             * Format: int64
+             * @description How long a finding goes unseen before it is labelled stale.
+             */
+            stale_after_seconds: number;
+            /**
+             * Format: date-time
+             * @description When its last document was applied.
+             */
+            last_ok_at?: string | null;
+            /** @description Its last rejection's reason. */
+            last_error?: string | null;
+            /** Format: date-time */
+            last_error_at?: string | null;
+            /** @description Set when no document was applied within stale_after. */
+            stale: boolean;
+            /** Format: date-time */
+            stale_checked_at?: string | null;
+            /**
+             * Format: int32
+             * @description Documents received in the last day.
+             */
+            documents: number;
+            /**
+             * Format: int32
+             * @description Findings in the documents applied in the last day.
+             */
+            findings: number;
+            /**
+             * Format: int32
+             * @description Documents rejected in the last day.
+             */
+            rejects: number;
+            /** Format: int32 */
+            open_findings: number;
+            /**
+             * Format: int32
+             * @description Open findings labelled stale, resolved at the next check unless seen again.
+             */
+            stale_findings: number;
+        };
         /** @description The configured scan runners, in configuration order. */
         ScannerList: {
             items: components["schemas"]["Scanner"][];
@@ -1387,6 +1727,171 @@ export interface components {
          */
         FixState: string;
         /**
+         * @description Open enum: fixed-by-open-pr, fixed-by-waiting-update, fix-not-proposed, no-fix (DESIGN-0009 § Buckets for a finding).
+         * @example fixed-by-open-pr
+         */
+        FindingBucket: string;
+        /**
+         * @description Open enum: fixes, fixes-unreported, introduces, remains.
+         * @example fixes
+         */
+        Effect: string;
+        /** @description Distinct advisories by severity. */
+        EffectCounts: {
+            critical: number;
+            high: number;
+            medium: number;
+            low: number;
+            unknown: number;
+            total: number;
+        };
+        /**
+         * @description What an update, or the updates on a dashboard item's branch, fix
+         *     and introduce. `state` is unknown when a side's purl could not be
+         *     matched yet, or the branch's updates are not known; the counts are
+         *     then what is known.
+         */
+        UpdateEffect: {
+            /**
+             * @description Open enum: known, unknown.
+             * @example known
+             */
+            state: string;
+            fixes: components["schemas"]["EffectCounts"];
+            introduces: components["schemas"]["EffectCounts"];
+            /**
+             * @description Open enum: package, image. Absent for package updates. An
+             *     image update's counts are the matches of its two images'
+             *     SBOMs by advisory and component (DESIGN-0012), so one
+             *     advisory in two components counts twice; on a branch, they
+             *     add to its package updates' advisories.
+             * @example image
+             */
+            subject?: string;
+            remains?: components["schemas"]["EffectCounts"];
+            /** @description Of an image update's fixes, how many are in OS packages (deb, apk, rpm, alpm). */
+            fixes_base?: number;
+            /**
+             * @description Why an image update's effect is unknown. Open enum: pending,
+             *     registry-denied, unauthorized, not-found, not-an-image,
+             *     no-reference, rate-limited, too-large, no-platform, empty,
+             *     failed.
+             * @example rate-limited
+             */
+            unknown_reason?: string;
+            /** @description An image update's effect in words, such as "412 fixes, 380 in the base image". */
+            summary?: string;
+        };
+        /** @description One image update's effect on a pull request's branch, with its matches by component. */
+        ImageEffect: {
+            package_file: string;
+            package_name: string;
+            /** @description Open enum: known, unknown. */
+            state: string;
+            /** @description As UpdateEffect's. */
+            unknown_reason?: string;
+            /** @description The current image's platform digest; absent when it is not known. */
+            digest_from?: string;
+            /** @description The proposed image's platform digest. */
+            digest_to?: string;
+            /** @description The vulnerability database build the effect was computed at. */
+            db_version?: string;
+            fixes: components["schemas"]["EffectCounts"];
+            introduces: components["schemas"]["EffectCounts"];
+            remains: components["schemas"]["EffectCounts"];
+            fixes_base: number;
+            summary: string;
+            /** @description Each advisory in each component the update fixes, introduces or leaves, by component. */
+            matches: components["schemas"]["ImageMatchEffect"][];
+        };
+        /** @description One advisory in one component of an image update. */
+        ImageMatchEffect: {
+            effect: components["schemas"]["Effect"];
+            advisory_id: string;
+            /** @description The component's purl without its version. */
+            component: string;
+            /** @description The component's version in the image it is counted from (the current one for a fix). */
+            version?: string;
+            severity: components["schemas"]["Severity"];
+            fix_state?: components["schemas"]["FixState"];
+            /** @description Whether the component is an OS package. */
+            base: boolean;
+        };
+        /** @description One platform image (DESIGN-0012). */
+        ImageDetail: {
+            digest: string;
+            /** @description The registry host and path it was first seen under. */
+            repository: string;
+            platform: string;
+            /** @description Open enum: scanned, empty, too-large, failed, rate-limited. */
+            state: string;
+            /** Format: int64 */
+            size_bytes: number;
+            component_count: number;
+            distro: string;
+            /** Format: date-time */
+            scanned_at: string;
+            /** Format: date-time */
+            retry_at?: string | null;
+            /** @description The database build of its newest match; absent with none yet. */
+            db_version?: string;
+            counts?: components["schemas"]["EffectCounts"];
+            base_counts?: components["schemas"]["EffectCounts"];
+            /** @description The tags and digests that resolve to it. */
+            references: components["schemas"]["ImageReference"][];
+        };
+        /** @description A reference that resolves to an image. */
+        ImageReference: {
+            repository: string;
+            reference: string;
+            platform: string;
+        };
+        /** @description One advisory's effect of one update. */
+        AdvisoryEffect: {
+            package_file: string;
+            package_name: string;
+            advisory_id: string;
+            effect: components["schemas"]["Effect"];
+            severity: components["schemas"]["Severity"];
+            /** @description Whether the advisory is in CISA's KEV catalogue; false when boopd has no record of it. */
+            kev: boolean;
+            /**
+             * Format: double
+             * @description The advisory's EPSS probability, 0 to 1; null when unknown.
+             */
+            epss?: number | null;
+        };
+        /** @description The branch whose update fixes a finding, with its pull request when it has one; absent for the other buckets. */
+        FixedBy: {
+            branch: string;
+            pr_number?: number | null;
+        };
+        /** @description One bucket's open findings by severity. */
+        BucketCounts: {
+            bucket: components["schemas"]["FindingBucket"];
+            counts: components["schemas"]["EffectCounts"];
+        };
+        /** @description A repository's open findings by bucket (DESIGN-0009). */
+        RepositorySecurity: {
+            /** Format: int64 */
+            repo_id: number;
+            /**
+             * Format: date-time
+             * @description When its effects were last computed; null for never.
+             */
+            computed_at?: string | null;
+            /** @description The vulnerability database they were computed against. */
+            db_version?: string | null;
+            /** @description The four buckets in order, each with its counts and its most severe open findings, at most 5. */
+            buckets: components["schemas"]["SecurityBucket"][];
+        };
+        /** @description One bucket of a repository's findings. */
+        SecurityBucket: {
+            bucket: components["schemas"]["FindingBucket"];
+            counts: components["schemas"]["EffectCounts"];
+            top: components["schemas"]["Finding"][];
+        };
+        /**
          * @description Open enum: direct, transitive, unknown.
          * @example direct
          */
@@ -1429,6 +1934,9 @@ export interface components {
             first_seen_at: string;
             /** Format: date-time */
             last_seen_at: string;
+            /** @description The open finding's FindingBucket; null until effects are computed, or for a finding without a purl. */
+            bucket?: string | null;
+            fixed_by?: components["schemas"]["FixedBy"];
         };
         /** @description A page of finding items. */
         FindingList: {
@@ -1622,6 +2130,8 @@ export interface components {
         Until: string;
         /** @description How far back. Open enum: 1d, 7d, 30d, 90d. */
         Range: string;
+        /** @description A platform image's manifest digest. */
+        ImageDigest: string;
         /** @description A repository id (GitHub's). */
         RepositoryID: number;
         /** @description Only from this source (a scanner, `import`, or an import source's name). */
@@ -1687,7 +2197,7 @@ export interface operations {
     getEstateSeries: {
         parameters: {
             query: {
-                /** @description Open enum: open_prs, runs, waiting, merged. */
+                /** @description Open enum: open_prs, runs, waiting, merged, findings_by_bucket. */
                 metric: string;
                 /** @description Only this owner (installation account login), case-insensitive. An owner the caller cannot see is 404. */
                 owner?: components["parameters"]["Owner"];
@@ -2015,6 +2525,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getRepositorySecurity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A repository id (GitHub's). */
+                id: components["parameters"]["RepositoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The buckets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySecurity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
     recheckRepository: {
         parameters: {
             query?: never;
@@ -2128,6 +2665,12 @@ export interface operations {
                 label?: string;
                 /** @description A package URL; with a version it matches exactly, without one every version. */
                 purl?: components["parameters"]["Purl"];
+                /** @description Only pull requests that fix a finding of this Severity or worse (DESIGN-0009). */
+                fixes_severity?: components["schemas"]["Severity"];
+                /** @description Only pull requests that do (true) or do not (false) introduce an advisory. */
+                introduces?: boolean;
+                /** @description opened (the default): oldest opened first. severity: the most severe fix first, then the most fixes, then oldest opened. */
+                sort?: "opened" | "severity";
                 /** @description The next_cursor of the previous page. */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. */
@@ -2192,6 +2735,8 @@ export interface operations {
                 owner?: components["parameters"]["Owner"];
                 /** @description Only this repository, by id. */
                 repo?: components["parameters"]["Repo"];
+                /** @description Only items whose branch fixes a finding of this Severity or worse (DESIGN-0009, DESIGN-0013 § Waiting). */
+                fixes_severity?: components["schemas"]["Severity"];
                 /** @description Only items first seen longer ago than this many days. */
                 waiting_longer_than?: number;
                 /** @description The next_cursor of the previous page. */
@@ -2471,6 +3016,8 @@ export interface operations {
                 kev?: boolean;
                 /** @description Only findings in this FixState. */
                 fix_state?: components["schemas"]["FixState"];
+                /** @description Only open findings in this FindingBucket (DESIGN-0009). */
+                bucket?: components["schemas"]["FindingBucket"];
                 /** @description Only findings tied to no repository. Operators only; anyone else gets an empty list. */
                 unattached?: boolean;
                 /** @description The next_cursor of the previous page. */
@@ -2553,6 +3100,62 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A platform image's manifest digest. */
+                digest: components["parameters"]["ImageDigest"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getImageSBOM: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A platform image's manifest digest. */
+                digest: components["parameters"]["ImageDigest"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The SBOM document. */
+            200: {
+                headers: {
+                    /** @description An attachment named for the digest. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
     listScanners: {
         parameters: {
             query?: never;
@@ -2572,6 +3175,92 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listImports: {
+        parameters: {
+            query?: {
+                /** @description Only imports of this source. */
+                source?: string;
+                /** @description Only imports with this ImportOutcome. */
+                outcome?: components["schemas"]["ImportOutcome"];
+                /** @description Only from this time on. */
+                since?: components["parameters"]["Since"];
+                /** @description Only before this time. */
+                until?: components["parameters"]["Until"];
+                /** @description The next_cursor of the previous page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The imports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description An import id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Import"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Error"];
         };
     };

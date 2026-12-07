@@ -1,0 +1,26 @@
+{
+ "matches": [
+  {
+   "vulnerability": {
+    "id": "CVE-2024-0002",
+    "severity": "Medium",
+    "fix": {
+     "versions": [],
+     "state": "not-fixed"
+    }
+   },
+   "relatedVulnerabilities": [],
+   "matchDetails": [],
+   "artifact": {
+    "name": "libc6",
+    "version": "2.36-9",
+    "purl": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12",
+    "locations": []
+   }
+  }
+ ],
+ "descriptor": {
+  "name": "grype",
+  "version": "0.104.0"
+ }
+}

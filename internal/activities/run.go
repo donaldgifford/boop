@@ -400,6 +400,11 @@ func (r *run) createJob(ctx context.Context) error {
 	if r.in.DryRun != "" {
 		in.DryRun = r.in.DryRun
 	}
+	if n := len(r.in.PackageRules); n > 0 {
+		// The plan's generated rules, in the global config (IMPL-0007 13.3).
+		in.PackageRules = config.RuleOptions(r.in.PackageRules)
+		r.log.InfoContext(ctx, "generated package rules", "rules", n)
+	}
 	spec, err := jobspec.BuildJob(in)
 	if err != nil {
 		return err

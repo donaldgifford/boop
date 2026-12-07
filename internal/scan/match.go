@@ -50,8 +50,29 @@ const (
 	OutPlaceholder = "{out}"
 )
 
+// The match inputs' file extensions: an SBOM, or a file of purls, one
+// per line (an effect pass, DESIGN-0009 § Computing V).
+const (
+	SBOMExt  = ".cdx.json"
+	PurlsExt = ".purls"
+)
+
 // MatchInput is item i's SBOM in the match Job's input directory.
-func MatchInput(dir string, i int) string { return filepath.Join(dir, strconv.Itoa(i)+".cdx.json") }
+func MatchInput(dir string, i int) string { return MatchInputExt(dir, i, SBOMExt) }
+
+// MatchInputExt is item i's input with extension ext.
+func MatchInputExt(dir string, i int, ext string) string {
+	return filepath.Join(dir, strconv.Itoa(i)+ext)
+}
+
+// PurlMatcher is a match runner that also matches a file of purls; the
+// effect pass needs one.
+type PurlMatcher interface {
+	DBRunner
+	// PurlArgs matches the purl file at t.SBOMPath and writes JSON to
+	// t.OutputPath.
+	PurlArgs(t *Target) []string
+}
 
 // MatchOutput is item i's runner output in the output directory.
 func MatchOutput(dir string, i int) string { return filepath.Join(dir, strconv.Itoa(i)+".json") }
@@ -75,21 +96,28 @@ type Getter interface {
 	Get(ctx context.Context, key, want string) ([]byte, error)
 }
 
-// ErrNotSBOM is a match item whose key is not under sbom/.
-var ErrNotSBOM = errors.New("match item is not an SBOM object")
+// ErrNotSBOM is a match item whose key is neither under sbom/ nor a
+// purl file under scan/purls/.
+var ErrNotSBOM = errors.New("match item is not an SBOM or purl object")
 
-// FetchSBOMs writes each item's SBOM to MatchInput(dest, i). A key
-// outside the sbom/ prefix or a checksum mismatch fails the batch.
+// FetchSBOMs writes each item's SBOM to MatchInput(dest, i), or its purl
+// file to MatchInputExt(dest, i, PurlsExt). A key outside those
+// prefixes or a checksum mismatch fails the batch.
 func FetchSBOMs(ctx context.Context, g Getter, items []MatchItem, dest string) error {
 	for i, it := range items {
-		if !strings.HasPrefix(it.Key, artifacts.PrefixSBOM) {
+		ext := SBOMExt
+		switch {
+		case strings.HasPrefix(it.Key, artifacts.PrefixSBOM):
+		case strings.HasPrefix(it.Key, artifacts.PrefixPurls) && strings.HasSuffix(it.Key, PurlsExt):
+			ext = PurlsExt
+		default:
 			return fmt.Errorf("%w: %s", ErrNotSBOM, it.Key)
 		}
 		data, err := g.Get(ctx, it.Key, it.SHA256)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", it.Key, err)
 		}
-		if err := os.WriteFile(MatchInput(dest, i), data, 0o600); err != nil {
+		if err := os.WriteFile(MatchInputExt(dest, i, ext), data, 0o600); err != nil {
 			return err
 		}
 	}

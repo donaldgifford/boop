@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { noCapabilities } from "../api/queries";
-import { crumbsFor, labelFor, NAV, navFor, navGroups, sectionFor } from "./nav";
+import { allows, crumbsFor, labelFor, NAV, navFor, navGroups, sectionFor } from "./nav";
 
 // The nav before any capability: with every one off it must be exactly
 // this (DESIGN-0013 § Capabilities).
@@ -24,8 +24,30 @@ describe("nav", () => {
     const groups = navGroups(navFor({ ...noCapabilities, findings: true }));
     expect(groups.map(([g]) => g)).toEqual(["FLEET", "SECURITY", "ACTIVITY", "SYSTEM"]);
     expect(groups.find(([g]) => g === "SECURITY")?.[1].map((i) => i.label)).toEqual(["Findings"]);
-    // scans alone shows no Security entry: Findings needs findings.
-    expect(navFor({ ...noCapabilities, scans: true }).map((i) => i.label)).toEqual(BEFORE);
+    // scans alone shows no Security entry: Findings needs findings. It
+    // does show Sources, for the scanners' health (DESIGN-0013 OQ10).
+    const scans = navGroups(navFor({ ...noCapabilities, scans: true }));
+    expect(scans.map(([g]) => g)).toEqual(["FLEET", "ACTIVITY", "SYSTEM"]);
+    expect(scans.find(([g]) => g === "SYSTEM")?.[1].map((i) => i.label)).toEqual(["Sources", "Status"]);
+  });
+
+  test("imports on adds Imports under Activity and Sources under System", () => {
+    const groups = navGroups(navFor({ ...noCapabilities, imports: true }));
+    expect(groups.find(([g]) => g === "ACTIVITY")?.[1].map((i) => i.label)).toEqual(["Runs", "Events", "Deliveries", "Imports"]);
+    expect(groups.find(([g]) => g === "SYSTEM")?.[1].map((i) => i.label)).toEqual(["Sources", "Status"]);
+    expect(groups.map(([g]) => g)).not.toContain("SECURITY");
+  });
+
+  test("allows: one capability, any of a list, or none needed", () => {
+    expect(allows(noCapabilities, undefined)).toBe(true);
+    expect(allows(noCapabilities, "imports")).toBe(false);
+    expect(allows({ ...noCapabilities, scans: true }, ["imports", "scans"])).toBe(true);
+    expect(allows(noCapabilities, ["imports", "scans"])).toBe(false);
+  });
+
+  test("a pull request page sits under Pull requests", () => {
+    expect(sectionFor("/pulls/7/42")?.to).toBe("/pulls");
+    expect(crumbsFor("/pulls/7/42")[0]).toEqual({ label: "Pull requests", to: "/pulls" });
   });
 
   test("an advisory sits under Findings", () => {

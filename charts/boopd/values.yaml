@@ -156,6 +156,25 @@ boopd:
   store:
     retention: {}
     artifacts: {}
+  # Update effects and the pull-request annotation (DESIGN-0009), the
+  # `security` block's `effects` and `annotate`, rendered with
+  # security.enabled: `effects.enabled`, `effects.maxRules` (package
+  # rules per run, 1 to 500, default 100); `annotate.private` and
+  # `annotate.public` (`off`, `labels` or `full`; an annotate block
+  # defaults them to full and labels), `annotate.label` (default
+  # `security`). Empty renders neither: effects off, nothing annotated,
+  # and the run config unchanged. `images` is image effects
+  # (DESIGN-0012), the `images` block: `enabled`, `platforms`,
+  # `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and
+  # `registries` keyed by host, each with `mirror` and
+  # `credentialsSecretRef` (`name`, `key`). A registry's Secret is
+  # mounted in the scan worker only; the image Job's fetch step gets a
+  # copy in a Secret the Job owns. With `images.enabled` the chart also
+  # renders the images egress policy (`security.networkPolicy.images`).
+  security:
+    effects: {}
+    annotate: {}
+    images: {}
   # boopd-scan's scan Jobs (DESIGN-0007), the `scans` block, rendered
   # with security.enabled: `namespace` (empty: the release namespace),
   # `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`,
@@ -181,6 +200,14 @@ boopd:
         checkEvery: 1h
         maxAge: 48h
         volumeSize: 5Gi
+  # Import sources (DESIGN-0008), `source` blocks keyed by name, rendered
+  # with security.enabled: `adapter`, `mode`, `every`, `staleAfter`,
+  # `endpoint`, `app` (a scan App, for `github-dependabot`), `writers`
+  # (a list of `issuer`, `audience`, `claim`, `owners`, `formats`: who
+  # may push through importApi) and `limits` (`maxDocument`,
+  # `maxComponents`, `maxFindings`, `perHour`). A null value leaves a
+  # source out.
+  sources: {}
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and
@@ -648,6 +675,79 @@ store:
       - ports:
           - {port: 5432, protocol: TCP}
 
+# The push API, `boopd-scan import-api` (DESIGN-0008 § The push API):
+# POST /api/v1/imports for the push sources' writers. Separate from the
+# read API: it appends to the store as boopd_import, puts documents in
+# the object store and signals Temporal; it reads no App key. Needs
+# security.enabled and a source in boopd.sources with a writer.
+importApi:
+  # -- Render the push API's Deployment, ServiceAccount, Service and PDB.
+  enabled: false
+  # -- Push API replicas; stateless.
+  replicaCount: 2
+  # -- Above the push API's 30s drain of pushes in flight.
+  terminationGracePeriodSeconds: 45
+  # -- Push API container resources.
+  resources: {}
+  pdb:
+    # -- Render a PodDisruptionBudget for the push API pods.
+    enabled: true
+    # -- PDB maxUnavailable.
+    maxUnavailable: 1
+  service:
+    # -- Push API Service type.
+    type: ClusterIP
+    # -- Push API Service port, to the listen port.
+    port: 8080
+  # Temporal OIDC client for the push API; empty uses the worker's
+  # temporal.auth.oidc clientId and existingSecret.
+  temporalOidc:
+    # -- OIDC client ID for the push API.
+    clientId: ""
+    # -- Secret with key `client-secret` for the push API's OIDC client.
+    existingSecret: ""
+  ingress:
+    # -- Render an Ingress for the push API (pipelines outside the
+    # cluster).
+    enabled: false
+    # -- Ingress class.
+    className: ""
+    # -- Ingress annotations.
+    annotations: {}
+    # -- Hosts: `[{host: boop-imports.example.com}]`; each routes
+    # /api/v1/imports only.
+    hosts: []
+    # -- Ingress TLS entries.
+    tls: []
+  httpRoute:
+    # -- Render a Gateway API HTTPRoute for /api/v1/imports.
+    enabled: false
+    # -- Gateways to attach to.
+    parentRefs: []
+    # -- HTTPRoute hostnames.
+    hostnames: []
+    # -- HTTPRoute annotations.
+    annotations: {}
+  # With networkPolicies.enabled, the push API pods take ingress on the
+  # listen port from `from`, and reach DNS, Postgres (store.networkPolicy.rw),
+  # Temporal, the writers' issuers and the object store only.
+  networkPolicy:
+    # -- Peers allowed to the listen port (an ingress controller).
+    from: []
+    # -- Peers allowed to the metrics port: Prometheus.
+    metricsFrom: []
+    # -- Egress rules reaching Temporal.
+    # @default -- TCP 7233 to anywhere
+    temporal:
+      - ports:
+          - {port: 7233, protocol: TCP}
+    # -- Egress rules reaching the writers' issuers (discovery and JWKS)
+    # and the object store.
+    # @default -- TCP 443 to anywhere
+    https:
+      - ports:
+          - {port: 443, protocol: TCP}
+
 # The API role, `boopd api` (DESIGN-0004 § The API): reads the store as
 # boopd_ro and signals Temporal for a recheck. boopd.api.auth configures
 # token verification.
@@ -976,6 +1076,23 @@ security:
     # -- Egress rules for the database Job.
     vulndb:
       - ports:
+          - {port: 443, protocol: TCP}
+    # -- Egress rules for image Jobs (DESIGN-0012), rendered with
+    # boopd.security.images.enabled: registries over 443 at public
+    # addresses only. Add a rule for the object store, or for a
+    # registry mirror, at a private address.
+    images:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except:
+                - 10.0.0.0/8
+                - 100.64.0.0/10
+                - 127.0.0.0/8
+                - 169.254.0.0/16
+                - 172.16.0.0/12
+                - 192.168.0.0/16
+        ports:
           - {port: 443, protocol: TCP}
 
 # -- Extra manifests rendered with the release (passed through `tpl`),

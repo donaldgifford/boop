@@ -78,7 +78,9 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		return fmt.Errorf("%s: invalid config", path)
 	}
 	// The worker runs Renovate with Apps of role renovate only, and never
-	// reads a scan App's key (DESIGN-0007 § Components).
+	// reads a scan App's key (DESIGN-0007 § Components). The effects
+	// capability needs the scan Apps, so it is read first.
+	effects := cfg.Capabilities().Effects
 	cfg = cfg.ForRole(config.RoleRenovate)
 	if err := cfg.ReadSecrets(); err != nil {
 		return err
@@ -143,7 +145,23 @@ func runWorkerRole(ctx context.Context, path string, stdout, stderr io.Writer) e
 		MetricsAddr:    envOr("METRICS_ADDR", defaultMetricsAddr),
 		MetricsHandler: metricsHandler,
 		Store:          rec,
+		Effects:        effects,
+		Annotations:    annotations(cfg, effects, rec),
 	})
+}
+
+// annotations is the store PlanRun generates package rules from, with
+// the effects capability, security.annotate on and the store open
+// (IMPL-0007 13.2); nil otherwise, and the run config is unchanged.
+func annotations(cfg *config.Config, effects bool, rec activities.Recorder) activities.AnnotationReader {
+	if !effects || !cfg.Security.Annotate.On() {
+		return nil
+	}
+	r, ok := rec.(activities.AnnotationReader)
+	if !ok {
+		return nil
+	}
+	return r
 }
 
 // openWorkerStore connects the worker's pool when store.enabled, as

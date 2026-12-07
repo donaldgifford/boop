@@ -176,4 +176,65 @@ func TestRun_Match(t *testing.T) {
 	if code := run([]string{"match", "--count", "0", "--", "true"}, &stdout, &errOut); code != exitUsage {
 		t.Errorf("match without items = %d, want usage", code)
 	}
+	if code := run([]string{"match", "--count", "1", "--ext", ".txt", "--", "true"}, &stdout, &errOut); code != exitUsage {
+		t.Errorf("match with an unknown extension = %d, want usage", code)
+	}
+}
+
+// With --ext .purls, {in} is the item's purl file.
+func TestRun_MatchPurls(t *testing.T) {
+	t.Parallel()
+	in, out := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(in, "0.purls"), []byte("pkg:golang/a@v1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, errOut bytes.Buffer
+	if code := run([]string{"match", "--in", in, "--out", out, "--count", "1", "--ext", ".purls", "--", "cp", "{in}", "{out}"},
+		&stdout, &errOut); code != exitOK {
+		t.Fatalf("match = %d: %s", code, errOut.String())
+	}
+	if b, err := os.ReadFile(filepath.Join(out, "0.exit")); err != nil || string(b) != "0\n" {
+		t.Errorf("exit = %q, %v", b, err)
+	}
+}
+
+// import refuses to run without a source and a file, and names the
+// source a file does not have.
+func TestRun_Import(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	if code := run([]string{"import", "--file", "x.json"}, &out, &errOut); code != exitUsage {
+		t.Errorf("import without a source = %d, want usage", code)
+	}
+	if code := run([]string{"import", "--source", "osv"}, &out, &errOut); code != exitUsage {
+		t.Errorf("import without a file = %d, want usage", code)
+	}
+	cfg := filepath.Join(t.TempDir(), "boopd.hcl")
+	if err := os.WriteFile(cfg, []byte("not = hcl {"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if code := run([]string{"import", "--config", cfg, "--source", "osv", "--file", "x.json"}, &out, &errOut); code != exitInvalid ||
+		!strings.Contains(errOut.String(), "boopd-scan import") {
+		t.Errorf("import with a bad file = %d %q", code, errOut.String())
+	}
+}
+
+// import-api refuses extra arguments, and a file with no push source
+// that has a writer: there is nothing to take pushes for.
+func TestRun_ImportAPI(t *testing.T) {
+	t.Parallel()
+	var out, errOut bytes.Buffer
+	if code := run([]string{"import-api", "extra"}, &out, &errOut); code != exitUsage {
+		t.Errorf("import-api with an argument = %d, want usage", code)
+	}
+	cfg := filepath.Join(t.TempDir(), "boopd.hcl")
+	if err := os.WriteFile(cfg, []byte(strings.ReplaceAll(scanConfigFile, "SECRETS", t.TempDir())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	errOut.Reset()
+	if code := run([]string{"import-api", "--config", cfg}, &out, &errOut); code != exitInvalid ||
+		!strings.Contains(errOut.String(), "no push source has a writer block") {
+		t.Errorf("import-api without a writer = %d %q", code, errOut.String())
+	}
 }

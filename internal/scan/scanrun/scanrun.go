@@ -19,8 +19,27 @@ limitations under the License.
 // outputs into the store's events; CheckVulnDB updates and reads a
 // match runner's database in a Job, and MatchSBOMs matches batches of
 // stored SBOMs in match Jobs, recording one findings set per
-// repository. It sits under internal/scan so boopd never imports it;
-// cmd/boopd-scan registers it on the scan worker.
+// repository. The effect pass (Phase 12, DESIGN-0009) is CollectPurls,
+// MatchPurls and RecordEffects: the proposed updates' purls are matched
+// in match Jobs as purl files, cached per database, and each
+// repository's update effects and buckets recorded as effects.computed.
+// RecordScan and MatchSBOMs ask EffectWorkflow for a pass after a
+// findings set or a new database. When a pass records a critical or
+// known-exploited fix the previous set did not have and annotations are
+// on (Deps.Repos, IMPL-0007 13.5), RecordEffects signals the
+// repository's RepoWorkflow so its next run, which carries the rule, is
+// sooner.
+//
+// With image effects on (Phase 14, DESIGN-0012, images.go) the pass also
+// runs ResolveImages, which asks registries for both sides' platform
+// digests (tags cached for tag_ttl, a rate-limited host backed off until
+// its Retry-After) and returns the images with no SBOM and the referred
+// digests with no match at the database; RunImageScan and RecordImage,
+// the ImageScanWorkflow's activities, drive one image Job and record its
+// SBOM or why there is none; MatchImages matches image SBOMs in match
+// Jobs as image.matched. RecordEffects then reads both sides' matches
+// for each image update. It sits under internal/scan so boopd never
+// imports it; cmd/boopd-scan registers it on the scan worker.
 package scanrun
 
 import (
@@ -84,6 +103,19 @@ type Deps struct {
 	Objects store.Objects
 	// Matches finds the SBOMs a match pass reads; nil disables matching.
 	Matches MatchStore
+	// Effects is the effect pass's store (IMPL-0007 12.4); nil disables
+	// it. Notify asks EffectWorkflow for a pass after a findings set or
+	// a new database (12.5); nil asks nothing.
+	Effects EffectStore
+	Notify  activities.EffectNotifier
+	// Repos asks a RepoWorkflow for a run at raised priority when an
+	// effect pass finds a new critical or known-exploited fix
+	// (IMPL-0007 13.5); nil with security.annotate off.
+	Repos activities.RepoSignaler
+	// Images resolves image references and ImageStore holds what the
+	// image branch knows (DESIGN-0012); both nil with image effects off.
+	Images     ImageResolver
+	ImageStore ImageStore
 	// HTTP resolves the default branch's commit; http.DefaultClient
 	// when nil.
 	HTTP   *http.Client
@@ -146,12 +178,20 @@ func New(d *Deps) *Activities {
 	return a
 }
 
-// Register registers RunScan and RecordScan under their workflows names.
+// Register registers the scan, match and effect activities under their
+// workflows names.
 func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.RunScan, activity.RegisterOptions{Name: workflows.RunScanActivity})
 	r.RegisterActivityWithOptions(a.RecordScan, activity.RegisterOptions{Name: workflows.RecordScanActivity})
 	r.RegisterActivityWithOptions(a.CheckVulnDB, activity.RegisterOptions{Name: workflows.CheckVulnDBActivity})
 	r.RegisterActivityWithOptions(a.MatchSBOMs, activity.RegisterOptions{Name: workflows.MatchSBOMsActivity})
+	r.RegisterActivityWithOptions(a.CollectPurls, activity.RegisterOptions{Name: workflows.CollectPurlsActivity})
+	r.RegisterActivityWithOptions(a.MatchPurls, activity.RegisterOptions{Name: workflows.MatchPurlsActivity})
+	r.RegisterActivityWithOptions(a.RecordEffects, activity.RegisterOptions{Name: workflows.RecordEffectsActivity})
+	r.RegisterActivityWithOptions(a.ResolveImages, activity.RegisterOptions{Name: workflows.ResolveImagesActivity})
+	r.RegisterActivityWithOptions(a.RunImageScan, activity.RegisterOptions{Name: workflows.RunImageScanActivity})
+	r.RegisterActivityWithOptions(a.RecordImage, activity.RegisterOptions{Name: workflows.RecordImageActivity})
+	r.RegisterActivityWithOptions(a.MatchImages, activity.RegisterOptions{Name: workflows.MatchImagesActivity})
 }
 
 // treeRunners are the configured tree runners with their registered
@@ -472,6 +512,7 @@ func (a *Activities) RecordScan(ctx context.Context, in *workflows.RecordScanInp
 	if err := a.d.Store.Append(ctx, events...); err != nil {
 		return nil, fmt.Errorf("record scan %s: %w", res.ScanID, err)
 	}
+	a.notifyEffects(ctx, &workflows.EffectRequest{RepoIDs: syncedRepos(events)})
 	return out, nil
 }
 

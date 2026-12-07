@@ -8,7 +8,8 @@ written here; the look and the components come from the package
 (INV-0005).
 
 Every page reads the API through the BFF with TanStack Query
-(`web/src/api/queries.ts`). Lists poll every 30 s, findings every 60 s,
+(`web/src/api/queries.ts`). Lists poll every 30 s; findings, sources,
+scanners, imports and a repository's buckets every 60 s;
 the event stream every 15 s, and a repository with a run or a scan in
 progress every 5 s. The security pages (DESIGN-0013) show only what
 `GET /capabilities` reports on; with it all off the UI is the pages
@@ -24,7 +25,7 @@ ui/
     src/api/            generated types (schema.gen.ts), the openapi-fetch client, queries
     src/shell/          the frame from the package's parts, nav, breadcrumbs, palette, errors
     src/views/          pages
-    src/components/     boop's own: badges, page controls, ListCard, chips, capability gates, untrusted text, update rows, waiting sections, run columns, events
+    src/components/     boop's own: badges, page controls, ListCard, chips, capability gates, untrusted text, update effects and buckets, update rows, waiting sections, run columns, events
     src/components/proposed/  SeverityCounts, SlotMeter, ModelOutput: drafted here for the design system
     testing/            per-file DOM, the shell and app harnesses, sample payloads (data.ts)
   scripts/              gates: check-api, check-dist, check-tokens

@@ -157,10 +157,13 @@ func (q *Queries) EnsurePartitions(ctx context.Context, monthsAhead int32) (int3
 
 const listSBOMObjectKeys = `-- name: ListSBOMObjectKeys :many
 SELECT object_key FROM sboms
+UNION ALL
+SELECT sbom_key FROM images WHERE sbom_key IS NOT NULL
 `
 
 // ListSBOMObjectKeys is every current SBOM's object, which retention
-// keeps whatever its age.
+// keeps whatever its age: the repositories' and the images' (IMPL-0007
+// 14.5), which go with their image row.
 func (q *Queries) ListSBOMObjectKeys(ctx context.Context) ([]string, error) {
 	rows, err := q.db.Query(ctx, listSBOMObjectKeys)
 	if err != nil {

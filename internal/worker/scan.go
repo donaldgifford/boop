@@ -76,9 +76,9 @@ type ScanOptions struct {
 
 // RunScan is boopd-scan's worker role (IMPL-0007 5.3): a second
 // registration set, on its own task queue and worker deployment, for
-// the scan Apps. With no scan App it registers nothing, starts no
-// Temporal worker and stays ready, so the chart can run it before the
-// App exists. When ctx ends it stops polling and waits up to the stop
+// the scan Apps and the import sources. With neither it registers
+// nothing, starts no Temporal worker and stays ready, so the chart can
+// run it before the App exists. When ctx ends it stops polling and waits up to the stop
 // timeout.
 func RunScan(ctx context.Context, opts *ScanOptions) error {
 	o := *opts
@@ -96,9 +96,9 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 	defer wg.Wait()
 	defer stopServers()
 
-	if len(o.Config.Apps) == 0 {
+	if len(o.Config.Apps) == 0 && len(o.Config.Sources) == 0 {
 		started.Store(true)
-		log.Info("scan worker idle: no app of role scan", "task_queue", o.Worker.TaskQueue)
+		log.Info("scan worker idle: no app of role scan and no source", "task_queue", o.Worker.TaskQueue)
 		<-ctx.Done()
 		started.Store(false)
 		return nil
@@ -140,7 +140,8 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 		return err
 	}
 	started.Store(true)
-	log.Info("scan worker started", "task_queue", tq, "build_id", o.Worker.BuildID, "apps", len(o.Config.Apps))
+	log.Info("scan worker started", "task_queue", tq, "build_id", o.Worker.BuildID, "apps", len(o.Config.Apps),
+		"sources", len(o.Config.Sources))
 
 	<-ctx.Done()
 	log.Info("stopping the scan worker: no new tasks", "stop_timeout", o.Worker.StopTimeout)
@@ -150,11 +151,12 @@ func RunScan(ctx context.Context, opts *ScanOptions) error {
 	return nil
 }
 
-// scanBoot ensures the scan Apps' discovery Schedules and the match
-// runners' Schedules, and hands
-// scans.max_concurrent to capacity/scans.
+// scanBoot ensures the scan Apps' discovery Schedules, the match
+// runners' and the sources' Schedules, and hands scans.max_concurrent to
+// capacity/scans.
 func scanBoot(ctx context.Context, o *ScanOptions, capacity *activities.Capacity) error {
 	scheds := append(DiscoverySchedules(o.Config, o.Worker.TaskQueue), MatchSchedules(o.Config, o.Worker.TaskQueue)...)
+	scheds = append(scheds, ImportSchedules(o.Config, o.Worker.TaskQueue)...)
 	for _, sched := range scheds {
 		if err := temporal.EnsureSchedule(ctx, o.Temporal, sched); err != nil {
 			return err

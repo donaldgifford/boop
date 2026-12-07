@@ -343,41 +343,47 @@ WITH items AS (
                  ELSE 'unknown' END)::text AS fix_state,
            array_agg(DISTINCT f.source ORDER BY f.source)::text[] AS sources,
            min(f.first_seen_at)::timestamptz AS first_seen_at,
-           max(f.last_seen_at)::timestamptz AS last_seen_at
+           max(f.last_seen_at)::timestamptz AS last_seen_at,
+           coalesce(max(f.bucket), '')::text AS bucket,
+           coalesce(max(f.fixed_by_branch), '')::text AS fixed_by_branch
     FROM findings f
     LEFT JOIN repositories r ON r.id = f.repo_id
-    WHERE ((f.repo_id IS NULL AND $7::boolean) OR
-           (f.repo_id IS NOT NULL AND ($8::boolean OR lower(r.owner) = ANY($9::text[]))))
-      AND (NOT $10::boolean OR f.repo_id IS NULL)
-      AND ($11::bigint IS NULL OR f.repo_id = $11::bigint)
-      AND ($12::text IS NULL OR f.kind = $12::text)
-      AND ($13::text IS NULL OR f.source = $13::text)
-      AND ($14::text IS NULL OR f.advisory_id = $14::text OR
-           f.advisory_id IN (SELECT a.id FROM advisories a WHERE $14::text = ANY(a.aliases)))
-      AND ($15::text IS NULL OR f.purl = $15::text)
-      AND ($16::text IS NULL OR f.purl_base = $16::text)
-      AND ($17::text IS NULL OR f.fix_state = $17::text)
+    WHERE ((f.repo_id IS NULL AND $8::boolean) OR
+           (f.repo_id IS NOT NULL AND ($9::boolean OR lower(r.owner) = ANY($10::text[]))))
+      AND (NOT $11::boolean OR f.repo_id IS NULL)
+      AND ($12::bigint IS NULL OR f.repo_id = $12::bigint)
+      AND ($13::text IS NULL OR f.kind = $13::text)
+      AND ($14::text IS NULL OR f.source = $14::text)
+      AND ($15::text IS NULL OR f.advisory_id = $15::text OR
+           f.advisory_id IN (SELECT a.id FROM advisories a WHERE $15::text = ANY(a.aliases)))
+      AND ($16::text IS NULL OR f.purl = $16::text)
+      AND ($17::text IS NULL OR f.purl_base = $17::text)
+      AND ($18::text IS NULL OR f.fix_state = $18::text)
     GROUP BY f.repo_id, f.fingerprint
 )
 SELECT i.id, i.repo_id, r.owner, r.slug, i.kind, i.advisory_id, i.rule_id, i.purl, i.purl_base, i.version,
        i.distro, i.title, i.rank, i.state, i.fix_state, coalesce(a.kev, false)::boolean AS kev, i.sources,
-       i.first_seen_at, i.last_seen_at
+       i.first_seen_at, i.last_seen_at, i.bucket, i.fixed_by_branch,
+       coalesce((SELECT max(b.pr_number) FROM branch_updates b
+                 WHERE b.repo_id = i.repo_id AND b.branch = i.fixed_by_branch), 0)::int AS fixed_by_pr
 FROM items i
 LEFT JOIN repositories r ON r.id = i.repo_id
 LEFT JOIN advisories a ON a.id = nullif(i.advisory_id, '')
 WHERE ($1::int IS NULL OR i.rank = $1::int)
   AND ($2::text IS NULL OR i.state = $2::text)
   AND ($3::boolean IS NULL OR coalesce(a.kev, false) = $3::boolean)
-  AND ($4::int IS NULL OR i.rank < $4::int OR
-       (i.rank = $4::int AND i.id > $5::bigint))
+  AND ($4::text IS NULL OR i.bucket = $4::text)
+  AND ($5::int IS NULL OR i.rank < $5::int OR
+       (i.rank = $5::int AND i.id > $6::bigint))
 ORDER BY i.rank DESC, i.id
-LIMIT $6
+LIMIT $7
 `
 
 type ListFindingsParams struct {
 	Rank       *int32
 	State      *string
 	Kev        *bool
+	Bucket     *string
 	AfterRank  *int32
 	AfterID    *int64
 	Lim        int32
@@ -395,25 +401,28 @@ type ListFindingsParams struct {
 }
 
 type ListFindingsRow struct {
-	ID          int64
-	RepoID      *int64
-	Owner       *string
-	Slug        *string
-	Kind        string
-	AdvisoryID  string
-	RuleID      string
-	Purl        string
-	PurlBase    string
-	Version     string
-	Distro      string
-	Title       string
-	Rank        int32
-	State       string
-	FixState    string
-	Kev         bool
-	Sources     []string
-	FirstSeenAt time.Time
-	LastSeenAt  time.Time
+	ID            int64
+	RepoID        *int64
+	Owner         *string
+	Slug          *string
+	Kind          string
+	AdvisoryID    string
+	RuleID        string
+	Purl          string
+	PurlBase      string
+	Version       string
+	Distro        string
+	Title         string
+	Rank          int32
+	State         string
+	FixState      string
+	Kev           bool
+	Sources       []string
+	FirstSeenAt   time.Time
+	LastSeenAt    time.Time
+	Bucket        string
+	FixedByBranch string
+	FixedByPr     int32
 }
 
 // The API's findings reads, like api.sql's, are scoped in SQL:
@@ -424,13 +433,16 @@ type ListFindingsRow struct {
 // issue; its nullable columns are ” when unset. Its rank is the
 // highest severity a source gave (critical 4 to unknown 0), its state
 // open while any report is. Report filters narrow
-// the reports; severity and state filter the items. Most severe first,
-// then by the item's id, its lowest report id.
+// the reports; severity, state and bucket filter the items. An item's
+// bucket and fixing branch are its reports' (DESIGN-0009 § Buckets for
+// a finding), with the branch's pull request. Most severe first, then
+// by the item's id, its lowest report id.
 func (q *Queries) ListFindings(ctx context.Context, arg ListFindingsParams) ([]ListFindingsRow, error) {
 	rows, err := q.db.Query(ctx, listFindings,
 		arg.Rank,
 		arg.State,
 		arg.Kev,
+		arg.Bucket,
 		arg.AfterRank,
 		arg.AfterID,
 		arg.Lim,
@@ -473,6 +485,9 @@ func (q *Queries) ListFindings(ctx context.Context, arg ListFindingsParams) ([]L
 			&i.Sources,
 			&i.FirstSeenAt,
 			&i.LastSeenAt,
+			&i.Bucket,
+			&i.FixedByBranch,
+			&i.FixedByPr,
 		); err != nil {
 			return nil, err
 		}

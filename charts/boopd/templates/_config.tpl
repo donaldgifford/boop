@@ -144,6 +144,7 @@ store {
 {{- include "boopd.hclSecretRef" (list "ro_dsn_secret_ref" (merge (dict "key" .keys.ro) $ref) 2) }}
 {{- if $.Values.security.enabled }}
 {{- include "boopd.hclSecretRef" (list "scan_dsn_secret_ref" (merge (dict "key" .keys.scan) $ref) 2) }}
+{{- include "boopd.hclSecretRef" (list "import_dsn_secret_ref" (merge (dict "key" .keys.import) $ref) 2) }}
 {{- end }}
 {{- with ($c.store | default dict).retention }}
 
@@ -183,6 +184,36 @@ api {
 
 security {
   enabled = true
+{{- $sec := $c.security | default dict }}
+{{- with $sec.effects }}
+
+  effects {
+{{- include "boopd.hclAttrs" (list . (list "enabled:enabled" "maxRules:max_rules") 4) }}
+  }
+{{- end }}
+{{- with $sec.annotate }}
+
+  annotate {
+{{- include "boopd.hclAttrs" (list . (list "private:private" "public:public" "label:label") 4) }}
+  }
+{{- end }}
+{{- with $sec.images }}
+
+  images {
+{{- include "boopd.hclAttrs" (list . (list "enabled:enabled" "platforms:platforms" "maxImageSize:max_image_size" "maxConcurrent:max_concurrent" "tagTTL:tag_ttl" "retention:retention" "allow:allow") 4) }}
+{{- range $host, $r := .registries }}
+{{- if $r }}
+
+    registry {{ include "boopd.hclValue" $host }} {
+{{- include "boopd.hclAttrs" (list $r (list "mirror:mirror") 6) }}
+{{- with $r.credentialsSecretRef }}
+{{- include "boopd.hclSecretRef" (list "credentials_secret_ref" (dict "name" (required (printf "boopd.security.images.registries.%s.credentialsSecretRef.name is required" $host) .name) "key" (required (printf "boopd.security.images.registries.%s.credentialsSecretRef.key is required" $host) .key)) 6) }}
+{{- end }}
+    }
+{{- end }}
+{{- end }}
+  }
+{{- end }}
 }
 {{- $sc := $c.scans | default dict }}
 
@@ -206,6 +237,26 @@ runner {{ include "boopd.hclValue" $name }} {
 
   db {
 {{- include "boopd.hclAttrs" (list . (list "checkEvery:check_every" "maxAge:max_age" "volumeSize:volume_size") 4) }}
+  }
+{{- end }}
+}
+{{- end }}
+{{- end }}
+{{- range $name, $s := $c.sources }}
+{{- if $s }}
+
+source {{ include "boopd.hclValue" $name }} {
+{{- include "boopd.hclAttrs" (list $s (list "adapter:adapter" "mode:mode" "every:every" "staleAfter:stale_after" "endpoint:endpoint" "app:app") 2) }}
+{{- range $s.writers }}
+
+  writer {
+{{- include "boopd.hclAttrs" (list . (list "issuer:issuer" "audience:audience" "claim:claim" "owners:owners" "formats:formats") 4) }}
+  }
+{{- end }}
+{{- with $s.limits }}
+
+  limits {
+{{- include "boopd.hclAttrs" (list . (list "maxDocument:max_document" "maxComponents:max_components" "maxFindings:max_findings" "perHour:per_hour") 4) }}
   }
 {{- end }}
 }
@@ -270,7 +321,7 @@ profile_rule {
 {{- range $name, $a := $c.apps }}
 
 app {{ include "boopd.hclValue" $name }} {
-{{- include "boopd.hclAttrs" (list $a (list "role:role" "endpoint:endpoint" "appId:app_id" "installations:installations" "cadence:cadence") 2) }}
+{{- include "boopd.hclAttrs" (list $a (list "role:role" "endpoint:endpoint" "appId:app_id" "installations:installations" "cadence:cadence" "permissions:permissions") 2) }}
 {{ include "boopd.hclSecretRef" (list "private_key_secret_ref" (required (printf "boopd.apps.%s.privateKeySecretRef is required" $name) $a.privateKeySecretRef) 2) }}
 {{- with $a.discovery }}
 

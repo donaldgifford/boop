@@ -307,6 +307,11 @@ func applyAdvisoryUpdated(ctx context.Context, q *db.Queries, e *Event) error {
 		return err
 	}
 	observed := orTime(d.ObservedAt, e.OccurredAt)
+	if d.FillOnly {
+		// Older than every report: known fields win, empty ones are
+		// filled, and severity, CVSS, aliases and URLs still accumulate.
+		observed = time.Time{}
+	}
 
 	for i := range d.Advisories {
 		if err := mergeAdvisory(ctx, q, &d.Advisories[i], observed); err != nil {

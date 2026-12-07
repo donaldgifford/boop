@@ -46,6 +46,10 @@ var scan = []registration{
 	{CapacityWorkflow, CapacityWorkflowName},
 	{ScanWorkflow, ScanWorkflowName},
 	{MatchWorkflow, MatchWorkflowName},
+	{ImportWorkflow, ImportWorkflowName},
+	{ImportPushWorkflow, ImportPushWorkflowName},
+	{EffectWorkflow, EffectWorkflowName},
+	{ImageScanWorkflow, ImageScanWorkflowName},
 }
 
 // RegisterScan registers boopd-scan's workflows.

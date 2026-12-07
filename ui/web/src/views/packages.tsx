@@ -1,14 +1,17 @@
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
-import { Card, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
-import { useDependencies, usePackages, useUpdates } from "../api/queries";
-import { UpdateTypeBadge } from "../components/badges";
+import { useCapabilities, useDependencies, useFindings, usePackages, usePullRequest, useUpdates } from "../api/queries";
+import { BucketBadge, KevBadge, SeverityBadge, UpdateTypeBadge } from "../components/badges";
+import { FixedBy } from "../components/effects";
+import { ImageCard } from "../components/images";
 import { ListCard } from "../components/ListCard";
 import { PageControls, type ScopeSearch } from "../components/PageControls";
+import { clip } from "../components/untrusted";
 
 const versions = (v: readonly string[]) => (v.length > 3 ? `${v.slice(0, 3).join(", ")} +${v.length - 3}` : v.join(", "));
 
@@ -84,9 +87,12 @@ export function PackageView() {
   const { purl } = useParams({ strict: false }) as { purl: string };
   const updates = useUpdates(purl);
   const deps = useDependencies(purl);
+  const caps = useCapabilities();
   return (
     <>
       <PageHeader title={<span className="font-mono">{purl}</span>} description="Pending updates and the repositories that use it" />
+      {caps.images && isImagePurl(purl) ? <PackageImage updates={updates.items} /> : null}
+      {caps.findings ? <PackageFindings purl={purl} effects={caps.effects} /> : null}
       <Card className="gap-0 py-0">
         <CardHeader className="py-3">
           <CardTitle>Pending updates</CardTitle>
@@ -114,5 +120,122 @@ export function PackageView() {
         empty={<InlineEmpty>No repository reports this package.</InlineEmpty>}
       />
     </>
+  );
+}
+
+type Finding = Schemas["Finding"];
+
+const findingHelper = dataTableColumns<Finding>();
+const findingColumnList = [
+  findingHelper.accessor((f) => f.slug ?? "", {
+    id: "repository",
+    header: "Repository",
+    cell: ({ row }) => (row.original.repo_id && row.original.slug ? repoLink({ repo_id: row.original.repo_id, slug: row.original.slug }) : <span className="text-muted-foreground">unattached</span>),
+  }),
+  findingHelper.accessor((f) => f.version ?? "", { id: "version", header: "Version", cell: ({ getValue }) => <span className="font-mono text-xs">{clip(getValue() || "—", 60)}</span> }),
+  findingHelper.accessor((f) => f.advisory_id ?? "", {
+    id: "advisory",
+    header: "Advisory",
+    cell: ({ row }) => (
+      <span className="flex items-center gap-1">
+        <SeverityBadge severity={row.original.severity} />
+        {row.original.advisory_id ? (
+          <Link to="/advisories/$id" params={{ id: row.original.advisory_id }} className="font-mono text-xs underline-offset-2 hover:underline">
+            {clip(row.original.advisory_id, 80)}
+          </Link>
+        ) : null}
+        {row.original.kev ? <KevBadge /> : null}
+      </span>
+    ),
+  }),
+];
+const findingColumns = findingHelper.columns(findingColumnList);
+// With effects on, the update that fixes each (DESIGN-0013 § Packages).
+const findingEffectColumns = findingHelper.columns([
+  ...findingColumnList,
+  findingHelper.accessor((f) => f.bucket ?? "", {
+    id: "fix",
+    header: "Fixed by",
+    cell: ({ row }) =>
+      row.original.bucket ? (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <BucketBadge bucket={row.original.bucket} />
+          <FixedBy f={row.original} />
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  }),
+]);
+
+// PackageFindings is the Findings card: the repositories this package's
+// open vulnerabilities are in, at which version, and what fixes each.
+function PackageFindings({ purl, effects }: { purl: string; effects: boolean }) {
+  const list = useFindings({ purl, kind: "vulnerability", state: "open" });
+  return (
+    <>
+      <Card className="gap-0 py-0">
+        <CardHeader className="py-3">
+          <CardTitle>Findings</CardTitle>
+        </CardHeader>
+      </Card>
+      <ListCard
+        list={list}
+        columns={effects ? findingEffectColumns : findingColumns}
+        label={`Open findings in ${purl}`}
+        noun="findings"
+        getRowId={(f) => String(f.id)}
+        empty={<InlineEmpty>No open findings in this package.</InlineEmpty>}
+      />
+    </>
+  );
+}
+
+// isImagePurl reports whether a package URL is an image's (DESIGN-0004 §
+// Package identity: the docker and oci types).
+export const isImagePurl = (purl: string) => /^pkg:(docker|oci)\//.test(purl);
+
+// PackageImage is the Image card of an image purl (DESIGN-0013 §
+// Packages): the images a pending update with a pull request moves
+// between, read from that pull request's image effects. The API has no
+// read from a purl to its digests, so an image with no such update has
+// no card body.
+function PackageImage({ updates }: { updates: readonly Schemas["Update"][] }) {
+  const u = updates.find((x) => x.pr_number);
+  if (!u?.pr_number)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle render={<h3 />}>Image</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <InlineEmpty>No pull request updates this image yet, so boopd has no digest to show.</InlineEmpty>
+        </CardContent>
+      </Card>
+    );
+  return <PackageImageOf update={u} number={u.pr_number} />;
+}
+
+function PackageImageOf({ update, number }: { update: Schemas["Update"]; number: number }) {
+  const pr = usePullRequest(update.repo_id, number);
+  if (!pr.data) return null;
+  const e = pr.data.image_effects?.find((x) => x.package_file === update.package_file && x.package_name === update.package_name);
+  const where = `${update.slug} #${number}`;
+  if (!e)
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle render={<h3 />}>Image</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <InlineEmpty>boopd has not resolved this image in {where} yet.</InlineEmpty>
+        </CardContent>
+      </Card>
+    );
+  return (
+    <div className="grid items-start gap-3 lg:grid-cols-2">
+      <ImageCard digest={e.digest_from} title={`Image in ${where}`} />
+      <ImageCard digest={e.digest_to} title={`Proposed by ${where}`} />
+    </div>
   );
 }

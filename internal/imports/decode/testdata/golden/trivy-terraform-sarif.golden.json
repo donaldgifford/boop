@@ -1,0 +1,197 @@
+{
+  "Format": "sarif",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "",
+  "SubjectURL": "",
+  "Generator": "Trivy",
+  "GeneratorVersion": "0.77.0",
+  "GeneratedAt": "0001-01-01T00:00:00Z",
+  "Components": [],
+  "Findings": [
+    {
+      "fingerprint": "2fa5a87e08cf4ddffc49588d01e5020fe281b4f10a8e8c54a7abd45d50cb08f7",
+      "kind": "misconfig",
+      "rule_id": "DS-0002",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "Dockerfile",
+        "start_line": 1,
+        "end_line": 1
+      },
+      "title": "Image user should not be 'root'"
+    },
+    {
+      "fingerprint": "341cd4bf912b19a4ab39c5a27e141dad4099b7216051fefaae2b99986d78d7b9",
+      "kind": "misconfig",
+      "rule_id": "DS-0026",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "Dockerfile",
+        "start_line": 1,
+        "end_line": 1
+      },
+      "title": "No HEALTHCHECK defined"
+    },
+    {
+      "fingerprint": "79310a987784d586aecc2a2af6ce1952bb06e0dd5387f13053f8df18c00722fe",
+      "kind": "misconfig",
+      "rule_id": "AWS-0086",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 Access block should block public ACL"
+    },
+    {
+      "fingerprint": "ab4014c0bd9a62155be3d4c9646ee33b5f42126952e627b9c30fd19169690b8d",
+      "kind": "misconfig",
+      "rule_id": "AWS-0087",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 Access block should block public policy"
+    },
+    {
+      "fingerprint": "b3f80187f870cf2d50d059eb05a88099af5bdbd2d9f1e63719ec06d9103adbb8",
+      "kind": "misconfig",
+      "rule_id": "AWS-0089",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 Bucket Logging"
+    },
+    {
+      "fingerprint": "aec64d6d1af7126d999a57bfc7295e0e1acc5b368f694ad5aa51d334f24720d1",
+      "kind": "misconfig",
+      "rule_id": "AWS-0090",
+      "fix_state": "unknown",
+      "severity": "medium",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 Data should be versioned"
+    },
+    {
+      "fingerprint": "02da229b568c3ee3e74c79332c1f78855dfdb741728e6147b2c3d79a92b6780e",
+      "kind": "misconfig",
+      "rule_id": "AWS-0091",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 Access Block should Ignore Public ACL"
+    },
+    {
+      "fingerprint": "b172e7105a8eb993e8581f9e1d3a192ccd98f4f60421126ddb14a97894bacc0b",
+      "kind": "misconfig",
+      "rule_id": "AWS-0092",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 7,
+        "end_line": 7
+      },
+      "title": "S3 Buckets not publicly accessible through ACL."
+    },
+    {
+      "fingerprint": "7a6b8fc391440d303cb67ad6f650568500d1329f5e76499298d14686a7d9d6c6",
+      "kind": "misconfig",
+      "rule_id": "AWS-0093",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 Access block should restrict public bucket to limit access"
+    },
+    {
+      "fingerprint": "0ba6e8309c95948928504d473b2d0cc2f3e74ba3af2a00707845ad640eb8d715",
+      "kind": "misconfig",
+      "rule_id": "AWS-0094",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 buckets should each define an aws_s3_bucket_public_access_block"
+    },
+    {
+      "fingerprint": "53460882bec963f290b7376ae9bda28e4b10f7613e7bf2abb3854625e7b51e1f",
+      "kind": "misconfig",
+      "rule_id": "AWS-0099",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "main.tf",
+        "start_line": 10,
+        "end_line": 19
+      },
+      "title": "Missing description for security group."
+    },
+    {
+      "fingerprint": "a4d89690002cb3b992f8c0297a0a91e416c0dbd53407b0d623192298abf16002",
+      "kind": "misconfig",
+      "rule_id": "AWS-0107",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 17,
+        "end_line": 17
+      },
+      "title": "Security groups should not allow unrestricted ingress to SSH or RDP from any IP address."
+    },
+    {
+      "fingerprint": "654ac86630ce341668e3844cf79eb4200d8ba1d1f52413d8672b27b5a35d6ac2",
+      "kind": "misconfig",
+      "rule_id": "AWS-0124",
+      "fix_state": "unknown",
+      "severity": "low",
+      "location": {
+        "file": "main.tf",
+        "start_line": 13,
+        "end_line": 18
+      },
+      "title": "Missing description for security group rule."
+    },
+    {
+      "fingerprint": "11f1850eb9a3082ac8811d7832e297bbea20d60868907c543eef1ade9233abef",
+      "kind": "misconfig",
+      "rule_id": "AWS-0132",
+      "fix_state": "unknown",
+      "severity": "high",
+      "location": {
+        "file": "main.tf",
+        "start_line": 1,
+        "end_line": 3
+      },
+      "title": "S3 encryption should use Customer Managed Keys"
+    }
+  ],
+  "Advisories": [],
+  "SBOMFormat": "",
+  "Full": false
+}

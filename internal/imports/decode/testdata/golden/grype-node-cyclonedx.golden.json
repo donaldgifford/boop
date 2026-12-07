@@ -1,0 +1,276 @@
+{
+  "Format": "cyclonedx",
+  "SubjectRepoID": 0,
+  "SubjectRepo": "",
+  "SubjectURL": "",
+  "Generator": "grype",
+  "GeneratorVersion": "0.122.1",
+  "GeneratedAt": "2026-12-05T21:48:30Z",
+  "Components": [
+    {
+      "purl": "pkg:npm/boop-fixture@1.0.0",
+      "purl_base": "pkg:npm/boop-fixture",
+      "version": "1.0.0",
+      "scope": "unknown",
+      "locations": [
+        "/package-lock.json"
+      ]
+    },
+    {
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "scope": "direct",
+      "locations": [
+        "/package-lock.json"
+      ]
+    },
+    {
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "scope": "direct",
+      "locations": [
+        "/package-lock.json"
+      ]
+    }
+  ],
+  "Findings": [
+    {
+      "fingerprint": "bfb33346df80e8b4a5704f0044f6aee548cedc71a4ddc7a4d84d86f95e8069b4",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-35jh-r3h4-6jhm",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.21"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "Command Injection in lodash"
+    },
+    {
+      "fingerprint": "b9c0f24d529abb3dfc20497a36ef91f7aeb03cdda452e09a215a50f707b45ec0",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-xvch-5gv4-984h",
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "fixed_versions": [
+        "1.2.6"
+      ],
+      "fix_state": "fixed",
+      "severity": "critical",
+      "location": {},
+      "title": "Prototype Pollution in minimist"
+    },
+    {
+      "fingerprint": "cfa7decefe1c8a26641579e28ad650437a72d232c1319defb93cf4d595bce3cc",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-p6mc-m468-83gw",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.19"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "Prototype Pollution in lodash"
+    },
+    {
+      "fingerprint": "1e5c3edc1e18d5cfecc19a7eeb9bc9787808d238a5cad48795d8bb37e1a6373f",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-29mw-wpgm-hmr9",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.21"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {},
+      "title": "Regular Expression Denial of Service (ReDoS) in lodash"
+    },
+    {
+      "fingerprint": "acae4105b4aaab82c4e6cc5f0b0bec714a76da7dcd12d0fba131a4252ddb98ff",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-r5fr-rjxr-66jc",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.18.0"
+      ],
+      "fix_state": "fixed",
+      "severity": "high",
+      "location": {},
+      "title": "lodash vulnerable to Code Injection via `_.template` imports key names"
+    },
+    {
+      "fingerprint": "8df57bdcd6ad5176e0d7fb427e0439a8e5f432f7afb84307f795d1bee5e47334",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-xxjr-mmjv-4gpg",
+      "purl": "pkg:npm/lodash@4.17.15",
+      "purl_base": "pkg:npm/lodash",
+      "version": "4.17.15",
+      "fixed_versions": [
+        "4.17.23"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {},
+      "title": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions"
+    },
+    {
+      "fingerprint": "2559a6f8abec095507053eee1560719084f98a0fc2575bb0ad371ac5018c2816",
+      "kind": "vulnerability",
+      "advisory_id": "GHSA-vh95-rmgr-6w4m",
+      "purl": "pkg:npm/minimist@1.2.0",
+      "purl_base": "pkg:npm/minimist",
+      "version": "1.2.0",
+      "fixed_versions": [
+        "1.2.3"
+      ],
+      "fix_state": "fixed",
+      "severity": "medium",
+      "location": {},
+      "title": "Prototype Pollution in minimist"
+    }
+  ],
+  "Advisories": [
+    {
+      "id": "GHSA-35jh-r3h4-6jhm",
+      "summary": "Command Injection in lodash",
+      "severity": "high",
+      "cvss": 7.2,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H",
+      "urls": [
+        "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-23337",
+        "https://github.com/lodash/lodash/commit/3469357cff396a26c363f8c1b5a91dde28ba4b1c",
+        "https://snyk.io/vuln/SNYK-JS-LODASH-1040724",
+        "https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/lodash.js#L14851",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGFUJIONWEBJARS-1074932",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARS-1074930",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWER-1074928",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWERGITHUBLODASH-1074931",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSNPM-1074929"
+      ]
+    },
+    {
+      "id": "GHSA-xvch-5gv4-984h",
+      "summary": "Prototype Pollution in minimist",
+      "severity": "critical",
+      "cvss": 9.8,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "urls": [
+        "https://github.com/advisories/GHSA-xvch-5gv4-984h",
+        "https://nvd.nist.gov/vuln/detail/CVE-2021-44906",
+        "https://github.com/substack/minimist/issues/164",
+        "https://github.com/substack/minimist/blob/master/index.js#L69",
+        "https://snyk.io/vuln/SNYK-JS-MINIMIST-559764",
+        "https://stackoverflow.com/questions/8588563/adding-custom-properties-to-a-function/20278068#20278068",
+        "https://github.com/Marynk/JavaScript-vulnerability-detection/blob/main/minimist%20PoC.zip",
+        "https://github.com/minimistjs/minimist/issues/11",
+        "https://github.com/minimistjs/minimist/pull/24",
+        "https://github.com/minimistjs/minimist/commit/34e20b8461118608703d6485326abbb8e35e1703"
+      ]
+    },
+    {
+      "id": "GHSA-p6mc-m468-83gw",
+      "summary": "Prototype Pollution in lodash",
+      "severity": "high",
+      "cvss": 7.4,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:H",
+      "urls": [
+        "https://github.com/advisories/GHSA-p6mc-m468-83gw",
+        "https://github.com/lodash/lodash/issues/4744",
+        "https://github.com/lodash/lodash/commit/c84fe82760fb2d3e03a63379b297a1cc1a2fce12",
+        "https://nvd.nist.gov/vuln/detail/CVE-2020-8203",
+        "https://hackerone.com/reports/712065",
+        "https://github.com/lodash/lodash/issues/4874",
+        "https://github.com/github/advisory-database/pull/2884",
+        "https://hackerone.com/reports/864701",
+        "https://github.com/lodash/lodash/wiki/Changelog#v41719",
+        "https://web.archive.org/web/20210914001339/https://github.com/lodash/lodash/issues/4744"
+      ]
+    },
+    {
+      "id": "GHSA-29mw-wpgm-hmr9",
+      "summary": "Regular Expression Denial of Service (ReDoS) in lodash",
+      "severity": "medium",
+      "cvss": 5.3,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
+      "urls": [
+        "https://github.com/advisories/GHSA-29mw-wpgm-hmr9",
+        "https://nvd.nist.gov/vuln/detail/CVE-2020-28500",
+        "https://github.com/lodash/lodash/pull/5065",
+        "https://github.com/lodash/lodash/pull/5065/commits/02906b8191d3c100c193fe6f7b27d1c40f200bb7",
+        "https://github.com/lodash/lodash/blob/npm/trimEnd.js%23L8",
+        "https://snyk.io/vuln/SNYK-JS-LODASH-1018905",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGFUJIONWEBJARS-1074896",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARS-1074894",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWER-1074892",
+        "https://snyk.io/vuln/SNYK-JAVA-ORGWEBJARSBOWERGITHUBLODASH-1074895"
+      ]
+    },
+    {
+      "id": "GHSA-r5fr-rjxr-66jc",
+      "summary": "lodash vulnerable to Code Injection via `_.template` imports key names",
+      "severity": "high",
+      "cvss": 8.1,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+      "urls": [
+        "https://github.com/advisories/GHSA-r5fr-rjxr-66jc",
+        "https://github.com/lodash/lodash/security/advisories/GHSA-r5fr-rjxr-66jc",
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-4800",
+        "https://github.com/lodash/lodash/commit/3469357cff396a26c363f8c1b5a91dde28ba4b1c",
+        "https://cna.openjsf.org/security-advisories.html",
+        "https://github.com/advisories/GHSA-35jh-r3h4-6jhm"
+      ]
+    },
+    {
+      "id": "GHSA-xxjr-mmjv-4gpg",
+      "summary": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions",
+      "severity": "medium",
+      "cvss": 6.5,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L",
+      "urls": [
+        "https://github.com/advisories/GHSA-xxjr-mmjv-4gpg",
+        "https://github.com/lodash/lodash/security/advisories/GHSA-xxjr-mmjv-4gpg",
+        "https://nvd.nist.gov/vuln/detail/CVE-2025-13465",
+        "https://github.com/lodash/lodash/commit/edadd452146f7e4bad4ea684e955708931d84d81",
+        "https://cert-portal.siemens.com/productcert/html/ssa-253495.html",
+        "https://security.access.redhat.com/data/csaf/v2/vex/2025/cve-2025-13465.json",
+        "https://access.redhat.com/errata/RHSA-2026:41928",
+        "https://access.redhat.com/errata/RHSA-2026:41064",
+        "https://access.redhat.com/errata/RHSA-2026:40984",
+        "https://access.redhat.com/errata/RHSA-2026:40945"
+      ]
+    },
+    {
+      "id": "GHSA-vh95-rmgr-6w4m",
+      "summary": "Prototype Pollution in minimist",
+      "severity": "medium",
+      "cvss": 5.6,
+      "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L",
+      "urls": [
+        "https://github.com/advisories/GHSA-vh95-rmgr-6w4m",
+        "https://nvd.nist.gov/vuln/detail/CVE-2020-7598",
+        "https://snyk.io/vuln/SNYK-JS-MINIMIST-559764",
+        "https://www.npmjs.com/advisories/1179",
+        "https://github.com/minimistjs/minimist/commit/10bd4cdf49d9686d48214be9d579a9cdfda37c68",
+        "https://github.com/minimistjs/minimist/commit/38a4d1caead72ef99e824bb420a2528eec03d9ab",
+        "https://github.com/minimistjs/minimist/commit/4cf1354839cb972e38496d35e12f806eea92c11f#diff-a1e0ee62c91705696ddb71aa30ad4f95",
+        "https://github.com/minimistjs/minimist/commit/63e7ed05aa4b1889ec2f3b196426db4500cbda94"
+      ]
+    }
+  ],
+  "SBOMFormat": "cyclonedx-json",
+  "Full": true
+}

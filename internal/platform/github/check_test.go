@@ -267,3 +267,25 @@ func TestMint_FakeGitHubPermissions(t *testing.T) {
 		t.Errorf("mints = %d, want the refused ones unrecorded", len(gh.Mints()))
 	}
 }
+
+// RepoPrivate is not public: private, or internal to an enterprise.
+func TestRepoPrivate(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]bool{
+		`{"id":5,"private":false,"visibility":"public"}`:   false,
+		`{"id":5,"private":true,"visibility":"private"}`:   true,
+		`{"id":5,"private":false,"visibility":"internal"}`: true,
+		`{"id":5,"private":false}`:                         false,
+	} {
+		c := newFakeClient(t, map[string]http.HandlerFunc{
+			"GET /api/v3/repositories/5": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) },
+		})
+		got, err := c.RepoPrivate(context.Background(), 5)
+		if err != nil || got != want {
+			t.Errorf("RepoPrivate(%s) = %v, %v; want %v", body, got, err, want)
+		}
+	}
+	if _, err := newFakeClient(t, nil).RepoPrivate(context.Background(), 5); err == nil {
+		t.Error("RepoPrivate of a missing repository: want an error")
+	}
+}

@@ -200,6 +200,9 @@ type Estate struct {
 	Ages        db.EstateAgeBucketsRow
 	Ecosystems  []db.EstateEcosystemsRow
 	TopPackages []db.ListPackagesRow
+	// Buckets is the open issues by bucket and severity rank
+	// (DESIGN-0009); empty without effects.
+	Buckets []db.BucketCountsRow
 	// Timings is each query's duration, for the rollup decision.
 	Timings map[string]time.Duration
 }
@@ -258,6 +261,12 @@ func (s *Store) Estate(ctx context.Context, scope Scope, now, rangeStart time.Ti
 	}); err != nil {
 		return nil, err
 	}
+	if err := timed("buckets", func() (err error) {
+		out.Buckets, err = q.BucketCounts(ctx, db.BucketCountsParams{AllOwners: all, Owners: owners})
+		return err
+	}); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -267,13 +276,16 @@ const (
 	SeriesRuns    = "runs"
 	SeriesWaiting = "waiting"
 	SeriesMerged  = "merged"
+	// SeriesFindingsByBucket is the open issues per bucket at each
+	// bucket's end (DESIGN-0009, DESIGN-0013), split by bucket in By.
+	SeriesFindingsByBucket = "findings_by_bucket"
 )
 
 // ErrUnknownMetric is a Series metric outside the Series* names.
 var ErrUnknownMetric = errors.New("unknown series metric")
 
 // SeriesPoint is one bucket: its start, value and, for runs, the count
-// per outcome.
+// per outcome (per finding bucket for findings_by_bucket).
 type SeriesPoint struct {
 	At    time.Time
 	Value int
@@ -312,6 +324,16 @@ var seriesQueries = map[string]func(ctx context.Context, q *db.Queries, a *serie
 		out := make([]seriesRow, 0, len(rows))
 		for _, r := range rows {
 			out = append(out, seriesRow{at: r.At, count: r.Count})
+		}
+		return out, err
+	},
+	SeriesFindingsByBucket: func(ctx context.Context, q *db.Queries, a *seriesArgs) ([]seriesRow, error) {
+		rows, err := q.SeriesBuckets(ctx, db.SeriesBucketsParams{
+			Origin: a.origin, Last: a.last, Step: a.step, AllOwners: a.all, Owners: a.owners,
+		})
+		out := make([]seriesRow, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, seriesRow{at: r.At, outcome: r.Bucket, count: r.Count})
 		}
 		return out, err
 	},

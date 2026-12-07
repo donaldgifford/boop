@@ -976,8 +976,10 @@ mount it.
 {{- end }}
 
 {{/*
-The Secrets the scan worker reads: each scan App's private key and the
-artifacts credential. Never a renovate App's key.
+The Secrets the scan worker reads: each scan App's private key, the
+artifacts credential and, with image effects on, each registry's pull
+credential (the worker resolves tags with it and copies it into the
+image Job's own Secret). Never a renovate App's key.
 */}}
 {{- define "boopd.scan.configSecrets" -}}
 {{- $out := include "boopd.artifactsSecrets" . | fromJson -}}
@@ -988,7 +990,24 @@ artifacts credential. Never a renovate App's key.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- if include "boopd.scan.imagesEnabled" . -}}
+{{- range $host, $r := .Values.boopd.security.images.registries -}}
+{{- with ($r | default dict).credentialsSecretRef -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- toJson $out -}}
+{{- end }}
+
+{{/*
+"true" when image effects are on (security.enabled and
+boopd.security.images.enabled), else empty.
+*/}}
+{{- define "boopd.scan.imagesEnabled" -}}
+{{- if and .Values.security.enabled ((((.Values.boopd.security | default dict).images) | default dict).enabled) -}}
+true
+{{- end -}}
 {{- end }}
 
 {{/*
@@ -1029,5 +1048,42 @@ Render guards for security.enabled: the store and its object store.
 {{- if not ((.Values.boopd.store | default dict).artifacts | default dict).bucket -}}
 {{- fail "security.enabled needs boopd.store.artifacts.bucket: SBOMs and scanner output are kept in the object store" -}}
 {{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The push API (IMPL-0007 11.6): a root context for its Temporal env and
+credentials, the worker's with importApi.temporalOidc's client when set,
+and its render guard. The binary refuses to start without a push source
+that names a writer, so the chart fails first.
+*/}}
+{{- define "boopd.importApi.temporalValues" -}}
+{{- $v := deepCopy .Values -}}
+{{- with .Values.importApi.temporalOidc.clientId -}}
+{{- $_ := set $v.temporal.auth.oidc "clientId" . -}}
+{{- end -}}
+{{- with .Values.importApi.temporalOidc.existingSecret -}}
+{{- $_ := set $v.temporal.auth.oidc "existingSecret" . -}}
+{{- end -}}
+{{- toJson $v -}}
+{{- end }}
+
+{{- define "boopd.importApi.validate" -}}
+{{- if .Values.importApi.enabled -}}
+{{- if not .Values.security.enabled -}}
+{{- fail "importApi.enabled needs security.enabled: imported findings are security data" -}}
+{{- end -}}
+{{- $writers := false -}}
+{{- range $_, $s := .Values.boopd.sources -}}
+{{- if and $s (eq ($s.mode | default "") "push") $s.writers -}}
+{{- $writers = true -}}
+{{- end -}}
+{{- end -}}
+{{- if not $writers -}}
+{{- fail "importApi.enabled needs a source in boopd.sources with mode push and a writer" -}}
+{{- end -}}
+{{- end -}}
+{{- if and (or .Values.importApi.ingress.enabled .Values.importApi.httpRoute.enabled) (not .Values.importApi.enabled) -}}
+{{- fail "importApi.ingress and importApi.httpRoute need importApi.enabled" -}}
 {{- end -}}
 {{- end }}

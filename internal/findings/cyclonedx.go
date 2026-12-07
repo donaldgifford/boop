@@ -18,81 +18,106 @@ package findings
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
-
-	cdx "github.com/CycloneDX/cyclonedx-go"
 )
 
 // ErrNotCycloneDX is returned for a document that is not a CycloneDX
 // BOM.
 var ErrNotCycloneDX = errors.New("not a CycloneDX BOM")
 
+// BOMComponent is the part of a CycloneDX component the component set
+// reads. internal/imports/decode, which decodes CycloneDX with the
+// upstream library for boopd-scan, fills it from the library's type, so
+// no package but decode imports the library (IMPL-0007 10.2).
+type BOMComponent struct {
+	BOMRef     string        `json:"bom-ref"`
+	PURL       string        `json:"purl"`
+	Properties []BOMProperty `json:"properties"`
+}
+
+// BOMProperty is a CycloneDX name and value property.
+type BOMProperty struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// BOMDependency is one entry of a CycloneDX dependency graph. DependsOn
+// is nil when the entry has no dependsOn list at all.
+type BOMDependency struct {
+	Ref       string    `json:"ref"`
+	DependsOn *[]string `json:"dependsOn"`
+}
+
+// bom is the subset of a CycloneDX JSON BOM ComponentsFromCycloneDX
+// reads.
+type bom struct {
+	BOMFormat    string          `json:"bomFormat"`
+	Components   []BOMComponent  `json:"components"`
+	Dependencies []BOMDependency `json:"dependencies"`
+}
+
 // ComponentsFromCycloneDX reads the component set of a CycloneDX JSON
-// BOM, the format SBOMs are stored in (DESIGN-0006 OQ4). Only components
-// with a purl are kept; the purl is as the BOM gives it, and the store
-// canonicalizes it.
+// BOM, the format SBOMs are stored in (DESIGN-0006 OQ4); store rebuild
+// reads stored SBOMs with it. Only components with a purl are kept; the
+// purl is as the BOM gives it, and the store canonicalizes it.
+func ComponentsFromCycloneDX(data []byte) ([]Component, error) {
+	var b bom
+	if err := json.NewDecoder(bytes.NewReader(data)).Decode(&b); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrNotCycloneDX, err)
+	}
+	if b.BOMFormat != "CycloneDX" {
+		return nil, fmt.Errorf("%w: bomFormat %q", ErrNotCycloneDX, b.BOMFormat)
+	}
+	return ComponentsFromBOM(b.Components, b.Dependencies), nil
+}
+
+// ComponentsFromBOM is the component set of a BOM's components and
+// dependency graph.
 //
 // Scope comes from the dependency graph: a component a root depends on
 // (a root being one nothing depends on, such as the project itself) is
 // direct, any other depended-on component is transitive, and the rest
 // are unknown. Locations are Syft's syft:location:<n>:path properties.
-func ComponentsFromCycloneDX(data []byte) ([]Component, error) {
-	var bom cdx.BOM
-	if err := cdx.NewBOMDecoder(bytes.NewReader(data), cdx.BOMFileFormatJSON).Decode(&bom); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrNotCycloneDX, err)
-	}
-	if bom.BOMFormat != cdx.BOMFormat {
-		return nil, fmt.Errorf("%w: bomFormat %q", ErrNotCycloneDX, bom.BOMFormat)
-	}
-	return ComponentsFromBOM(&bom), nil
-}
-
-// ComponentsFromBOM is ComponentsFromCycloneDX over a decoded BOM, for
-// internal/imports/decode, which owns the decoding for boopd-scan.
-func ComponentsFromBOM(bom *cdx.BOM) []Component {
-	scopes := graphScopes(bom.Dependencies)
+func ComponentsFromBOM(components []BOMComponent, deps []BOMDependency) []Component {
+	scopes := graphScopes(deps)
 	var out []Component
-	if bom.Components != nil {
-		for i := range *bom.Components {
-			c := &(*bom.Components)[i]
-			if c.PackageURL == "" {
-				continue
-			}
-			scope, ok := scopes[c.BOMRef]
-			if !ok {
-				scope = ScopeUnknown
-			}
-			out = append(out, Component{PURL: c.PackageURL, Scope: scope, Locations: locations(c.Properties)})
+	for i := range components {
+		c := &components[i]
+		if c.PURL == "" {
+			continue
 		}
+		scope, ok := scopes[c.BOMRef]
+		if !ok {
+			scope = ScopeUnknown
+		}
+		out = append(out, Component{PURL: c.PURL, Scope: scope, Locations: locations(c.Properties)})
 	}
 
 	return out
 }
 
 // graphScopes classifies every ref the dependency graph names.
-func graphScopes(deps *[]cdx.Dependency) map[string]Scope {
+func graphScopes(deps []BOMDependency) map[string]Scope {
 	out := make(map[string]Scope)
-	if deps == nil {
-		return out
-	}
 
 	dependedOn := make(map[string]bool)
-	for _, d := range *deps {
-		if d.Dependencies != nil {
-			for _, ref := range *d.Dependencies {
+	for _, d := range deps {
+		if d.DependsOn != nil {
+			for _, ref := range *d.DependsOn {
 				dependedOn[ref] = true
 			}
 		}
 	}
-	for _, d := range *deps {
-		if dependedOn[d.Ref] || d.Dependencies == nil {
+	for _, d := range deps {
+		if dependedOn[d.Ref] || d.DependsOn == nil {
 			continue
 		}
 		// d is a root: what it depends on is direct.
-		for _, ref := range *d.Dependencies {
+		for _, ref := range *d.DependsOn {
 			out[ref] = ScopeDirect
 		}
 	}
@@ -106,12 +131,9 @@ func graphScopes(deps *[]cdx.Dependency) map[string]Scope {
 }
 
 // locations reads Syft's location properties, sorted.
-func locations(props *[]cdx.Property) []string {
-	if props == nil {
-		return nil
-	}
+func locations(props []BOMProperty) []string {
 	var out []string
-	for _, p := range *props {
+	for _, p := range props {
 		if strings.HasPrefix(p.Name, "syft:location:") && strings.HasSuffix(p.Name, ":path") {
 			out = append(out, p.Value)
 		}

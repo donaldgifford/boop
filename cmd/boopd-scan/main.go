@@ -18,9 +18,12 @@ limitations under the License.
 // 2026-12-02, IMPL-0007 OQ11): the scan worker that discovers and scans
 // repositories with the read-only scan Apps. It ships in this
 // repository's release as its own image, off by default behind the
-// chart's security.enabled. It holds the scan Apps' keys and the
-// boopd_scan role and never a Renovate App's key; boopd never imports
-// its packages.
+// chart's security.enabled. It also runs the import sources
+// (DESIGN-0008): their Schedules, the pulls and the import command, and
+// serves the push API (import-api), a role of its own that holds no App
+// key and connects as boopd_import. The worker holds the scan Apps' keys
+// and the boopd_scan role and never a Renovate App's key; boopd never
+// imports its packages.
 package main
 
 import (
@@ -46,10 +49,14 @@ const (
 const usage = `usage:
   boopd-scan [version]
   boopd-scan worker --config <file>
+  boopd-scan import --config <file> --source <name> --file <path|-> [--repo <owner/name|id>]
+  boopd-scan import-api --config <file>
   boopd-scan fetch --repo <owner/name> --sha <sha> [--api <url>] [--dest <dir>] [--tools <dir>] [--max-bytes <n>]
   boopd-scan exec --exit-file <file> [--stdout <file>] -- <command...>
   boopd-scan tools [--dest <dir>]
-  boopd-scan upload --repo-id <id> --sha <sha> --runners <a,b> [--dir <dir>] [--max-bytes <n>]
+  boopd-scan upload (--repo-id <id> --sha <sha> | --image <digest>) --runners <a,b> [--dir <dir>] [--max-bytes <n>]
+  boopd-scan fetch-image --repository <host/path> --digest <digest> [--dest <dir>] [--max-bytes <n>]
+      [--mirror <host/path>] [--credential-file <file>] [--tools <dir>]
   boopd-scan match-fetch [--dest <dir>] [--tools <dir>]           (batch in BOOPD_MATCH_ITEMS)
   boopd-scan match --count <n> [--in <dir>] [--out <dir>] -- <command with {in} and {out}...>
   boopd-scan match-upload --runner <name> [--dir <dir>] [--max-bytes <n>]
@@ -65,13 +72,18 @@ var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"worker": runWorker,
 	"fetch":  runFetch,
 	"upload": runUpload,
-	"exec":   runExec,
+	// The image Job's (DESIGN-0012).
+	"fetch-image": runFetchImage,
+	"exec":        runExec,
 	// The match Job's (DESIGN-0007 § Matching).
 	"match-fetch":  runMatchFetch,
 	"match":        runMatch,
 	"match-upload": runMatchUpload,
 	// The database Job's.
 	"tools": runTools,
+	// The importer from a shell, and the push API (DESIGN-0008).
+	"import":     runImport,
+	"import-api": runImportAPI,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

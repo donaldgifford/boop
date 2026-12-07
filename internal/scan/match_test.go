@@ -70,6 +70,26 @@ func TestFetchSBOMs(t *testing.T) {
 	}
 }
 
+// An effect pass's purl file is fetched as <i>.purls; a .purls key
+// outside scan/purls/ is refused.
+func TestFetchSBOMs_Purls(t *testing.T) {
+	t.Parallel()
+	key := artifacts.PurlsKey("effects-p", 0)
+	g := memGetter{key: []byte("pkg:golang/a@v1\n")}
+	items := []scan.MatchItem{{Key: key, SHA256: "sum-" + key}}
+	dir := t.TempDir()
+	if err := scan.FetchSBOMs(t.Context(), g, items, dir); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(scan.MatchInputExt(dir, 0, scan.PurlsExt)); err != nil || string(b) != "pkg:golang/a@v1\n" {
+		t.Errorf("item 0 = %q, %v", b, err)
+	}
+	items[0].Key = "scan/7/aaa/x.purls"
+	if err := scan.FetchSBOMs(t.Context(), g, items, t.TempDir()); !errors.Is(err, scan.ErrNotSBOM) {
+		t.Errorf("a .purls key outside scan/purls/ = %v, want ErrNotSBOM", err)
+	}
+}
+
 // UploadMatch stores each item that exited 0 under its scan/ key; a
 // failed item, a missing one and an unparseable one lose only their own
 // result.

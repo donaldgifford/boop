@@ -107,6 +107,17 @@ var applies = map[Kind]applyFunc{
 	KindSBOMStored:      applySBOMStored,
 	KindFindingsSynced:  applyFindingsSynced,
 	KindAdvisoryUpdated: applyAdvisoryUpdated,
+
+	KindImportReceived: applyImportReceived,
+	KindImportApplied:  applyImportApplied,
+	KindImportRejected: applyImportRejected,
+	KindSourceStale:    applySourceStale,
+
+	KindEffectsComputed: applyEffectsComputed,
+
+	KindImageResolved: applyImageResolved,
+	KindImageScanned:  applyImageScanned,
+	KindImageMatched:  applyImageMatched,
 }
 
 // apply runs e's apply, if its kind has one.

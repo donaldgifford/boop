@@ -82,6 +82,24 @@ type RunInput struct {
 	// whether report mode ran a repository the floor would sandbox.
 	FloorManagers []string
 	WouldSandbox  bool
+	// PackageRules are the plan's generated rules (IMPL-0007 13.3), sent
+	// in the run's global config. Histories from before them decode none.
+	PackageRules []PackageRule `json:",omitempty"`
+}
+
+// PackageRule is one Renovate package rule boopd generates from a
+// proposed update's effects (DESIGN-0009 § Surfaces on GitHub): matchers
+// that pin it to the one update (INV-0007), and the labels and note it
+// adds. The JSON names are Renovate's.
+type PackageRule struct {
+	MatchPackageNames   []string `json:"matchPackageNames,omitempty"`
+	MatchFileNames      []string `json:"matchFileNames,omitempty"`
+	MatchCurrentVersion string   `json:"matchCurrentVersion,omitempty"`
+	MatchCurrentValue   string   `json:"matchCurrentValue,omitempty"`
+	MatchNewValue       string   `json:"matchNewValue,omitempty"`
+	MatchUpdateTypes    []string `json:"matchUpdateTypes,omitempty"`
+	AddLabels           []string `json:"addLabels,omitempty"`
+	PRBodyNotes         []string `json:"prBodyNotes,omitempty"`
 }
 
 // RunResult is the RunRenovate activity result.
@@ -126,6 +144,14 @@ type UpdateTuple struct {
 	UpdateType     string
 	CurrentVersion string
 	NewVersion     string
+	// CurrentValue and NewValue are the report's currentValue and
+	// newValue; histories from before them decode them empty.
+	CurrentValue string `json:",omitempty"`
+	NewValue     string `json:",omitempty"`
+	// CurrentDigest and NewDigest are the report's image digests, where
+	// the file pins one or the result will be (INV-0006).
+	CurrentDigest string `json:",omitempty"`
+	NewDigest     string `json:",omitempty"`
 }
 
 // MaxDependencies caps RunResult.Dependencies, which lives in workflow
@@ -193,6 +219,10 @@ const (
 	EventReasonPRCheckbox = "pr-checkbox"
 	EventReasonPRClosed   = "pr-closed"
 	EventReasonChanged    = "changed"
+	// EventReasonEffects is a new critical or known-exploited fix among
+	// a repository's update effects, sent by boopd-scan at PriorityHigh
+	// so the annotation lands sooner (IMPL-0007 13.5).
+	EventReasonEffects = "effects"
 	// EventReasonPush is a push to the default branch, sent to a
 	// ScanWorkflow by a scan App's ingest route (IMPL-0007 5.9).
 	EventReasonPush = "push"
@@ -357,6 +387,9 @@ type PlanRunInput struct {
 	// before them decode zero, and PlanRun then skips the listing.
 	RepoID        int64
 	DefaultBranch string
+	// Annotate asks for the repository's generated package rules: set
+	// for the plan just before a run, behind the annotate-rules version.
+	Annotate bool `json:",omitempty"`
 }
 
 // RunPlan is PlanRun's answer from the config file, which never travels
@@ -383,6 +416,10 @@ type RunPlan struct {
 	// Record is store.enabled: record runs and decisions (IMPL-0005
 	// OQ15). False schedules no store activity.
 	Record bool
+	// PackageRules are the rules generated from the repository's update
+	// effects for an Annotate plan, most severe first and at most
+	// security.effects.max_rules (DESIGN-0009 § Surfaces on GitHub).
+	PackageRules []PackageRule `json:",omitempty"`
 }
 
 // DiscoveryInput is DiscoveryWorkflow's input; the discovery/<app>

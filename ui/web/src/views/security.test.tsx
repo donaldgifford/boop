@@ -1,7 +1,7 @@
 // The DOM must exist before the overlays and user-event load: keep this first.
 import { withDOM } from "../../testing/dom";
 
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { QueryClient } from "@tanstack/react-query";
 import { cleanup, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -37,7 +37,10 @@ const recorder: Middleware = {
     return reply(s);
   },
 };
-api.use(recorder);
+// Registered for this file only: another file's recorder must not answer
+// this file's requests, nor this one another's.
+beforeAll(() => api.use(recorder));
+afterAll(() => api.eject(recorder));
 
 afterEach(() => {
   sent = [];

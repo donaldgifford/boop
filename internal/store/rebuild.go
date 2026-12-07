@@ -30,6 +30,9 @@ import (
 	"github.com/donaldgifford/boop/internal/store/db"
 )
 
+// CycloneDXJSON is the SBOM format restoreSBOMs reads back.
+const CycloneDXJSON = "cyclonedx-json"
+
 // DefaultRebuildBatch is how many events Rebuild reads at a time.
 const DefaultRebuildBatch = 1000
 
@@ -163,6 +166,14 @@ func restoreSBOMs(ctx context.Context, q *db.Queries, objects Objects, before []
 			continue
 		}
 
+		if s.Format != CycloneDXJSON {
+			// Only CycloneDX is read back; an imported SPDX SBOM whose
+			// event aged out is dropped, as one whose object is gone.
+			if derr := q.DeleteSBOM(ctx, db.DeleteSBOMParams{RepoID: s.RepoID, Source: s.Source}); derr != nil {
+				return restored, derr
+			}
+			continue
+		}
 		data, err := objects.Get(ctx, s.ObjectKey, s.Sha256)
 		if err != nil {
 			logger.WarnContext(ctx, "rebuild could not restore an SBOM", "key", s.ObjectKey, "error", err)

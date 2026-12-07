@@ -52,6 +52,20 @@ limitations under the License.
 // (Options.Objects) after checking its SHA-256. GET /capabilities
 // answers Options.Capabilities, computed from the config at start.
 //
+// With the effects capability (DESIGN-0009, effects.go) a page of
+// updates, pull requests or dashboard items reads its branches' effects
+// in one more query and attaches each update's effect and each branch's
+// fixes and introduces; /pull-requests sorts by the most severe fix,
+// findings carry their bucket, and /repositories/{id}/security and the
+// estate count open findings by bucket. With it off nothing is attached
+// and the security tab is 404.
+//
+// With the images capability too (DESIGN-0012, images.go) an image
+// update's effect has its subject, what remains, the base-image share
+// and a summary, a pull request's detail lists its image updates with
+// their matches by component, and GET /images/{digest} and its SBOM read
+// an image a repository in scope refers to. With it off /images is 404.
+//
 // problem.go, cursor.go, middleware.go, authn.go, server.go, apitest and
 // oidctest are copied from repo-guardian at a72faf9 (each file says what
 // changed); boop does not import repo-guardian.
@@ -68,6 +82,10 @@ type Claims struct {
 	Client string
 	Name   string
 	Groups []string
+	// Issuer is the token's iss; All is every verified claim, which the
+	// push API maps a writer's claim from (IMPL-0007 11.2).
+	Issuer string
+	All    map[string]any
 }
 
 // Principal is an authenticated, authorised caller.
