@@ -222,6 +222,32 @@ boopd:
   securityPolicies: {}
   policyRules: []
   defaultSecurityPolicy: ""
+  # Update assessment (DESIGN-0011), rendered with security.enabled:
+  # `enabled` runs AssessWorkflow on boopd-scan (which needs
+  # scan.enabled) and adds each pull request's signals and outcome to
+  # the API. Off renders nothing.
+  #
+  # The classifier (IMPL-0007 Phase 17) reads each open pull request's
+  # release notes with a model, shown beside the signals and never acted
+  # on. `classifiers` are `classifier` blocks by name, each with
+  # `provider` (`openai-compatible`, `anthropic`), `model`, and either
+  # `url`, `local` and `apiKeySecretRef` ({name, key}) or `endpoints`
+  # (a list of {name, url, model, local, apiKeySecretRef}) tried in
+  # `use` order. `usePublic` and `usePrivate` name the classifier shown
+  # for a public package and for any other (private ones reach `local`
+  # endpoints only); `shadow` run and are stored, not shown;
+  # `publicRegistries`, `maxPerDay` and `maxInputBytes` as in
+  # docs/config.md. With nothing in use, shown or shadow, no classifier
+  # runs. Only the scan worker mounts the keys.
+  assessment:
+    enabled: false
+    classifiers: {}
+    usePublic: ""
+    usePrivate: ""
+    shadow: []
+    publicRegistries: null
+    maxPerDay: null
+    maxInputBytes: null
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and
@@ -1108,6 +1134,15 @@ security:
                 - 192.168.0.0/16
         ports:
           - {port: 443, protocol: TCP}
+    # -- The scan worker's own egress policy (IMPL-0007 17.11), off by
+    # default: with `enabled`, DNS, the rules in `egress`, and each
+    # classifier endpoint's port at its host (an in-cluster Service's
+    # namespace, an IP address, else public addresses) and nothing else.
+    worker:
+      enabled: false
+      # -- What else the scan worker reaches: Temporal, Postgres, the
+      # object store, GitHub and the Kubernetes API.
+      egress: []
 
 # -- Extra manifests rendered with the release (passed through `tpl`),
 # e.g. the App key Secret in a dev cluster.

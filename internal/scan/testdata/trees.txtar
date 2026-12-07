@@ -110,3 +110,42 @@ resource "aws_security_group" "fixture" {
 -- terraform/Dockerfile --
 FROM alpine:3.12
 RUN apk add --no-cache curl
+-- mixed/package.json --
+{
+  "name": "boop-fixture-mixed",
+  "version": "1.0.0",
+  "dependencies": {
+    "minimist": "1.2.5"
+  }
+}
+-- mixed/package-lock.json --
+{
+  "name": "boop-fixture-mixed",
+  "version": "1.0.0",
+  "lockfileVersion": 3,
+  "requires": true,
+  "packages": {
+    "": {
+      "name": "boop-fixture-mixed",
+      "version": "1.0.0",
+      "dependencies": {
+        "minimist": "1.2.5"
+      }
+    },
+    "node_modules/minimist": {
+      "version": "1.2.5",
+      "resolved": "https://registry.npmjs.org/minimist/-/minimist-1.2.5.tgz",
+      "integrity": "sha512-FM9nNUYrRBAELZQT3xeZQ7fmMOBg6nWNmJKTcgsJeaLstP/UODVpGsr5OhXhhXg6f+qtJ8uiZ+PUxkDWcgIXLw=="
+    }
+  }
+}
+-- mixed/main.tf --
+resource "aws_security_group_rule" "ssh" {
+  type              = "ingress"
+  description       = "SSH from anywhere"
+  security_group_id = "sg-0123456789abcdef0"
+  from_port         = 22
+  to_port           = 22
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+}

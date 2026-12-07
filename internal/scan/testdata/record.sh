@@ -8,6 +8,8 @@
 #
 # Writes syft/<tree>.cdx.json, grype/<tree>.json, trivy/<tree>.json,
 # grype/db-status.json and trivy/secret.json (a planted fake secret).
+# The mixed tree gets the same planted secret beside its package and
+# Terraform file, for the scan e2e (IMPL-0007 21.1).
 # The images are the pins below; change them together with the goldens.
 
 set -euo pipefail
@@ -19,7 +21,7 @@ readonly GRYPE="ghcr.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b
 # renovate: datasource=docker depName=ghcr.io/aquasecurity/trivy
 readonly TRIVY="ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
 
-readonly TREES=(go node python terraform)
+readonly TREES=(go node python terraform mixed)
 
 # The planted secret's body: GitHub token-shaped, and fake.
 readonly FAKE_TOKEN="boopFakeToken0123456789abcdefghijklm"
@@ -50,6 +52,10 @@ main() {
   unpack trees.txtar "${work}/trees"
   mkdir -p syft grype trivy
 
+  # The secret is written here, not kept in trees.txtar, so no
+  # token-shaped text is committed: Trivy's own output redacts it.
+  printf 'GITHUB_TOKEN=ghp_%s\n' "${FAKE_TOKEN}" >"${work}/trees/mixed/prod.env"
+
   # Named volumes keep Grype's database and Trivy's bundle between runs.
   local tree
   for tree in "${TREES[@]}"; do
@@ -69,8 +75,7 @@ main() {
   docker run --rm -v boop-grype-db:/cache -e GRYPE_DB_CACHE_DIR=/cache \
     "${GRYPE}" db status -o json >grype/db-status.json
 
-  # The secret tree is written here, not kept in trees.txtar, so no
-  # token-shaped text is committed: Trivy's own output redacts it.
+  # Likewise the secret tree.
   mkdir -p "${work}/trees/secret"
   printf 'GITHUB_TOKEN=ghp_%s\n' "${FAKE_TOKEN}" >"${work}/trees/secret/prod.env"
   docker run --rm -v "${work}/trees/secret:/src:ro" \

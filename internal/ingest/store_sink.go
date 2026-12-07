@@ -176,6 +176,7 @@ func pullRequest(e *github.PullRequestEvent, r *Record) []derivedEvent {
 			V: 1, Number: pr.GetNumber(), Branch: pr.GetHead().GetRef(), State: state, Title: pr.GetTitle(),
 			Labels: labels, Automerge: pr.GetAutoMerge() != nil, URL: pr.GetHTMLURL(),
 			OpenedAt: timePtr(pr.CreatedAt), MergedAt: timePtr(pr.MergedAt), ClosedAt: timePtr(pr.ClosedAt), UpdatedAt: updated,
+			Additions: pr.Additions, Deletions: pr.Deletions, ChangedFiles: pr.ChangedFiles, Author: pr.GetUser().GetLogin(),
 		},
 	}}
 }
@@ -277,6 +278,14 @@ func subset(p *Payload) (json.RawMessage, error) {
 		pr := e.GetPullRequest()
 		m["number"], m["title"], m["head_ref"], m["author"] = pr.GetNumber(), pr.GetTitle(), pr.GetHead().GetRef(), pr.GetUser().GetLogin()
 		m["merged"] = pr.GetMerged()
+		// The size and the release notes the assessment reads
+		// (DESIGN-0011 § Ingest), when GitHub sent them.
+		if pr.Additions != nil {
+			m["additions"], m["deletions"], m["changed_files"] = pr.GetAdditions(), pr.GetDeletions(), pr.GetChangedFiles()
+		}
+		if notes := ReleaseNotes(pr.GetBody()); notes != "" {
+			m["release_notes"] = notes
+		}
 	case *github.IssuesEvent:
 		m["number"], m["title"], m["author"] = e.GetIssue().GetNumber(), e.GetIssue().GetTitle(), e.GetIssue().GetUser().GetLogin()
 	case *github.PushEvent:

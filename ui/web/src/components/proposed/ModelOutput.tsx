@@ -37,11 +37,12 @@ export function ModelOutput({ model, promptVersion, text, maxLength = modelOutpu
         <span className="font-mono">{model}</span>
         <span className="font-mono">prompt {promptVersion}</span>
       </figcaption>
-      <div className="grid gap-2 px-3 py-2 text-sm">
+      {/* min-w-0 and wrap-anywhere: an unbroken statement wraps inside the frame, never widens it. */}
+      <div className="grid min-w-0 gap-2 px-3 py-2 text-sm">
         {statements.length > 0 ? (
           statements.map((s, i) => (
-            <p key={i} className="m-0 whitespace-pre-wrap break-words">
-              {clip(s, maxLength)}
+            <p key={i} className="m-0 whitespace-pre-wrap wrap-anywhere">
+              {clip(stripBidi(s), maxLength)}
             </p>
           ))
         ) : (
@@ -50,6 +51,15 @@ export function ModelOutput({ model, promptVersion, text, maxLength = modelOutpu
       </div>
     </figure>
   );
+}
+
+// Bidirectional controls (LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI,
+// LRM, RLM, ALM) can make a statement display other than it reads.
+const BIDI_CONTROLS = /[\u202a-\u202e\u2066-\u2069\u200e\u200f\u061c]/g;
+
+/** stripBidi removes bidirectional control characters from model text. */
+export function stripBidi(s: string): string {
+  return s.replace(BIDI_CONTROLS, "");
 }
 
 function clip(s: string, max: number): string {

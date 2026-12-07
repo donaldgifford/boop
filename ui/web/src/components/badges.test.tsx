@@ -7,6 +7,7 @@ import { cleanup, render } from "@testing-library/react";
 import {
   BUCKET_VARIANTS,
   BucketBadge,
+  CI_VARIANTS,
   FINDING_STATE_VARIANTS,
   IMAGE_STATE_VARIANTS,
   KevBadge,
@@ -34,6 +35,7 @@ const WANT: [string, Readonly<Record<string, string>>, Record<string, string>][]
   ["risk", RISK_VARIANTS, { high: "warning", medium: "info", low: "muted", unknown: "muted" }],
   ["image state", IMAGE_STATE_VARIANTS, { scanned: "success", empty: "warning", "too-large": "warning", "rate-limited": "warning", failed: "destructive" }],
   ["outcome", OUTCOME_VARIANTS, { clean: "success", "fixed-up": "info", reverted: "destructive", abandoned: "ignored" }],
+  ["ci", CI_VARIANTS, { success: "success", failure: "destructive", pending: "pending", none: "muted", unknown: "muted" }],
 ];
 
 describe("security badge maps", () => {

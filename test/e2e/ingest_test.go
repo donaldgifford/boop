@@ -179,13 +179,7 @@ func installIngest(ctx context.Context, t *testing.T, opts ...chartOption) *inge
 		app := boopd["apps"].(map[string]any)["e2e"].(map[string]any)
 		app["webhook"] = map[string]any{"secretRef": map[string]any{"name": "e2e-webhook", "key": "secret"}}
 	}}, opts...)...)
-	ih.repos = []fakegithub.Repo{
-		{
-			ID: ih.repoID, NodeID: "R_on", Slug: runSlug, DefaultBranch: "main",
-			HasConfig: true, ConfigPath: ".github/renovate.json5", Config: `{extends: ["config:recommended",],}`,
-		},
-		{ID: ih.repoID + 1, NodeID: "R_off", Slug: "boop-e2e/no-config", DefaultBranch: "main"},
-	}
+	ih.repos = baseRepos(ih.repoID)
 	ih.url = ih.portForward(ctx, t) + "/webhooks/github"
 	return ih
 }
@@ -264,7 +258,7 @@ func (h *ingestHarness) waitClosed(ctx context.Context, t *testing.T, id string)
 	})
 }
 
-func (h *ingestHarness) setRepos(ctx context.Context, t *testing.T, repos []fakegithub.Repo) {
+func (h *chartHarness) setRepos(ctx context.Context, t *testing.T, repos []fakegithub.Repo) {
 	t.Helper()
 	b, err := json.Marshal(repos)
 	if err != nil {
@@ -274,7 +268,7 @@ func (h *ingestHarness) setRepos(ctx context.Context, t *testing.T, repos []fake
 }
 
 // stub calls a stub-github control endpoint through the service proxy.
-func (h *ingestHarness) stub(ctx context.Context, t *testing.T, method, path string, body []byte) {
+func (h *chartHarness) stub(ctx context.Context, t *testing.T, method, path string, body []byte) {
 	t.Helper()
 	req := h.env.Clientset.CoreV1().RESTClient().Verb(method).Namespace(h.env.Namespace).
 		Resource("services").Name("https:stub-github:8443").SubResource("proxy").Suffix(path)

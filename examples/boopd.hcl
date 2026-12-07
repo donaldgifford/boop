@@ -306,6 +306,61 @@ policy_rule {
 
 default_security_policy = "default"
 
+# Update assessment (DESIGN-0011): each pull request's signals and
+# outcome, computed by boopd-scan from the store. Needs security and
+# boopd-scan.
+assessment {
+  enabled = true
+
+  # The classifier (IMPL-0007 Phase 17) reads each open pull request's
+  # release notes with a model; its answer is shown, never acted on.
+  # With use_public, use_private and shadow empty, as here, no
+  # classifier runs: the endpoints below are placeholders until the
+  # real ones are known. To turn it on:
+  #
+  #   use_public  = "jev"     # shown for public packages
+  #   use_private = "jev"     # shown for the rest; local endpoints only
+  #   shadow      = ["haiku"] # run and stored, not shown
+  use_public        = ""
+  use_private       = ""
+  shadow            = []
+  public_registries = ["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]
+  max_per_day       = 500
+  max_input_bytes   = 16384
+
+  classifier "jev" {
+    provider = "openai-compatible"
+    model    = "jev"
+    use      = ["in-cluster", "hosted"]
+
+    endpoint "in-cluster" {
+      url   = "http://jev.models.svc.cluster.local:8080/v1"
+      local = true
+    }
+
+    endpoint "hosted" {
+      url   = "https://jev.example/v1"
+      model = "jev-hosted"
+
+      api_key_secret_ref {
+        name = "boopd-classifiers"
+        key  = "jev"
+      }
+    }
+  }
+
+  classifier "haiku" {
+    provider = "anthropic"
+    model    = "claude-haiku-5-5"
+    # url defaults to https://api.anthropic.com; local defaults to false.
+
+    api_key_secret_ref {
+      name = "boopd-classifiers"
+      key  = "anthropic"
+    }
+  }
+}
+
 app "boop-scan" {
   role   = "scan"
   app_id = 654321

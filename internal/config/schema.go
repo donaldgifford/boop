@@ -44,10 +44,58 @@ type fileSchema struct {
 	Sources         []sourceBlock      `hcl:"source,block"`
 	Apps            []appBlock         `hcl:"app,block"`
 
+	Assessment            *assessmentBlock      `hcl:"assessment,block"`
 	SecurityPolicies      []securityPolicyBlock `hcl:"security_policy,block"`
 	PolicyRules           []policyRuleBlock     `hcl:"policy_rule,block"`
 	DefaultSecurityPolicy *string               `hcl:"default_security_policy,optional"`
 	DefaultPolicyRange    hcl.Range             `hcl:"default_security_policy,attr_value_range"`
+}
+
+// assessmentBlock is update assessment (DESIGN-0011 § boopd.hcl).
+type assessmentBlock struct {
+	Enabled            *bool             `hcl:"enabled,optional"`
+	Classifiers        []classifierBlock `hcl:"classifier,block"`
+	UsePublic          *string           `hcl:"use_public,optional"`
+	UsePublicRange     hcl.Range         `hcl:"use_public,attr_value_range"`
+	UsePrivate         *string           `hcl:"use_private,optional"`
+	UsePrivateRange    hcl.Range         `hcl:"use_private,attr_value_range"`
+	Shadow             []string          `hcl:"shadow,optional"`
+	ShadowRange        hcl.Range         `hcl:"shadow,attr_value_range"`
+	PublicRegistries   hcl.Expression    `hcl:"public_registries,optional"`
+	MaxPerDay          *int              `hcl:"max_per_day,optional"`
+	MaxPerDayRange     hcl.Range         `hcl:"max_per_day,attr_value_range"`
+	MaxInputBytes      *int              `hcl:"max_input_bytes,optional"`
+	MaxInputBytesRange hcl.Range         `hcl:"max_input_bytes,attr_value_range"`
+	DefRange           hcl.Range         `hcl:",def_range"`
+}
+
+// classifierBlock is one classifier: a model and where it is served.
+// url, local and api_key_secret_ref are shorthand for one endpoint.
+type classifierBlock struct {
+	Name            string          `hcl:"name,label"`
+	Provider        string          `hcl:"provider"`
+	ProviderRange   hcl.Range       `hcl:"provider,attr_value_range"`
+	Model           string          `hcl:"model"`
+	ModelRange      hcl.Range       `hcl:"model,attr_value_range"`
+	URL             *string         `hcl:"url,optional"`
+	URLRange        hcl.Range       `hcl:"url,attr_value_range"`
+	Local           *bool           `hcl:"local,optional"`
+	APIKeySecretRef *secretRefBlock `hcl:"api_key_secret_ref,block"`
+	Endpoints       []endpointBlock `hcl:"endpoint,block"`
+	Use             []string        `hcl:"use,optional"`
+	UseRange        hcl.Range       `hcl:"use,attr_value_range"`
+	DefRange        hcl.Range       `hcl:",def_range"`
+}
+
+// endpointBlock is one place a classifier's model is served.
+type endpointBlock struct {
+	Name            string          `hcl:"name,label"`
+	URL             string          `hcl:"url"`
+	URLRange        hcl.Range       `hcl:"url,attr_value_range"`
+	Model           *string         `hcl:"model,optional"`
+	Local           *bool           `hcl:"local,optional"`
+	APIKeySecretRef *secretRefBlock `hcl:"api_key_secret_ref,block"`
+	DefRange        hcl.Range       `hcl:",def_range"`
 }
 
 // securityPolicyBlock is one named policy (DESIGN-0010 § boopd.hcl):

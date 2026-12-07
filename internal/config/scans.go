@@ -193,10 +193,17 @@ func (c *Config) appsOf(role string) []*App {
 // ForRole returns a copy of c whose Apps are the ones of role, so a
 // binary reads, discovers and mints only with its own Apps: boopd's
 // worker with role renovate, boopd-scan's with role scan. Call it before
-// ReadSecrets; the other role's keys are then never read.
+// ReadSecrets; the other role's keys are then never read. boopd-scan
+// runs no Renovate, so its copy names no Redis credential either: the
+// chart mounts that in the Renovate worker only.
 func (c *Config) ForRole(role string) *Config {
 	out := *c
 	out.Apps = c.appsOf(role)
+	if role == RoleScan {
+		out.Renovate.RedisSecretRef = nil
+		out.Renovate.RedisEndpoint = ""
+		out.Renovate.RedisPasswordSecretRef = nil
+	}
 	return &out
 }
 

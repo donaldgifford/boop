@@ -66,6 +66,10 @@ type Options struct {
 	// capability, computed before the file was narrowed to the renovate
 	// Apps.
 	Effects bool
+	// Assess asks AssessWorkflow for a pass after the reconcile synced a
+	// repository's pull requests (IMPL-0007 16.6): the assessment
+	// capability, computed before the file was narrowed.
+	Assess bool
 	// Annotations reads what PlanRun generates package rules from
 	// (IMPL-0007 13.2); nil with effects or security.annotate off.
 	Annotations activities.AnnotationReader
@@ -107,6 +111,7 @@ func Run(ctx context.Context, o *Options) error {
 		Metrics: metrics, Logger: log, RunLog: o.RunLog, Timings: o.Timings, Store: o.Store, Effects: effectNotifier(o),
 		Annotations: o.Annotations,
 		Policy:      o.Policy,
+		Assess:      assessNotifier(o),
 	})
 	budget := activities.NewBudget(o.Temporal, tq, budgetConfig(o.Config))
 	capacity := activities.NewCapacity(o.Temporal, tq, activities.CapacityConfig{
@@ -242,4 +247,13 @@ func effectNotifier(o *Options) activities.EffectNotifier {
 		return nil
 	}
 	return &activities.Effects{Temporal: o.Temporal}
+}
+
+// assessNotifier asks AssessWorkflow for passes with the assessment
+// capability and the store on; nil otherwise.
+func assessNotifier(o *Options) activities.AssessNotifier {
+	if !o.Assess || o.Store == nil {
+		return nil
+	}
+	return &activities.Assess{Temporal: o.Temporal}
 }

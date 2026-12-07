@@ -62,7 +62,8 @@ Do not re-open these without a new document that says why:
   read-only GitHub Apps, task queue (`boopd-scan`) and database role.
   Off by default behind the chart value `security.enabled` (ADR-0010 as
   amended 2026-12-02). Designed in DESIGN-0006 to DESIGN-0013, planned
-  in IMPL-0007; not built yet.
+  in IMPL-0007 and built through its Phase 21; the homelab rollouts
+  (Phase 22) are a person's.
 - Shared code goes to `donaldgifford/x` (one Go module, versioned
   together) in Phase 0, after the spike. The spike copies.
 
@@ -135,41 +136,54 @@ artifacts on every release.
 
 ```text
 cmd/boopd/                # main package: `boopd worker`, `boopd ingest`, `boopd api`, `boopd migrate`, `boopd store rebuild`, `boopd config validate`
-cmd/boopd-scan/           # second main package (ADR-0010, IMPL-0007 OQ11): `boopd-scan worker`, the scan Apps on the boopd-scan queue; Dockerfile stage and bake target `boopd-scan`
+cmd/boopd-scan/           # second main package (ADR-0010, IMPL-0007 OQ11): `boopd-scan worker` (the scan Apps on the boopd-scan queue), `import`, `import-api`, and the Job steps `fetch`, `exec`, `tools`, `upload`, `fetch-image`, `match-fetch`, `match`, `match-upload`; Dockerfile stage and bake target `boopd-scan`
 internal/                 # library code; not importable outside this module
 internal/platform/        # GitHub discovery, config probe, token minting
 internal/temporal/        # Temporal client config, worker, versioning, schedules
-internal/workflows/       # deterministic workflow code; InstallationWorkflow budget and CapacityWorkflow run-cap entities
-internal/activities/      # side effects, registered by name: discovery, CheckRepo, ReadRateLimit, AcquireBudget, AcquireCapacity, RunRenovate
+internal/workflows/       # deterministic workflow code; InstallationWorkflow budget and CapacityWorkflow run-cap entities; boopd-scan's ScanWorkflow, MatchWorkflow, ImportWorkflow, ImportPushWorkflow, EffectWorkflow, ImageScanWorkflow, AssessWorkflow
+internal/activities/      # side effects, registered by name: discovery, CheckRepo, ReadRateLimit, AcquireBudget, AcquireCapacity, RunRenovate, PlanRun (with the security policy)
 internal/observability/   # slog logger, OTel meter provider + Prometheus exporter, boopd metric set, /healthz and /readyz
-internal/worker/          # worker role: search attributes, register, start, promote, schedules, readiness, graceful stop
+internal/worker/          # worker role: search attributes, register, start, promote, schedules, readiness, graceful stop; RunScan is boopd-scan's worker on the boopd-scan queue
 api/                      # the v1 contract: openapi.yaml (embedded as api.Spec), vacuum ruleset, oapi-codegen config
 internal/api/             # API role (DESIGN-0004): strict server for api/openapi.yaml, OIDC authn, authz file, problem, cursor, reads, security reads, capabilities, recheck, estate, status page, Run; gen/ is generated, apitest/ and oidctest/ are the contract harness
-internal/ingest/          # ingest role (DESIGN-0003): signature check, typed payloads, routing table, delivery records, StoreSink, handler, Run
-internal/jobspec/         # Job + env builder for one Renovate run (ported from renovate-operator)
+internal/ingest/          # ingest role (DESIGN-0003): signature check, typed payloads, routing table (and the scan App's), delivery records, StoreSink, handler, assess asks, Run
+internal/jobspec/         # Job + env builder for one Renovate run (ported from renovate-operator); boopd-scan's scan, match, database and image Jobs
 internal/config/          # HCL config file via hclkit: decode, defaults, validation, secrets, BuildInput
 internal/profiles/        # pure profile resolver: extends + managers -> strictest profile
 internal/kube/            # Job lifecycle Runner: suspended create, Secret, unsuspend, log follow, exit, delete
 internal/renovate/        # log scanner + report parser: progress, Repository finished, update tuples, dependencies
 internal/renovate/dashboard/ # Dependency Dashboard parser keyed on markers; Diff finds human ticks
 internal/purl/            # package URLs from Renovate datasources (DESIGN-0004 § Package identity)
-internal/store/           # Postgres event store (DESIGN-0004): goose migrations, Append + per-kind applies, Rebuild, the API's scoped reads (api.go); sqlc queries in queries/, generated db/
-internal/store/storetest/ # throwaway Postgres container with the four roles, for integration tests; RunSetup runs the chart's store setup files as an RDS-like admin
+internal/store/           # Postgres event store (DESIGN-0004): goose migrations, Append + per-kind applies (scans, findings, imports, effects, images, policy plans, assessments too), Rebuild, the API's scoped reads (api.go); sqlc queries in queries/, generated db/
+internal/store/storetest/ # throwaway Postgres container with the six roles (boopd_scan, boopd_import too), for integration tests; RunSetup runs the chart's store setup files as an RDS-like admin
+internal/artifacts/       # the S3-compatible object store (DESIGN-0006): SBOM, scan and import objects with a SHA-256 checked on read; artifactstest/ starts Floci and Garage for integration tests
+internal/findings/        # the DESIGN-0006 records: scans, SBOMs, components, advisories, findings; severity, advisory identity, fingerprint
+internal/scan/            # boopd-scan's runner layer (DESIGN-0007): Runner, registry; syft/, grype/, trivy/ the runners; scanrun/ the scan, match, database, effect and image activities; registry/ the container registry client for image effects
+internal/imports/         # the importer (DESIGN-0008): Adapter, Document, subject resolution; decode/ the decoders, osv/ and dependabot/ the pull sources, importrun/ the activities, api/ the push API
+internal/effects/         # pure update effects (DESIGN-0009, DESIGN-0012): fixes, introduces, buckets, urgent fixes
+internal/images/          # pure: the two images of a Renovate image update (DESIGN-0012)
+internal/policy/          # pure security policy (DESIGN-0010): tiers, order, slots, release set and held queue
+internal/assess/          # pure assessment (DESIGN-0011): version distance, diff shape, fleet signals, outcomes; assessrun/ the AssessWorkflow activities (boopd-scan only)
+internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, endpoint order, strict parse, public/private; prompts/ the versioned prompt
+images/boop-trivy/        # Trivy with its checks bundle baked in, the trivy runner's image (bake targets boop-trivy, boop-trivy-release)
 test/stub-renovate/       # stub Renovate image for e2e (bake target stub-renovate; never pushed)
 test/stub-github/         # test/fakegithub over TLS as an image for the chart e2e (bake target stub-github; never pushed)
 test/stub-oidc/           # the UI's mock OIDC issuer as an image for the store, API and UI e2e (bake target stub-oidc; never pushed)
+test/stub-scanner/        # replays recorded Syft, Grype and Trivy output for the scan e2e (bake target stub-scanner; never pushed)
 test/e2e/                 # k3d e2e suite, build tag e2e; `just e2e`
-test/fakegithub/          # in-process GitHub (App, mint/revoke, paging, probes, /rate_limit) for tests
+test/fakegithub/          # in-process GitHub (App, mint/revoke, paging, probes, /rate_limit, a scan App, tarballs, push deliveries, Dependabot alerts) for tests
 examples/boopd.hcl        # the design's example config; `boopd config validate` keeps it loadable
 docs/webhooks.md          # enabling webhook ingest: App settings, secret, exposure, verification, audit, rollback
 docs/config.md            # boopd.hcl reference: every setting, default, chart key; a test keeps it complete
 docs/api.md               # the API: IdP clients and mappers, authz file, endpoints, paging, errors, correlator entry points
-docs/ui.md                # the UI: enabling, sessions and key rotation, pages, status page, security
+docs/ui.md                # the UI: enabling, sessions and key rotation, pages, security pages, status page, security
+docs/scanning.md          # enabling boopd-scan: scan App, bucket, roles and DSNs, values, checks, vuln DB, egress, features on top, known issues, rollback
+docs/policy.md            # security policies (DESIGN-0010): modes, tiers, slots, release rules, fallbacks, rollout, metrics
 docs/investigation/       # INV-0001 is the founding document
 ui/                       # boopd-ui (DESIGN-0004): server/ the Bun + Hono BFF (OIDC, sealed session, /api proxy), web/ the React SPA on @donaldgifford/design-system, scripts/ the gates; ui.just recipes
 charts/boopd/             # Helm chart + unittest suites + values.schema.json; charts/redis is the cache subchart; files/ is the store setup script and SQL
-Dockerfile                # multi-stage distroless build (VERSION/COMMIT/DATE args)
-docker-bake.hcl           # bake targets: default (local), ci, release
+Dockerfile                # multi-stage distroless build (VERSION/COMMIT/DATE args): the boopd and boopd-scan stages
+docker-bake.hcl           # bake targets: default (local), ci, release; boopd-scan and boop-trivy (and their -ci, -release); ui-*; the stubs
 justfile                  # task runner; imports docker.just + helm.just
 mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, ...
 .github/workflows/        # ci.yml + release.yml (per-registry train)
@@ -179,7 +193,8 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 
 - `just check` — lint + test (pre-commit gate)
 - `just e2e` — create the k3d cluster, build and import the boopd,
-  stub Renovate and stub GitHub images, run `go test -tags e2e
+  boopd-scan, stub Renovate, stub GitHub, stub OIDC and stub scanner
+  images, run `go test -tags e2e
   ./test/e2e/...` against it (`just e2e-down` deletes the cluster). The
   chart e2e (`TestChart_*`) helm-installs `charts/boopd` with the stubs
   and a host dev server; CI's "E2E Tests" job does the same and is the
@@ -188,6 +203,11 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
   `TestUI_Playwright` (store, API and UI installed and seeded; the
   Playwright flows from the host). CI's "UI E2E Tests" job. Needs Bun
   and Playwright's Chromium
+- `just e2e-renovate` — the pinned Renovate in dry run over boopd's
+  generated rules and a gate policy's config (no cluster)
+- `just test-scanners` — the real Syft, Grype and boop-trivy images over
+  the fixture trees (build tag `scanners`); CI's non-gating "Real
+  Scanners" job
 - `just lint-api` / `just lint-sql` — vacuum over `api/openapi.yaml`,
   sqlc vet, and fail on `internal/api/gen` / `internal/store/db` drift
 - `just ui-install`, `ui-lint`, `ui-test`, `ui-build` — the UI's gates
@@ -222,6 +242,26 @@ The chart manages the container environment — the service must honor:
   (`store.enabled`). Each mounts only its own DSN key of
   `store.existingSecret`. `boopd-ui` is configured by env from `ui.*`
   and `ui.existingSecret` (`ui/README.md`).
+- `boopd-scan` (`security.enabled`, off by default; [docs/scanning.md](docs/scanning.md)):
+  - the scan worker runs `boopd-scan worker --config
+    /etc/boopd/boopd.hcl` from `security.image` (the chart's version by
+    default) with the worker's `TEMPORAL_*`, but always polls the
+    `boopd-scan` task queue and worker deployment. `BOOPD_SCAN_IMAGE`
+    is its own image, which the scan, match and image Jobs' steps run;
+  - it mounts the `store.keys.scan` (`scan-dsn`) key of
+    `store.existingSecret`, the scan Apps' keys (never a renovate
+    App's; the boopd worker never mounts a scan App's), the artifacts
+    credential (`access_key_id`, `secret_access_key`), the image-effects
+    registry pull credentials, which it copies into each image Job's own
+    Secret, and the classifiers' API keys, all under
+    `<secretsDir>/<name>/<key>`. The scan and match Jobs read the
+    artifacts Secret by name in `boopd.scans.namespace`;
+  - the push API runs `boopd-scan import-api` (`importApi.enabled`,
+    needs `security.enabled`) with `import-dsn` and the artifacts
+    credential, and no App key. The read API also mounts the artifacts
+    credential, for SBOM downloads;
+  - `security.trivyImage` (boop-trivy) at the chart's version is the
+    trivy runner's default image.
 - The store setup Job (`store.setup.enabled`, off by default; IMPL-0008)
   is the one pod that does not run boopd: `psql` from the pinned
   `postgres` image runs `files/store-setup.sh` and `store-setup.sql` as
@@ -240,9 +280,12 @@ are **lockstep** — binary, image, and chart all carry the same tag:
 - The merged PR's semver label (`major`/`minor`/`patch`, or
   `dont-release` to skip everything) drives `bump-version`, which
   creates and pushes the tag.
-- goreleaser publishes the GitHub Release (binary archives, checksums,
-  SBOMs); bake builds the multi-arch image (cosign + SLSA);
-  `VERSION`/`COMMIT`/`DATE` are stamped into both.
+- goreleaser publishes the GitHub Release (binary archives with
+  `boopd` and `boopd-scan`, checksums, SBOMs); bake builds the
+  multi-arch images `boopd`, `boopd-ui`, `boopd-scan` and `boop-trivy`,
+  each in its own job, cosign-signed with SLSA provenance;
+  `VERSION`/`COMMIT`/`DATE` are stamped into the binaries and images
+  (boop-trivy's as labels, its binary being upstream's).
 - The chart publishes at the tag-derived version
   (`helm package --version <tag> --app-version <tag>`); `Chart.yaml`
   keeps a `0.0.0-dev` placeholder and is never bumped by hand.

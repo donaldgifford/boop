@@ -282,6 +282,107 @@ tests:
           path: data["boopd.hcl"]
           pattern: '(?m)^(security_policy|policy_rule|default_security_policy)'
 
+  - it: renders the assessment block with security on
+    values: [values/security.yaml]
+    set:
+      boopd.assessment.enabled: true
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\nassessment \{\n  enabled = true\n\}'
+
+  - it: renders the classifiers, their endpoints in use order and keys
+    values: [values/security.yaml, values/classifier.yaml]
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\n  use_public = "jev"\n  use_private = "jev"\n  shadow = \["haiku"\]\n  max_per_day = 200\n  public_registries = \["npm","pypi","golang"\]'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'classifier "haiku" \{\n    provider = "anthropic"\n    model    = "claude-haiku-5-5"\n    api_key_secret_ref \{\n      name = "boopd-classifiers"\n      key  = "anthropic"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'use = \["in-cluster","hosted"\]\n\n    endpoint "in-cluster" \{\n      url = "http://jev.models.svc:8080/v1"\n      local = true\n    \}'
+
+  - it: mounts the classifier keys on the scan worker only
+    values: [values/security.yaml, values/classifier.yaml]
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-4e58ce00ef
+            secret:
+              secretName: boopd-classifiers
+              defaultMode: 0440
+              items: [{key: anthropic, path: anthropic}, {key: jev, path: jev}]
+        template: templates/scan-worker.yaml
+        documentIndex: 1
+      - notMatchRegex:
+          path: spec.template.spec.volumes[*].secret.secretName
+          pattern: boopd-classifiers
+        template: templates/deployment.yaml
+
+  - it: renders the scan worker's egress to each classifier host with worker on
+    values: [values/security.yaml, values/classifier.yaml]
+    template: templates/scan-worker.yaml
+    asserts:
+      - isKind:
+          of: NetworkPolicy
+        documentIndex: 5
+      - equal:
+          path: spec.policyTypes
+          value: [Egress]
+        documentIndex: 5
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: models}}}]
+            ports: [{port: 8080, protocol: TCP}]
+        documentIndex: 5
+      - contains:
+          path: spec.egress
+          content: {ports: [{port: 7233, protocol: TCP}]}
+        documentIndex: 5
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+        documentIndex: 5
+
+  - it: renders no scan worker egress policy by default
+    values: [values/security.yaml]
+    template: templates/scan-worker.yaml
+    asserts:
+      - hasDocuments:
+          count: 5
+
+  - it: refuses an unknown classifier provider
+    values: [values/security.yaml, values/classifier.yaml]
+    set:
+      boopd.assessment.classifiers.jev.provider: openai
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "specifications of the schema"
+
+  - it: renders no assessment block by default
+    values: [values/security.yaml]
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^assessment'
+
+  - it: renders no assessment block with security off
+    set:
+      boopd.assessment.enabled: true
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(?m)^assessment'
+
   - it: refuses an unknown policy mode
     values: [values/security.yaml]
     set:

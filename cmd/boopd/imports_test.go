@@ -28,6 +28,8 @@ var scanOnly = []string{
 	"github.com/donaldgifford/boop/internal/scan",
 	"github.com/donaldgifford/boop/internal/imports",
 	"github.com/donaldgifford/boop/internal/classify",
+	// AssessWorkflow's activities (IMPL-0007 16.6).
+	"github.com/donaldgifford/boop/internal/assess/assessrun",
 	// The registry client's (DESIGN-0012), which only boopd-scan needs.
 	"github.com/google/go-containerregistry",
 }

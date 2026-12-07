@@ -13,7 +13,10 @@ describe("mock issuer users", () => {
     issuer = await startMockIssuer({
       apiAudience: "boopd-api",
       groups: ["platform"],
-      users: { viewer: { sub: "user-2", name: "Ada Lovelace", groups: ["team-web"] } },
+      users: {
+        viewer: { sub: "user-2", name: "Ada Lovelace", groups: ["team-web"] },
+        ci: { sub: "ci-1", name: "CI", groups: [], claims: { repository_owner: "acme", groups: ["forged"] } },
+      },
     });
   });
   afterAll(() => issuer.stop());
@@ -40,5 +43,11 @@ describe("mock issuer users", () => {
     const claims = await signInAs(cookie);
     expect(claims.sub).toBe(sub);
     expect(claims.groups).toEqual(groups);
+  });
+
+  test("a user's claims join its access token, under the standard ones", async () => {
+    const claims = await signInAs("mock_user=ci");
+    expect(claims.repository_owner).toBe("acme");
+    expect(claims.groups).toEqual([]);
   });
 });

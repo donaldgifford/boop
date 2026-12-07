@@ -162,6 +162,17 @@ e2e-renovate:
     docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
     BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate)DryRun' ./test/e2e/...
 
+# The real scanner images over the fixture trees (build tag `scanners`,
+# IMPL-0007 21.5): the runners examples/boopd.hcl pins and boop-trivy,
+# run as boopd runs them, parsed by boopd's parsers. Needs Docker and the
+# network (Grype's database); CI's "Real Scanners" job, which does not
+# gate merges.
+# Run the real scanners over the fixture trees
+[group('test')]
+test-scanners:
+    @docker buildx bake --load boop-trivy
+    @go test -v -count=1 -timeout 20m -tags scanners -run TestRealScanners ./internal/scan/
+
 # Delete the k3d cluster the e2e suite runs in
 [group('test')]
 e2e-down: k3d-down

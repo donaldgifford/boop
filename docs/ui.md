@@ -11,6 +11,9 @@ proxies `/api` to [`boopd api`](api.md), and it serves the React SPA.
   with the security pages in
   [DESIGN-0013](design/0013-boop-ui-security-policy-and-assessment-views.md).
 - The code is in [`ui/`](../ui/README.md).
+- The security pages appear as their features are turned on:
+  [scanning.md](scanning.md) for findings, scans, imports, effects and
+  the assessment, [policy.md](policy.md) for security policies.
 
 <!--toc:start-->
 - [What you get](#what-you-get)
@@ -179,7 +182,8 @@ pages, and they live in the URL, so a link shares the view.
 ## Security pages
 
 The UI reads `GET /api/v1/capabilities` once per session and shows a
-feature only when the API runs it. With every capability off, which is
+feature only when the API runs it ([scanning.md](scanning.md#what-to-turn-on-next)
+lists the setting behind each). With every capability off, which is
 the default, the UI is exactly the pages above. A link to a page whose
 feature is off shows an empty state that names the setting that turns
 it on.
@@ -197,7 +201,7 @@ it on.
 | Sources | `/sources`, under **System** | `imports` or `scans` | Each import source's last import, its documents, findings and rejects over the last day, its open and stale findings, its last error and a **stale** badge when no document was applied within `stale_after`; a row links to its imports. Below, boopd's scanners: phase, image, the database a match runner last used, its age and a **stale** badge past `max_age`. The source rows need a view of every owner (`"*"`); anyone else sees a note there. |
 | Imports | `/imports`, under **Activity** | `imports` | Every document an import source received, newest first: source, format, repository or "unattached", outcome and counts. **Outcome** and a `source` chip filter it. A row opens a panel with the reject reason and the subject the document named, as text. An owner sees the imports of their repositories; an import tied to none is for operators. |
 | Fixes and Introduces | `/pulls` | `effects` | What each pull request fixes, as counts by severity (`1C 2H`), and a warning mark when it would introduce an advisory. Fixes links to the pull request's Security tab. An effect boopd cannot know yet is **?**, with the reason on hover, and never a zero: the API's `unknown_reason` for an image (still scanning, registry not allowed, rate-limited, too large, no packages found, and the rest), else what the update shows (an image with image effects off, no package URL, not matched yet); counts known beside an unknown are a floor, marked **+?**. Chips `fixes_severity` and `introduces`; **Sort** puts the most severe fix first. |
-| Pull request | `/pulls/<repo id>/<number>` | none | A pull request as a page: **Overview** (state, branch, updates with what each fixes), **Security** with `effects` on (each advisory it fixes, introduces or leaves in place, with severity, KEV, EPSS, both versions, and the database it was matched at), and **Timeline**. The list's panel lists the advisories and has **Open**. |
+| Pull request | `/pulls/<repo id>/<number>` | none | A pull request as a page: **Overview** (state, branch, updates with what each fixes), **Security** with `effects` on (each advisory it fixes, introduces or leaves in place, with severity, KEV, EPSS, both versions, and the database it was matched at), **Assessment** with `assessment` on, and **Timeline**. The list's panel lists the advisories and has **Open**. |
 | Waiting fixes | `/waiting`, a repository's Waiting tab | `effects` | What each held branch fixes, as on pull requests, and a `fixes_severity` chip: "waiting criticals" is one click. |
 | Security tab | `/repositories/<id>?tab=security` | `effects` | The repository's open vulnerabilities in four buckets (fixed by an open pull request, fixed by a waiting update, fix not proposed, no fix) as a bar list, and each bucket's most severe items with where their fix is. Each links to `/findings`. |
 | Estate security | `/` | `effects` | Open criticals, open highs and fix-not-proposed after waiting; criticals and highs by bucket; the fix-not-proposed trend. Each links to `/findings` with its chips set. |
@@ -206,6 +210,9 @@ it on.
 | Policy card | `/repositories/<id>?tab=security` | `policy` | Above the buckets: the policy that covers the repository and the mode its newest plan ran under; under `gate` the slots as a meter with the open pull requests and free slots; the release set (each branch's tier, how it got its place and the advisories that set its tier); the held queue in rank order, each with why it waits and how many wait ahead of it in its tier (the first 100, then a count of the rest); and the branches opened since the previous plan that nothing released. A plan that fell back to annotate says why and that nothing was held; a gate not enforced names the repository's own setting. |
 | Tier | `/pulls`, the panel, a pull request's Overview | `policy` | The tier the plan in force when the pull request opened gave its branch, with what released it (the policy, a person's tick, Renovate's alerts) on hover and to a screen reader; on the panel and the page, both in words. A pull request no plan covered shows nothing. Chips `tier` and `released_by`. |
 | Held position | `/waiting`, a repository's Waiting tab | `policy` | A dashboard item a `gate` plan holds says **held**, why it waits and its place: "waits for a free slot · 3 ahead in tier high, 0 slots free". From the repository's newest plan; an item past the plan's first 100 held entries shows none. |
+| Assessment | `/pulls`, the panel, a pull request's Overview | `assessment` | The compact assessment in three short parts: the diff's size (`+12 −4, 2 files`), what became of the same update elsewhere (`merged 11, reverted 0`), and, with a classifier, the model's risk and confidence (`low 95%`) or its state (`risk pending`, `risk skipped`). A warning mark says the model and the computed signals disagree. The list shows only these values, never the model's statements; a risk outside `high`, `medium`, `low` and `unknown` reads `other`. The column is the first to collapse on a narrow screen. Chip `risk`, offered as "risk high (model)" and the rest: a filter for reading, never a decision. |
+| Assessment tab | `/pulls/<repo id>/<number>?tab=assessment` | `assessment` | Every signal with where it comes from (update type, version distance, diff size and shape, CI, fleet history, and fixes and introduces with `effects` on); the outcome once decided (`clean`, `fixed-up`, `reverted`, `abandoned`; provisional until final) with its human commits and the events it was decided from; and the classification: a notice when the model and the signals disagree, its state (or why it was skipped), risk, confidence, notes quality, classifier, endpoint and time, and its breaking changes and required actions in two framed **model output** blocks that name the model and the prompt version. Below, each update's own distance and fleet history. |
+| Assessment eval | `/assessment`, under **System** | `assessment`, operators | One row per classifier, endpoint and prompt version: whether it is shown or in shadow, the decided pull requests behind the numbers and how many were not clean, precision and recall of a `high` risk against the `major` baseline, whether it beats the baseline, the rate of `unknown` and the answers that failed. A calibration chart per row: the observed rate by stated confidence, with the numbers as a table. A non-operator gets no nav entry and an empty state, and the eval is not asked for. Read on open. |
 | Image card | a pull request's Security tab; `/packages/<purl>` for a `pkg:docker` or `pkg:oci` purl | `images` | On the Security tab, each image update: its fixes, how many are in the base image, what it introduces and leaves, the database, the current and proposed images, and the matches by component (advisory, severity, component, version, base image or application; the first 100 of each). Each image shows its state, digest, repository, platform, size, component count, distribution, scan time, counts by severity and the base image's share, its references, and **Download SBOM** once scanned. An unknown image update says why and shows no zero. The package page shows the images of the first pending update with a pull request; the API has no read from a purl to its digests, so an image no pull request updates has no card body. |
 
 The command palette (⌘K) also looks up an advisory when you type its
@@ -251,6 +258,13 @@ the page then works only for signed-in users.
   `dangerouslySetInnerHTML` in the SPA. A URL becomes a link only when
   it is `https`, shows its host, and opens in a new tab with
   `rel="noopener noreferrer"`.
+- **Model output is framed.** A classifier's statements appear only on
+  a pull request's Assessment tab, inside a block labelled "model
+  output" with the model and the prompt version, as text cut at 200
+  characters. They never appear in a table cell, a tooltip or a page
+  title, where the frame would be lost; the list and the panel show
+  only the risk from its enum, the confidence and the state. The API
+  never sends a failed answer's text.
 
 ## Rollback
 

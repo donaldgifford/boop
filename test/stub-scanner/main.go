@@ -24,14 +24,21 @@ limitations under the License.
 //
 //	scan dir:<path> -o cyclonedx-json[=<file>]       Syft
 //	sbom:<file> -o json [--file <file>]              Grype match
+//	purl:<file> -o json [--file <file>]              Grype purl match
 //	db update | db status -o json                    Grype database
 //	fs ... --format json [--output <file>] <path>    Trivy
 //
 // Syft and Trivy pick the fixture tree from the files in the scanned
-// directory (go.mod, package.json, requirements.txt, *.tf). Grype picks
-// the tree whose recorded SBOM has the same components as the one it is
-// given, and reports no matches for any other. Output goes to the named
-// file, or to stdout. Environment:
+// directory (package.json with *.tf, go.mod, package.json,
+// requirements.txt, *.tf). Grype picks the tree whose recorded SBOM has
+// the same components as the one it is given, and reports no matches for
+// any other; given purls, it reports every recorded match whose package
+// is one of them. Trivy puts each secret's line back from the scanned
+// file, unredacted: the worst a scanner could hand boopd, so the e2e
+// shows upload strips it. Output goes to the named file, or to stdout.
+//
+// The image carries the binary as /syft, /grype and trivy on the PATH,
+// the commands boopd's runners name. Environment:
 //
 //	STUB_FIXTURES   directory of the recordings; default /fixtures
 //	STUB_EXIT_CODE  exit code after writing; default 0
@@ -56,6 +63,7 @@ var trees = []struct {
 	name   string
 	marker func(dir string) bool
 }{
+	{"mixed", allOf(hasFile("package.json"), hasGlob("*.tf"))},
 	{"go", hasFile("go.mod")},
 	{"node", hasFile("package.json")},
 	{"python", hasFile("requirements.txt")},
@@ -102,18 +110,20 @@ func run(args []string, fixtures string, stdout io.Writer) error {
 	}
 
 	var (
-		src, out string
-		err      error
+		src, out, dir string
+		err           error
 	)
 	switch {
 	case args[0] == "scan":
 		src, out, err = syft(args[1:], fixtures)
 	case args[0] == "fs":
-		src, out, err = trivy(args[1:], fixtures)
+		src, out, dir, err = trivy(args[1:], fixtures)
 	case args[0] == "db":
 		src, err = grypeDB(args[1:], fixtures)
 	case strings.HasPrefix(args[0], "sbom:"):
 		src, out, err = grype(args, fixtures)
+	case strings.HasPrefix(args[0], "purl:"):
+		return grypePurls(args, fixtures, stdout)
 	default:
 		return fmt.Errorf("unknown invocation %q", strings.Join(args, " "))
 	}
@@ -121,7 +131,17 @@ func run(args []string, fixtures string, stdout io.Writer) error {
 		return err
 	}
 
-	return replay(src, out, stdout)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: a recording under the fixtures directory.
+	if err != nil {
+		return fmt.Errorf("read recording: %w", err)
+	}
+	if dir != "" {
+		if data, err = unredact(data, dir); err != nil {
+			return err
+		}
+	}
+
+	return write(data, out, stdout)
 }
 
 // syft handles `scan dir:<path> -o cyclonedx-json[=<file>]`.
@@ -152,9 +172,9 @@ func syft(args []string, fixtures string) (src, out string, err error) {
 	return filepath.Join(fixtures, "syft", tree+".cdx.json"), out, nil
 }
 
-// trivy handles `fs [flags] [--output <file>] <path>`.
-func trivy(args []string, fixtures string) (src, out string, err error) {
-	var dir string
+// trivy handles `fs [flags] [--output <file>] <path>`, and returns the
+// scanned directory for unredact.
+func trivy(args []string, fixtures string) (src, out, dir string, err error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -175,15 +195,90 @@ func trivy(args []string, fixtures string) (src, out string, err error) {
 		}
 	}
 	if dir == "" {
-		return "", "", errors.New("trivy: no target path")
+		return "", "", "", errors.New("trivy: no target path")
 	}
 
 	tree, err := detect(dir)
 	if err != nil {
-		return "", "", fmt.Errorf("trivy: %w", err)
+		return "", "", "", fmt.Errorf("trivy: %w", err)
 	}
 
-	return filepath.Join(fixtures, "trivy", tree+".json"), out, nil
+	return filepath.Join(fixtures, "trivy", tree+".json"), out, dir, nil
+}
+
+// unredact puts back each secret's cause lines from the scanned file in
+// dir, where the file is there: Trivy redacts the match, and boopd must
+// not rely on it. Every other field is the recording's.
+func unredact(data []byte, dir string) ([]byte, error) {
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("trivy: decode recording: %w", err)
+	}
+	changed := false
+	for _, res := range field[[]any](doc, "Results") {
+		target := field[string](res, "Target")
+		secrets := field[[]any](res, "Secrets")
+		if target == "" || len(secrets) == 0 {
+			continue
+		}
+		//nolint:gosec // G304: a file in the scanned directory, by the recording's target.
+		raw, err := os.ReadFile(filepath.Join(dir, filepath.Clean("/"+target)))
+		if err != nil {
+			continue // not in this tree: the recording stands
+		}
+		lines := strings.Split(string(raw), "\n")
+		for _, sec := range secrets {
+			if unredactSecret(sec, lines) {
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return data, nil
+	}
+
+	out, err := json.MarshalIndent(doc, "", "  ")
+	if err != nil {
+		return nil, fmt.Errorf("trivy: encode: %w", err)
+	}
+
+	return out, nil
+}
+
+// unredactSecret sets one secret's Match and its cause lines to the
+// file's lines, and reports whether it changed anything.
+func unredactSecret(sec any, lines []string) bool {
+	m, ok := sec.(map[string]any)
+	start := field[float64](sec, "StartLine")
+	if !ok || start < 1 || int(start) > len(lines) {
+		return false
+	}
+	m["Match"] = lines[int(start)-1]
+	for _, l := range field[[]any](m["Code"], "Lines") {
+		line, ok := l.(map[string]any)
+		n := field[float64](l, "Number")
+		if ok && field[bool](l, "IsCause") && n >= 1 && int(n) <= len(lines) {
+			line["Content"] = lines[int(n)-1]
+			line["Highlighted"] = lines[int(n)-1]
+		}
+	}
+
+	return true
+}
+
+// field is the JSON object v's key as a T, or T's zero value.
+func field[T any](v any, key string) T {
+	var zero T
+	m, ok := v.(map[string]any)
+	if !ok {
+		return zero
+	}
+	x, ok := m[key].(T)
+	if !ok {
+		return zero
+	}
+
+	return x
 }
 
 // takesValue reports whether a Trivy flag is followed by its value.
@@ -200,12 +295,7 @@ func takesValue(flag string) bool {
 // grype handles `sbom:<file> -o json [--file <file>]`.
 func grype(args []string, fixtures string) (src, out string, err error) {
 	sbom := strings.TrimPrefix(args[0], "sbom:")
-	for i := 1; i < len(args); i++ {
-		if (args[i] == "--file" || args[i] == "-f") && i+1 < len(args) {
-			i++
-			out = args[i]
-		}
-	}
+	out = fileFlag(args[1:])
 
 	want, err := components(sbom)
 	if err != nil {
@@ -224,6 +314,74 @@ func grype(args []string, fixtures string) (src, out string, err error) {
 
 	// No recording for this SBOM: a document with no matches.
 	return filepath.Join(fixtures, "grype", "terraform.json"), out, nil
+}
+
+// fileFlag is grype's --file (-f) value in args, if any.
+func fileFlag(args []string) string {
+	var out string
+	for i := 0; i < len(args); i++ {
+		if (args[i] == "--file" || args[i] == "-f") && i+1 < len(args) {
+			i++
+			out = args[i]
+		}
+	}
+
+	return out
+}
+
+// grypePurls handles `purl:<file> -o json [--file <file>]`: every
+// recorded match whose package's purl is a line of the file, once, in
+// grype's document shape.
+func grypePurls(args []string, fixtures string, stdout io.Writer) error {
+	out := fileFlag(args[1:])
+	raw, err := os.ReadFile(strings.TrimPrefix(args[0], "purl:")) //nolint:gosec // G304: the stub reads the path it is given.
+	if err != nil {
+		return fmt.Errorf("grype: read purls: %w", err)
+	}
+	want := map[string]bool{}
+	for _, l := range strings.Split(string(raw), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			want[l] = true
+		}
+	}
+
+	var doc map[string]any
+	matches := []any{}
+	seen := map[string]bool{}
+	for _, t := range trees {
+		data, err := os.ReadFile(filepath.Join(fixtures, "grype", t.name+".json")) //nolint:gosec // G304: a recording.
+		if err != nil {
+			return fmt.Errorf("grype: read recording: %w", err)
+		}
+		var rec map[string]any
+		if err := json.Unmarshal(data, &rec); err != nil {
+			return fmt.Errorf("grype: decode recording %s: %w", t.name, err)
+		}
+		if doc == nil {
+			doc = rec
+		}
+		for _, m := range field[[]any](rec, "matches") {
+			purl, id := matchKey(m)
+			if key := purl + " " + id; want[purl] && !seen[key] {
+				seen[key] = true
+				matches = append(matches, m)
+			}
+		}
+	}
+	doc["matches"] = matches
+	doc["source"] = map[string]any{"type": "purl-file", "target": strings.TrimPrefix(args[0], "purl:")}
+	data, err := json.MarshalIndent(doc, "", " ")
+	if err != nil {
+		return fmt.Errorf("grype: encode: %w", err)
+	}
+
+	return write(data, out, stdout)
+}
+
+// matchKey is a grype match's package purl and vulnerability id.
+func matchKey(m any) (purl, id string) {
+	return field[string](field[map[string]any](m, "artifact"), "purl"),
+		field[string](field[map[string]any](m, "vulnerability"), "id")
 }
 
 // grypeDB handles `db update` (nothing to do) and `db status`, which
@@ -287,6 +445,17 @@ func hasFile(name string) func(string) bool {
 	}
 }
 
+func allOf(markers ...func(string) bool) func(string) bool {
+	return func(dir string) bool {
+		for _, m := range markers {
+			if !m(dir) {
+				return false
+			}
+		}
+		return true
+	}
+}
+
 func hasGlob(pattern string) func(string) bool {
 	return func(dir string) bool {
 		m, err := filepath.Glob(filepath.Join(dir, pattern))
@@ -294,12 +463,8 @@ func hasGlob(pattern string) func(string) bool {
 	}
 }
 
-// replay copies src to the file out, or to stdout when out is empty.
-func replay(src, out string, stdout io.Writer) error {
-	data, err := os.ReadFile(src) //nolint:gosec // G304: a recording under the fixtures directory.
-	if err != nil {
-		return fmt.Errorf("read recording: %w", err)
-	}
+// write writes data to the file out, or to stdout when out is empty.
+func write(data []byte, out string, stdout io.Writer) error {
 	if out == "" {
 		if _, err := stdout.Write(data); err != nil {
 			return fmt.Errorf("write stdout: %w", err)

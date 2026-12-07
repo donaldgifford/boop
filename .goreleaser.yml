@@ -106,6 +106,8 @@ release:
     ```text
     ghcr.io/donaldgifford/boopd:{{ .Version }}
     ghcr.io/donaldgifford/boopd-ui:{{ .Version }}
+    ghcr.io/donaldgifford/boopd-scan:{{ .Version }}
+    ghcr.io/donaldgifford/boop-trivy:{{ .Version }}
     oci://ghcr.io/donaldgifford/charts/boopd --version {{ .Version }}
     ```
 

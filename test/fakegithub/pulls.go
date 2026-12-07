@@ -48,6 +48,11 @@ type PR struct {
 	UpdatedAt time.Time
 	MergedAt  *time.Time
 	ClosedAt  *time.Time
+	// Additions, Deletions and ChangedFiles are the diff's size.
+	Additions, Deletions, ChangedFiles int
+	// Checks is the head commit's statusCheckRollup state (SUCCESS,
+	// FAILURE, PENDING, ...); empty is a commit with no checks.
+	Checks string
 }
 
 // Issue is one open issue in a repository the fake serves: a bot's
@@ -140,12 +145,32 @@ type searchNodeJSON struct {
 	MergedAt         any    `json:"mergedAt"`
 	ClosedAt         any    `json:"closedAt"`
 	AutoMergeRequest any    `json:"autoMergeRequest"`
+	Additions        *int   `json:"additions,omitempty"`
+	Deletions        *int   `json:"deletions,omitempty"`
+	ChangedFiles     *int   `json:"changedFiles,omitempty"`
 	Labels           struct {
 		Nodes []labelJSON `json:"nodes"`
 	} `json:"labels"`
+	Commits    *commitsJSON `json:"commits,omitempty"`
 	Repository struct {
 		DatabaseID int64 `json:"databaseId"`
 	} `json:"repository"`
+}
+
+// commitsJSON is a pull request's commits(last: 1) with the head
+// commit's statusCheckRollup, null for no checks.
+type commitsJSON struct {
+	Nodes []commitNodeJSON `json:"nodes"`
+}
+
+type commitNodeJSON struct {
+	Commit struct {
+		StatusCheckRollup *rollupJSON `json:"statusCheckRollup"`
+	} `json:"commit"`
+}
+
+type rollupJSON struct {
+	State string `json:"state"`
 }
 
 type pageInfoJSON struct {
@@ -250,6 +275,12 @@ func searchNode(pr *PR, repo *Repo) searchNodeJSON {
 	}
 	n.Labels.Nodes = labelsJSON(pr.Labels)
 	n.Repository.DatabaseID = repo.ID
+	n.Additions, n.Deletions, n.ChangedFiles = &pr.Additions, &pr.Deletions, &pr.ChangedFiles
+	var head commitNodeJSON
+	if pr.Checks != "" {
+		head.Commit.StatusCheckRollup = &rollupJSON{State: pr.Checks}
+	}
+	n.Commits = &commitsJSON{Nodes: []commitNodeJSON{head}}
 	return n
 }
 
@@ -272,6 +303,10 @@ type pullJSON struct {
 	UpdatedAt any `json:"updated_at"`
 	MergedAt  any `json:"merged_at"`
 	ClosedAt  any `json:"closed_at"`
+	// The diff's size.
+	Additions    int `json:"additions"`
+	Deletions    int `json:"deletions"`
+	ChangedFiles int `json:"changed_files"`
 }
 
 // pull serves GET /repositories/{id}/pulls/{number}.
@@ -302,6 +337,7 @@ func (s *Server) pull(w http.ResponseWriter, rest string) {
 		out.State = PRClosed
 	}
 	out.Head.Ref, out.User.Login = pr.Branch, pr.Author
+	out.Additions, out.Deletions, out.ChangedFiles = pr.Additions, pr.Deletions, pr.ChangedFiles
 	if pr.Automerge {
 		out.AutoMerge = struct {
 			MergeMethod string `json:"merge_method"`

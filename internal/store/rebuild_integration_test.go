@@ -89,6 +89,7 @@ var projections = []string{
 	"scans", "sboms", "components", "advisories", "findings", "finding_sets",
 	"imports", "sources", "update_effects", "effect_updates", "effect_sets",
 	"image_refs", "images", "image_matches", "policy_plans",
+	"pr_signals", "update_outcomes",
 }
 
 // scanKinds are written by boopd-scan's role.
@@ -98,6 +99,7 @@ var scanKinds = map[store.Kind]bool{
 	store.KindImportReceived: true, store.KindImportApplied: true, store.KindImportRejected: true,
 	store.KindSourceStale: true, store.KindEffectsComputed: true,
 	store.KindImageResolved: true, store.KindImageScanned: true, store.KindImageMatched: true,
+	store.KindUpdateAssessed: true, store.KindUpdateOutcome: true,
 }
 
 // projectionState snapshots every projection.

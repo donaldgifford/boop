@@ -997,7 +997,86 @@ image Job's own Secret). Never a renovate App's key.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- range $ref := include "boopd.scan.classifierKeys" . | fromJsonArray -}}
+{{- $_ := set $out $ref.name (append (get $out $ref.name | default list) $ref.key | uniq) -}}
+{{- end -}}
 {{- toJson $out -}}
+{{- end }}
+
+{{/*
+The classifiers' api_key_secret_refs, with assessment on (security.enabled
+and boopd.assessment.enabled), as a JSON list of {name, key}; only the
+scan worker mounts them (IMPL-0007 17.11).
+*/}}
+{{- define "boopd.scan.classifierKeys" -}}
+{{- $out := list -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- if and .Values.security.enabled $a.enabled -}}
+{{- range $name, $cl := $a.classifiers -}}
+{{- with ($cl | default dict).apiKeySecretRef -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- range $e := ($cl | default dict).endpoints -}}
+{{- with $e.apiKeySecretRef -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The classifiers' endpoint URLs, with assessment on, as a JSON list of
+{url, local}: the scan worker's egress policy allows each one's host.
+*/}}
+{{- define "boopd.scan.classifierEndpoints" -}}
+{{- $out := list -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- if and .Values.security.enabled $a.enabled -}}
+{{- range $name, $cl := $a.classifiers -}}
+{{- $cl = $cl | default dict -}}
+{{- if $cl.endpoints -}}
+{{- range $e := $cl.endpoints -}}
+{{- $out = append $out (dict "url" $e.url "local" ($e.local | default false)) -}}
+{{- end -}}
+{{- else if $cl.url -}}
+{{- $out = append $out (dict "url" $cl.url "local" ($cl.local | default false)) -}}
+{{- else if eq $cl.provider "anthropic" -}}
+{{- $out = append $out (dict "url" "https://api.anthropic.com" "local" false) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The scan worker's egress rules to the classifier endpoints, a JSON list
+of NetworkPolicy egress rules, one per distinct host and port: a
+`<service>.<namespace>.svc` host by its namespace, an IP address by
+itself, any other host at the public addresses only.
+*/}}
+{{- define "boopd.scan.classifierEgress" -}}
+{{- $out := list -}}
+{{- range $e := include "boopd.scan.classifierEndpoints" . | fromJsonArray -}}
+{{- $u := urlParse $e.url -}}
+{{- $host := $u.hostname | default (first (splitList ":" $u.host)) -}}
+{{- $port := 443 -}}
+{{- if eq $u.scheme "http" }}{{ $port = 80 }}{{ end -}}
+{{- $parts := splitList ":" $u.host -}}
+{{- if gt (len $parts) 1 }}{{ $port = last $parts | int }}{{ end -}}
+{{- $labels := splitList "." $host -}}
+{{- $to := list -}}
+{{- if and (ge (len $labels) 3) (eq (index $labels 2) "svc") -}}
+{{- $to = list (dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" (index $labels 1)))) -}}
+{{- else if regexMatch "^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$" $host -}}
+{{- $to = list (dict "ipBlock" (dict "cidr" (printf "%s/32" $host))) -}}
+{{- else -}}
+{{- $to = list (dict "ipBlock" (dict "cidr" "0.0.0.0/0" "except" (list "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16"))) -}}
+{{- end -}}
+{{- $out = append $out (dict "to" $to "ports" (list (dict "port" $port "protocol" "TCP"))) -}}
+{{- end -}}
+{{- toJson ($out | uniq) -}}
 {{- end }}
 
 {{/*

@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
+	"github.com/donaldgifford/boop/internal/assess"
 	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/store/db"
@@ -99,6 +100,12 @@ type Reader interface {
 	// LatestGatePlans are the newest plans of repoIDs that ran under
 	// gate, for the held positions on /dashboard-items.
 	LatestGatePlans(ctx context.Context, repoIDs []int64) (map[int64]*store.GatePlan, error)
+	// PullRequestAssessments are the signals and outcomes of refs, for
+	// the assessment on pull requests and updates (IMPL-0007 16.7).
+	PullRequestAssessments(ctx context.Context, refs []store.PRRef) (map[store.PRRef]*store.Assessment, error)
+	// EvalSamples are the decided pull requests with a classification
+	// of their lead update, for /assessments/eval (IMPL-0007 17.10).
+	EvalSamples(ctx context.Context) ([]assess.EvalSample, error)
 }
 
 // Options configures the API handler.
@@ -137,6 +144,9 @@ type Options struct {
 	// Policies are the configured security policies; the zero value is
 	// none.
 	Policies Policies
+	// Classifiers are the configured classifiers' names by role; the
+	// zero value is none.
+	Classifiers Classifiers
 
 	Logger *slog.Logger
 	// Metrics records the request and auth-failure metrics; nil records
@@ -144,6 +154,14 @@ type Options struct {
 	Metrics Metrics
 	// Now overrides the clock in tests.
 	Now func() time.Time
+}
+
+// Classifiers are the classifiers boopd.hcl names (DESIGN-0011 §
+// Providers): Shown are use_public and use_private, whose answers the
+// assessment shows and the risk filter reads; Shadow run and are stored,
+// not shown.
+type Classifiers struct {
+	Shown, Shadow []string
 }
 
 // Scanner is one configured scan runner, as /scanners reports it.
