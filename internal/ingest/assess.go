@@ -23,6 +23,7 @@ import (
 	"github.com/google/go-github/v62/github"
 	"go.temporal.io/sdk/client"
 
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
@@ -46,7 +47,8 @@ func (h *Handler) notifyAssess(ctx context.Context, rec *Record) {
 		&workflows.AssessRequest{RepoIDs: []int64{rec.RepoID}}, opts, workflows.AssessWorkflowName, &workflows.AssessWorkflowInput{})
 	h.metrics.TemporalCall(actionAssess, time.Since(start))
 	if err != nil {
-		h.log.Warn("ask for an assessment; the next sweep covers it", "delivery_id", rec.DeliveryID, "repo_id", rec.RepoID, "error", err)
+		h.log.Warn("ask for an assessment; the next sweep covers it",
+			"delivery_id", observability.LogSafe(rec.DeliveryID), "repo_id", rec.RepoID, "error", err)
 	}
 }
 
