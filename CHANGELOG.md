@@ -77,11 +77,27 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(chart)* Render security policies from values
 - *(api)* Held positions on dashboard items (20.3)
 - *(ui)* Policy page, policy card, tier and held positions (20.1-20.3)
+- *(assess)* Version distance, diff shape, fleet signals and outcomes
+- *(workflows)* AssessWorkflow on the boopd-scan queue
+- *(store)* Pull request size, checks and the assessment tables
+- *(assess)* Run the assessment on boopd-scan behind assessment.enabled
+- *(chart)* Render the assessment block from values
+- *(api)* The assessment on pull requests and updates
+- *(config)* Classifier, endpoint and the assessment's classifier settings
+- *(classify)* The classifier package, its clients and prompt
+- *(store)* Classifications, the classifier budget and the eval
+- *(assess)* ClassifyUpdate on boopd-scan behind the classifiers
+- *(api)* The classification, the risk filter and the eval
+- *(chart)* Classifiers, their keys and the scan worker's egress
+- *(ui)* The assessment column and tab, and the eval for operators
 
 ### Bug Fixes
 
 - Strip line breaks from client values in log records; allow Unlicense
 - *(imports)* Strip line breaks from pushed values in log records; no sum in an allocation
+- *(ui)* ModelOutput strips bidirectional controls
+- *(config)* The scan role drops the Redis settings
+- *(ingest)* Strip line breaks from the delivery ID in the assessment log record
 
 ### Documentation
 
@@ -107,6 +123,13 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - 19.8 docs
 - Phase 15 docs
 - Phase 20 policy docs
+- Phase 16 docs
+- Phase 17 docs
+- Phase 20 assessment docs
+- IMPL-0007 21.1 to 21.5 done
+- Scanning and security policy guides
+- CLAUDE.md for boopd-scan's packages, roles and contract
+- *(impl)* 22.1 pull requests opened
 
 ### Testing
 
@@ -126,10 +149,16 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(ui)* Phase 19 pages and flows in the Playwright suite (19.9)
 - *(images)* A newer database re-matches with no pull (14.12)
 - *(e2e)* Renovate dry run under a gate policy (15.11)
+- *(fakegithub)* Absolute URLs from the request when not under httptest
+- *(scan)* The mixed fixture tree, its stubs and the real-scanner test
+- *(e2e)* Scans, effects, policy and imports against the chart
+- *(ui)* The security flows always run, plus the Assessment tab
 
 ### Miscellaneous Tasks
 
 - *(deps)* Add the IMPL-0007 modules: purl, S3, registry, decoders, testcontainers
+- The scanner images in the e2e jobs and a non-gating real-scanner job
+- Release the boopd-scan and boop-trivy images
 
 ## [0.15.0] - 2026-12-04
 
