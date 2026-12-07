@@ -5,11 +5,55 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Features
+
+- *(purl)* Canonical form through packageurl-go, and Base
+- *(purl)* FromRenovate returns the canonical form
+- *(findings)* Record types, severity scale, advisory identity, fingerprint
+- *(store)* Migration 0008: scans, sboms, components, advisories, findings
+- *(store)* Migration 0009: findings grants and grant_scan_roles
+- *(store)* Findings event kinds, payloads and idempotency keys
+- *(store)* Sqlc queries for the findings applies
+- *(store)* Applies for scans, SBOMs, findings and advisories
+- *(store)* Rebuild covers the findings tables
+- *(artifacts)* Object store client over aws-sdk-go-v2
+- *(config)* Store.artifacts and the findings retention settings
+- *(store)* Findings sets over the inline cap travel as objects
+- *(store)* Rebuild restores SBOMs whose event aged out from the object
+- *(store)* Findings retention passes in StoreMaintenanceWorkflow
+- *(api)* Findings, advisories, components, SBOM, scans and capabilities contract
+- *(store)* Owner-scoped reads of findings, advisories, components, scans and SBOMs
+- *(api)* Findings, advisory, components, scans and SBOM handlers
+- *(config)* Security block and the capabilities it turns on
+
+### Bug Fixes
+
+- Strip line breaks from client values in log records; allow Unlicense
+
 ### Documentation
 
 - *(inv)* INV-0007, generated package rules on the pinned Renovate
 - *(impl)* Apply INV-0007, approve the designs, add working rules
 - *(impl)* IMPL-0007 covers the scan and import roles in the store setup Job
+- *(impl)* IMPL-0007 2.2 blocked: packageurl-go changes stored oci and golang purls
+- *(store)* Package doc for the findings kinds and the scan role
+- *(store)* Package doc for object-backed sets and findings retention
+- The security reads and capabilities in the API docs and package doc
+
+### Testing
+
+- *(store)* Storetest creates the boopd_scan and boopd_import roles
+- *(artifacts)* Artifactstest starts Floci and Garage object stores
+- *(scan)* Record Syft, Grype and Trivy output for four fixture trees
+- *(stub-scanner)* Stub image that replays recorded scanner output
+- *(store)* Findings applies, aliases and grants against Postgres
+- *(store)* Oversized sets, tampered objects, SBOM restore and retention
+- *(api)* Security contract tests, owner matrix and status privacy guard
+- *(cmd,api)* Role tests cut the example's store; status compare ignores latency
+
+### Miscellaneous Tasks
+
+- *(deps)* Add the IMPL-0007 modules: purl, S3, registry, decoders, testcontainers
 
 ## [0.15.0] - 2026-12-04
 
