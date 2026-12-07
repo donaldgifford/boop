@@ -20,6 +20,8 @@ import (
 	"context"
 	"log/slog"
 	"time"
+
+	"github.com/donaldgifford/boop/internal/observability"
 )
 
 // Outcome is what ingest did with a delivery.
@@ -95,27 +97,27 @@ type LogSink struct {
 // Record implements Sink.
 func (s LogSink) Record(ctx context.Context, r *Record) {
 	attrs := []slog.Attr{
-		slog.String("delivery_id", r.DeliveryID),
-		slog.String("app", r.App),
-		slog.String("event", r.Event),
+		slog.String("delivery_id", observability.LogSafe(r.DeliveryID)),
+		slog.String("app", observability.LogSafe(r.App)),
+		slog.String("event", observability.LogSafe(r.Event)),
 		slog.String("outcome", string(r.Outcome)),
 		slog.Int("status", r.Status),
 		slog.Time("received_at", r.ReceivedAt),
 	}
 	if r.Outcome == OutcomeRejected {
-		attrs = append(attrs, slog.String("error", r.Error))
+		attrs = append(attrs, slog.String("error", observability.LogSafe(r.Error)))
 		s.Logger.LogAttrs(ctx, slog.LevelInfo, "delivery", attrs...)
 		return
 	}
 	attrs = append(attrs,
-		slog.String("action", r.Action),
+		slog.String("action", observability.LogSafe(r.Action)),
 		slog.Int64("installation_id", r.InstallationID),
 		slog.Int64("repo_id", r.RepoID),
-		slog.String("repo_slug", r.RepoSlug),
-		slog.String("sender_login", r.SenderLogin),
-		slog.String("sender_type", r.SenderType),
+		slog.String("repo_slug", observability.LogSafe(r.RepoSlug)),
+		slog.String("sender_login", observability.LogSafe(r.SenderLogin)),
+		slog.String("sender_type", observability.LogSafe(r.SenderType)),
 		slog.Bool("own", r.Own),
-		slog.String("subject", r.Subject),
+		slog.String("subject", observability.LogSafe(r.Subject)),
 		slog.Any("actions", r.Actions),
 	)
 	s.Logger.LogAttrs(ctx, slog.LevelInfo, "delivery", attrs...)

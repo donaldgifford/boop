@@ -25,6 +25,7 @@ import (
 
 	"github.com/google/go-github/v62/github"
 
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/renovate/dashboard"
 	"github.com/donaldgifford/boop/internal/store"
 )
@@ -68,13 +69,13 @@ func (s *StoreSink) Record(ctx context.Context, r *Record) {
 	}
 	events, err := s.events(r)
 	if err != nil {
-		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", r.DeliveryID, "error", err)
+		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", observability.LogSafe(r.DeliveryID), "error", err)
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, StoreAppendTimeout)
 	defer cancel()
 	if err := s.Store.Append(ctx, events...); err != nil {
-		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", r.DeliveryID, "events", len(events), "error", err)
+		s.Logger.WarnContext(ctx, "delivery not recorded", "delivery_id", observability.LogSafe(r.DeliveryID), "events", len(events), "error", err)
 	}
 }
 

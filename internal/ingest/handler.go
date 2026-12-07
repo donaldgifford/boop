@@ -29,6 +29,7 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"github.com/donaldgifford/boop/internal/config"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
@@ -160,7 +161,8 @@ func (h *Handler) serve(r *http.Request, w http.ResponseWriter, rec *Record) int
 	rec.App = app.Name
 	payload, err := verify(app, r.Header.Get(HeaderSignature), r.Header.Get("Content-Type"), body)
 	if err != nil {
-		h.log.Warn("rejected delivery", "delivery_id", rec.DeliveryID, "app", app.Name, "event", rec.Event, "error", err)
+		h.log.Warn("rejected delivery", "delivery_id", observability.LogSafe(rec.DeliveryID), "app", app.Name,
+			"event", observability.LogSafe(rec.Event), "error", err)
 		return reject(http.StatusUnauthorized, err)
 	}
 	if rec.Event == "ping" {

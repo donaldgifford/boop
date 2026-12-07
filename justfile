@@ -28,7 +28,7 @@ go_package        := "github.com/" + project_owner + "/" + project_name
 build_dir         := "build"
 bin_dir           := build_dir + "/bin"
 coverage_out      := "coverage.out"
-allowed_licenses  := "Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0"
+allowed_licenses  := "Apache-2.0,MIT,BSD-2-Clause,BSD-3-Clause,ISC,MPL-2.0,Unlicense"
 # Modules go-licenses cannot classify. nexus-proto-annotations (via
 # go.temporal.io/api) is MIT upstream, but its v0.1.0 module zip carries
 # no LICENSE file. Keep in step with .github/workflows/license-check.yml.
