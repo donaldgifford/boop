@@ -56,10 +56,14 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(chart)* Boopd-scan behind security.enabled (9.1–9.10)
 - *(ui)* SeverityCounts, SlotMeter and ModelOutput as proposed components (18.1)
 - *(ui)* Findings, advisory, scans and rescan behind capabilities (18.2–18.10)
+- *(imports)* The importer, decoders, sources, ImportWorkflow and the imports API (10.1–10.12)
+- *(imports)* The push API and the github-dependabot source (11.1–11.5, 11.7)
+- *(chart)* The push API behind importApi.enabled (11.6)
 
 ### Bug Fixes
 
 - Strip line breaks from client values in log records; allow Unlicense
+- *(imports)* Strip line breaks from pushed values in log records; no sum in an allocation
 
 ### Documentation
 
@@ -75,6 +79,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - Phase 7 package docs and criteria note
 - Phase 8 criteria note
 - Phase 18 UI docs
+- Phase 11 docs
 
 ### Testing
 
