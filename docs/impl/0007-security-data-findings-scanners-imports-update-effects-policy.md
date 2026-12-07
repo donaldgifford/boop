@@ -2141,6 +2141,11 @@ The tasks marked (human) are done by a person on the homelab.
   Note (2026-12-06): opened as a stack, each based on the one before:
   A #65, B #66, C #67, D #68, E #69, F #70, G #71. G also carries
   Phase 21. `just e2e` and `just e2e-ui` passed locally on G's tree.
+  Note (2026-12-07): merged top-down, G into F's branch and so on to A,
+  then A into main as one `minor` release instead of seven. The rollout
+  of Phase 22 is by setting, not by release: everything ships off, and
+  each milestone is still turned on in order. A draft probe (#72) ran
+  the full CI on G's tree into main first; all 22 checks passed.
 - [ ] 22.2 (human) The bucket on Garage and its credential; the
   database roles `boopd_scan` and `boopd_import`, by hand or with the
   setup Job of task 9.10.
