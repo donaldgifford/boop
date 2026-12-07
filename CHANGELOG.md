@@ -65,6 +65,12 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(effects)* Annotate pull requests with generated package rules (13.1-13.6)
 - *(api)* KEV and EPSS on advisory effects, fixes_severity on dashboard items
 - *(ui)* Sources, imports, update effects and finding buckets (19.1–19.7)
+- *(effects)* Image digests, the image tables and the keyed difference (14.1, 14.2, 14.8)
+- *(config)* Security.images (14.3)
+- *(images)* Resolve, scan and match images (14.4-14.7)
+- *(api)* Image effects, /images and the image note (14.9, 14.10)
+- *(chart)* Security.images, the images egress policy and pull Secrets (14.11)
+- *(ui)* Image effects, the reason for unknown and the Image card (19.8)
 
 ### Bug Fixes
 
@@ -90,6 +96,9 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - Phase 13 docs
 - *(impl)* 18.1 design-system issues opened
 - Phase 19 docs
+- Phase 14 docs
+- *(config)* One security section
+- 19.8 docs
 
 ### Testing
 
@@ -107,6 +116,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(workflows)* ScanWorkflow replay history (6.12)
 - *(e2e)* The pinned Renovate labels exactly the generated rule's update (13.7)
 - *(ui)* Phase 19 pages and flows in the Playwright suite (19.9)
+- *(images)* A newer database re-matches with no pull (14.12)
 
 ### Miscellaneous Tasks
 
