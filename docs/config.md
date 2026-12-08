@@ -994,8 +994,9 @@ assessment {
   max_input_bytes   = 16384
 
   classifier "jev" {
-    provider = "systemone"
-    model    = "jev-1.14.0"
+    provider          = "systemone"
+    model             = "jev-1.14.0"
+    max_spend_per_day = 1.00
 
     api_key_secret_ref {
       name = "boopd-classifiers"
@@ -1051,6 +1052,9 @@ Each `classifier` block, by name:
 | `api_key_secret_ref` | block | none | The shorthand endpoint's key: `name` and `key` of a Secret, mounted at `<secrets_dir>/<name>/<key>`. Sent as a bearer token (`openai-compatible`, `systemone`) or `x-api-key` (`anthropic`). |
 | `endpoint` | block | none | One place the model is served, by name: `url` (required), `model`, `local`, `api_key_secret_ref`. |
 | `use` | list(string) | every `endpoint` in file order | The order endpoints are tried in. |
+| `max_spend_per_day` | number | `0`, no cap | US dollars the classifier's calls may cost in a UTC day, beside `max_per_day`. Each answered call, an off-schema one included, is costed from its reported tokens at the prices below; a call is not started once the day's spend reaches the cap, and the day's last calls may pass it by their own cost. Needs `input_price_per_mtok` unless the provider is `systemone`. |
+| `input_price_per_mtok` | number | `0.042` for `systemone` (Jev's list price on 2026-12-08), else `0` | US dollars a million input tokens. |
+| `output_price_per_mtok` | number | `0` | US dollars a million output tokens. |
 
 An endpoint's `url` is `http` or `https` with a host and a path, no
 user, query or fragment, and `https` unless it is `local`, since the
@@ -1094,8 +1098,9 @@ prompt version, so changing a `jev` classifier from
 endpoint is hosted, so it classifies public packages only. Pin the
 model (`jev-1.14.0`): `jev-latest` moves, and the thresholds were
 measured on 1.14. Jev bills input tokens only, $0.042 a million; a
-classification is 850 to 1,500 tokens, so the default `max_per_day` of
-500 bounds it to about $0.03 a day. A `529` (overloaded) moves to the
+classification is 850 to 1,500 tokens, about $0.00005, so the default
+`max_per_day` of 500 already bounds it to about $0.03 a day, and
+`max_spend_per_day` caps it in dollars whatever the count. A `529` (overloaded) moves to the
 next endpoint like a `5xx`.
 
 **Where it runs.** `ClassifyUpdate`, an activity on boopd-scan, is the
@@ -1107,7 +1112,9 @@ with the signals (`low` on a major update, `high` on a lockfile-only
 patch); `GET /assessments/eval` reports every classifier, shadow ones
 included, against the `update_type` baseline, to operators.
 
-In the chart these are `boopd.assessment.classifiers`, `usePublic`,
+In the chart these are `boopd.assessment.classifiers` (with
+`maxSpendPerDay`, `inputPricePerMtok` and `outputPricePerMtok`),
+`usePublic`,
 `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay` and
 `maxInputBytes`; `security.networkPolicy.worker` renders the scan
 worker's egress policy, with a rule for each endpoint's host.

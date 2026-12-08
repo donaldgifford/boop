@@ -25,20 +25,27 @@ ON CONFLICT (purl_from, purl_to, classifier, prompt_version) DO NOTHING;
 
 -- name: ReserveClassifierBudget :many
 -- ReserveClassifierBudget takes one of a classifier's calls for a day,
--- only while fewer than cap are taken: no row back is no budget. The
--- conflict update locks the row, so concurrent reservations serialise.
+-- only while fewer than cap are taken and, with spend_cap above zero,
+-- less than spend_cap is spent: no row back is no budget. The conflict
+-- update locks the row, so concurrent reservations serialise.
 INSERT INTO classifier_budget (classifier, day, used) VALUES (@classifier, @day, 1)
 ON CONFLICT (classifier, day) DO UPDATE SET used = classifier_budget.used + 1
 WHERE classifier_budget.used < @cap::integer
+  AND (@spend_cap::bigint <= 0 OR classifier_budget.spent_micros < @spend_cap::bigint)
 RETURNING used;
+
+-- name: AddClassifierSpend :exec
+-- AddClassifierSpend adds an answered call's cost to its day.
+UPDATE classifier_budget SET spent_micros = spent_micros + @micros::bigint
+WHERE classifier = @classifier AND day = @day;
 
 -- name: ReleaseClassifierBudget :exec
 -- ReleaseClassifierBudget gives back a call that reached no endpoint.
 UPDATE classifier_budget SET used = used - 1 WHERE classifier = @classifier AND day = @day AND used > 0;
 
 -- name: ClassifierBudgetUsed :many
--- ClassifierBudgetUsed is each classifier's calls on a day.
-SELECT classifier, used FROM classifier_budget WHERE day = @day;
+-- ClassifierBudgetUsed is each classifier's calls and spend on a day.
+SELECT classifier, used, spent_micros FROM classifier_budget WHERE day = @day;
 
 -- name: FleetOwners :many
 -- FleetOwners are the owners of the fleet's repositories, lower case:

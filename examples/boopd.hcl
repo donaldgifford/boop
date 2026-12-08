@@ -334,8 +334,9 @@ assessment {
   # Jev, through TypeSafe's System One API (DESIGN-0011 § A System One
   # classifier). url defaults to https://api.typesafe.ai; pin the model.
   # classifier "jev" {
-  #   provider = "systemone"
-  #   model    = "jev-1.14.0"
+  #   provider          = "systemone"
+  #   model             = "jev-1.14.0"
+  #   max_spend_per_day = 1.00 # US dollars a UTC day; Jev's price is the default
   #
   #   api_key_secret_ref {
   #     name = "boopd-classifiers"

@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -49,6 +50,10 @@ const (
 	// DefaultSystemOneURL is a systemone classifier's url when it names
 	// none.
 	DefaultSystemOneURL = "https://api.typesafe.ai"
+	// DefaultSystemOneInputPrice is a systemone classifier's
+	// input_price_per_mtok when it names none: TypeSafe's list price for
+	// jev-1.14.0 on 2026-12-08, in US dollars. Output tokens are free.
+	DefaultSystemOneInputPrice = 0.042
 
 	maxMaxPerDay     = 100000
 	minMaxInputBytes = 4096
@@ -92,6 +97,12 @@ type Classifier struct {
 	Provider  string
 	Model     string
 	Endpoints []*ClassifierEndpoint
+	// MaxSpendPerDay caps what the classifier's calls cost in a UTC day,
+	// in US dollars; 0 is no cap beyond max_per_day.
+	MaxSpendPerDay float64
+	// InputPrice and OutputPrice are US dollars a million tokens, which
+	// each call's usage is costed at.
+	InputPrice, OutputPrice float64
 }
 
 // ClassifierEndpoint is one place that serves a classifier's model.
@@ -184,7 +195,13 @@ func (b *builder) buildAssessment(in *assessmentBlock) Assessment {
 // Its own url, local and api_key_secret_ref are shorthand for one
 // endpoint named after it.
 func buildClassifier(in *classifierBlock) *Classifier {
-	out := &Classifier{Name: in.Name, Provider: in.Provider, Model: in.Model}
+	out := &Classifier{
+		Name: in.Name, Provider: in.Provider, Model: in.Model,
+		MaxSpendPerDay: derefOr(in.MaxSpendPerDay, 0), InputPrice: derefOr(in.InputPrice, 0), OutputPrice: derefOr(in.OutputPrice, 0),
+	}
+	if in.Provider == ProviderSystemOne && in.InputPrice == nil {
+		out.InputPrice = DefaultSystemOneInputPrice
+	}
 	if len(in.Endpoints) == 0 {
 		u := derefOr(in.URL, defaultURL(in.Provider))
 		out.Endpoints = []*ClassifierEndpoint{{
@@ -312,6 +329,7 @@ func (b *builder) validateClassifier(c *classifierBlock) {
 	if strings.TrimSpace(c.Model) == "" {
 		b.errorf(rangeOr(c.ModelRange, c.DefRange), "Invalid model", "%s needs a model.", what)
 	}
+	b.validateSpend(what, c)
 	shorthand := c.URL != nil || c.Local != nil || c.APIKeySecretRef != nil
 	if len(c.Endpoints) == 0 {
 		b.validateShorthand(what, c)
@@ -326,6 +344,29 @@ func (b *builder) validateClassifier(c *classifierBlock) {
 		)
 	}
 	b.validateEndpoints(what, c)
+}
+
+// validateSpend checks a classifier's spend cap and prices: none
+// negative, and a cap only with an input price to cost calls at, which a
+// systemone classifier has by default.
+func (b *builder) validateSpend(what string, c *classifierBlock) {
+	for _, v := range []struct {
+		name string
+		p    *float64
+		r    hcl.Range
+	}{
+		{"max_spend_per_day", c.MaxSpendPerDay, c.MaxSpendRange},
+		{"input_price_per_mtok", c.InputPrice, c.InputPriceRange},
+		{"output_price_per_mtok", c.OutputPrice, c.OutPriceRange},
+	} {
+		if v.p != nil && (math.IsNaN(*v.p) || *v.p < 0) {
+			b.errorf(rangeOr(v.r, c.DefRange), "Invalid "+v.name, "%s %s must be zero or more.", what, v.name)
+		}
+	}
+	if derefOr(c.MaxSpendPerDay, 0) > 0 && c.InputPrice == nil && c.Provider != ProviderSystemOne {
+		b.errorf(rangeOr(c.MaxSpendRange, c.DefRange), "Spend cap without a price",
+			"%s max_spend_per_day needs input_price_per_mtok (and output_price_per_mtok when output is billed) to cost its calls.", what)
+	}
 }
 
 // validateShorthand checks a classifier with no endpoint blocks: its own

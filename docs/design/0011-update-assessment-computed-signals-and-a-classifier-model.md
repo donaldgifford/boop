@@ -346,8 +346,9 @@ classifier therefore splits the work differently from a prompted one.
   The per-line questions come on top, at most 20 lines.
 - **Cost.** Jev bills input tokens only, $0.042 a million for
   `jev-1.14.0`. A classification in the golden set is 850 to 1,500
-  tokens, about $0.00005, so `max_per_day = 500` bounds a classifier
-  to about $0.03 a day and no money budget is added.
+  tokens, about $0.00005; `max_per_day = 500` bounds a classifier to
+  about $0.03 a day, and `max_spend_per_day` (see [Budget](#budget))
+  caps it in dollars. `input_price_per_mtok` defaults to that price.
 - **Pin the model.** `jev-latest` moves with each release, and the
   thresholds above were measured on `jev-1.14.0`. A new version is a
   config change, run in shadow before it is shown.
@@ -382,7 +383,12 @@ App's write key.
 ### Budget
 
 `max_per_day` classifications and `max_input_bytes` per call are hard
-limits. When the daily limit is reached, updates are assessed with
+limits. Amended 2026-12-08: so is a classifier's `max_spend_per_day`, in
+US dollars. Each answered call is costed from the tokens it reports at
+the classifier's `input_price_per_mtok` and `output_price_per_mtok` and
+added to its day; a call is reserved only while both the count and the
+spend are under their caps, so the calls in flight when the spend cap
+is reached can pass it by their own cost. When the daily limit is reached, updates are assessed with
 signals only and marked `classification: skipped (budget)`. Order when
 the budget is short: updates that fix findings first, then by number of
 repositories affected.
@@ -446,8 +452,9 @@ assessment {
   # The default (OQ9), through TypeSafe's System One API (OQ11,
   # amended 2026-12-08). url defaults to https://api.typesafe.ai.
   classifier "jev" {
-    provider = "systemone"
-    model    = "jev-1.14.0"
+    provider          = "systemone"
+    model             = "jev-1.14.0"
+    max_spend_per_day = 1.00 # US dollars a UTC day
     api_key_secret_ref {
       name = "boopd-classifier"
       key  = "typesafe"

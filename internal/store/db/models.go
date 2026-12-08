@@ -49,9 +49,10 @@ type BranchUpdate struct {
 }
 
 type ClassifierBudget struct {
-	Classifier string
-	Day        pgtype.Date
-	Used       int32
+	Classifier  string
+	Day         pgtype.Date
+	Used        int32
+	SpentMicros int64
 }
 
 type Component struct {

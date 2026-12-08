@@ -18,6 +18,7 @@ package classify
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -38,6 +39,18 @@ type Plan struct {
 	PublicRegistries []string
 	// MaxPerDay caps each classifier's calls a UTC day.
 	MaxPerDay int
+	// Spend is each classifier's spend cap and prices, by name; one not
+	// named has neither.
+	Spend map[string]Spend
+}
+
+// Spend is a classifier's daily spend cap and its prices, all in US
+// dollars (DESIGN-0011 § Budget, amended 2026-12-08).
+type Spend struct {
+	// MaxPerDay is 0 for no cap.
+	MaxPerDay float64
+	// InputPerMtok and OutputPerMtok are dollars a million tokens.
+	InputPerMtok, OutputPerMtok float64
 }
 
 // Set is the configured classifiers and the plan that picks among them.
@@ -74,9 +87,13 @@ func FromConfig(a *config.Assessment, hc *http.Client) (*Set, error) {
 		}
 		cs = append(cs, cl)
 	}
+	spend := make(map[string]Spend, len(a.Classifiers))
+	for _, c := range a.Classifiers {
+		spend[c.Name] = Spend{MaxPerDay: c.MaxSpendPerDay, InputPerMtok: c.InputPrice, OutputPerMtok: c.OutputPrice}
+	}
 	s := NewSet(&Plan{
 		UsePublic: a.UsePublic, UsePrivate: a.UsePrivate, Shadow: a.Shadow,
-		PublicRegistries: a.PublicRegistries, MaxPerDay: a.MaxPerDay,
+		PublicRegistries: a.PublicRegistries, MaxPerDay: a.MaxPerDay, Spend: spend,
 	}, cs...)
 	for _, n := range s.names() {
 		if s.classifiers[n] == nil {
@@ -99,6 +116,27 @@ func (s *Set) names() []string {
 
 // MaxPerDay is each classifier's daily cap.
 func (s *Set) MaxPerDay() int { return s.plan.MaxPerDay }
+
+// SpendCap is classifier name's daily spend cap in micro-dollars; 0 is
+// none.
+func (s *Set) SpendCap(name string) int64 {
+	return int64(math.Round(s.plan.Spend[name].MaxPerDay * 1e6))
+}
+
+// HasBudget reports whether classifier name may make another call today,
+// with calls made and spentMicros spent.
+func (s *Set) HasBudget(name string, calls int, spentMicros int64) bool {
+	c := s.SpendCap(name)
+	return calls < s.plan.MaxPerDay && (c <= 0 || spentMicros < c)
+}
+
+// Cost is what a call with usage u cost classifier name, in
+// micro-dollars, rounded up: a price a million tokens is micro-dollars a
+// token.
+func (s *Set) Cost(name string, u *Usage) int64 {
+	p := s.plan.Spend[name]
+	return int64(math.Ceil(float64(u.InputTokens)*p.InputPerMtok + float64(u.OutputTokens)*p.OutputPerMtok))
+}
 
 // Classifier is the classifier named name, nil if none is.
 func (s *Set) Classifier(name string) Classifier { return s.classifiers[name] }

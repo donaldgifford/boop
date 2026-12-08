@@ -84,6 +84,12 @@ type classifierBlock struct {
 	Endpoints       []endpointBlock `hcl:"endpoint,block"`
 	Use             []string        `hcl:"use,optional"`
 	UseRange        hcl.Range       `hcl:"use,attr_value_range"`
+	MaxSpendPerDay  *float64        `hcl:"max_spend_per_day,optional"`
+	MaxSpendRange   hcl.Range       `hcl:"max_spend_per_day,attr_value_range"`
+	InputPrice      *float64        `hcl:"input_price_per_mtok,optional"`
+	InputPriceRange hcl.Range       `hcl:"input_price_per_mtok,attr_value_range"`
+	OutputPrice     *float64        `hcl:"output_price_per_mtok,optional"`
+	OutPriceRange   hcl.Range       `hcl:"output_price_per_mtok,attr_value_range"`
 	DefRange        hcl.Range       `hcl:",def_range"`
 }
 

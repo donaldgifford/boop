@@ -452,7 +452,7 @@ func TestClassify_Budget(t *testing.T) {
 		t.Errorf("ClassifyUpdate with the endpoint down = %+v", res)
 	}
 	used, err := s.scan.ClassificationsUsed(t.Context(), tomorrow)
-	if err != nil || used["jev"] != 0 {
+	if err != nil || used["jev"].Calls != 0 {
 		t.Errorf("calls used with no endpoint answering = %v, %v; want 0", used, err)
 	}
 }
@@ -467,7 +467,7 @@ func TestClassify_ReserveConcurrent(t *testing.T) {
 	got := 0
 	for range callers {
 		wg.Go(func() {
-			ok, err := s.scan.ReserveClassification(t.Context(), "jev", now, limit)
+			ok, err := s.scan.ReserveClassification(t.Context(), "jev", now, limit, 0)
 			if err != nil {
 				t.Error(err)
 				return
@@ -481,12 +481,61 @@ func TestClassify_ReserveConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 	used, err := s.scan.ClassificationsUsed(t.Context(), now)
-	if got != limit || err != nil || used["jev"] != limit {
+	if got != limit || err != nil || used["jev"].Calls != limit {
 		t.Errorf("%d of %d reservations taken, %v used (%v); want %d", got, callers, used, err, limit)
 	}
-	if ok, err := s.scan.ReserveClassification(t.Context(), "jev", now.Add(day), limit); !ok || err != nil {
+	if ok, err := s.scan.ReserveClassification(t.Context(), "jev", now.Add(day), limit, 0); !ok || err != nil {
 		t.Errorf("the next day's first reservation = %v, %v", ok, err)
 	}
+}
+
+// A classifier's spend cap stops its calls once a day's answered calls
+// cost it, and the next day starts again (DESIGN-0011 § Budget, amended
+// 2026-12-08): one Jev call of 1,100 input tokens at $0.042 a million
+// costs 47 micro-dollars, over a cap of 40.
+func TestClassify_SpendCap(t *testing.T) {
+	s := newSeeded(t)
+	s.seedOpen(t)
+	typesafe := newModel(t, func(body string) (int, string) { return http.StatusOK, jevAnswers(t, body) })
+	set := classify.NewSet(&classify.Plan{
+		UsePublic: "jev", PublicRegistries: []string{"npm"}, MaxPerDay: 100,
+		Spend: map[string]classify.Spend{"jev": {MaxPerDay: 0.00004, InputPerMtok: 0.042}},
+	}, newClassifier(t, "jev", classify.ProviderSystemOne, classify.Endpoint{Name: "typesafe", URL: typesafe.URL, Model: "jev-1.14.0"}))
+	a := assessrun.New(&assessrun.Deps{
+		Store: s.scan, Logger: quiet, Now: ticking(now),
+		Classify: &assessrun.Classifying{Set: set, Store: s.scan},
+	})
+	if res := classifyPass(t, a); res == nil || res.Classified != 1 || !res.BudgetSpent {
+		t.Fatalf("ClassifyUpdate = %+v, want one classified and the budget spent", res)
+	}
+	used, err := s.scan.ClassificationsUsed(t.Context(), now)
+	if err != nil || used["jev"].SpentMicros != 47 || used["jev"].Calls != 1 {
+		t.Errorf("used = %+v, %v; want 1 call and 47 micro-dollars", used, err)
+	}
+	if got := len(typesafe.seen()); got != 1 {
+		t.Errorf("TypeSafe was asked %d times, want 1", got)
+	}
+	// The next pass points the unasked update at the spent budget.
+	pass(t, a, workflows.AssessRequest{All: true}, 100)
+	if n := countSkipped(t, s); n != 1 {
+		t.Errorf("%d pull requests skipped (budget), want 1", n)
+	}
+	if ok, err := s.scan.ReserveClassification(t.Context(), "jev", now.Add(day), 100, set.SpendCap("jev")); !ok || err != nil {
+		t.Errorf("the next day's first reservation = %v, %v", ok, err)
+	}
+}
+
+// countSkipped is how many of r1's pull requests are skipped for the
+// budget.
+func countSkipped(t *testing.T, s *seeded) int {
+	t.Helper()
+	n := 0
+	for _, number := range []int{1, 2} {
+		if r := s.ref(t, number); r != nil && r.Status == assess.ClassSkipped && r.Reason == assess.SkipBudget {
+			n++
+		}
+	}
+	return n
 }
 
 // ticking is a clock from start that moves a second a reading, so each

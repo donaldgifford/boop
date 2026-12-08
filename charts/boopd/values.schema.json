@@ -1020,6 +1020,21 @@
                       "type": "string",
                       "minLength": 1
                     }
+                  },
+                  "maxSpendPerDay": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US dollars the classifier may spend in a UTC day; 0 or unset is no cap."
+                  },
+                  "inputPricePerMtok": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US dollars a million input tokens; systemone defaults to Jev's list price."
+                  },
+                  "outputPricePerMtok": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US dollars a million output tokens."
                   }
                 }
               }

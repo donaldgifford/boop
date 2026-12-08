@@ -157,8 +157,9 @@ func TestAssessment_SystemOne(t *testing.T) {
   enabled = true
 
   classifier "jev" {
-    provider = "systemone"
-    model    = "jev-1.14.0"
+    provider          = "systemone"
+    model             = "jev-1.14.0"
+    max_spend_per_day = 1.00
     api_key_secret_ref {
       name = "boopd-classifier"
       key  = "typesafe"
@@ -173,10 +174,13 @@ func TestAssessment_SystemOne(t *testing.T) {
 	if !cfg.Assessment.Classifying() || c.Provider != config.ProviderSystemOne || len(c.Endpoints) != 1 {
 		t.Fatalf("jev = %+v", c)
 	}
+	if c.MaxSpendPerDay != 1 || c.InputPrice != config.DefaultSystemOneInputPrice || c.OutputPrice != 0 {
+		t.Errorf("jev spend = %v at %v and %v a million tokens", c.MaxSpendPerDay, c.InputPrice, c.OutputPrice)
+	}
 	if e := c.Endpoints[0]; e.URL != config.DefaultSystemOneURL || e.Local || e.Model != "jev-1.14.0" || e.APIKeySecretRef.Key != "typesafe" {
 		t.Errorf("jev endpoint = %+v", e)
 	}
-	plain := strings.Replace(jev, `model    = "jev-1.14.0"`, "model    = \"jev-1.14.0\"\n    url      = \"http://api.typesafe.ai\"", 1)
+	plain := strings.Replace(jev, `model             = "jev-1.14.0"`, "model    = \"jev-1.14.0\"\n    url      = \"http://api.typesafe.ai\"", 1)
 	_, diags := config.Parse("assessment.hcl", []byte(minimalApp+securedStore+scanning+storeApp+plain))
 	var b strings.Builder
 	_, _ = diags.WriteTo(&b)
@@ -223,7 +227,15 @@ func TestAssessment_ClassifierErrors(t *testing.T) {
 			wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n" +
 				"    endpoint \"e\" {\n      url = \"https://e.example\"\n    }\n    use = [\"f\"]\n  }\n"), "which is no endpoint block",
 		},
-		"max per day":     {wrap(oai + "  max_per_day = 0\n"), "Invalid max_per_day"},
+		"max per day": {wrap(oai + "  max_per_day = 0\n"), "Invalid max_per_day"},
+		"spend without price": {
+			wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"https://a.example/v1\"\n" +
+				"    max_spend_per_day = 1\n  }\n"), "needs input_price_per_mtok",
+		},
+		"negative price": {
+			wrap("  classifier \"a\" {\n    provider = \"systemone\"\n    model = \"m\"\n    input_price_per_mtok = -1\n  }\n"),
+			"input_price_per_mtok must be zero or more",
+		},
 		"max input bytes": {wrap(oai + "  max_input_bytes = 10\n"), "Invalid max_input_bytes"},
 	} {
 		t.Run(name, func(t *testing.T) {

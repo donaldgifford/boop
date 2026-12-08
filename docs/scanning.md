@@ -518,6 +518,7 @@ boopd:
       jev:
         provider: systemone
         model: jev-1.14.0
+        maxSpendPerDay: 1.00
         apiKeySecretRef: {name: boopd-classifiers, key: typesafe}
     shadow: [jev]
 ```
