@@ -504,9 +504,6 @@ overrides it).
   need; the runners hold no credential. Accepting this, or splitting
   the Job, is a person's decision still open (IMPL-0007 6.4).
 - **Not yet tested end to end (Blocked):**
-  - image effects against real images in a registry (IMPL-0007 14.12):
-    `fetch-image` and `config validate` refuse cluster-local hosts by
-    design, so the e2e needs a registry behind a public name;
   - a gate policy against GitHub (15.11): pull requests for exactly the
     release set and a tick releasing one need a real App and a scratch
     repository, a person's check;
