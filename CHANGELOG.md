@@ -5,9 +5,19 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Features
+
+- *(chart)* Count scan pods in the runs quota, bind the grype volume, create the artifacts Secret
+
+### Documentation
+
+- Record the scan network decision and the chart's scan follow-ups
+- *(examples)* Comment out the example classifier blocks
+
 ### Testing
 
 - *(classify)* A dead endpoint that keeps its port
+- *(e2e)* Drop the grype volume bind pod
 
 ## [0.16.0] - 2026-12-07
 
