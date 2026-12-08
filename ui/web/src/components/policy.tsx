@@ -87,7 +87,8 @@ export function HeldPosition({ held }: { held: Schemas["HeldPosition"] }) {
 }
 
 // ReleaseInfo is a pull request's tier and what released it, for a
-// detail grid; null when no plan covered it.
+// detail grid; null when it has neither (a released_by of none still
+// reads "opened without a release").
 export function ReleaseInfo({ pr }: { pr: Pick<Schemas["PullRequest"], "tier" | "released_by"> }) {
   if (!pr.tier && !pr.released_by) return null;
   return (

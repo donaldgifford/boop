@@ -238,10 +238,10 @@ func TestAPI_Policy(t *testing.T) {
 		if got := get[gen.PullRequestList](t, a, "/pull-requests?tier=high", a.platform); len(got.Items) != 0 {
 			t.Errorf("tier=high = %+v", got.Items)
 		}
-		// One opened before any plan has neither field.
+		// One opened before any plan has no tier and released_by none.
 		pr := get[gen.PullRequestDetail](t, a, "/pull-requests/1/7", a.platform)
-		if pr.Tier != nil || pr.ReleasedBy != nil {
-			t.Errorf("site #7 tier %v released_by %v, want neither", pr.Tier, pr.ReleasedBy)
+		if pr.Tier != nil || pr.ReleasedBy == nil || *pr.ReleasedBy != store.ReleasedByNone {
+			t.Errorf("site #7 tier %v released_by %v, want no tier and none", pr.Tier, pr.ReleasedBy)
 		}
 	})
 }

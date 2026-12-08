@@ -157,8 +157,9 @@ func orEmptyEntries(es []policy.Entry) []policy.Entry {
 // from the plan in force when it opened (DESIGN-0010 § Telling
 // Renovate). A plan that released the branch is policy; one that held it
 // is a tick when the dashboard shows it ticked; one of Renovate's alert
-// branches is renovate-alert; anything else under a plan is none. No
-// plan leaves both null.
+// branches is renovate-alert; anything else is none, with or without a
+// plan (DESIGN-0010's four values; IMPL-0007 note of 2026-12-08). The
+// tier is null when no plan names the branch.
 func setPullRequestRelease(ctx context.Context, q *db.Queries, repoID int64, number int, branch string, openedAt time.Time) error {
 	tier, by, err := pullRequestRelease(ctx, q, repoID, branch, openedAt)
 	if err != nil {
@@ -171,14 +172,14 @@ func setPullRequestRelease(ctx context.Context, q *db.Queries, repoID int64, num
 
 func pullRequestRelease(ctx context.Context, q *db.Queries, repoID int64, branch string, at time.Time) (tier, by *string, err error) {
 	if branch == "" {
-		return nil, nil, nil
+		return nil, new(ReleasedByNone), nil
 	}
 	plan, err := q.PolicyPlanAt(ctx, db.PolicyPlanAtParams{RepoID: repoID, At: at})
 	if errors.Is(err, pgx.ErrNoRows) {
 		if AlertBranch(branch) {
 			return nil, new(ReleasedByAlert), nil
 		}
-		return nil, nil, nil
+		return nil, new(ReleasedByNone), nil
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("plan of %d at %s: %w", repoID, at, err)
@@ -242,7 +243,8 @@ type PolicyPR struct {
 	OpenedAt time.Time
 	// MergedAt is nil unless it merged.
 	MergedAt *time.Time
-	// Tier and ReleasedBy are its release; empty when no plan covers it.
+	// Tier and ReleasedBy are its release: Tier is empty when no plan
+	// names the branch, and ReleasedBy is none when nothing released it.
 	Tier, ReleasedBy string
 }
 

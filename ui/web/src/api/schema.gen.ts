@@ -1176,7 +1176,7 @@ export interface components {
             introduces?: components["schemas"]["EffectCounts"];
             /** @description The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it. */
             tier?: components["schemas"]["PolicyTier"];
-            /** @description What released it under the plan in force when it opened; absent when no plan covered it. */
+            /** @description What released it under the plan in force when it opened; none when nothing did, including a pull request no plan covered. */
             released_by?: components["schemas"]["ReleasedBy"];
             /** @description With assessment on, the compact assessment; absent before the first pass. */
             assessment?: components["schemas"]["AssessmentCompact"];

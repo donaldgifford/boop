@@ -232,7 +232,8 @@ scope) is not built.
   `overflow`, `priority`), the held queue and `unplanned`. `/policies`
   lists every policy and the repositories it covers. A pull request
   carries the `tier` and `released_by` (`policy`, `tick`,
-  `renovate-alert`, `none`) of the plan in force when it opened;
+  `renovate-alert`, `none`) of the plan in force when it opened (`none`
+  when no plan covered it);
   `/dashboard-items` gives a held item its place. See
   [api.md](api.md#endpoints).
 - **UI.** **Security → Policy** lists the policies and each

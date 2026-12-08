@@ -2093,7 +2093,7 @@ components:
           description: The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it.
           $ref: "#/components/schemas/PolicyTier"
         released_by:
-          description: What released it under the plan in force when it opened; absent when no plan covered it.
+          description: What released it under the plan in force when it opened; none when nothing did, including a pull request no plan covered.
           $ref: "#/components/schemas/ReleasedBy"
         assessment:
           description: With assessment on, the compact assessment; absent before the first pass.
