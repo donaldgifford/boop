@@ -606,6 +606,7 @@ func (s *server) withUpdates(
 		pr := pullRequest(&rows[i], updates[branchRef{rows[i].RepoID, rows[i].Branch}])
 		if e := fx.branch(pr.RepoId, pr.Branch); e != nil {
 			pr.Fixes, pr.Introduces = &e.Fixes, &e.Introduces
+			pr.FixesAdvisory = fx.soleFix(pr.RepoId, pr.Branch)
 		}
 		pr.Assessment = as.pullRequest(pr.RepoId, pr.Number)
 		out = append(out, pr)

@@ -2092,6 +2092,13 @@ components:
           $ref: "#/components/schemas/EffectCounts"
         introduces:
           $ref: "#/components/schemas/EffectCounts"
+        fixes_advisory:
+          description: |
+            With effects on, the one advisory the branch's updates fix
+            when they fix exactly one and no image update adds fixes, so
+            the list can link straight to it; absent otherwise.
+          type: string
+          examples: [GHSA-jf85-cpcp-j695]
         tier:
           description: The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it.
           $ref: "#/components/schemas/PolicyTier"

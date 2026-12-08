@@ -1177,6 +1177,13 @@ export interface components {
             updates: components["schemas"]["Update"][];
             fixes?: components["schemas"]["EffectCounts"];
             introduces?: components["schemas"]["EffectCounts"];
+            /**
+             * @description With effects on, the one advisory the branch's updates fix
+             *     when they fix exactly one and no image update adds fixes, so
+             *     the list can link straight to it; absent otherwise.
+             * @example GHSA-jf85-cpcp-j695
+             */
+            fixes_advisory?: string;
             /** @description The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it. */
             tier?: components["schemas"]["PolicyTier"];
             /** @description What released it under the plan in force when it opened; none when nothing did, including a pull request no plan covered. */

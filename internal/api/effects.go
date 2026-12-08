@@ -235,6 +235,23 @@ func (b *branchEffects) update(u *gen.Update) *gen.UpdateEffect {
 	return b.updates[updateRef{branchRef{u.RepoId, u.Branch}, u.PackageFile, u.PackageName}].effect()
 }
 
+// soleFix is the one advisory a branch's updates fix, when they fix
+// exactly one and no image update adds fixes; nil otherwise or with
+// effects off.
+func (b *branchEffects) soleFix(repo int64, branch string) *string {
+	if b == nil {
+		return nil
+	}
+	t := b.branches[branchRef{repo, branch}]
+	if t == nil || len(t.fixes) != 1 || t.img.Fixes.Total() != 0 {
+		return nil
+	}
+	for id := range t.fixes {
+		return &id
+	}
+	return nil
+}
+
 // branch is the effect of every update on a branch; nil when effects
 // are off.
 func (b *branchEffects) branch(repo int64, branch string) *gen.UpdateEffect {

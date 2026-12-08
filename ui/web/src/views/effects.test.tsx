@@ -134,6 +134,20 @@ describe("pull requests list", () => {
     expect(router.state.location.pathname).toBe("/advisories/CVE-2024-1234");
   });
 
+  // IMPL-0007 note of 2026-12-08: a pull request that fixes exactly one
+  // advisory links straight to it.
+  test("one click on Fixes reaches the advisory when the pull request fixes exactly one", async () => {
+    const single = { ...d.fixingPull, fixes: d.counts({ critical: 1 }), fixes_advisory: "CVE-2024-1234" };
+    const { findByRole, router } = mount("/pulls", (c) => {
+      c.setQueryData(pullsKey, d.page([single]));
+      c.setQueryData(keys.advisory("CVE-2024-1234"), d.advisory);
+    });
+    const link = await findByRole("link", { name: /1 critical.*acme-web\/site #43: open CVE-2024-1234/ });
+    expect(link.getAttribute("href")).toBe("/advisories/CVE-2024-1234");
+    await user().click(link);
+    expect(router.state.location.pathname).toBe("/advisories/CVE-2024-1234");
+  });
+
   test("the sort control and the effect chips live in the URL and the query", async () => {
     const { findByRole, router, client } = mount("/pulls?fixes_severity=critical", (c) => {
       c.setQueryData(keys.pullRequests({ state: "open", fixes_severity: "critical" }), d.page([d.fixingPull]));

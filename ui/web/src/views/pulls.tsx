@@ -156,8 +156,8 @@ const pullDetailColumns = [
 ];
 
 // effectColumns are Fixes and Introduces, with effects on (DESIGN-0013 §
-// Pull requests list). Fixes links to the pull request's Security tab,
-// which names each advisory.
+// Pull requests list). Fixes links to the one advisory a pull request
+// fixes, else to its Security tab, which names each advisory.
 const effectColumns = [
   helper.accessor((pr) => pr.fixes?.total ?? 0, { id: "fixes", header: "Fixes", cell: ({ row }) => <FixesCell pr={row.original} /> }),
   helper.accessor((pr) => pr.introduces?.total ?? 0, { id: "introduces", header: "Introduces", cell: ({ row }) => <Introduces introduces={row.original.introduces} />, meta: { hideBelow: "lg" } }),
@@ -206,10 +206,22 @@ export const columnsFor = (effects: boolean, policy: boolean, assessment = false
   ]);
 
 // FixesCell is a row's Fixes: the counts, or "?" with its reason, as a
-// link to the pull request's Security tab; empty when it fixes nothing.
+// link to the advisory when the pull request fixes exactly one
+// (fixes_advisory), else to its Security tab; empty when it fixes
+// nothing.
 function FixesCell({ pr }: { pr: Schemas["PullRequest"] }) {
   const e = prEffect(pr);
   if (!e.unknown && (e.fixes?.total ?? 0) === 0) return null;
+  if (pr.fixes_advisory)
+    return (
+      <Link to="/advisories/$id" params={{ id: pr.fixes_advisory }} className="relative z-10 underline-offset-2 hover:underline">
+        <Fixes {...e} />
+        <span className="sr-only">
+          {" "}
+          in {pr.slug} #{pr.number}: open {pr.fixes_advisory}
+        </span>
+      </Link>
+    );
   return (
     <Link
       to="/pulls/$repo/$number"
