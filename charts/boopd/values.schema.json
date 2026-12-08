@@ -937,7 +937,8 @@
                     "type": "string",
                     "enum": [
                       "openai-compatible",
-                      "anthropic"
+                      "anthropic",
+                      "systemone"
                     ]
                   },
                   "model": {

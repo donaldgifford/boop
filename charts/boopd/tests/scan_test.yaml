@@ -354,6 +354,28 @@ tests:
           count: 4
         documentIndex: 5
 
+  - it: renders a systemone classifier and egress to TypeSafe's API by default
+    values: [values/security.yaml]
+    set:
+      boopd.assessment.enabled: true
+      boopd.assessment.classifiers.jev.provider: systemone
+      boopd.assessment.classifiers.jev.model: jev-1.14.0
+      boopd.assessment.classifiers.jev.apiKeySecretRef: {name: boopd-classifiers, key: typesafe}
+      boopd.assessment.shadow: [jev]
+      security.networkPolicy.worker.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'classifier "jev" \{\n    provider = "systemone"\n    model    = "jev-1.14.0"\n    api_key_secret_ref \{\n      name = "boopd-classifiers"\n      key  = "typesafe"'
+        template: templates/config.yaml
+      - contains:
+          path: spec.egress
+          content:
+            to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]}}]
+            ports: [{port: 443, protocol: TCP}]
+        template: templates/scan-worker.yaml
+        documentIndex: 5
+
   - it: renders no scan worker egress policy by default
     values: [values/security.yaml]
     template: templates/scan-worker.yaml

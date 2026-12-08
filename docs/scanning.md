@@ -505,6 +505,23 @@ leaves the cluster for it, and only from the scan worker, which alone
 mounts the keys. With no classifier named in `usePublic`, `usePrivate`
 or `shadow`, nothing is sent anywhere.
 
+Jev starts in shadow (DESIGN-0011 § Migration / Rollout Plan): its
+answers are stored and reported by the eval, not shown. Its key is a
+TypeSafe API key in a Secret of your own, and the egress policy allows
+`api.typesafe.ai` on 443 at public addresses:
+
+```yaml
+boopd:
+  assessment:
+    enabled: true
+    classifiers:
+      jev:
+        provider: systemone
+        model: jev-1.14.0
+        apiKeySecretRef: {name: boopd-classifiers, key: typesafe}
+    shadow: [jev]
+```
+
 ## Metrics and alerts
 
 The scan worker serves metrics on the metrics port of its Service,
@@ -544,9 +561,6 @@ overrides it).
     repository, a person's check;
   - the real scanner images in CI: the non-gating "Real Scanners" job
     has passed locally and not yet in CI.
-- **Classifier endpoints are pending (IMPL-0007 1.7).** The classifier
-  is built and tested against a stub; turning it on waits for the real
-  endpoints' URLs and models.
 
 ## Rollback
 

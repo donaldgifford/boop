@@ -238,11 +238,19 @@ What has to be known and in place before any schema is written.
     existing pull request;
   - whether the report lists the upgrades of a branch that is held for
     dashboard approval.
-- [ ] 1.7 (human) Jev's endpoints: URL, model name and whether input
+- [x] 1.7 (human) Jev's endpoints: URL, model name and whether input
   leaves the deployment, for each provider that will be configured.
   They go into `examples/boopd.hcl` and `docs/config.md`. Phase 17 is
   built and tested against a stub OpenAI-compatible server and does
   not wait for them; turning the classifier on does.
+  Note (2026-12-08): answered by Donald. Jev is reached through
+  TypeSafe's System One API (`https://api.typesafe.ai`, `POST
+  /v1/systemone`), model `jev-1.14.0` pinned (`jev-latest` is the
+  alias), `local = false`: input leaves the deployment, so it
+  classifies public packages only. It is not a chat API, so DESIGN-0011
+  is amended (§ A System One classifier, OQ11) and a `systemone`
+  provider is added: typed questions, a truth table in Go, statements
+  quoted from the notes. Both docs carry it.
 - [x] 1.8 New Go modules: `packageurl-go`, `aws-sdk-go-v2` (`config`,
   `credentials`, `service/s3`; OQ3), `go-containerregistry` as a direct
   dependency, and the decoders of OQ7: `cyclonedx-go`, `tools-golang`,
@@ -1682,7 +1690,17 @@ Gated on task 1.7.
   marked skipped.
 
 Note (2026-12-06): all three hold against stub servers; turning the
-classifier on still waits on task 1.7. `TestClassify_Pass` sends notes
+classifier on still waits on task 1.7.
+Note (2026-12-08): task 1.7 is answered and the `systemone` provider
+is built (`internal/classify/systemone.go`). The three criteria hold
+for it too: its answers are probabilities, and the classification it
+stores is decided in code and parsed like any other;
+`TestSystemOne_AnswersOffSchema` discards an answer set that is not
+exactly the questions asked; a `systemone` endpoint is never `local`,
+so `use_private` cannot name one; and `TestClassify_SystemOneVersion`
+keys its rows by `systemone-v1`. Live against `jev-1.14.0`, the 44
+golden updates agree on risk 43 times and on notes quality 42 times,
+with none off schema, for 58,131 input tokens ($0.0024). `TestClassify_Pass` sends notes
 that tell the model to answer outside the schema to two fake models
 that obey; both answers are recorded `failed` with no risk, and a
 query over `update_classifications` finds no stored value outside the

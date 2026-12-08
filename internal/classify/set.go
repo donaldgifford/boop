@@ -103,6 +103,26 @@ func (s *Set) MaxPerDay() int { return s.plan.MaxPerDay }
 // Classifier is the classifier named name, nil if none is.
 func (s *Set) Classifier(name string) Classifier { return s.classifiers[name] }
 
+// Version is the version classifier name asks under, part of its
+// classifications' key; PromptVersion when no classifier is named name.
+func (s *Set) Version(name string) string {
+	if c := s.classifiers[name]; c != nil {
+		return c.Version()
+	}
+	return PromptVersion
+}
+
+// ByVersion are the classifiers the plan names, by the version each asks
+// under.
+func (s *Set) ByVersion() map[string][]string {
+	out := map[string][]string{}
+	for _, n := range s.names() {
+		v := s.Version(n)
+		out[v] = append(out[v], n)
+	}
+	return out
+}
+
 // Shown is the classifier whose answer is shown for a public or private
 // package; empty when none is. A private package's is empty unless it
 // can reach a local endpoint.

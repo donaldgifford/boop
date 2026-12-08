@@ -148,6 +148,43 @@ func TestAssessment_Classifiers(t *testing.T) {
 	}
 }
 
+// A systemone classifier (DESIGN-0011 § A System One classifier) needs no
+// url: it reaches TypeSafe's API by default. Like any hosted endpoint, a
+// url it names must be https.
+func TestAssessment_SystemOne(t *testing.T) {
+	t.Parallel()
+	const jev = `assessment {
+  enabled = true
+
+  classifier "jev" {
+    provider = "systemone"
+    model    = "jev-1.14.0"
+    api_key_secret_ref {
+      name = "boopd-classifier"
+      key  = "typesafe"
+    }
+  }
+
+  shadow = ["jev"]
+}
+`
+	cfg := parseOK(t, minimalApp+securedStore+scanning+storeApp+jev)
+	c := cfg.Assessment.Classifier("jev")
+	if !cfg.Assessment.Classifying() || c.Provider != config.ProviderSystemOne || len(c.Endpoints) != 1 {
+		t.Fatalf("jev = %+v", c)
+	}
+	if e := c.Endpoints[0]; e.URL != config.DefaultSystemOneURL || e.Local || e.Model != "jev-1.14.0" || e.APIKeySecretRef.Key != "typesafe" {
+		t.Errorf("jev endpoint = %+v", e)
+	}
+	plain := strings.Replace(jev, `model    = "jev-1.14.0"`, "model    = \"jev-1.14.0\"\n    url      = \"http://api.typesafe.ai\"", 1)
+	_, diags := config.Parse("assessment.hcl", []byte(minimalApp+securedStore+scanning+storeApp+plain))
+	var b strings.Builder
+	_, _ = diags.WriteTo(&b)
+	if !diags.HasErrors() || !strings.Contains(b.String(), "must be https") {
+		t.Errorf("diagnostics = %q, want must be https", b.String())
+	}
+}
+
 // Classifiers alone classify nothing: the plan has to name one.
 func TestAssessment_ClassifiersOffWithoutPlan(t *testing.T) {
 	t.Parallel()
@@ -168,7 +205,7 @@ func TestAssessment_ClassifierErrors(t *testing.T) {
 	wrap := func(body string) string { return "assessment {\n  enabled = true\n" + body + "}\n" }
 	const oai = "  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"https://a.example/v1\"\n  }\n"
 	for name, tt := range map[string]struct{ src, want string }{
-		"provider":    {wrap("  classifier \"a\" {\n    provider = \"bard\"\n    model = \"m\"\n    url = \"https://a.example\"\n  }\n"), "Invalid provider"},
+		"provider":    {wrap("  classifier \"a\" {\n    provider = \"bard\"\n    model = \"m\"\n    url = \"https://a.example\"\n  }\n"), `or "systemone"`},
 		"no url":      {wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n  }\n"), "needs a url"},
 		"http hosted": {wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"http://a.example\"\n  }\n"), "must be https"},
 		"url creds":   {wrap("  classifier \"a\" {\n    provider = \"openai-compatible\"\n    model = \"m\"\n    url = \"https://u:p@a.example\"\n  }\n"), "must not carry credentials"},

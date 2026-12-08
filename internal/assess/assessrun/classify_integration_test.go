@@ -315,6 +315,89 @@ func TestClassify_Pass(t *testing.T) {
 	}
 }
 
+// jevAnswers is a System One response that answers every question in
+// body: each noul 0.05 but only_fixes 0.95, and notes_detail full, so
+// the classification is low.
+func jevAnswers(t *testing.T, body string) string {
+	t.Helper()
+	var req struct {
+		Questions map[string]json.RawMessage `json:"questions"`
+	}
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Errorf("System One request %s: %v", body, err)
+		return "{}"
+	}
+	ans := map[string]any{}
+	for name := range req.Questions {
+		switch name {
+		case "notes_detail":
+			ans[name] = map[string]any{"type": "score", "probabilities": map[string]float64{"0": 0, "1": 0.05, "2": 0.95}}
+		case "only_fixes":
+			ans[name] = map[string]any{"type": "noul", "noul": 0.95}
+		default:
+			ans[name] = map[string]any{"type": "noul", "noul": 0.05}
+		}
+	}
+	b, err := json.Marshal(map[string]any{
+		"model": "jev-1.14.0", "answers": ans,
+		"usage": map[string]int{"input_tokens": 1100, "output_tokens": 15},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A classifier's rows are keyed by the version it asks under: jev moved
+// from an openai-compatible endpoint to the System One API is asked
+// again, under QuestionsVersion, while the shadow's rows under the
+// prompt version still stand (DESIGN-0011 § A System One classifier).
+func TestClassify_SystemOneVersion(t *testing.T) {
+	s := newSeeded(t)
+	s.seedOpen(t)
+	plan := &classify.Plan{UsePublic: "jev", Shadow: []string{"haiku"}, PublicRegistries: []string{"npm"}, MaxPerDay: 10}
+	cloud := newModel(t, func(string) (int, string) { return http.StatusOK, chat(midAnswer) })
+	haiku := newModel(t, func(string) (int, string) { return http.StatusOK, message(lowAnswer) })
+	newHaiku := func() *classify.Client {
+		return newClassifier(t, "haiku", classify.ProviderAnthropic, classify.Endpoint{Name: "haiku", URL: haiku.URL, Model: "claude-haiku-5-5"})
+	}
+	clock := ticking(now)
+	run := func(jev *classify.Client) *workflows.ClassifyUpdateResult {
+		return classifyPass(t, assessrun.New(&assessrun.Deps{
+			Store: s.scan, Logger: quiet, Now: clock,
+			Classify: &assessrun.Classifying{Set: classify.NewSet(plan, jev, newHaiku()), Store: s.scan},
+		}))
+	}
+	if res := run(newClassifier(t, "jev", classify.ProviderOpenAI, classify.Endpoint{Name: "cloud", URL: cloud.URL, Model: "jev"})); res == nil ||
+		res.Classified != 4 {
+		t.Fatalf("first pass = %+v, want lodash and react by jev and haiku", res)
+	}
+
+	typesafe := newModel(t, func(body string) (int, string) { return http.StatusOK, jevAnswers(t, body) })
+	jev := newClassifier(t, "jev", classify.ProviderSystemOne, classify.Endpoint{Name: "typesafe", URL: typesafe.URL, Model: "jev-1.14.0"})
+	if res := run(jev); res == nil || res.Classified != 2 || res.Failed != 0 {
+		t.Fatalf("second pass = %+v, want lodash and react by jev under %s", res, classify.QuestionsVersion)
+	}
+	if got := len(haiku.seen()); got != 2 {
+		t.Errorf("haiku was asked %d times, want 2: its rows under %s stand", got, classify.PromptVersion)
+	}
+	if res := run(jev); res != nil {
+		t.Errorf("a third pass asked again: %+v", res)
+	}
+	if r := s.ref(t, 1); r == nil || r.Classifier != "jev" || r.PromptVersion != classify.QuestionsVersion || r.Status != assess.ClassClassified {
+		t.Errorf("1#1 pointer = %+v, want jev's row under %s", r, classify.QuestionsVersion)
+	}
+	if n := s.count(t, `SELECT count(*) FROM update_classifications WHERE classifier = 'jev' AND prompt_version = $1
+		AND status = 'classified' AND breaking_risk = 'low' AND usage->>'input_tokens' = '1100'`, classify.QuestionsVersion); n != 2 {
+		t.Errorf("%d jev rows under %s, want 2", n, classify.QuestionsVersion)
+	}
+	for _, b := range typesafe.seen() {
+		if strings.Contains(b, "acme/r1") || strings.Contains(b, "renovate/") || strings.Contains(b, "widgets") {
+			t.Errorf("a System One request carries the repository, branch or private package: %s", b)
+		}
+	}
+}
+
 // With the budget spent the update is assessed on signals and marked
 // skipped; a classifier whose endpoints are down gives its calls back
 // (IMPL-0007 17.8).

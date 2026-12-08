@@ -235,7 +235,8 @@ boopd:
   # The classifier (IMPL-0007 Phase 17) reads each open pull request's
   # release notes with a model, shown beside the signals and never acted
   # on. `classifiers` are `classifier` blocks by name, each with
-  # `provider` (`openai-compatible`, `anthropic`), `model`, and either
+  # `provider` (`openai-compatible`, `anthropic`, or `systemone` for Jev
+  # through TypeSafe's System One API), `model`, and either
   # `url`, `local` and `apiKeySecretRef` ({name, key}) or `endpoints`
   # (a list of {name, url, model, local, apiKeySecretRef}) tried in
   # `use` order. `usePublic` and `usePrivate` name the classifier shown

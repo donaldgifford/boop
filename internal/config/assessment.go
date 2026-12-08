@@ -31,7 +31,13 @@ import (
 const (
 	ProviderOpenAICompatible = "openai-compatible"
 	ProviderAnthropic        = "anthropic"
+	// ProviderSystemOne is TypeSafe's System One API, which serves Jev
+	// (DESIGN-0011 § A System One classifier).
+	ProviderSystemOne = "systemone"
 )
+
+// providers are the classifier providers, in the order errors name them.
+var providers = []string{ProviderOpenAICompatible, ProviderAnthropic, ProviderSystemOne}
 
 // Assessment defaults and bounds (DESIGN-0011 § Budget).
 const (
@@ -40,6 +46,9 @@ const (
 	// DefaultAnthropicURL is an anthropic classifier's url when it names
 	// none.
 	DefaultAnthropicURL = "https://api.anthropic.com"
+	// DefaultSystemOneURL is a systemone classifier's url when it names
+	// none.
+	DefaultSystemOneURL = "https://api.typesafe.ai"
 
 	maxMaxPerDay     = 100000
 	minMaxInputBytes = 4096
@@ -177,10 +186,7 @@ func (b *builder) buildAssessment(in *assessmentBlock) Assessment {
 func buildClassifier(in *classifierBlock) *Classifier {
 	out := &Classifier{Name: in.Name, Provider: in.Provider, Model: in.Model}
 	if len(in.Endpoints) == 0 {
-		u := derefOr(in.URL, "")
-		if u == "" && in.Provider == ProviderAnthropic {
-			u = DefaultAnthropicURL
-		}
+		u := derefOr(in.URL, defaultURL(in.Provider))
 		out.Endpoints = []*ClassifierEndpoint{{
 			Name: in.Name, URL: u, Model: in.Model, Local: derefOr(in.Local, false), APIKeySecretRef: secretRef(in.APIKeySecretRef),
 		}}
@@ -205,6 +211,18 @@ func buildClassifier(in *classifierBlock) *Classifier {
 		}
 	}
 	return out
+}
+
+// defaultURL is provider's url when a classifier names none: empty for
+// openai-compatible, which has no default.
+func defaultURL(provider string) string {
+	switch provider {
+	case ProviderAnthropic:
+		return DefaultAnthropicURL
+	case ProviderSystemOne:
+		return DefaultSystemOneURL
+	}
+	return ""
 }
 
 // validateAssessment checks the classifiers and the plan, and that an
@@ -287,29 +305,16 @@ func hasLocal(c *Classifier) bool {
 
 func (b *builder) validateClassifier(c *classifierBlock) {
 	what := fmt.Sprintf("classifier %q", c.Name)
-	if c.Provider != ProviderOpenAICompatible && c.Provider != ProviderAnthropic {
-		b.errorf(
-			c.ProviderRange,
-			"Invalid provider",
-			"%s provider %q must be %q or %q.",
-			what,
-			c.Provider,
-			ProviderOpenAICompatible,
-			ProviderAnthropic,
-		)
+	if !slices.Contains(providers, c.Provider) {
+		b.errorf(c.ProviderRange, "Invalid provider", "%s provider %q must be %q, %q or %q.",
+			what, c.Provider, ProviderOpenAICompatible, ProviderAnthropic, ProviderSystemOne)
 	}
 	if strings.TrimSpace(c.Model) == "" {
 		b.errorf(rangeOr(c.ModelRange, c.DefRange), "Invalid model", "%s needs a model.", what)
 	}
 	shorthand := c.URL != nil || c.Local != nil || c.APIKeySecretRef != nil
 	if len(c.Endpoints) == 0 {
-		if c.Provider == ProviderOpenAICompatible && c.URL == nil {
-			b.errorf(c.DefRange, "No endpoint", "%s needs a url or endpoint blocks.", what)
-		}
-		if c.Use != nil {
-			b.errorf(c.UseRange, "Use without endpoints", "%s.use names endpoint blocks, and it has none.", what)
-		}
-		b.validateEndpoint(what, derefOr(c.URL, DefaultAnthropicURL), derefOr(c.Local, false), c.URLRange, c.APIKeySecretRef, c.DefRange)
+		b.validateShorthand(what, c)
 		return
 	}
 	if shorthand {
@@ -321,6 +326,24 @@ func (b *builder) validateClassifier(c *classifierBlock) {
 		)
 	}
 	b.validateEndpoints(what, c)
+}
+
+// validateShorthand checks a classifier with no endpoint blocks: its own
+// url, or its provider's default, is its one endpoint.
+func (b *builder) validateShorthand(what string, c *classifierBlock) {
+	if c.Use != nil {
+		b.errorf(c.UseRange, "Use without endpoints", "%s.use names endpoint blocks, and it has none.", what)
+	}
+	if u := derefOr(c.URL, defaultURL(c.Provider)); u != "" {
+		b.validateEndpoint(what, u, derefOr(c.Local, false), c.URLRange, c.APIKeySecretRef, c.DefRange)
+		return
+	}
+	if c.Provider == ProviderOpenAICompatible {
+		b.errorf(c.DefRange, "No endpoint", "%s needs a url or endpoint blocks.", what)
+	}
+	if c.APIKeySecretRef != nil {
+		b.validateSecretRef(c.APIKeySecretRef, what+" api_key_secret_ref")
+	}
 }
 
 // validateEndpoints checks a classifier's endpoint blocks and use.

@@ -322,7 +322,7 @@ assessment {
   # it here, e.g.
   #
   #   use_public  = "jev"     # shown for public packages
-  #   use_private = "jev"     # shown for the rest; local endpoints only
+  #   use_private = "local"   # shown for the rest; local endpoints only
   #   shadow      = ["haiku"] # run and stored, not shown
   use_public        = ""
   use_private       = ""
@@ -331,11 +331,23 @@ assessment {
   max_per_day       = 500
   max_input_bytes   = 16384
 
+  # Jev, through TypeSafe's System One API (DESIGN-0011 § A System One
+  # classifier). url defaults to https://api.typesafe.ai; pin the model.
+  # classifier "jev" {
+  #   provider = "systemone"
+  #   model    = "jev-1.14.0"
+  #
+  #   api_key_secret_ref {
+  #     name = "boopd-classifiers"
+  #     key  = "typesafe"
+  #   }
+  # }
+
   # An OpenAI-compatible model, tried in `use` order: in the cluster
   # first, then hosted.
-  # classifier "jev" {
+  # classifier "local" {
   #   provider = "openai-compatible"
-  #   model    = "jev"
+  #   model    = "small-local-model"
   #   use      = ["in-cluster", "hosted"]
   #
   #   endpoint "in-cluster" {
@@ -345,11 +357,11 @@ assessment {
   #
   #   endpoint "hosted" {
   #     url   = "https://classifier.example/v1"
-  #     model = "jev-hosted"
+  #     model = "small-hosted-model"
   #
   #     api_key_secret_ref {
   #       name = "boopd-classifiers"
-  #       key  = "jev"
+  #       key  = "local"
   #     }
   #   }
   # }

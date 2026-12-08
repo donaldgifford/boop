@@ -31,6 +31,9 @@ import (
 const (
 	ProviderOpenAI    = "openai-compatible"
 	ProviderAnthropic = "anthropic"
+	// ProviderSystemOne is TypeSafe's System One API, which serves Jev
+	// (DESIGN-0011 § A System One classifier).
+	ProviderSystemOne = "systemone"
 )
 
 const (
@@ -62,11 +65,25 @@ type Endpoint struct {
 
 // provider builds one request and reads its answer.
 type provider interface {
+	// version is what the provider asks under, a prompt or a question
+	// set; it is part of a classification's key.
+	version() string
+	// build is in's request content, held to the input cap.
+	build(in *Input, maxBytes int) (*Prompt, error)
 	request(ctx context.Context, ep *Endpoint, p *Prompt) (*http.Request, error)
-	// answer is the model's text from a 200 response body, with the
-	// tokens used; an answer cut short or refused is ErrOffSchema.
-	answer(body []byte) (string, int, int, error)
+	// answer is the classification's JSON from a 200 response body to p,
+	// with the tokens used; an answer cut short, refused or incomplete
+	// is ErrOffSchema. Parse checks the JSON either way.
+	answer(p *Prompt, body []byte) (string, int, int, error)
 }
+
+// prompted is a provider that sends the versioned prompt to a language
+// model: openAI and anthropic.
+type prompted struct{}
+
+func (prompted) version() string { return PromptVersion }
+
+func (prompted) build(in *Input, maxBytes int) (*Prompt, error) { return BuildPrompt(in, maxBytes) }
 
 // Client is a Classifier over endpoints tried in order.
 type Client struct {
@@ -82,7 +99,7 @@ type Client struct {
 type Options struct {
 	// Name is the classifier's name.
 	Name string
-	// Provider is ProviderOpenAI or ProviderAnthropic.
+	// Provider is ProviderOpenAI, ProviderAnthropic or ProviderSystemOne.
 	Provider string
 	// Endpoints in `use` order.
 	Endpoints []Endpoint
@@ -103,6 +120,8 @@ func New(o *Options) (*Client, error) {
 		p = openAI{}
 	case ProviderAnthropic:
 		p = anthropic{}
+	case ProviderSystemOne:
+		p = systemOne{}
 	default:
 		return nil, fmt.Errorf("classifier %q: unknown provider %q", o.Name, o.Provider)
 	}
@@ -132,6 +151,10 @@ func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 // Name implements Classifier.
 func (c *Client) Name() string { return c.name }
 
+// Version implements Classifier: PromptVersion, or QuestionsVersion for
+// a systemone classifier.
+func (c *Client) Version() string { return c.provider.version() }
+
 // Local implements Classifier.
 func (c *Client) Local() bool {
 	for i := range c.endpoints {
@@ -158,7 +181,7 @@ func (c *Client) CanPrivate() bool {
 // status ends the call with that error, and an answer outside the schema
 // with ErrOffSchema, never asking another endpoint.
 func (c *Client) Classify(ctx context.Context, in *Input) (Output, Usage, error) {
-	p, err := BuildPrompt(in, c.maxInput)
+	p, err := c.provider.build(in, c.maxInput)
 	if err != nil {
 		return Output{}, Usage{}, err
 	}
@@ -240,7 +263,7 @@ func (c *Client) call(ctx context.Context, ep *Endpoint, p *Prompt) (string, int
 	case len(body) > maxResponseBytes:
 		return "", 0, 0, offSchema("response is over %d bytes", maxResponseBytes)
 	}
-	return c.provider.answer(body)
+	return c.provider.answer(p, body)
 }
 
 // postJSON is a POST of v to url.
