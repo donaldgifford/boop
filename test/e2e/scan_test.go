@@ -130,8 +130,9 @@ func installSecurity(ctx context.Context, t *testing.T, opts ...chartOption) *se
 			"access_key_id": []byte(garageKeyID), "secret_access_key": []byte(garageSecret),
 		})
 		scanImage := scanImageWithCA(ctx, t, h)
+		// The chart's bind Job binds grype's volume on k3d's
+		// WaitForFirstConsumer class, so helm --wait does not hang.
 		stub := stubImageDigest(ctx, t, stubScannerImage)
-		bindOnCreate(ctx, t, h, "boopd-scan-grype-db", stub)
 		// The tree is served before the scan worker starts: its
 		// discovery may scan at once, and a commit is scanned once.
 		repos := baseRepos(h.repoID)
@@ -672,40 +673,4 @@ func (r *jobRecorder) matching(keep func(*batchv1.Job) bool) []batchv1.Job {
 		}
 	}
 	return out
-}
-
-// bindOnCreate binds the PersistentVolumeClaim name once the chart
-// creates it, by running a pod that mounts it: k3d's local-path class
-// binds a claim only for its first consumer, and helm --wait waits for
-// the claim, which the database Job would otherwise first use on the
-// match Schedule's hour.
-func bindOnCreate(ctx context.Context, t *testing.T, h *chartHarness, name, image string) {
-	t.Helper()
-	cs, ns := h.env.Clientset, h.env.Namespace
-	go func() {
-		for ctx.Err() == nil {
-			if _, err := cs.CoreV1().PersistentVolumeClaims(ns).Get(ctx, name, metav1.GetOptions{}); err == nil {
-				break
-			}
-			time.Sleep(time.Second)
-		}
-		pod := &corev1.Pod{
-			ObjectMeta: metav1.ObjectMeta{Name: "bind-" + name},
-			Spec: corev1.PodSpec{
-				RestartPolicy:   corev1.RestartPolicyNever,
-				SecurityContext: restrictedPod(65532),
-				Containers: []corev1.Container{{
-					Name: "bind", Image: image, ImagePullPolicy: corev1.PullNever,
-					Command: []string{"/grype", "db", "update"}, SecurityContext: restrictedContainer(true),
-					VolumeMounts: []corev1.VolumeMount{{Name: "db", MountPath: "/cache"}},
-				}},
-				Volumes: []corev1.Volume{{Name: "db", VolumeSource: corev1.VolumeSource{
-					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: name},
-				}}},
-			},
-		}
-		if _, err := cs.CoreV1().Pods(ns).Create(ctx, pod, metav1.CreateOptions{}); err != nil && ctx.Err() == nil {
-			t.Logf("bind %s: %v", name, err)
-		}
-	}()
 }
