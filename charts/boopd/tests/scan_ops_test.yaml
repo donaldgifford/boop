@@ -1,0 +1,278 @@
+---
+suite: scanning operations (runs quota, volume bind Job, artifacts Secret)
+templates:
+  - templates/resourcequota.yaml
+  - templates/scan-db-bind-job.yaml
+  - templates/scan-artifacts-secret.yaml
+tests:
+  # The runs quota (values/security.yaml: 20 runs, worker 3, redis 2,
+  # ingest 3, api 3, migrate 1 = 32 without security).
+  - it: counts the scan worker and a surge pod, not a separate scan namespace's Jobs
+    values: [values/security.yaml]
+    template: templates/resourcequota.yaml
+    asserts:
+      # 32 + scan worker 3
+      - equal:
+          path: spec.hard.pods
+          value: "35"
+
+  - it: counts the push API and a surge pod
+    values: [values/security.yaml]
+    set:
+      importApi.enabled: true
+      importApi.replicaCount: 3
+    template: templates/resourcequota.yaml
+    asserts:
+      # 35 + push API 4
+      - equal:
+          path: spec.hard.pods
+          value: "39"
+
+  - it: counts the scan Jobs, the match pass and the bind Job when scans share the namespace
+    values: [values/security.yaml]
+    set:
+      boopd.scans.namespace: ""
+    template: templates/resourcequota.yaml
+    asserts:
+      # 35 + scans.maxConcurrent 5 + grype's database or match Job 1 + bind 1
+      - equal:
+          path: spec.hard.pods
+          value: "42"
+
+  - it: counts the effects match Job with effects on
+    values: [values/security.yaml, values/effects.yaml]
+    set:
+      boopd.scans.namespace: ""
+    template: templates/resourcequota.yaml
+    asserts:
+      - equal:
+          path: spec.hard.pods
+          value: "43"
+
+  - it: takes the config's default of 10 scan Jobs without scans.maxConcurrent
+    values: [values/security.yaml]
+    set:
+      boopd.scans.namespace: ""
+      boopd.scans.maxConcurrent: null
+      security.vulnDB.bindJob.enabled: false
+    template: templates/resourcequota.yaml
+    asserts:
+      # 35 + 10 + grype 1, no bind Job
+      - equal:
+          path: spec.hard.pods
+          value: "46"
+
+  - it: counts only the Jobs in a runs namespace that scans share
+    values: [values/security.yaml]
+    set:
+      boopd.runs.namespace: boopd-jobs
+      boopd.scans.namespace: boopd-jobs
+    template: templates/resourcequota.yaml
+    asserts:
+      # 20 runs + 5 scans + grype 1 + bind 1
+      - equal:
+          path: spec.hard.pods
+          value: "27"
+      - equal:
+          path: metadata.namespace
+          value: boopd-jobs
+
+  - it: counts no scan pod in a dedicated runs namespace scans do not share
+    values: [values/security.yaml]
+    set:
+      boopd.runs.namespace: boopd-runs
+    template: templates/resourcequota.yaml
+    asserts:
+      - equal:
+          path: spec.hard.pods
+          value: "20"
+
+  # The bind Job.
+  - it: renders no bind Job by default
+    template: templates/scan-db-bind-job.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: binds each database volume in the scan namespace with a restricted pod
+    values: [values/security.yaml]
+    template: templates/scan-db-bind-job.yaml
+    chart:
+      appVersion: 1.2.3
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Job
+      - matchRegex:
+          path: metadata.name
+          pattern: ^boopd-scan-grype-db-bind-[0-9a-f]{8}$
+      - equal:
+          path: metadata.namespace
+          value: boopd-scans
+      - notExists:
+          path: metadata.annotations["helm.sh/hook"]
+      - notExists:
+          path: spec.ttlSecondsAfterFinished
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: db
+              persistentVolumeClaim: {claimName: boopd-scan-grype-db, readOnly: true}
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/boopd-scan:1.2.3
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [version]
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value: [{name: db, mountPath: /db, readOnly: true}]
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: [ALL]
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests
+          value: {cpu: 10m, memory: 16Mi}
+      # Not selected by the scan worker's Service or egress policy.
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/name"]
+          value: boopd-scan-db-bind
+
+  # A Job's template is immutable: the name carries a hash of the spec,
+  # pinned here, so a new image renders a new Job.
+  - it: names the bind Job with a hash of its spec
+    values: [values/security.yaml]
+    template: templates/scan-db-bind-job.yaml
+    set:
+      security.image.tag: pinned
+    asserts:
+      - equal:
+          path: metadata.name
+          value: boopd-scan-grype-db-bind-7b235f82
+
+  - it: renames the bind Job when its spec changes
+    values: [values/security.yaml]
+    template: templates/scan-db-bind-job.yaml
+    set:
+      security.image.tag: other
+    asserts:
+      - notEqual:
+          path: metadata.name
+          value: boopd-scan-grype-db-bind-7b235f82
+      - matchRegex:
+          path: metadata.name
+          pattern: ^boopd-scan-grype-db-bind-[0-9a-f]{8}$
+
+  - it: renders one bind Job per runner with a database
+    values: [values/security.yaml]
+    template: templates/scan-db-bind-job.yaml
+    set:
+      boopd.runners.osv-scanner:
+        image: ghcr.io/example/osv:1
+        db: {checkEvery: 1h, maxAge: 48h}
+    asserts:
+      - hasDocuments:
+          count: 2
+      - matchRegex:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          pattern: ^boopd-scan-(grype|osv-scanner)-db$
+
+  - it: renders no bind Job when turned off
+    values: [values/security.yaml]
+    template: templates/scan-db-bind-job.yaml
+    set:
+      security.vulnDB.bindJob.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # The artifacts Secret.
+  - it: renders no artifacts Secret by default, or without create
+    values: [values/security.yaml]
+    template: templates/scan-artifacts-secret.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the artifacts Secret in the release and the scan namespace
+    values: [values/security.yaml]
+    template: templates/scan-artifacts-secret.yaml
+    release:
+      namespace: boopd
+    set:
+      security.artifactsSecret: {create: true, accessKeyId: GK123, secretAccessKey: s3cret}
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: boopd-artifacts
+      - equal:
+          path: metadata.namespace
+          value: boopd
+        documentIndex: 0
+      - equal:
+          path: metadata.namespace
+          value: boopd-scans
+        documentIndex: 1
+      - equal:
+          path: stringData
+          value: {access_key_id: GK123, secret_access_key: s3cret}
+
+  - it: creates one artifacts Secret when scans share the release namespace
+    values: [values/security.yaml]
+    template: templates/scan-artifacts-secret.yaml
+    set:
+      boopd.scans.namespace: ""
+      security.artifactsSecret: {create: true, accessKeyId: GK123, secretAccessKey: s3cret}
+    asserts:
+      - hasDocuments:
+          count: 1
+
+  - it: refuses create without a credentialsSecretRef
+    values: [values/security.yaml]
+    template: templates/scan-artifacts-secret.yaml
+    set:
+      boopd.store.artifacts.credentialsSecretRef: null
+      security.artifactsSecret: {create: true, accessKeyId: GK123, secretAccessKey: s3cret}
+    asserts:
+      - failedTemplate:
+          errorMessage: "security.artifactsSecret.create needs boopd.store.artifacts.credentialsSecretRef.name: the Secret's name"
+
+  - it: refuses create without both keys
+    values: [values/security.yaml]
+    template: templates/scan-artifacts-secret.yaml
+    set:
+      security.artifactsSecret: {create: true, accessKeyId: GK123}
+    asserts:
+      - failedTemplate:
+          errorMessage: security.artifactsSecret.create needs security.artifactsSecret.accessKeyId and secretAccessKey
+
+  - it: renders no artifacts Secret with security off
+    template: templates/scan-artifacts-secret.yaml
+    set:
+      security.artifactsSecret: {create: true, accessKeyId: GK123, secretAccessKey: s3cret}
+    asserts:
+      - hasDocuments:
+          count: 0

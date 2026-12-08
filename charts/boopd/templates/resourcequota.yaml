@@ -25,8 +25,28 @@
 {{- if .Values.store.setup.enabled -}}
 {{- $pods = add $pods 1 -}}
 {{- end -}}
+{{- /* boopd-scan's Deployments (ADR-0010): the scan worker and the
+       push API. */ -}}
+{{- if .Values.security.enabled -}}
+{{- $pods = add $pods .Values.security.replicaCount 1 -}}
+{{- if .Values.importApi.enabled -}}
+{{- $pods = add $pods .Values.importApi.replicaCount 1 -}}
+{{- end -}}
+{{- end -}}
 {{- $pods = add $pods (int (.Values.resourceQuota.extraPods | default 0)) -}}
 {{- end -}}
+{{- /* boopd-scan's Jobs, when scans share the runs namespace (scans.
+       maxConcurrent scan and image Jobs, a database or match Job per
+       runner with a database, an effects match Job, the volume bind
+       Jobs). */ -}}
+{{- $pods = add $pods (include "boopd.scan.quotaPods" (list . $ns) | int) -}}
+{{- if .Values.security.enabled }}
+# With security.enabled, boopd-scan's pods count too: the scan worker
+# and the push API as Deployments when they share the namespace, and
+# when scans share it, scans.maxConcurrent scan and image Jobs, a
+# database or match Job per runner with a database, an effects match
+# Job and the volume bind Jobs.
+{{- end }}
 # A cluster-side backstop for runs.max_concurrent (IMPL-0001 OQ12). The
 # worker enforces the cap with a CapacityWorkflow lease; this quota only
 # matters if that is bypassed. It limits pods, not Jobs, so a Job past it

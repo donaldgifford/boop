@@ -349,7 +349,11 @@ namespace:
 # lease. Its `pods` is maxConcurrent plus, when the roles share the
 # namespace, each Deployment's replicas and one rolling-update surge pod
 # (worker, redis, ingest, api, ui), the migrate hook's pod and
-# `extraPods`.
+# `extraPods`. With security.enabled the scan worker and the push API
+# count the same way, and when scans share the namespace boopd-scan's
+# Jobs too: `boopd.scans.maxConcurrent` (default 10) scan and image
+# Jobs, a database or match Job per runner with a database, an effects
+# match Job and the volume bind Jobs.
 resourceQuota:
   # -- Extra `spec.hard` entries, e.g. `limits.memory`.
   hard: {}
@@ -1101,6 +1105,30 @@ security:
   vulnDB:
     # -- StorageClass; empty uses the cluster default.
     storageClassName: ""
+    bindJob:
+      # -- Render a Job per volume whose pod mounts it read-only and
+      # exits, so a `WaitForFirstConsumer` claim binds at install and
+      # `helm --wait` does not wait for the first database Job. Harmless
+      # on an `Immediate` class.
+      enabled: true
+      # -- The bind pod's resources, for a quota with cpu or memory
+      # entries.
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 64Mi}
+  # The object store's credential Secret, named by
+  # boopd.store.artifacts.credentialsSecretRef.name. Off, the Secret
+  # must exist by that name in the release namespace and, with a
+  # dedicated boopd.scans.namespace, in the scan namespace too.
+  artifactsSecret:
+    # -- Create the Secret from the two keys below in the release
+    # namespace and the scan namespace. Prefer an existing Secret where
+    # values are not kept secret.
+    create: false
+    # -- The access key ID (`access_key_id`).
+    accessKeyId: ""
+    # -- The secret access key (`secret_access_key`).
+    secretAccessKey: ""
   networkPolicy:
     # -- Render the scan Jobs' egress policies (DESIGN-0007 §
     # Components): pods labelled boopd.dev/scan-egress=restricted (scan

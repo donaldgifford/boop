@@ -448,7 +448,8 @@ func readReport(res *workflows.ScanRunResult, msg string) {
 
 // scanArtifacts is the upload container's object store, from
 // store.artifacts. The credential's Secret must exist in scans.namespace
-// under the same name (the chart's job, Phase 9).
+// under the same name: the chart creates it there with
+// security.artifactsSecret.create, else the operator does.
 func scanArtifacts(cfg *config.Config) jobspec.ScanArtifacts {
 	a := cfg.Store.Artifacts
 	if a == nil {

@@ -1,0 +1,22 @@
+{{- if include "boopd.scan.bindJobs" . -}}
+{{- $ns := include "boopd.scan.namespace" . -}}
+{{- range $name := include "boopd.scan.dbRunners" . | fromJsonArray }}
+---
+# Binds boopd-scan-{{ $name }}-db at install: on a WaitForFirstConsumer
+# class (k3d's local-path) a claim stays Pending until a pod mounts it,
+# which the database Job first does on the match Schedule's hour, and
+# `helm --wait` waits for every claim. This pod mounts it read-only and
+# exits. Not a hook: Helm runs post-install hooks only after --wait. No
+# ttlSecondsAfterFinished: under Argo CD a deleted Job is missing, and
+# self-heal would run it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "boopd.scan.bindJobName" (list $ $name) }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "boopd.role.labels" (list $ "scan-db-bind") | nindent 4 }}
+spec:
+  {{- include "boopd.scan.bindJobSpec" (list $ $name) | nindent 2 }}
+{{- end }}
+{{- end }}

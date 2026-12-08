@@ -3,6 +3,8 @@ suite: scanning (security.enabled)
 templates:
   - templates/scan-worker.yaml
   - templates/scan-resources.yaml
+  - templates/scan-db-bind-job.yaml
+  - templates/scan-artifacts-secret.yaml
   - templates/deployment.yaml
   - templates/api.yaml
   - templates/ingest.yaml
@@ -14,6 +16,8 @@ tests:
     templates:
       - templates/scan-worker.yaml
       - templates/scan-resources.yaml
+      - templates/scan-db-bind-job.yaml
+      - templates/scan-artifacts-secret.yaml
     asserts:
       - hasDocuments:
           count: 0
