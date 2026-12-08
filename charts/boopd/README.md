@@ -289,6 +289,9 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | secrets.create | bool | `true` | Create the Secret resource (false = use existingSecret) |
 | secrets.existingSecret | string | `""` | Name of an existing Secret for envFrom (when create=false) |
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret (stringData) and injected via envFrom. Same collision guard as configMap.data. |
+| security.artifactsSecret.accessKeyId | string | `""` | The access key ID (`access_key_id`). |
+| security.artifactsSecret.create | bool | `false` | Create the Secret from the two keys below in the release namespace and the scan namespace. Prefer an existing Secret where values are not kept secret. |
+| security.artifactsSecret.secretAccessKey | string | `""` | The secret access key (`secret_access_key`). |
 | security.enabled | bool | `false` | Turn the security data and the scanners on. |
 | security.image.pullPolicy | string | `"IfNotPresent"` |  |
 | security.image.repository | string | `"ghcr.io/donaldgifford/boopd-scan"` | The boopd-scan image; its tag follows the chart's version. |
@@ -303,7 +306,9 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | security.resources | object | `{}` | Scan worker container resources. |
 | security.terminationGracePeriodSeconds | int | `3600` | Above the scan activity's StartToClose (58m), so a draining pod finishes its scan. |
 | security.trivyImage | string | `"ghcr.io/donaldgifford/boop-trivy"` | boop-trivy, the trivy runner's default image (tag: the chart's version) when boopd.runners.trivy.image is empty. |
-| security.vulnDB | object | `{"storageClassName":""}` | The vulnerability database volumes, one per match runner with a `db` block (`boopd-scan-<runner>-db`), sized by its `volumeSize`. |
+| security.vulnDB | object | `{"bindJob":{"enabled":true,"resources":{"limits":{"cpu":"100m","memory":"64Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}},"storageClassName":""}` | The vulnerability database volumes, one per match runner with a `db` block (`boopd-scan-<runner>-db`), sized by its `volumeSize`. |
+| security.vulnDB.bindJob.enabled | bool | `true` | Render a Job per volume whose pod mounts it read-only and exits, so a `WaitForFirstConsumer` claim binds at install and `helm --wait` does not wait for the first database Job. Harmless on an `Immediate` class. |
+| security.vulnDB.bindJob.resources | object | `{"limits":{"cpu":"100m","memory":"64Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}` | The bind pod's resources, for a quota with cpu or memory entries. |
 | security.vulnDB.storageClassName | string | `""` | StorageClass; empty uses the cluster default. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532}` | Container security context (65532 = distroless nonroot uid) |
 | service.httpPort | int | `80` | HTTP port |

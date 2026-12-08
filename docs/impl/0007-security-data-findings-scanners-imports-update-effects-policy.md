@@ -542,6 +542,13 @@ The first producer: an SBOM for every scanned repository.
   records each exit in `/out/<runner>.exit` so one failure loses only
   its own output; `upload` reports the exits in its termination
   message.
+  Decided (2026-12-08): the shared pod network is accepted as the
+  design. The runners share the pod, and its per-pod egress policy,
+  with `fetch` and `upload`, and hold no credential: the token is in
+  `fetch` alone, the bucket's credential in `upload` alone, and the pod
+  mounts no ServiceAccount token. `docs/scanning.md` § Network policies
+  records it. Separate Jobs, with the runners in a pod without egress,
+  could be offered later as an option; not planned.
 - [x] 6.5 `internal/kube`: the Runner drives a multi-container Job and
   reports each container's exit.
 - [x] 6.6 Activities `PlanScan`, `RunScan` and `RecordScan`. `RunScan`
@@ -686,9 +693,25 @@ four is 21.1's e2e.
 - [x] 9.2 Credential mounts: the scan App's key and the `boopd_scan`
   DSN in the scan worker only; the artifacts credential in the scan
   worker and the API.
+  Note (2026-12-08): the scan and match Jobs read the artifacts
+  credential by the same name in the scan namespace. With
+  `security.artifactsSecret.create` (off by default) the chart creates
+  the Secret from `accessKeyId` and `secretAccessKey` in the release
+  namespace and, when it differs, the scan namespace; otherwise the
+  Secret must already exist in each. The render fails on `create`
+  without `credentialsSecretRef.name` or either key.
 - [x] 9.3 NetworkPolicies: deny-all egress for runner containers; the
   database-host-only policy for the match and check Jobs.
 - [x] 9.4 The Grype database PVC.
+  Note (2026-12-08): on a `WaitForFirstConsumer` class the claim stayed
+  Pending until the hourly database Job mounted it, so `helm --wait`
+  hung. `security.vulnDB.bindJob.enabled` (on with security) renders a
+  plain Job per database volume, `boopd-scan-<runner>-db-bind-<hash>`,
+  whose restricted pod mounts the claim read-only and runs
+  `boopd-scan version`. Not a hook: Helm runs post-install hooks only
+  after `--wait`. Its name hashes its spec (a Job's template is
+  immutable), and it has no `ttlSecondsAfterFinished` (Argo CD). The
+  e2e's own bind pod is gone.
 - [x] 9.5 The second ingest secret and route.
   Note (2026-12-05): ingest already verifies and routes each App's
   deliveries under its own secret on the one path (DESIGN-0003 as
@@ -2179,6 +2202,13 @@ state. The pinned screenshots (`just ui-visual`) did not run.
   pods or the runs'. `scanning.md` says to add them to
   `resourceQuota.extraPods` or split the namespaces; the chart should
   count them.
+  Closed (2026-12-08): the quota's `pods` counts the scan worker and
+  the push API (replicas plus a surge pod) when they share the runs
+  namespace, and when scans share it, `scans.maxConcurrent` (10 when
+  unset) scan and image Jobs, a database or match Job per runner with a
+  database, an effects match Job with effects on, and the bind Jobs
+  (9.4). `scanning.md` drops the `extraPods` workaround, and its grype
+  `--wait` item and the runners' network (6.4) leave the known issues.
 - [x] 21.9 `CLAUDE.md`: the layout table, the roles and the
   configuration contract.
   Note (2026-12-06): the layout gains `internal/artifacts`,

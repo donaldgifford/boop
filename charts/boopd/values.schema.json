@@ -1342,6 +1342,33 @@
           "properties": {
             "storageClassName": {
               "type": "string"
+            },
+            "bindJob": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "resources": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "artifactsSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "create": {
+              "type": "boolean"
+            },
+            "accessKeyId": {
+              "type": "string"
+            },
+            "secretAccessKey": {
+              "type": "string"
             }
           }
         },

@@ -940,6 +940,115 @@ a runner's image, and the Secrets it reads.
 {{- (.Values.boopd.scans | default dict).namespace | default .Release.Namespace -}}
 {{- end }}
 
+{{/*
+The pods boopd-scan's Jobs can hold at once in a namespace:
+(list <root> <namespace>). 0 without security or when scans run
+elsewhere. scans.maxConcurrent caps scan and image Jobs together
+(capacity/scans; the config's default is 10). Each runner with a
+database runs its database Job and then its match Job, one pass at a
+time; the effects pass runs one match Job at a time; each bind Job is
+one pod.
+*/}}
+{{- define "boopd.scan.quotaPods" -}}
+{{- $ := index . 0 -}}
+{{- $pods := 0 -}}
+{{- if and $.Values.security.enabled (eq (include "boopd.scan.namespace" $) (index . 1)) -}}
+{{- $pods = int (($.Values.boopd.scans | default dict).maxConcurrent | default 10) -}}
+{{- $dbs := len (include "boopd.scan.dbRunners" $ | fromJsonArray) -}}
+{{- $pods = add $pods $dbs -}}
+{{- if include "boopd.scan.bindJobs" $ -}}
+{{- $pods = add $pods $dbs -}}
+{{- end -}}
+{{- if ((($.Values.boopd.security | default dict).effects) | default dict).enabled -}}
+{{- $pods = add $pods 1 -}}
+{{- end -}}
+{{- end -}}
+{{- $pods -}}
+{{- end }}
+
+{{/*
+The runners with a vulnerability database, a sorted JSON list of names.
+*/}}
+{{- define "boopd.scan.dbRunners" -}}
+{{- $out := list -}}
+{{- range $name, $r := .Values.boopd.runners -}}
+{{- if and $r $r.db -}}
+{{- $out = append $out $name -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+"true" when the chart renders a bind Job per vulnerability database
+volume (security.vulnDB.bindJob.enabled), else empty.
+*/}}
+{{- define "boopd.scan.bindJobs" -}}
+{{- if and .Values.security.enabled ((.Values.security.vulnDB.bindJob | default dict).enabled) -}}
+true
+{{- end -}}
+{{- end }}
+
+{{/*
+A vulnerability database volume's bind Job spec: (list <root> <runner>).
+Its one pod mounts the claim read-only, prints boopd-scan's version and
+exits: no network, no ServiceAccount token, the chart's restricted
+contexts.
+*/}}
+{{- define "boopd.scan.bindJobSpec" -}}
+{{- $ := index . 0 -}}
+{{- $b := $.Values.security.vulnDB.bindJob -}}
+backoffLimit: 2
+template:
+  metadata:
+    labels:
+      {{- include "boopd.role.selectorLabels" (list $ "scan-db-bind") | nindent 6 }}
+      app.kubernetes.io/component: scan-db-bind
+  spec:
+    restartPolicy: Never
+    automountServiceAccountToken: false
+    {{- with $.Values.imagePullSecrets }}
+    imagePullSecrets:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with $.Values.podSecurityContext }}
+    securityContext:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    containers:
+      - name: bind
+        image: {{ include "boopd.scan.image" $ | quote }}
+        imagePullPolicy: {{ $.Values.security.image.pullPolicy }}
+        args: [version]
+        volumeMounts:
+          - name: db
+            mountPath: /db
+            readOnly: true
+        {{- with $.Values.securityContext }}
+        securityContext:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with $b.resources }}
+        resources:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+    volumes:
+      - name: db
+        persistentVolumeClaim:
+          claimName: boopd-scan-{{ index . 1 }}-db
+          readOnly: true
+{{- end }}
+
+{{/*
+The bind Job's name: (list <root> <runner>), with a hash of its spec. A
+Job's template is immutable, so a changed spec (a new image) renders a
+new Job, and Helm deletes the old one.
+*/}}
+{{- define "boopd.scan.bindJobName" -}}
+{{- $base := printf "boopd-scan-%s-db-bind" (index . 1) | trunc 54 | trimSuffix "-" -}}
+{{- printf "%s-%s" $base (include "boopd.scan.bindJobSpec" . | sha256sum | trunc 8) -}}
+{{- end }}
+
 {{- define "boopd.scan.image" -}}
 {{- printf "%s:%s" .Values.security.image.repository (.Values.security.image.tag | default (include "boopd.appVersion" .)) -}}
 {{- end }}
@@ -1126,6 +1235,15 @@ Render guards for security.enabled: the store and its object store.
 {{- end -}}
 {{- if not ((.Values.boopd.store | default dict).artifacts | default dict).bucket -}}
 {{- fail "security.enabled needs boopd.store.artifacts.bucket: SBOMs and scanner output are kept in the object store" -}}
+{{- end -}}
+{{- $as := .Values.security.artifactsSecret -}}
+{{- if $as.create -}}
+{{- if not (((.Values.boopd.store.artifacts | default dict).credentialsSecretRef | default dict).name) -}}
+{{- fail "security.artifactsSecret.create needs boopd.store.artifacts.credentialsSecretRef.name: the Secret's name" -}}
+{{- end -}}
+{{- if not (and $as.accessKeyId $as.secretAccessKey) -}}
+{{- fail "security.artifactsSecret.create needs security.artifactsSecret.accessKeyId and secretAccessKey" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end }}

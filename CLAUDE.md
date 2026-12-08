@@ -255,7 +255,13 @@ The chart manages the container environment — the service must honor:
     registry pull credentials, which it copies into each image Job's own
     Secret, and the classifiers' API keys, all under
     `<secretsDir>/<name>/<key>`. The scan and match Jobs read the
-    artifacts Secret by name in `boopd.scans.namespace`;
+    artifacts Secret by name in `boopd.scans.namespace`, which
+    `security.artifactsSecret.create` makes the chart create there and
+    in the release namespace;
+  - a plain Job per vulnerability database volume
+    (`security.vulnDB.bindJob`, on with security) mounts it read-only
+    and exits, so a `WaitForFirstConsumer` claim binds during
+    `helm --wait`; the runs quota counts boopd-scan's pods;
   - the push API runs `boopd-scan import-api` (`importApi.enabled`,
     needs `security.enabled`) with `import-dsn` and the artifacts
     credential, and no App key. The read API also mounts the artifacts
