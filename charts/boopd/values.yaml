@@ -166,11 +166,16 @@ boopd:
   # and the run config unchanged. `images` is image effects
   # (DESIGN-0012), the `images` block: `enabled`, `platforms`,
   # `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and
-  # `registries` keyed by host, each with `mirror` and
-  # `credentialsSecretRef` (`name`, `key`). A registry's Secret is
-  # mounted in the scan worker only; the image Job's fetch step gets a
-  # copy in a Secret the Job owns. With `images.enabled` the chart also
-  # renders the images egress policy (`security.networkPolicy.images`).
+  # `registries` keyed by host, each with `mirror`,
+  # `credentialsSecretRef` (`name`, `key`) and `private`. A registry's
+  # Secret is mounted in the scan worker only; the image Job's fetch step
+  # gets a copy in a Secret the Job owns. `private: true` lets that host,
+  # and no other, be dialled at a private address (a LAN or in-cluster
+  # registry; a cluster-local name is allowed for it, an IP address
+  # never); it needs an egress rule in `security.networkPolicy.images`,
+  # and in `security.networkPolicy.worker.egress` when that policy is on.
+  # With `images.enabled` the chart also renders the images egress policy
+  # (`security.networkPolicy.images`).
   security:
     effects: {}
     annotate: {}
@@ -1148,7 +1153,12 @@ security:
     # -- Egress rules for image Jobs (DESIGN-0012), rendered with
     # boopd.security.images.enabled: registries over 443 at public
     # addresses only. Add a rule for the object store, or for a
-    # registry mirror, at a private address.
+    # registry or mirror at a private address (one declared
+    # `private: true` in boopd.security.images.registries), e.g.
+    # `{to: [{ipBlock: {cidr: 192.168.10.5/32}}], ports: [{port: 443,
+    # protocol: TCP}]}` for a LAN registry, or a namespaceSelector and
+    # podSelector with its port for an in-cluster one. Setting this
+    # replaces the default, so keep the public rule beside it.
     images:
       - to:
           - ipBlock:

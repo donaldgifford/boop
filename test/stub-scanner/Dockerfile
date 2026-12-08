@@ -20,4 +20,8 @@ COPY --from=build /out/stub-scanner /usr/local/bin/trivy
 COPY internal/scan/testdata/syft/ /fixtures/syft/
 COPY internal/scan/testdata/grype/ /fixtures/grype/
 COPY internal/scan/testdata/trivy/ /fixtures/trivy/
+# The image e2e's two images (IMPL-0007 14.12), by their labels.
+COPY internal/scan/scanrun/testdata/image-from.cdx.json internal/scan/scanrun/testdata/image-to.cdx.json /fixtures/syft/
+COPY internal/scan/scanrun/testdata/image-from.grype.json /fixtures/grype/image-from.json
+COPY internal/scan/scanrun/testdata/image-to.grype.json /fixtures/grype/image-to.json
 ENTRYPOINT ["/usr/local/bin/stub-scanner"]

@@ -289,6 +289,47 @@ cluster's network.
   is refused as well.
 - Anything else gets the effect `unknown`, reason `registry-denied`.
 
+Amended 2026-12-08, to let a LAN or in-cluster registry be used (and
+the end-to-end test's in-cluster registry). Before, every host was
+refused at a private address and in config a cluster-local name was an
+error, so such a registry could not be used at all. A `registry` block
+may now say `private = true`:
+
+- **Only that host.** The block's host, compared by name without its
+  port, may resolve to and be dialled at a private or shared address
+  (RFC 1918, `fc00::/7`, `100.64.0.0/10`). Every other host is refused
+  there exactly as before. Loopback, link-local (the cloud metadata
+  address), unspecified and multicast addresses stay refused for every
+  name.
+- **Names, not addresses.** A private block may name a cluster-local
+  host (`registry.boopd.svc:5000`); an IP address stays an error, as
+  does a `localhost` name and a cluster-local `allow` entry. The check
+  is keyed on the name dialled, and an operator gives a LAN address a
+  name in DNS; allowing literals would add a second kind of key for no
+  case a name does not cover.
+- **A mirror is its own host.** A mirror is dialled at a private
+  address only when the mirror's host has a block with
+  `private = true`. `private` on `registry "docker.io"` says nothing
+  about its mirror.
+- **Per fetch, redirects included.** Registries redirect blob pulls to
+  storage hosts and token requests to an auth host. A fetch whose
+  target (the host, or its mirror) is private uses a transport that
+  lets the declared names, and only those, reach private addresses;
+  any other fetch uses one that allows no private address at all. The
+  check runs on the address each request's host name resolves to, so a
+  public registry cannot redirect boopd to a private name, nor a private
+  registry to an undeclared private one. The two transports keep
+  separate connection pools, so a connection opened for a private
+  fetch is never reused by a public one. A registry whose storage or
+  auth host is at a private address needs a `private` block for that
+  host too.
+- **Both fetchers.** The scan worker's resolution and the image Job's
+  `fetch` step apply it; the Job is given the private hosts only when
+  its target is one.
+- **The NetworkPolicy is not widened.** A private registry needs an
+  egress rule added to the image Jobs' policy, and to the scan worker's
+  when that policy is on.
+
 ### Matching
 
 Image SBOMs are matched like repository SBOMs: a match Job runs
@@ -468,6 +509,11 @@ security {
         key  = "docker.io"
       }
     }
+
+    # A registry at a private address (amended 2026-12-08).
+    registry "harbor.lan" {
+      private = true
+    }
   }
 }
 ```
@@ -476,7 +522,9 @@ security {
 neither a credential nor a mirror.
 
 `boopd config validate` rejects a `registry` host that is an IP address
-or a cluster-local name, and a platform that is not `os/arch`.
+or a cluster-local name, and a platform that is not `os/arch`. A block
+with `private = true` may name a cluster-local host (amended
+2026-12-08).
 
 ### Workflow types
 
@@ -487,7 +535,8 @@ the image branch. All on the `boopd-scan` queue.
 ### Chart
 
 - The fetch step's NetworkPolicy: egress on 443 to public addresses,
-  DNS, nothing else.
+  DNS, nothing else. A registry declared private needs a rule added
+  (amended 2026-12-08).
 - The pull Secrets named in `registry` blocks, mounted in the fetch
   container only.
 - An ephemeral-storage limit on the image Job from `max_image_size`.
@@ -582,7 +631,8 @@ None open. The answered questions are listed under
 ## Resolved Questions
 
 Answered 2026-11-30. OQ3, OQ6 and OQ8 were amended on 2026-12-02 from
-INV-0006. The body above is written to these decisions.
+INV-0006, and OQ7 on 2026-12-08 for registries at private addresses.
+The body above is written to these decisions.
 
 <!-- markdownlint-capture -->
 <!-- markdownlint-disable MD013 -->
@@ -594,7 +644,7 @@ INV-0006. The body above is written to these decisions.
 | 4 | Which platforms? | **a**: `linux/amd64` only, configurable |
 | 5 | Do image vulnerabilities become rows of `findings`? | **a**: no. They are kept per digest and joined on read, and DESIGN-0006's rule that a finding is about a repository stands |
 | 6 | Do image effects set a DESIGN-0010 tier? | **a**, amended: no, and no setting. INV-0006 found 88% of image updates in the top three tiers and 41% in `kev` alone, so `drive_tiers_from_images` is not built |
-| 7 | Which registries may boopd fetch from? | **a**: an allowlist of hosts with the common public registries as the default, plus configured private ones, and private address ranges denied in the NetworkPolicy |
+| 7 | Which registries may boopd fetch from? | **a**, amended: an allowlist of hosts with the common public registries as the default, plus configured private ones, and private address ranges denied in the NetworkPolicy. A `registry` block with `private = true` lets that host name alone, and a fetch from it alone, reach a private address; IP addresses stay refused (§ Which hosts boopd will fetch from) |
 | 8 | How does boopd learn a tag's digest? | **a**: resolve it with a `HEAD` request, again after `tag_ttl`, and take Renovate's digest from the report when it has one. Confirmed by INV-0006, with two changes: the tag comes from `currentValue` and `newValue`, not from the purl, and the platform manifest is always fetched because a reported digest is an index |
 | 9 | What is written to the pull request for an image effect? | **a**: a body note with counts and the generic `security` label, with no severity label |
 | 10 | How are private registries authenticated? | **a**: boopd's own read-only pull Secret per registry, named in `boopd.hcl` and mounted by the fetch container only |

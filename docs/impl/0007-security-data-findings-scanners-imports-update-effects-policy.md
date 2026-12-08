@@ -1179,7 +1179,7 @@ The tasks below follow the amended design.
   `max_image_size`, not chart values. Security off, or images off,
   renders as before. `tests/scan_test.yaml`, and
   `just helm-config-validate` checks `values/images.yaml`.
-- [ ] 14.12 Tests: the in-process registry for resolution, including
+- [x] 14.12 Tests: the in-process registry for resolution, including
   an index digest, a chart artifact and a `429` with `Retry-After`;
   the allowlist cases; a layer that expands past the limit; the e2e with
   two fixture images in an in-cluster registry.
@@ -1195,17 +1195,34 @@ The tasks below follow the amended design.
   matching and the effect over Postgres and that registry, and a newer
   database re-matching both digests with no registry request and no
   image Job.
-  Blocked: a layer that expands past the limit is bounded by the
-  `emptyDir` size limits and syft's `ephemeral-storage` limit, pinned
-  in `testdata/image.yaml`; that the kubelet evicts the pod needs a
-  cluster, so it belongs with the e2e.
-  Blocked: the e2e with two fixture images in an in-cluster registry.
-  `fetch-image` refuses private addresses and `config validate`
-  refuses cluster-local hosts, by design (DESIGN-0012 § Which hosts
-  boopd will fetch from), so an in-cluster registry is unreachable without a test-only
-  escape (an e2e build of the dialer, or a registry behind a public
-  name in the k3d network). Which to add is a decision to make with
-  21.2.
+  Note (2026-12-08): the last two are done, unblocked by a shipped
+  setting rather than a test-only escape: DESIGN-0012 § Which hosts
+  boopd will fetch from was amended to let a `registry` block say
+  `private = true` (that host name alone may be dialled at a private
+  address, by a fetch from it alone, redirects checked per name; IP
+  addresses stay refused). `TestPrivateRegistry*` and
+  `TestPrivateTransport_NeverLoopback` (`internal/scan/registry`) cover
+  the dialer, the mirror rule and redirects from a public registry to a
+  declared name and from a private one to an undeclared name;
+  `TestImages_Private` and the validation cases the config;
+  `testdata/image-private.yaml` the Job. `TestImages` (`test/e2e`) runs
+  against the chart with the stub GitHub serving an in-memory registry
+  at `stub-github.<ns>.svc:8443`, declared private.
+  `Effect_OneFixOnePullPerDigest`: two repositories' runs propose
+  `team/app` 1 to 2; each digest is scanned in exactly one image Job,
+  given `--private`, each blob is fetched once, both images are
+  `scanned`, and each repository's update fixes one high, in the base
+  image, and introduces nothing. `Eviction_LayerPastTheLimit`: an
+  image whose one layer is 320Mi of zeros (about 320Ki compressed,
+  under a 2Mi `max_image_size`) passes the size check, and its image
+  Job pod is evicted as the stub Syft unpacks it under `TMPDIR` past
+  the 264Mi limit; the node stays Ready with no disk pressure, and the
+  image is not recorded scanned. The workflow's later attempts (about
+  seven minutes of backoff) are not waited for, so its ending
+  `failed` is the workflow test's, not the e2e's. On the way: an
+  effect pass has no database version until a repository SBOM has been
+  matched (`LastDBVersion` reads `scans`), so image effects wait for
+  the first repository match even when the database is present.
 <!--docz:tasks:end-->
 
 <!--docz:criteria:start-->
@@ -1230,6 +1247,12 @@ blob requested; scans each of the two digests once across repositories
 with one medium remaining; and ends a reference on `evil.example.com`
 as `registry-denied`. `TestResolve_Denied` (`internal/scan/registry`)
 shows the registry received no request.
+
+Note (2026-12-08): the third criterion also holds in the cluster:
+`TestImages` (`test/e2e`) shows one fix for a Dockerfile update
+between two fixture images in an in-cluster registry declared
+private, across two repositories, with one image Job and one fetch of
+each blob per digest (14.12).
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -2000,12 +2023,9 @@ state. The pinned screenshots (`just ui-visual`) did not run.
   for a pass, and the stub Renovate's next run reports the same
   updates, so that run does not ask for one either. Whether a pull
   request's closing should ask for a pass is still open.
-  Blocked: 14.12's e2e with two fixture images in an in-cluster
-  registry, and the layer that expands past the limit. `fetch-image`
-  and `config validate` refuse cluster-local hosts by design, and no
-  test-only escape is built into shipped code. It needs a registry
-  behind a public name in the k3d network, or a decision to accept an
-  e2e build.
+  Note (2026-12-08): 14.12's e2e and the layer that expands past the
+  limit are done in `TestImages`, with the registry declared
+  `private = true` (DESIGN-0012, amended 2026-12-08).
   Blocked: 15.11's run against GitHub stays a person's check, like 7.9.
 - [x] 21.3 `test/e2e/import_test.go`: a pushed SARIF document.
   Note (2026-12-06): `Import_PushedSARIF` posts a two-result SARIF

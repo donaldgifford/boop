@@ -108,6 +108,33 @@ func TestCheckHost(t *testing.T) {
 	}
 }
 
+// TestCheckPrivateHost: a registry declared private may be a
+// cluster-local name, never an IP address or a loopback name.
+func TestCheckPrivateHost(t *testing.T) {
+	t.Parallel()
+	for host, ok := range map[string]bool{
+		"harbor.lan": true, "registry.boopd.svc": true, "registry.boopd.svc.cluster.local:5000": true,
+		"registry.local:5000": true, "docker.io": true,
+		"192.168.1.10": false, "192.168.1.10:5000": false, "[fd00::1]:5000": false, "localhost": false,
+		"registry.localhost": false, "registry": false, "a b.io": false,
+	} {
+		if err := images.CheckPrivateHost(host); (err == nil) != ok {
+			t.Errorf("CheckPrivateHost(%q) = %v, want ok %v", host, err, ok)
+		}
+	}
+}
+
+func TestHostName(t *testing.T) {
+	t.Parallel()
+	for host, want := range map[string]string{
+		"Harbor.LAN": "harbor.lan", "registry.boopd.svc:5000": "registry.boopd.svc", "[fd00::1]:5000": "fd00::1",
+	} {
+		if got := images.HostName(host); got != want {
+			t.Errorf("HostName(%q) = %q, want %q", host, got, want)
+		}
+	}
+}
+
 func TestValidPlatform(t *testing.T) {
 	t.Parallel()
 	for p, ok := range map[string]bool{"linux/amd64": true, "linux/arm64/v8": true, "amd64": false, "linux/": false, "Linux/AMD64": false} {

@@ -253,7 +253,9 @@ security {
   # What each image update fixes inside the image (DESIGN-0012): both
   # sides resolved to a platform digest, scanned once for the fleet, and
   # matched. boopd-scan fetches only from the allowed hosts; Docker Hub
-  # needs a credential or a mirror, as anonymous pulls run out.
+  # needs a credential or a mirror, as anonymous pulls run out. A
+  # registry at a private address (LAN or in-cluster) needs its own
+  # block with private = true, and an egress rule in the chart.
   images {
     enabled        = true
     platforms      = ["linux/amd64"]

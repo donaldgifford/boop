@@ -7,17 +7,18 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Features
 
-- *(chart)* Count scan pods in the runs quota, bind the grype volume, create the artifacts Secret
+- *(images)* Opt-in private address for a declared registry
+- *(chart)* Private registries in security.images
 
 ### Documentation
 
-- Record the scan network decision and the chart's scan follow-ups
-- *(examples)* Comment out the example classifier blocks
+- *(images)* Amend DESIGN-0012 for registries declared private
+- *(impl)* Check off IMPL-0007 14.12
 
 ### Testing
 
 - *(classify)* A dead endpoint that keeps its port
-- *(e2e)* Drop the grype volume bind pod
+- *(e2e)* Image effects against a private in-cluster registry
 
 ## [0.16.0] - 2026-12-07
 
