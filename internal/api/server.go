@@ -80,8 +80,10 @@ type Reader interface {
 	SBOM(ctx context.Context, p *db.GetSBOMParams) (*db.Sbom, error)
 	// ImageDetail reads an image a repository in scope refers to
 	// (store.ErrNotFound otherwise); ImageMatchesFor the matches of
-	// digests at a database build (DESIGN-0012).
+	// digests at a database build (DESIGN-0012); ImagesOfRepository the
+	// known images of an image repository in scope, for /images?purl=.
 	ImageDetail(ctx context.Context, scope store.Scope, digest string) (*store.ImageDetail, error)
+	ImagesOfRepository(ctx context.Context, scope store.Scope, repository, digest string) ([]db.ImagesOfRepositoryRow, error)
 	ImageMatchesFor(ctx context.Context, dbVersion string, digests []string) (map[string][]effects.ImageMatch, error)
 	// ScannerRuns is each scan source's last success, for /scanners.
 	ScannerRuns(ctx context.Context) ([]db.ScannerRunsRow, error)
@@ -89,7 +91,7 @@ type Reader interface {
 	// repository only when operator is set. Sources is every source's
 	// status row with its counts since since (DESIGN-0008).
 	Imports(ctx context.Context, scope store.Scope, operator bool, p *db.ListImportsParams) ([]db.ListImportsRow, error)
-	Sources(ctx context.Context, since time.Time) ([]db.ListSourcesRow, error)
+	Sources(ctx context.Context, scope store.Scope, operator bool, since time.Time) ([]db.ListSourcesRow, error)
 
 	// The policy reads (DESIGN-0010): a repository's newest plan (nil
 	// for none), the onboarded repositories in scope with theirs, and

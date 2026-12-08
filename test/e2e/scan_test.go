@@ -110,7 +110,7 @@ func TestSecurity(t *testing.T) {
 	api := h.apiClient(ctx, t)
 	t.Run("Effects_FixedByOpenPR", func(t *testing.T) { effectsFixedByOpenPR(ctx, t, h, api) })
 	t.Run("Annotation_And_PolicyPlan", func(t *testing.T) { annotationAndPolicyPlan(ctx, t, h, api) })
-	t.Run("Effects_ClosedUnmerged", func(t *testing.T) { effectsClosedUnmerged(ctx, t, h, api) })
+	t.Run("Effects_ClosedUnmerged", func(t *testing.T) { effectsClosedUnmerged(ctx, t, h) })
 	t.Run("Import_PushedSARIF", func(t *testing.T) { importPushedSARIF(ctx, t, h) })
 }
 

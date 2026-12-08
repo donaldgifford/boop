@@ -33,6 +33,7 @@ const (
 	actionUnsuspend = "unsuspend"
 	actionCreated   = "created"
 	actionNewPerms  = "new_permissions_accepted"
+	actionClosed    = "closed"
 )
 
 // PushCommitCap is the most commits GitHub lists in a push payload. A
@@ -134,7 +135,7 @@ func routePR(e *github.PullRequestEvent, p *Payload, bot string) []Action {
 	switch p.Action {
 	case actionEdited:
 		return repoEvent(p, workflows.EventReasonPRCheckbox, workflows.PriorityHigh)
-	case "closed":
+	case actionClosed:
 		return repoEvent(p, workflows.EventReasonPRClosed, workflows.PriorityNormal)
 	}
 	return nil

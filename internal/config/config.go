@@ -202,6 +202,10 @@ type Capabilities struct {
 	// assessment { enabled = true }. boopd-scan computes it from the
 	// store, so it needs boopd-scan running with the store.
 	Assessment bool
+	// Classifier is on with assessment and a classifier in use_public or
+	// use_private, whose answers are shown; shadow classifiers alone
+	// leave it off (IMPL-0007 note of 2026-12-08).
+	Classifier bool
 }
 
 // Capabilities computes the features this configuration runs. The
@@ -210,6 +214,7 @@ func (c *Config) Capabilities() Capabilities {
 	findings := c.Security.Enabled && c.Store.Enabled && c.Store.Artifacts != nil
 	scans := findings && c.Scans != nil && len(c.ScanApps()) > 0 && c.hasTreeRunner()
 	effects := scans && c.Security.Effects.Enabled && c.hasMatchRunner()
+	assessment := scans && c.Assessment.Enabled
 	return Capabilities{
 		Findings:   findings,
 		Scans:      scans,
@@ -217,7 +222,8 @@ func (c *Config) Capabilities() Capabilities {
 		Effects:    effects,
 		Images:     effects && c.Security.Images.Enabled,
 		Policy:     effects && c.policiesAct(),
-		Assessment: scans && c.Assessment.Enabled,
+		Assessment: assessment,
+		Classifier: assessment && len(c.Assessment.Shown()) > 0,
 	}
 }
 

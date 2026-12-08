@@ -113,6 +113,7 @@ func runIngestRole(ctx context.Context, path string, stdout, stderr io.Writer, l
 			Logger:    log,
 			Sink:      sink,
 			Assess:    cfg.Capabilities().Assessment,
+			Effects:   cfg.Capabilities().Effects,
 		},
 		TemporalReady:  func(ctx context.Context) error { return temporal.Ping(ctx, c) },
 		ListenAddr:     envOr("LISTEN_ADDR", defaultListenAddr),

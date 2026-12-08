@@ -99,7 +99,8 @@ func importsSeeded(t *testing.T) *store.Store {
 // TestAPI_Imports: /imports lists what a caller may see, newest first and
 // paged; an unattached import is an operator's only; /imports/{id} is
 // 404 outside the caller's owners; /sources lists the configured sources
-// to an every-owner caller with their status rows (IMPL-0007 10.11).
+// with their status rows, counted over the caller's owners unless they
+// see every owner (IMPL-0007 10.11, DESIGN-0013 OQ12).
 func TestAPI_Imports(t *testing.T) {
 	st := importsSeeded(t)
 	a := newSeededAPI(t, st, func(o *boopapi.Options) {
@@ -154,8 +155,18 @@ func TestAPI_Imports(t *testing.T) {
 		}
 	}
 
-	if resp := a.client.Get("/sources", a.team); resp.Status != http.StatusForbidden {
-		t.Errorf("sources as team-web = %d, want 403", resp.Status)
+	// An owner sees every source's status row, counted over their own
+	// repositories, with no other owner's reject as its last error
+	// (DESIGN-0013 OQ12; IMPL-0007 note of 2026-12-08: was 403).
+	own := get[gen.SourceList](t, a, "/sources", a.team)
+	if len(own.Items) != 3 {
+		t.Fatalf("sources as team-web = %+v", own.Items)
+	}
+	if o := own.Items[0]; o.Name != "osv" || o.Documents != 1 || o.Findings != 1 || o.LastOkAt == nil {
+		t.Errorf("osv as team-web = %+v, want the site import only", o)
+	}
+	if c := own.Items[1]; c.Name != "ci-grype" || c.Documents != 0 || c.Rejects != 0 || c.LastError != nil || c.LastErrorAt != nil {
+		t.Errorf("ci-grype as team-web = %+v, want no counts and no other owner's reject", c)
 	}
 	src := get[gen.SourceList](t, a, "/sources", a.platform)
 	if len(src.Items) != 3 {

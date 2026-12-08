@@ -185,6 +185,22 @@ describe("pull requests list", () => {
     expect(queryByRole("button", { name: /Remove filter risk/ })).toBeNull();
     expect(sent).toEqual([]);
   });
+
+  // IMPL-0007 note of 2026-12-08: the classifier capability.
+  test("no shown classifier: the column has no risk part, no risk presets, and a stale risk is not sent", async () => {
+    const caps = { ...on, classifier: false };
+    expect(filtersOf({ risk: "high" }, false, false, false).risk).toBeUndefined();
+    const { findByRole, container, queryByRole } = mount("/pulls?risk=high", (c) => c.setQueryData(pullsKey, d.page([d.assessedPull, d.pendingPull])), { capabilities: caps });
+    expect(await findByRole("columnheader", { name: "Assessment" })).toBeTruthy();
+    const idx = [...container.querySelectorAll("thead th")].findIndex((th) => th.textContent === "Assessment");
+    const cells = [...container.querySelectorAll("tbody tr")].map((r) => r.querySelectorAll("td")[idx]?.textContent);
+    expect(cells).toEqual(["+12 −4, 2 filesmerged 11, reverted 0, open 2", "merged 3, reverted 1, open 2"]);
+    expect(container.querySelector('[data-slot="classification"]')).toBeNull();
+    expect(queryByRole("button", { name: /Remove filter risk/ })).toBeNull();
+    await user().click(await findByRole("button", { name: "+ filter" }));
+    expect(within(document.body).queryByText("risk low (model)")).toBeNull();
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("pull request page", () => {

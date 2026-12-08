@@ -118,6 +118,29 @@ FROM image_refs
 WHERE digest = @digest
 ORDER BY repository, reference, platform;
 
+-- name: ImagesOfRepository :many
+-- The known images of an image repository (GET /images?purl=), newest
+-- referred to first: digests a resolved reference of @repository names,
+-- with an images row. With @reference (a digest) only those it names,
+-- as the index or platform digest. Visible like ImageVisible: some
+-- repository in scope has an update whose image effect names the digest.
+SELECT i.digest, i.repository, i.platform, i.state, i.scanned_at, i.last_referred_at,
+       array_agg(DISTINCT r.reference ORDER BY r.reference)::text[] AS refs
+FROM image_refs r
+JOIN images i ON i.digest = r.digest
+WHERE r.repository = @repository AND r.digest <> ''
+  AND (sqlc.narg(reference)::text IS NULL OR r.reference = sqlc.narg(reference)::text
+       OR r.index_digest = sqlc.narg(reference)::text OR r.digest = sqlc.narg(reference)::text)
+  AND (@all_owners::boolean OR EXISTS (
+      SELECT 1 FROM effect_updates e
+      JOIN repositories o ON o.id = e.repo_id
+      WHERE (e.digest_from = i.digest OR e.digest_to = i.digest)
+        AND lower(o.owner) = ANY(@owners::text[])
+  ))
+GROUP BY i.digest
+ORDER BY i.last_referred_at DESC, i.digest
+LIMIT @lim;
+
 -- name: ImageVisible :one
 -- Whether a caller who can see @owners (or every owner) can see an
 -- image: some repository in scope has an update whose image effect was

@@ -143,11 +143,12 @@ The release rules come before the annotation's rules and share
 `security.effects.max_rules` (100) with them.
 
 **When the plan reaches Renovate.** A plan is made at the start of each
-run. With the annotation on (`security.annotate`), a new `kev` or
-`critical` fix asks the repository's next run sooner, within its
-installation's budget. A policy alone does not: without the annotation
-a new fix waits for the repository's next ordinary run, as lower tiers
-always do.
+run. A new `kev` or `critical` fix asks the repository's next run
+sooner, at high priority and within its installation's budget, with or
+without the annotation (`security.annotate`): that run carries the
+plan, and the annotation when it is on (DESIGN-0010 § Getting a run
+when it matters). Lower tiers wait for the repository's next ordinary
+run.
 
 ## Renovate's own alerts
 
@@ -232,7 +233,8 @@ scope) is not built.
   `overflow`, `priority`), the held queue and `unplanned`. `/policies`
   lists every policy and the repositories it covers. A pull request
   carries the `tier` and `released_by` (`policy`, `tick`,
-  `renovate-alert`, `none`) of the plan in force when it opened;
+  `renovate-alert`, `none`) of the plan in force when it opened (`none`
+  when no plan covered it);
   `/dashboard-items` gives a held item its place. See
   [api.md](api.md#endpoints).
 - **UI.** **Security → Policy** lists the policies and each
@@ -281,10 +283,6 @@ From the boopd worker, which plans each run:
   the release set, holds the rest under Pending Approval, and opens one
   when a box is ticked is its documented behaviour, still to be checked
   by a person with a real App and a scratch repository.
-- **Whether a closed pull request should ask for an effect pass is
-  open.** Closing one unmerged does not ask for a pass; the next pass,
-  at the next run that changes the updates or a rescan, moves its
-  findings back to `fix-not-proposed`.
 
 ## Rollback
 

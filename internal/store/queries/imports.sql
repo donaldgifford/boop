@@ -150,16 +150,37 @@ ORDER BY i.received_at DESC, i.id DESC
 LIMIT @lim;
 
 -- name: ListSources :many
--- Each source's status row with its counts since @since (a day ago).
-SELECT s.name, s.adapter, s.mode, s.last_ok_at, s.last_error, s.last_error_at, s.stale, s.stale_checked_at,
-       (SELECT count(*) FROM imports i WHERE i.source = s.name AND i.received_at >= @since::timestamptz)::int AS documents,
-       (SELECT coalesce(sum(i.findings), 0) FROM imports i
-        WHERE i.source = s.name AND i.outcome = 'applied' AND i.received_at >= @since::timestamptz)::int AS findings,
-       (SELECT count(*) FROM imports i
-        WHERE i.source = s.name AND i.outcome = 'rejected' AND i.received_at >= @since::timestamptz)::int AS rejects,
-       (SELECT count(*) FROM findings f WHERE f.source = s.name AND f.state = 'open')::int AS open_findings,
-       (SELECT count(*) FROM findings f WHERE f.source = s.name AND f.state = 'open' AND f.stale)::int AS stale_findings
+-- Each source's status row with its counts since @since (a day ago),
+-- scoped like ListImports (DESIGN-0013 OQ12): with @all_owners or
+-- @operator every import and finding counts; otherwise only those of a
+-- repository of @owners. own_error is the newest reject among an owner's
+-- imports, which the API shows an owner in place of last_error, so an
+-- owner sees no other owner's reason.
+SELECT s.name, s.adapter, s.mode, s.last_ok_at, s.stale, s.stale_checked_at,
+       s.last_error, s.last_error_at, coalesce(own.reject_reason, '')::text AS own_error, own.applied_at AS own_error_at,
+       (SELECT count(*) FROM imports i LEFT JOIN repositories r ON r.id = i.repo_id
+        WHERE i.source = s.name AND i.received_at >= @since::timestamptz
+          AND (@all_owners::boolean OR @operator::boolean OR lower(r.owner) = ANY(@owners::text[])))::int AS documents,
+       (SELECT coalesce(sum(i.findings), 0) FROM imports i LEFT JOIN repositories r ON r.id = i.repo_id
+        WHERE i.source = s.name AND i.outcome = 'applied' AND i.received_at >= @since::timestamptz
+          AND (@all_owners::boolean OR @operator::boolean OR lower(r.owner) = ANY(@owners::text[])))::int AS findings,
+       (SELECT count(*) FROM imports i LEFT JOIN repositories r ON r.id = i.repo_id
+        WHERE i.source = s.name AND i.outcome = 'rejected' AND i.received_at >= @since::timestamptz
+          AND (@all_owners::boolean OR @operator::boolean OR lower(r.owner) = ANY(@owners::text[])))::int AS rejects,
+       (SELECT count(*) FROM findings f LEFT JOIN repositories r ON r.id = f.repo_id
+        WHERE f.source = s.name AND f.state = 'open'
+          AND (@all_owners::boolean OR @operator::boolean OR lower(r.owner) = ANY(@owners::text[])))::int AS open_findings,
+       (SELECT count(*) FROM findings f LEFT JOIN repositories r ON r.id = f.repo_id
+        WHERE f.source = s.name AND f.state = 'open' AND f.stale
+          AND (@all_owners::boolean OR @operator::boolean OR lower(r.owner) = ANY(@owners::text[])))::int AS stale_findings
 FROM sources s
+LEFT JOIN LATERAL (
+    SELECT i.reject_reason, i.applied_at
+    FROM imports i JOIN repositories r ON r.id = i.repo_id
+    WHERE i.source = s.name AND i.outcome = 'rejected' AND lower(r.owner) = ANY(@owners::text[])
+    ORDER BY i.applied_at DESC NULLS LAST, i.received_at DESC
+    LIMIT 1
+) own ON true
 ORDER BY s.name;
 
 -- name: CountRecentImports :one

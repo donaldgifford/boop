@@ -66,6 +66,8 @@ limitations under the License.
 // more than 30 days older than the newest; a pull request takes its tier
 // and released_by from the plan in force when it opened, and a plan
 // applied late recomputes those opened since it, so a rebuild matches.
+// released_by is none, never null, for a pull request no plan covered
+// (migration 18 sets the rows recorded before).
 // PolicyFacts is what the worker's PlanRun decides from; LatestPolicyPlan,
 // PolicyRepositories and RepositorySlugs serve the API.
 //

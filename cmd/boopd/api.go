@@ -252,7 +252,7 @@ func apiSecurity(ctx context.Context, cfg *config.Config) (gen.Capabilities, sto
 	c := cfg.Capabilities()
 	caps := gen.Capabilities{
 		Findings: c.Findings, Scans: c.Scans, Imports: c.Imports, Effects: c.Effects,
-		Images: c.Images, Policy: c.Policy, Assessment: c.Assessment,
+		Images: c.Images, Policy: c.Policy, Assessment: c.Assessment, Classifier: c.Classifier,
 	}
 	if !c.Findings {
 		return caps, nil, nil

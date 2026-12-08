@@ -40,7 +40,7 @@ export function useMe() {
 export type Capabilities = Schemas["Capabilities"];
 export type Capability = keyof Capabilities;
 
-export const noCapabilities: Capabilities = { findings: false, scans: false, imports: false, effects: false, images: false, policy: false, assessment: false };
+export const noCapabilities: Capabilities = { findings: false, scans: false, imports: false, effects: false, images: false, policy: false, assessment: false, classifier: false };
 
 export function useCapabilitiesQuery() {
   return useQuery({ queryKey: keys.capabilities(), queryFn: () => unwrap(api.GET("/capabilities")), staleTime: Infinity, refetchInterval: false });
@@ -180,6 +180,7 @@ export const keys = {
   imports: (f: ImportFilters) => ["imports", clean(f)] as const,
   import: (id: string) => ["import", id] as const,
   image: (digest: string) => ["image", digest] as const,
+  imagesOf: (purl: string) => ["images-of", purl] as const,
   policies: (f: PolicyFilters) => ["policies", clean(f)] as const,
   repositoryPolicy: (id: number) => ["repository-policy", id] as const,
   assessmentEval: () => ["assessment-eval"] as const,
@@ -404,14 +405,28 @@ export function useImage(digest: string, enabled = true) {
   });
 }
 
+// useImagesOf is the known images of an image package URL's repository
+// (GET /images?purl=), newest referred to first; 404 with image effects
+// off.
+export function useImagesOf(purl: string, enabled = true) {
+  return useQuery({
+    queryKey: keys.imagesOf(purl),
+    queryFn: () => unwrap(api.GET("/images", { params: { query: { purl } } })),
+    enabled,
+    refetchInterval: findingsPollMs,
+    retry: (n, err) => !(err instanceof ApiError && (err.status === 404 || err.status === 400)) && n < 3,
+  });
+}
+
 // imageSbomPath is an image's SBOM, streamed by the API as a
 // repository's is, so a plain link downloads it.
 export const imageSbomPath = (digest: string) => `/api/v1/images/${encodeURIComponent(digest)}/sbom`;
 
 // --- sources, scanners and imports (DESIGN-0007, DESIGN-0008) ---
 
-// useSources is the configured import sources and their status. It needs
-// an every-owner view; anyone else gets 403.
+// useSources is the configured import sources and their status; an
+// owner's counts and last error cover their own repositories
+// (DESIGN-0013 OQ12).
 export function useSources(enabled = true) {
   return useQuery({ queryKey: keys.sources(), queryFn: () => unwrap(api.GET("/sources")), enabled, refetchInterval: findingsPollMs });
 }

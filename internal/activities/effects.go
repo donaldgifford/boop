@@ -87,10 +87,27 @@ func (a *Activities) notifyEffects(ctx context.Context, repoID int64) {
 	}
 }
 
+// notifyClosedEffects asks for a pass over the repositories of pull
+// requests the reconcile found closed or merged, so a finding's bucket
+// moves without waiting for Renovate's next run (IMPL-0007 note of
+// 2026-12-08); ingest asks the same on the webhook. Best effort: a
+// failure is logged.
+func (a *Activities) notifyClosedEffects(ctx context.Context, repoIDs []int64) {
+	if a.effects == nil || len(repoIDs) == 0 {
+		return
+	}
+	req := &workflows.EffectRequest{}
+	req.Merge(&workflows.EffectRequest{RepoIDs: repoIDs})
+	if err := a.effects.NotifyEffects(ctx, req); err != nil {
+		a.log.WarnContext(ctx, "ask for effects after closed pull requests", "repositories", len(req.RepoIDs), "error", err)
+	}
+}
+
 // RepoSignaler asks a repository's RepoWorkflow for its next run sooner.
 // boopd-scan sends it when an effect pass finds a new critical or
-// known-exploited fix, so the annotation lands on the next run instead
-// of the cadence's (IMPL-0007 13.5).
+// known-exploited fix, so the next run, with its policy plan and any
+// annotation, comes sooner than the cadence's (IMPL-0007 13.5; with or
+// without the annotation since the note of 2026-12-08).
 type RepoSignaler interface {
 	SignalRepo(ctx context.Context, repoID int64, e *workflows.Event) error
 }

@@ -199,6 +199,82 @@ func (q *Queries) ImageVisible(ctx context.Context, arg ImageVisibleParams) (boo
 	return visible, err
 }
 
+const imagesOfRepository = `-- name: ImagesOfRepository :many
+SELECT i.digest, i.repository, i.platform, i.state, i.scanned_at, i.last_referred_at,
+       array_agg(DISTINCT r.reference ORDER BY r.reference)::text[] AS refs
+FROM image_refs r
+JOIN images i ON i.digest = r.digest
+WHERE r.repository = $1 AND r.digest <> ''
+  AND ($2::text IS NULL OR r.reference = $2::text
+       OR r.index_digest = $2::text OR r.digest = $2::text)
+  AND ($3::boolean OR EXISTS (
+      SELECT 1 FROM effect_updates e
+      JOIN repositories o ON o.id = e.repo_id
+      WHERE (e.digest_from = i.digest OR e.digest_to = i.digest)
+        AND lower(o.owner) = ANY($4::text[])
+  ))
+GROUP BY i.digest
+ORDER BY i.last_referred_at DESC, i.digest
+LIMIT $5
+`
+
+type ImagesOfRepositoryParams struct {
+	Repository string
+	Reference  *string
+	AllOwners  bool
+	Owners     []string
+	Lim        int32
+}
+
+type ImagesOfRepositoryRow struct {
+	Digest         string
+	Repository     string
+	Platform       string
+	State          string
+	ScannedAt      time.Time
+	LastReferredAt time.Time
+	Refs           []string
+}
+
+// The known images of an image repository (GET /images?purl=), newest
+// referred to first: digests a resolved reference of @repository names,
+// with an images row. With @reference (a digest) only those it names,
+// as the index or platform digest. Visible like ImageVisible: some
+// repository in scope has an update whose image effect names the digest.
+func (q *Queries) ImagesOfRepository(ctx context.Context, arg ImagesOfRepositoryParams) ([]ImagesOfRepositoryRow, error) {
+	rows, err := q.db.Query(ctx, imagesOfRepository,
+		arg.Repository,
+		arg.Reference,
+		arg.AllOwners,
+		arg.Owners,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImagesOfRepositoryRow
+	for rows.Next() {
+		var i ImagesOfRepositoryRow
+		if err := rows.Scan(
+			&i.Digest,
+			&i.Repository,
+			&i.Platform,
+			&i.State,
+			&i.ScannedAt,
+			&i.LastReferredAt,
+			&i.Refs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const latestImageMatch = `-- name: LatestImageMatch :one
 SELECT digest, db_version, matches, counts, matched_at
 FROM image_matches
