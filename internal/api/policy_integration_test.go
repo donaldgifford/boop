@@ -238,6 +238,11 @@ func TestAPI_Policy(t *testing.T) {
 		if got := get[gen.PullRequestList](t, a, "/pull-requests?tier=high", a.platform); len(got.Items) != 0 {
 			t.Errorf("tier=high = %+v", got.Items)
 		}
+		// The detail carries them too: the pull request page's Tier.
+		crypto := get[gen.PullRequestDetail](t, a, "/pull-requests/1/9", a.platform)
+		if crypto.Tier == nil || *crypto.Tier != "critical" || crypto.ReleasedBy == nil || *crypto.ReleasedBy != store.ReleasedByPolicy {
+			t.Errorf("site #9 detail tier %v released_by %v, want critical and policy", crypto.Tier, crypto.ReleasedBy)
+		}
 		// One opened before any plan has no tier and released_by none.
 		pr := get[gen.PullRequestDetail](t, a, "/pull-requests/1/7", a.platform)
 		if pr.Tier != nil || pr.ReleasedBy == nil || *pr.ReleasedBy != store.ReleasedByNone {

@@ -646,8 +646,8 @@ func (s *server) GetPullRequest(ctx context.Context, req gen.GetPullRequestReque
 		RepoId: pr.RepoId, Owner: pr.Owner, Slug: pr.Slug, Number: pr.Number, Branch: pr.Branch, State: pr.State,
 		Title: pr.Title, Labels: pr.Labels, Automerge: pr.Automerge, Url: pr.Url, OpenedAt: pr.OpenedAt,
 		MergedAt: pr.MergedAt, ClosedAt: pr.ClosedAt, UpdatedAt: pr.UpdatedAt, Updates: pr.Updates, Timeline: evs,
-		Fixes: pr.Fixes, Introduces: pr.Introduces, Assessment: pr.Assessment,
-		AssessmentDetail: as.detail(pr.RepoId, pr.Number),
+		Fixes: pr.Fixes, Introduces: pr.Introduces, FixesAdvisory: pr.FixesAdvisory, Assessment: pr.Assessment,
+		AssessmentDetail: as.detail(pr.RepoId, pr.Number), Tier: pr.Tier, ReleasedBy: pr.ReleasedBy,
 	}
 	if fx != nil {
 		detail := fx.detail[branchRef{pr.RepoId, pr.Branch}]
