@@ -143,11 +143,12 @@ The release rules come before the annotation's rules and share
 `security.effects.max_rules` (100) with them.
 
 **When the plan reaches Renovate.** A plan is made at the start of each
-run. With the annotation on (`security.annotate`), a new `kev` or
-`critical` fix asks the repository's next run sooner, within its
-installation's budget. A policy alone does not: without the annotation
-a new fix waits for the repository's next ordinary run, as lower tiers
-always do.
+run. A new `kev` or `critical` fix asks the repository's next run
+sooner, at high priority and within its installation's budget, with or
+without the annotation (`security.annotate`): that run carries the
+plan, and the annotation when it is on (DESIGN-0010 § Getting a run
+when it matters). Lower tiers wait for the repository's next ordinary
+run.
 
 ## Renovate's own alerts
 

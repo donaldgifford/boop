@@ -717,7 +717,8 @@ rule matches its update by package name, current version and new value,
 or for a digest or pin update by current value and update type, and by
 file name only to tell one package at one version in two files apart.
 A new critical or known-exploited fix asks the repository's next run
-sooner. Needs `effects` on.
+sooner with `effects` on, with or without this block; the run then
+carries the annotation. Needs `effects` on.
 
 | Setting | Type | Default | Description |
 | - | - | - | - |

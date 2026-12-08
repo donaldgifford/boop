@@ -105,8 +105,9 @@ func (a *Activities) notifyClosedEffects(ctx context.Context, repoIDs []int64) {
 
 // RepoSignaler asks a repository's RepoWorkflow for its next run sooner.
 // boopd-scan sends it when an effect pass finds a new critical or
-// known-exploited fix, so the annotation lands on the next run instead
-// of the cadence's (IMPL-0007 13.5).
+// known-exploited fix, so the next run, with its policy plan and any
+// annotation, comes sooner than the cadence's (IMPL-0007 13.5; with or
+// without the annotation since the note of 2026-12-08).
 type RepoSignaler interface {
 	SignalRepo(ctx context.Context, repoID int64, e *workflows.Event) error
 }
