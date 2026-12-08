@@ -7,31 +7,18 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Features
 
-- *(store)* Released_by is none for a pull request no plan covered
-- *(api)* Owners see the source status rows, scoped to their repositories
-- Classifier capability hides the risk filter and the risk part
-- Fixes links straight to the advisory a pull request fixes alone
-- GET /images?purl= gives every image package its Image card
-- Closing or merging a bot pull request asks for an effect pass
-
-### Bug Fixes
-
-- *(scan)* A new kev or critical fix asks for a run without annotate
-- *(api)* A pull request's detail carries its tier and released_by
-
-### Refactor
-
-- *(ingest)* Name the closed action
+- *(images)* Opt-in private address for a declared registry
+- *(chart)* Private registries in security.images
 
 ### Documentation
 
-- *(design)* Amend DESIGN-0010 and DESIGN-0013 for held on dashboard items
-- *(impl)* Record the IMPL-0007 follow-up decisions of 2026-12-08
+- *(images)* Amend DESIGN-0012 for registries declared private
+- *(impl)* Check off IMPL-0007 14.12
 
 ### Testing
 
 - *(classify)* A dead endpoint that keeps its port
-- *(ui)* The Playwright flow reaches the advisory in one click
+- *(e2e)* Image effects against a private in-cluster registry
 
 ## [0.16.0] - 2026-12-07
 

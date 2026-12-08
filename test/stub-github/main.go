@@ -35,6 +35,10 @@ limitations under the License.
 //	DELETE /_stub/installations/{id}  the installation is deleted (mint 404)
 //	POST   /_stub/deliveries          JSON stubDelivery: list a delivery
 //
+// Under /v2/ it is also an in-memory container registry, the image
+// e2e's (IMPL-0007 14.12), at the same host and certificate; GET
+// /_stub/registry returns the blob fetches and manifest reads it served.
+//
 // With STUB_FORWARD_TO=host:port it is instead a plain TCP forwarder on
 // STUB_GITHUB_ADDR, so the e2e can take Temporal away from boopd by
 // scaling it to zero.
@@ -152,6 +156,14 @@ func run() error {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /_stub/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	reg := newRegistryStub()
+	mux.Handle("/v2/", reg)
+	mux.HandleFunc("GET /_stub/registry", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(reg.state()); err != nil {
+			slog.Error("write registry state", "error", err)
+		}
+	})
 	mux.Handle("/", gh.Handler())
 
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}

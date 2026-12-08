@@ -73,6 +73,7 @@ type imagesBlock struct {
 type registryBlock struct {
 	Host                 string          `hcl:"host,label"`
 	Mirror               *string         `hcl:"mirror,optional"`
+	Private              *bool           `hcl:"private,optional"`
 	MirrorRange          hcl.Range       `hcl:"mirror,attr_value_range"`
 	CredentialsSecretRef *secretRefBlock `hcl:"credentials_secret_ref,block"`
 	DefRange             hcl.Range       `hcl:",def_range"`
@@ -105,6 +106,11 @@ type Registry struct {
 	// Mirror is host[/path] of a pull-through cache.
 	Mirror               string
 	CredentialsSecretRef *SecretRef
+	// Private lets this host, and only this host, be resolved to and
+	// dialled at a private address (DESIGN-0012 § Which hosts boopd will
+	// fetch from, amended 2026-12-08). A mirror is dialled privately only
+	// when its own host has a registry block that says so.
+	Private bool
 	// Credential is the pull credential, read by ReadImageSecrets:
 	// "username:password", or a Docker config JSON whose auths name the
 	// host.
@@ -134,6 +140,25 @@ func (i *Images) Registry(host string) *Registry {
 		}
 	}
 	return nil
+}
+
+// PrivateHosts are the registry blocks' hosts that say private = true,
+// in the order they are written.
+func (i *Images) PrivateHosts() []string {
+	var out []string
+	for _, r := range i.Registries {
+		if r.Private {
+			out = append(out, r.Host)
+		}
+	}
+	return out
+}
+
+// IsPrivate reports whether host has a registry block that says
+// private = true.
+func (i *Images) IsPrivate(host string) bool {
+	r := i.Registry(host)
+	return r != nil && r.Private
 }
 
 func (b *builder) images(in *imagesBlock) Images {
@@ -171,7 +196,8 @@ func (b *builder) images(in *imagesBlock) Images {
 	for i := range in.Registries {
 		r := &in.Registries[i]
 		out.Registries = append(out.Registries, &Registry{
-			Host: strings.ToLower(r.Host), Mirror: deref(r.Mirror), CredentialsSecretRef: secretRef(r.CredentialsSecretRef),
+			Host: strings.ToLower(r.Host), Mirror: deref(r.Mirror), Private: derefOr(r.Private, false),
+			CredentialsSecretRef: secretRef(r.CredentialsSecretRef),
 		})
 	}
 	return out
@@ -179,7 +205,8 @@ func (b *builder) images(in *imagesBlock) Images {
 
 // validateImages checks security.images: it needs effects; platforms
 // are os/arch; hosts, allowed or with a registry block, and mirrors are
-// registry host names, never an IP address or a cluster-local name; and
+// registry host names, never an IP address, and a cluster-local name
+// only for a host whose registry block says private = true; and
 // docker.io allowed with neither a credential nor a mirror is warned
 // about, as one pass can run out of anonymous pulls (INV-0006).
 func (b *builder) validateImages(cfg *Config, in *imagesBlock) {
@@ -220,26 +247,48 @@ func (b *builder) validateRegistries(in *imagesBlock, im *Images) {
 	}
 	seen := map[string]hcl.Range{}
 	for i := range in.Registries {
-		b.validateRegistry(&in.Registries[i], im.Registries[i], seen)
+		b.validateRegistry(&in.Registries[i], im.Registries[i], im, seen)
 	}
 }
 
-func (b *builder) validateRegistry(r *registryBlock, reg *Registry, seen map[string]hcl.Range) {
+// validateRegistry checks one registry block. A host, or a mirror's
+// host, may be a cluster-local name only when that host's own block
+// says private = true; an IP address never.
+func (b *builder) validateRegistry(r *registryBlock, reg *Registry, im *Images, seen map[string]hcl.Range) {
 	if first, dup := seen[reg.Host]; dup {
 		b.errorf(r.DefRange, "Duplicate registry", "Registry %q is already defined at %s.", r.Host, first)
 	}
 	seen[reg.Host] = r.DefRange
-	if err := images.CheckHost(reg.Host); err != nil {
-		b.errorf(r.DefRange, "Invalid registry", "registry: %v.", err)
+	if err := checkRegistryHost(reg.Host, reg.Private); err != nil {
+		b.errorf(r.DefRange, "Invalid registry", "registry: %v%s.", err, privateHint(err, reg.Host, reg.Private))
 	}
 	if reg.Mirror != "" {
-		if err := images.CheckHost(images.Host(reg.Mirror)); err != nil {
-			b.errorf(r.MirrorRange, "Invalid mirror", "registry %q mirror: %v.", r.Host, err)
+		host := images.Host(reg.Mirror)
+		private := im.IsPrivate(host)
+		if err := checkRegistryHost(host, private); err != nil {
+			b.errorf(r.MirrorRange, "Invalid mirror", "registry %q mirror: %v%s.", r.Host, err, privateHint(err, host, private))
 		}
 	}
 	if r.CredentialsSecretRef != nil {
 		b.validateSecretRef(r.CredentialsSecretRef, fmt.Sprintf("registry %q credentials_secret_ref", r.Host))
 	}
+}
+
+// checkRegistryHost is images.CheckPrivateHost for a host declared
+// private, else images.CheckHost.
+func checkRegistryHost(host string, private bool) error {
+	if private {
+		return images.CheckPrivateHost(host)
+	}
+	return images.CheckHost(host)
+}
+
+// privateHint points an undeclared cluster-local host at private = true.
+func privateHint(err error, host string, private bool) string {
+	if private || images.CheckPrivateHost(host) != nil || err == nil {
+		return ""
+	}
+	return fmt.Sprintf("; a registry at a private address needs registry %q { private = true }", host)
 }
 
 // ReadImageSecrets reads each registry block's pull credential from the

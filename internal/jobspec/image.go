@@ -95,6 +95,11 @@ type ImageInput struct {
 	// Digest is the platform manifest's digest; Repository is host/path
 	// as resolved, and Mirror the mirror it is fetched from, if any.
 	Digest, Repository, Mirror string
+	// Private is the registry hosts the fetch may dial at a private
+	// address (DESIGN-0012 § Which hosts boopd will fetch from, amended
+	// 2026-12-08), set only when the fetch's target, the mirror or the
+	// repository's host, is one of them.
+	Private []string
 	// MaxImageSize is security.images.max_image_size in bytes.
 	MaxImageSize int64
 	// CredentialSecret is the Job-owned Secret holding the pull
@@ -188,6 +193,9 @@ func imagePod(in *ImageInput) corev1.PodSpec {
 	}
 	if in.Mirror != "" {
 		fetchArgs = append(fetchArgs, "--mirror", in.Mirror)
+	}
+	for _, h := range in.Private {
+		fetchArgs = append(fetchArgs, "--private", h)
 	}
 	fetchMounts := []corev1.VolumeMount{
 		{Name: imageVolume, MountPath: ImageDir},

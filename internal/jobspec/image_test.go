@@ -47,30 +47,41 @@ func imageInput() *jobspec.ImageInput {
 	}
 }
 
-// TestBuildImageJob_Golden pins the image Job (IMPL-0007 14.5). go test
-// ./internal/jobspec -update rewrites it.
+// TestBuildImageJob_Golden pins the image Job (IMPL-0007 14.5), and the
+// one for a registry declared private, which hands fetch the private
+// hosts (DESIGN-0012, amended 2026-12-08). go test ./internal/jobspec
+// -update rewrites them.
 func TestBuildImageJob_Golden(t *testing.T) {
 	t.Parallel()
-	job, err := jobspec.BuildImageJob(imageInput())
-	if err != nil {
-		t.Fatalf("BuildImageJob: %v", err)
-	}
-	got, err := yaml.Marshal(job)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join("testdata", "image.yaml")
-	if *update {
-		if err := os.WriteFile(path, got, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("%v (run with -update to create it)", err)
-	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("Job differs from %s (run with -update after checking):\n%s", path, got)
+	private := imageInput()
+	private.Repository, private.Mirror = "registry.boopd.svc:5000/team/app", ""
+	private.CredentialSecret = ""
+	private.Private = []string{"registry.boopd.svc:5000", "blobs.boopd.svc"}
+	for file, in := range map[string]*jobspec.ImageInput{"image.yaml": imageInput(), "image-private.yaml": private} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			job, err := jobspec.BuildImageJob(in)
+			if err != nil {
+				t.Fatalf("BuildImageJob: %v", err)
+			}
+			got, err := yaml.Marshal(job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join("testdata", file)
+			if *update {
+				if err := os.WriteFile(path, got, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("%v (run with -update to create it)", err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("Job differs from %s (run with -update after checking):\n%s", path, got)
+			}
+		})
 	}
 }
 

@@ -18,3 +18,7 @@ boopd:
         registry.example.internal:
           credentialsSecretRef: {name: boopd-image-pull, key: registry.example.internal}
         quay.io: null
+        # A LAN registry: the one host that may be dialled at a private
+        # address. Its egress rule is in scan_test.yaml.
+        harbor.lan:
+          private: true

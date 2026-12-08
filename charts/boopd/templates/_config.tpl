@@ -205,7 +205,7 @@ security {
 {{- if $r }}
 
     registry {{ include "boopd.hclValue" $host }} {
-{{- include "boopd.hclAttrs" (list $r (list "mirror:mirror") 6) }}
+{{- include "boopd.hclAttrs" (list $r (list "mirror:mirror" "private:private") 6) }}
 {{- with $r.credentialsSecretRef }}
 {{- include "boopd.hclSecretRef" (list "credentials_secret_ref" (dict "name" (required (printf "boopd.security.images.registries.%s.credentialsSecretRef.name is required" $host) .name) "key" (required (printf "boopd.security.images.registries.%s.credentialsSecretRef.key is required" $host) .key)) 6) }}
 {{- end }}

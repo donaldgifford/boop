@@ -23,6 +23,7 @@ limitations under the License.
 // take:
 //
 //	scan dir:<path> -o cyclonedx-json[=<file>]       Syft
+//	scan oci-dir:<path> -o cyclonedx-json[=<file>]   Syft over an image
 //	sbom:<file> -o json [--file <file>]              Grype match
 //	purl:<file> -o json [--file <file>]              Grype purl match
 //	db update | db status -o json                    Grype database
@@ -30,7 +31,11 @@ limitations under the License.
 //
 // Syft and Trivy pick the fixture tree from the files in the scanned
 // directory (package.json with *.tf, go.mod, package.json,
-// requirements.txt, *.tf). Grype picks the tree whose recorded SBOM has
+// requirements.txt, *.tf). Over an image's OCI layout, Syft unpacks every
+// layer under TMPDIR, as the real one does, and replays the image
+// recording its dev.boop.stub-fixture label names (image-from,
+// image-to), after holding the tree for its dev.boop.stub-hold
+// duration. Grype picks the tree, or image, whose recorded SBOM has
 // the same components as the one it is given, and reports no matches for
 // any other; given purls, it reports every recorded match whose package
 // is one of them. Trivy puts each secret's line back from the scanned
@@ -51,6 +56,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -144,13 +150,16 @@ func run(args []string, fixtures string, stdout io.Writer) error {
 	return write(data, out, stdout)
 }
 
-// syft handles `scan dir:<path> -o cyclonedx-json[=<file>]`.
+// syft handles `scan dir:<path> -o cyclonedx-json[=<file>]`, and
+// `scan oci-dir:<path> ...` (ociImage).
 func syft(args []string, fixtures string) (src, out string, err error) {
-	var dir string
+	var dir, layoutDir string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
 		case strings.HasPrefix(a, "dir:"):
 			dir = strings.TrimPrefix(a, "dir:")
+		case strings.HasPrefix(a, "oci-dir:"):
+			layoutDir = strings.TrimPrefix(a, "oci-dir:")
 		case a == "-o" || a == "--output":
 			if i+1 < len(args) {
 				i++
@@ -159,6 +168,13 @@ func syft(args []string, fixtures string) (src, out string, err error) {
 				}
 			}
 		}
+	}
+	if layoutDir != "" {
+		name, err := ociImage(layoutDir)
+		if err != nil {
+			return "", "", fmt.Errorf("syft: %w", err)
+		}
+		return filepath.Join(fixtures, "syft", name+".cdx.json"), out, nil
 	}
 	if dir == "" {
 		return "", "", errors.New("syft: no dir: source")
@@ -302,13 +318,21 @@ func grype(args []string, fixtures string) (src, out string, err error) {
 		return "", "", fmt.Errorf("grype: %w", err)
 	}
 
+	names := make([]string, 0, len(trees)+len(imageFixtures))
 	for _, t := range trees {
-		got, err := components(filepath.Join(fixtures, "syft", t.name+".cdx.json"))
+		names = append(names, t.name)
+	}
+	for _, name := range append(names, imageFixtures...) {
+		got, err := components(filepath.Join(fixtures, "syft", name+".cdx.json"))
+		if errors.Is(err, fs.ErrNotExist) && slices.Contains(imageFixtures, name) {
+			// The image recordings ship in the image, not beside the trees.
+			continue
+		}
 		if err != nil {
 			return "", "", fmt.Errorf("grype: %w", err)
 		}
 		if len(got) > 0 && slices.Equal(got, want) {
-			return filepath.Join(fixtures, "grype", t.name+".json"), out, nil
+			return filepath.Join(fixtures, "grype", name+".json"), out, nil
 		}
 	}
 

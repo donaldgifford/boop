@@ -199,12 +199,17 @@ var clusterSuffixes = []string{".local", ".svc", ".cluster.local", ".internal.cl
 // CheckHost reports why a registry host cannot be allowlisted: an IP
 // address, a cluster-local name, or not a host name (DESIGN-0012 §
 // boopd.hcl). A mirror's host is checked the same way.
-func CheckHost(host string) error {
+func CheckHost(host string) error { return checkHost(host, false) }
+
+// CheckPrivateHost is CheckHost for a registry declared private
+// (DESIGN-0012 § Which hosts boopd will fetch from, amended
+// 2026-12-08): a cluster-local name is allowed; an IP address, a
+// .localhost name and anything that is not a host name still are not.
+func CheckPrivateHost(host string) error { return checkHost(host, true) }
+
+func checkHost(host string, private bool) error {
 	h := strings.ToLower(host)
-	name := h
-	if hp, _, err := net.SplitHostPort(h); err == nil {
-		name = hp
-	}
+	name := HostName(h)
 	switch {
 	case net.ParseIP(strings.Trim(name, "[]")) != nil:
 		return fmt.Errorf("%q is an IP address", host)
@@ -212,6 +217,10 @@ func CheckHost(host string) error {
 		return fmt.Errorf("%q is not a registry host name", host)
 	case !hostRe.MatchString(h):
 		return fmt.Errorf("%q is not a registry host name", host)
+	case strings.HasSuffix(name, ".localhost"):
+		return fmt.Errorf("%q is a loopback name", host)
+	case private:
+		return nil
 	}
 	for _, s := range clusterSuffixes {
 		if strings.HasSuffix(name, s) {
@@ -219,4 +228,14 @@ func CheckHost(host string) error {
 		}
 	}
 	return nil
+}
+
+// HostName is a registry host without its port, lower-cased: the name
+// that is resolved and dialled.
+func HostName(host string) string {
+	h := strings.ToLower(host)
+	if hp, _, err := net.SplitHostPort(h); err == nil {
+		return hp
+	}
+	return h
 }
