@@ -771,6 +771,12 @@ images {
       key  = "docker.io"
     }
   }
+
+  # A LAN registry at a private address: this name, and no other, may
+  # be dialled there.
+  registry "harbor.lan" {
+    private = true
+  }
 }
 ```
 
@@ -791,12 +797,39 @@ In a `registry` block:
 | - | - | - | - |
 | `mirror` | string | none | `host[/path]` of a pull-through cache, fetched from in place of the host. |
 | `credentials_secret_ref` | block | none | `name` and `key` of a Secret holding the pull credential: `username:password`, or a Docker config JSON whose `auths` name the host. Mounted in the scan worker, which resolves tags, and in the image Job's `fetch` container only. |
+| `private` | bool | `false` | The host may resolve to and be dialled at a private address (RFC 1918, `fc00::/7`, `100.64.0.0/10`): a LAN or in-cluster registry. Only this host name, compared without its port; see below. |
 
 `boopd config validate` rejects a host or mirror that is an IP address
 or a cluster-local name (`.svc`, `.cluster.local`, `.local`), and a
 platform that is not `os/arch`. It warns when `docker.io` is allowed
 with neither a credential nor a mirror: one pass over a small estate
 ran out of anonymous Docker Hub pulls (INV-0006).
+
+A registry at a private address needs `private = true` (DESIGN-0012
+§ Which hosts boopd will fetch from, amended 2026-12-08). Every other
+host is refused at a private address when it is dialled, whatever it
+resolves to, because image names come from repository files. The
+allowance is narrow:
+
+- It is for the block's host only. A cluster-local name is allowed for
+  a private block (`registry.boopd.svc:5000`); an IP address, a
+  `localhost` name and an `allow` entry never are. Write a name, and
+  give a LAN address one in DNS.
+- A `mirror` is dialled at a private address only when the mirror's
+  own host has a block with `private = true`. `private` on
+  `registry "docker.io"` says nothing about its mirror.
+- It applies to a fetch from a private registry only. A redirect from
+  a public registry to a private name is refused, and so is a redirect
+  from a private registry to a name not declared private. A registry
+  that sends boopd to a token or storage host at a private address
+  needs a `private` block for that host too.
+- Loopback and link-local addresses (the cloud metadata address among
+  them) are refused for every name.
+
+The chart's image Job egress policy allows public addresses only: add
+a rule for the registry in `security.networkPolicy.images`, and in
+`security.networkPolicy.worker.egress` when the scan worker's own
+policy is on ([scanning.md § Network policies](scanning.md#network-policies)).
 
 ### Security policy
 
@@ -1226,7 +1259,7 @@ labelled blocks become maps keyed by label:
 | `profile_rule` | `boopd.profileRules`, a list |
 | `ingest.*` | `boopd.ingest.*`: `path`, `settle`, `minInterval`, `auditEvery` |
 | `store` | rendered when top-level `store.enabled`: the four `*_dsn_secret_ref` blocks from `store.existingSecret` and `store.keys` (`owner`, `worker`, `ingest`, `ro`), plus `scan_dsn_secret_ref` (`store.keys.scan`) and `import_dsn_secret_ref` (`store.keys.import`) with `security.enabled`; `retention` from `boopd.store.retention` (`events`, `deliveryPayloads`, `offboarded`, `findingsResolved`, `scans`, `sbomObjects`, `scanObjects`); `artifacts` from `boopd.store.artifacts` with `security.enabled` (`bucket`, `endpoint`, `region`, `credentialsSecretRef.name`, `pathStyle`, `requestChecksum`, `responseChecksum`) |
-| `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version); `effects`, `annotate` and `images` from `boopd.security` (`images`: `enabled`, `platforms`, `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and the `registry` blocks as `registries` keyed by host, each with `mirror` and `credentialsSecretRef`; a null value leaves a registry out). With `images.enabled` the scan worker mounts each registry's Secret, and the chart renders the image Jobs' egress policy from `security.networkPolicy.images` (443 to public addresses by default) |
+| `security` | rendered as `enabled = true` when top-level `security.enabled`, which also runs the `boopd-scan` worker (`security.image`, at the chart's version); `effects`, `annotate` and `images` from `boopd.security` (`images`: `enabled`, `platforms`, `maxImageSize`, `maxConcurrent`, `tagTTL`, `retention`, `allow`, and the `registry` blocks as `registries` keyed by host, each with `mirror`, `credentialsSecretRef` and `private`; a null value leaves a registry out). With `images.enabled` the scan worker mounts each registry's Secret, and the chart renders the image Jobs' egress policy from `security.networkPolicy.images` (443 to public addresses by default) |
 | `scans` | `boopd.scans.*`, rendered with `security.enabled`: `namespace` (empty: the release namespace), `maxConcurrent`, `cadence`, `pendingTimeout`, `settle`, `minInterval`, `maxTarball`, `includeForks`, `exclude` (`owners`, `repos`) |
 | `runner "<name>"` | `boopd.runners.<name>`, rendered with `security.enabled`: `image`, `phase`, `format`, `scanners`, `db` (`checkEvery`, `maxAge`, `volumeSize`). The chart ships `syft`, `trivy` and `grype`; `trivy`'s empty image is `security.trivyImage` (boop-trivy) at the chart's version; a null value leaves a runner out |
 | `security_policy "<name>"`, `policy_rule`, `default_security_policy` | `boopd.securityPolicies.<name>` (`mode`, `slots`, `reservedRoutine`, `overflow`, `minTier`, `epssPromote`, `introducesDemote`, `renovateAlerts`, `maxFindingsAge`, `maxDBAge`; a null value leaves a policy out), `boopd.policyRules` (a list of `owners`, `repos`, `policy`) and `boopd.defaultSecurityPolicy`, rendered with `security.enabled` |

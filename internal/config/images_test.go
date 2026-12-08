@@ -133,6 +133,24 @@ func TestImages_Validation(t *testing.T) {
 		"a cluster-local mirror": {
 			imagesOn("    registry \"docker.io\" {\n      mirror = \"cache.boopd.svc/hub\"\n    }\n"), "cluster-local name",
 		},
+		"a cluster-local registry names private = true": {
+			imagesOn("    registry \"registry.boopd.svc:5000\" {}\n"), `needs registry "registry.boopd.svc:5000" { private = true }`,
+		},
+		"a private IP address registry": {
+			imagesOn("    registry \"192.168.1.10:5000\" {\n      private = true\n    }\n"), "is an IP address",
+		},
+		"a private loopback name": {
+			imagesOn("    registry \"registry.localhost\" {\n      private = true\n    }\n"), "loopback name",
+		},
+		"a cluster-local allow entry": {
+			imagesOn("    allow = [\"registry.boopd.svc\"]\n    registry \"registry.boopd.svc\" {\n      private = true\n    }\n"),
+			"cluster-local name",
+		},
+		// The docker.io block's private allows nothing for its mirror.
+		"a cluster-local mirror of a private block": {
+			imagesOn("    registry \"docker.io\" {\n      private = true\n      mirror = \"cache.boopd.svc/hub\"\n    }\n"),
+			`needs registry "cache.boopd.svc" { private = true }`,
+		},
 		"a duplicate registry": {
 			imagesOn("    registry \"ghcr.io\" {}\n    registry \"ghcr.io\" {}\n"), "Duplicate registry",
 		},
@@ -153,6 +171,40 @@ func TestImages_Validation(t *testing.T) {
 				t.Errorf("diagnostics = %q, want %q", b.String(), tt.want)
 			}
 		})
+	}
+}
+
+// TestImages_Private: a registry block with private = true may name a
+// cluster-local host, and a mirror at one when the mirror's own block
+// is private; only those hosts are private.
+func TestImages_Private(t *testing.T) {
+	t.Parallel()
+	src := minimalApp + securedStore + imagesOn(`    enabled = true
+    allow   = ["ghcr.io"]
+    registry "registry.boopd.svc.cluster.local:5000" {
+      private = true
+    }
+    registry "harbor.lan" {
+      private = true
+    }
+    registry "docker.io" {
+      mirror = "harbor.lan/dockerhub"
+    }
+    registry "quay.io" {}
+`) + storeApp
+	cfg, diags := config.Parse("images.hcl", []byte(src))
+	if diags.HasErrors() {
+		t.Fatalf("Parse: %v", diags)
+	}
+	im := cfg.Security.Images
+	if got, want := im.PrivateHosts(), []string{"registry.boopd.svc.cluster.local:5000", "harbor.lan"}; !slices.Equal(got, want) {
+		t.Errorf("PrivateHosts = %v, want %v", got, want)
+	}
+	if !im.IsPrivate("Harbor.LAN") || im.IsPrivate("docker.io") || im.IsPrivate("quay.io") || im.IsPrivate("ghcr.io") {
+		t.Error("IsPrivate: only the blocks that say private are private")
+	}
+	if !im.Allowed("registry.boopd.svc.cluster.local:5000") {
+		t.Error("a private registry block's host is not allowed")
 	}
 }
 

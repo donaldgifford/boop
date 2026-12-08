@@ -115,3 +115,47 @@ func TestRun_SecurityFixture(t *testing.T) {
 		t.Errorf("branches = %v", got)
 	}
 }
+
+// TestRun_ImagesFixture: the image e2e's run reports one pending
+// Dockerfile update on the registry STUB_REGISTRY names.
+func TestRun_ImagesFixture(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"STUB_FIXTURE": "images", "STUB_REGISTRY": "reg.ns.svc:8443", "RENOVATE_REPOSITORIES": "o/r"}
+	cfg, err := configFromEnv(func(k string) string { return env[k] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := run(cfg, &out); err != nil {
+		t.Fatalf("run() = %v", err)
+	}
+	if strings.Contains(out.String(), fixtureRegistry) {
+		t.Error("run() did not replace the fixture registry")
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	var rep struct {
+		Report struct {
+			Repositories map[string]struct {
+				Branches []struct {
+					Upgrades []struct {
+						Datasource   string `json:"datasource"`
+						PackageName  string `json:"packageName"`
+						CurrentValue string `json:"currentValue"`
+						NewValue     string `json:"newValue"`
+					} `json:"upgrades"`
+				} `json:"branches"`
+			} `json:"repositories"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &rep); err != nil {
+		t.Fatalf("report line: %v", err)
+	}
+	b := rep.Report.Repositories["o/r"].Branches
+	if len(b) != 1 || len(b[0].Upgrades) != 1 {
+		t.Fatalf("branches = %+v", b)
+	}
+	u := b[0].Upgrades[0]
+	if u.Datasource != "docker" || u.PackageName != "reg.ns.svc:8443/team/app" || u.CurrentValue != "1" || u.NewValue != "2" {
+		t.Errorf("upgrade = %+v", u)
+	}
+}

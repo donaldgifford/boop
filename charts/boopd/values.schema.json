@@ -748,6 +748,9 @@
                       "mirror": {
                         "type": "string"
                       },
+                      "private": {
+                        "type": "boolean"
+                      },
                       "credentialsSecretRef": {
                         "type": "object",
                         "additionalProperties": false,

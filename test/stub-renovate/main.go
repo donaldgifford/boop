@@ -19,10 +19,15 @@ limitations under the License.
 // line, as Renovate would with LOG_FORMAT=json, and is configured by
 // environment variables:
 //
-//	STUB_FIXTURE       embedded fixture name (live, dryrun, security) or a file
+//	STUB_FIXTURE       embedded fixture name (live, dryrun, security, images) or a file
 //	                   path; default live. security is the security e2e's run
 //	                   (IMPL-0007 21.2): minimist 1.2.5 to 1.2.6 with a pull
-//	                   request, and a pending actions/checkout major
+//	                   request, and a pending actions/checkout major. images
+//	                   is the image e2e's (IMPL-0007 14.12): a pending
+//	                   Dockerfile update of team/app from 1 to 2 on the
+//	                   registry STUB_REGISTRY names
+//	STUB_REGISTRY      replaces the images fixture's registry host,
+//	                   registry.stub.invalid
 //	STUB_DELAY         pause between lines, a Go duration; default 0
 //	STUB_EXIT_CODE     exit code after the last line; default 0
 //	STUB_REPORT_BYTES  pad the "Printing report" line to at least this many bytes
@@ -54,7 +59,12 @@ var fixtures embed.FS
 
 const fixtureSlug = "boop-bot/scratch"
 
+// fixtureRegistry is the registry host the images fixture names,
+// replaced by STUB_REGISTRY.
+const fixtureRegistry = "registry.stub.invalid"
+
 type config struct {
+	registry    string
 	fixture     string
 	delay       time.Duration
 	exitCode    int
@@ -122,7 +132,19 @@ func configFromEnv(getenv func(string) string) (*config, error) {
 	if v := getenv("STUB_MARKER_DIRS"); v != "" {
 		cfg.markerDirs = strings.Split(v, ",")
 	}
+	cfg.registry = getenv("STUB_REGISTRY")
 	return cfg, nil
+}
+
+// replace puts the run's repository and registry in a fixture line.
+func (cfg *config) replace(line string) string {
+	if cfg.slug != "" {
+		line = strings.ReplaceAll(line, fixtureSlug, cfg.slug)
+	}
+	if cfg.registry != "" {
+		line = strings.ReplaceAll(line, fixtureRegistry, cfg.registry)
+	}
+	return line
 }
 
 func run(cfg *config, out io.Writer) error {
@@ -150,9 +172,7 @@ func run(cfg *config, out io.Writer) error {
 		if cfg.dropReport && strings.Contains(line, `"msg":"Printing report"`) {
 			continue
 		}
-		if cfg.slug != "" {
-			line = strings.ReplaceAll(line, fixtureSlug, cfg.slug)
-		}
+		line = cfg.replace(line)
 		if cfg.reportBytes > 0 && strings.Contains(line, `"msg":"Printing report"`) {
 			if line, err = pad(line, cfg.reportBytes); err != nil {
 				return err

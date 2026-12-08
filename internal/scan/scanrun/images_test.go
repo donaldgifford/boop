@@ -46,8 +46,9 @@ import (
 
 const imgDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 
-// imageScanConfig has a docker.io registry block with a credential, and
-// ghcr.io allowed anonymously.
+// imageScanConfig has a docker.io registry block with a credential,
+// ghcr.io allowed anonymously, a private in-cluster registry, and
+// quay.io mirrored by harbor.lan, which is private.
 func imageScanConfig(t *testing.T) *config.Config {
 	t.Helper()
 	cfg := matchConfig()
@@ -55,10 +56,15 @@ func imageScanConfig(t *testing.T) *config.Config {
 	cfg.Security.Images = config.Images{
 		Enabled: true, Platforms: []string{"linux/amd64"}, MaxImageSize: 1 << 30, MaxConcurrent: 2, TagTTL: 24 * time.Hour,
 		Allow: []string{"docker.io", "ghcr.io"},
-		Registries: []*config.Registry{{
-			Host: "docker.io", Mirror: "mirror.example.com/hub",
-			CredentialsSecretRef: &config.SecretRef{Name: "boopd-image-pull", Key: "docker.io"},
-		}},
+		Registries: []*config.Registry{
+			{
+				Host: "docker.io", Mirror: "mirror.example.com/hub",
+				CredentialsSecretRef: &config.SecretRef{Name: "boopd-image-pull", Key: "docker.io"},
+			},
+			{Host: "registry.boopd.svc:5000", Private: true},
+			{Host: "quay.io", Mirror: "harbor.lan/quay"},
+			{Host: "harbor.lan", Private: true},
+		},
 	}
 	dir := t.TempDir()
 	cfg.SecretsDir = dir
@@ -123,6 +129,38 @@ func TestRunImageScan_Succeeded(t *testing.T) {
 				t.Errorf("fetch args = %v", args)
 			}
 		}
+	}
+}
+
+// RunImageScan hands the fetch the private hosts only when it fetches
+// from one, itself or through its mirror (DESIGN-0012, amended
+// 2026-12-08).
+func TestRunImageScan_Private(t *testing.T) {
+	t.Parallel()
+	msg := report(t, &scan.Report{Exits: map[string]int{"syft": 0}, Objects: []scan.ReportObject{{Runner: "syft", Key: "k", SHA256: "abc"}}})
+	for repository, private := range map[string]bool{
+		"registry.boopd.svc:5000/team/app": true, "quay.io/acme/app": true,
+		"docker.io/library/debian": false, "ghcr.io/acme/app": false,
+	} {
+		t.Run(repository, func(t *testing.T) {
+			t.Parallel()
+			_, cs, err := runImageScan(t, repository,
+				[]*corev1.ContainerStatus{done("fetch", 0, "1024"), done("syft", 0, "")}, done("upload", 0, msg))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, act := range cs.Actions() {
+				c, ok := act.(k8stesting.CreateAction)
+				if !ok || act.GetResource().Resource != "jobs" {
+					continue
+				}
+				args := c.GetObject().(*batchv1.Job).Spec.Template.Spec.InitContainers[0].Args
+				got := contains(args, "--private", "registry.boopd.svc:5000") && contains(args, "--private", "harbor.lan")
+				if got != private || (!private && slices.Contains(args, "--private")) {
+					t.Errorf("fetch args = %v, want the private hosts %v", args, private)
+				}
+			}
+		})
 	}
 }
 

@@ -37,10 +37,12 @@ import (
 // image Job):
 //
 //	boopd-scan fetch-image --repository <host/path> --digest <sha256:…> --dest /work/image \
-//	  --max-bytes <n> [--mirror <host/path>] [--credential-file <file>] [--tools <dir>]
+//	  --max-bytes <n> [--mirror <host/path>] [--private <host>]... [--credential-file <file>] [--tools <dir>]
 //
 // It may fetch only from the repository's own host, or its mirror, and
-// never from a non-public address. An image over the cap exits
+// never from a non-public address, but for the hosts named by
+// --private: the registries declared private, passed only when the
+// target is one of them (DESIGN-0012, amended 2026-12-08). An image over the cap exits
 // jobspec.ExitTooLarge with nothing pulled, a manifest that is not an
 // image jobspec.ExitNotAnImage, and a 429 jobspec.ExitRateLimited with
 // the seconds to wait as the termination message.
@@ -55,6 +57,14 @@ func runFetchImage(args []string, stdout, stderr io.Writer) int {
 	credFile := fs.String("credential-file", "", "the host's pull credential")
 	tools := fs.String("tools", "", "directory to copy boopd-scan into for the runner's wrapper")
 	termLog := fs.String("termination-log", "", "where the size or the wait is written")
+	var private []string
+	fs.Func("private", "a registry host that may be dialled at a private address; repeatable", func(h string) error {
+		if h == "" {
+			return errors.New("empty host")
+		}
+		private = append(private, h)
+		return nil
+	})
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || *repository == "" || *digest == "" {
 		return exitUsage
 	}
@@ -73,7 +83,7 @@ func runFetchImage(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	c := registry.New(&registry.Options{
-		Allow: []string{host}, Endpoints: map[string]registry.Endpoint{host: ep},
+		Allow: []string{host}, Endpoints: map[string]registry.Endpoint{host: ep}, Private: private,
 	})
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()

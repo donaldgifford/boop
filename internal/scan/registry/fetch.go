@@ -70,7 +70,7 @@ func (c *Client) Fetch(ctx context.Context, repository, digest string, maxSize i
 	if err != nil {
 		return 0, err
 	}
-	rt := &retryAfter{base: c.o.Transport}
+	rt := &retryAfter{base: c.transport(repository)}
 	opts, err := c.options(ctx, host, rt)
 	if err != nil {
 		return 0, err

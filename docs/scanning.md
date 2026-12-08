@@ -375,7 +375,7 @@ ingress and allows DNS plus its rules:
 | - | - | - | - |
 | `boopd-scan-restricted` | scan and match Jobs (`restricted`) | TCP 443 anywhere | GitHub's API and the bucket; add the bucket's port if not 443 |
 | `boopd-scan-vulndb` | the database Job (`vulndb`) | TCP 443 anywhere | the database host |
-| `boopd-scan-images` | image Jobs (`images`), with image effects | TCP 443 to public addresses only | the registries; add a rule for a mirror or bucket at a private address |
+| `boopd-scan-images` | image Jobs (`images`), with image effects | TCP 443 to public addresses only | the registries; add a rule for a registry (declared `private`), mirror or bucket at a private address |
 
 Kubernetes has no per-container network, so the runners share the
 scan Job's pod, and its policy, with `fetch` and `upload`. The runners
@@ -410,8 +410,8 @@ turned off again on its own. Run one for a while before the next.
 **Image effects** need the most care. Each image update's two images
 are resolved to a platform digest, pulled into an image Job by its
 `fetch` step and scanned once for the fleet. Keep `allow` to the
-registries you trust; a host that is an IP address or a cluster-local
-name is refused. Anonymous Docker Hub pulls run out on a small estate,
+registries you trust; a host that is an IP address, or a cluster-local
+name not declared private, is refused. Anonymous Docker Hub pulls run out on a small estate,
 so give `docker.io` a credential or a mirror:
 
 ```sh
@@ -432,6 +432,37 @@ boopd:
 
 The scan worker mounts the pull credential, and each image Job's
 `fetch` step gets a copy in a Secret the Job owns.
+
+A registry on the LAN or in the cluster is refused at its private
+address unless its block says `private: true`, and then only that host
+name may be dialled there ([config.md § images](config.md#images)).
+Both the scan worker, which resolves tags, and the image Jobs reach
+it, so give each an egress rule. Setting
+`security.networkPolicy.images` replaces the default, so keep the
+public rule beside the new one:
+
+```yaml
+boopd:
+  security:
+    images:
+      enabled: true
+      registries:
+        harbor.lan:
+          private: true
+          credentialsSecretRef: {name: boopd-image-pull, key: harbor.lan}
+security:
+  networkPolicy:
+    images:
+      - to:
+          - ipBlock:
+              cidr: 0.0.0.0/0
+              except: [10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16]
+        ports: [{port: 443, protocol: TCP}]
+      - to: [{ipBlock: {cidr: 192.168.10.5/32}}]
+        ports: [{port: 443, protocol: TCP}]
+    # With security.networkPolicy.worker.enabled, add the same rule to
+    # worker.egress.
+```
 
 **The classifier** sends release notes to a model, the only data that
 leaves the cluster for it, and only from the scan worker, which alone
@@ -473,9 +504,6 @@ overrides it).
   need; the runners hold no credential. Accepting this, or splitting
   the Job, is a person's decision still open (IMPL-0007 6.4).
 - **Not yet tested end to end (Blocked):**
-  - image effects against real images in a registry (IMPL-0007 14.12):
-    `fetch-image` and `config validate` refuse cluster-local hosts by
-    design, so the e2e needs a registry behind a public name;
   - a gate policy against GitHub (15.11): pull requests for exactly the
     release set and a tick releasing one need a real App and a scratch
     repository, a person's check;

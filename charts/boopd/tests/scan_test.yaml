@@ -473,6 +473,51 @@ tests:
       - notMatchRegex:
           path: data["boopd.hcl"]
           pattern: 'registry "quay.io"'
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '    registry "harbor.lan" \{\n      private = true\n    \}'
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'registry "docker.io" \{\n[^}]*private'
+
+  - it: renders an in-cluster registry declared private
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      boopd.security.images.registries:
+        registry.boopd.svc:5000: {private: true}
+    template: templates/config.yaml
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '    registry "registry.boopd.svc:5000" \{\n      private = true\n    \}'
+
+  - it: refuses a non-boolean private
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      boopd.security.images.registries.harbor\.lan.private: "yes"
+    template: templates/config.yaml
+    asserts:
+      - failedTemplate: {}
+
+  - it: renders a private registry's egress rule beside the public one
+    values: [values/security.yaml, values/effects.yaml, values/images.yaml]
+    set:
+      security.networkPolicy.images:
+        - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 192.168.0.0/16]}}]
+          ports: [{port: 443, protocol: TCP}]
+        - to: [{ipBlock: {cidr: 192.168.10.5/32}}]
+          ports: [{port: 443, protocol: TCP}]
+    template: templates/scan-resources.yaml
+    documentIndex: 3
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to: [{ipBlock: {cidr: 192.168.10.5/32}}]
+            ports: [{port: 443, protocol: TCP}]
+      - lengthEqual:
+          path: spec.egress
+          count: 3
 
   - it: leaves security.images out with security off
     values: [values/effects.yaml, values/images.yaml]

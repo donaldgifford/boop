@@ -23,7 +23,12 @@ limitations under the License.
 // host's pull credential, when it has one, is presented to whichever of
 // the two is reached. Connections to private, loopback and link-local
 // addresses are refused, so an allowlisted name that resolves inside the
-// cluster gets nothing. It sits under internal/scan so boopd never links
+// cluster gets nothing. The one exception is a registry declared private
+// (amended 2026-12-08): a fetch whose target is one may dial the
+// declared private names, and only those, at a private address; the
+// check is on the name in each request, redirects included, and a fetch
+// from any other registry uses a transport that allows no private
+// address at all. It sits under internal/scan so boopd never links
 // go-containerregistry.
 package registry
 
@@ -75,11 +80,18 @@ type Options struct {
 	Allow []string
 	// Endpoints are the hosts with a mirror, a credential or both.
 	Endpoints map[string]Endpoint
+	// Private is the registry hosts declared private (DESIGN-0012 §
+	// Which hosts boopd will fetch from, amended 2026-12-08). A fetch
+	// whose target, the host or its mirror, is one of them may dial
+	// these names, and only these, at a private address. Any other
+	// fetch dials public addresses only, wherever it is redirected.
+	Private []string
 	// Insecure speaks plain HTTP and allows any address: the in-process
 	// test registry only.
 	Insecure bool
-	// Transport is the base transport; one that refuses non-public
-	// addresses when nil.
+	// Transport is the base transport for every fetch; when nil, one
+	// that refuses non-public addresses, and for a fetch from a private
+	// registry one that also lets the Private names dial private ones.
 	Transport http.RoundTripper
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
@@ -88,22 +100,55 @@ type Options struct {
 // Client resolves and pulls images.
 type Client struct {
 	o Options
+	// private is Options.Private by host name, without the port.
+	private map[string]bool
+	// public serves every fetch whose target is not private; privateRT
+	// the rest. Two transports, so a connection a private fetch opened
+	// is never reused by a public one's redirect.
+	public, privateRT http.RoundTripper
 }
 
 // New returns a Client.
-func New(o *Options) *Client {
-	c := &Client{o: *o}
+func New(o *Options) *Client { return newClient(o, nil) }
+
+// newClient is New with a dial policy: nil for the default, or the
+// insecure transport with o.Insecure.
+func newClient(o *Options, p *dialPolicy) *Client {
+	c := &Client{o: *o, private: hostNames(o.Private)}
 	if c.o.Now == nil {
 		c.o.Now = time.Now
 	}
-	if c.o.Transport == nil {
-		if c.o.Insecure {
-			c.o.Transport = http.DefaultTransport
-		} else {
-			c.o.Transport = PublicTransport()
+	switch {
+	case c.o.Transport != nil:
+		c.public, c.privateRT = c.o.Transport, c.o.Transport
+	case p == nil && c.o.Insecure:
+		c.public, c.privateRT = http.DefaultTransport, http.DefaultTransport
+	default:
+		if p == nil {
+			p = &defaultPolicy
 		}
+		c.public, c.privateRT = p.transport(nil), p.transport(c.private)
 	}
 	return c
+}
+
+// hostNames is a set of the hosts' names, without their ports.
+func hostNames(hosts []string) map[string]bool {
+	m := make(map[string]bool, len(hosts))
+	for _, h := range hosts {
+		m[images.HostName(h)] = true
+	}
+	return m
+}
+
+// transport is the base transport for a fetch from repository: the
+// private one when its target, the mirror or the host, is a private
+// registry.
+func (c *Client) transport(repository string) http.RoundTripper {
+	if c.private[images.HostName(images.Host(c.Target(repository)))] {
+		return c.privateRT
+	}
+	return c.public
 }
 
 // Allowed reports whether host may be fetched from.
@@ -161,7 +206,7 @@ func (c *Client) Resolve(ctx context.Context, repository, reference, platform st
 	if err != nil {
 		return nil, fmt.Errorf("platform %q: %w", platform, err)
 	}
-	rt := &retryAfter{base: c.o.Transport}
+	rt := &retryAfter{base: c.transport(repository)}
 	opts, err := c.options(ctx, host, rt)
 	if err != nil {
 		return nil, err
@@ -422,35 +467,82 @@ func parseRetryAfter(v string, now time.Time) (time.Duration, bool) {
 // (100.64.0.0/10), unspecified or multicast. The check runs on the
 // address dialled, after resolution, so a public name that resolves
 // inside the cluster is refused too.
-func PublicTransport() *http.Transport {
-	d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: refusePrivate}
+func PublicTransport() *http.Transport { return defaultPolicy.transport(nil) }
+
+// PrivateTransport is PublicTransport, except that a host name in
+// private (compared without its port) may also be dialled at a private
+// or shared address: the registries declared private. Loopback,
+// link-local (the cloud metadata address among them), unspecified and
+// multicast addresses are refused for every name. The name checked is
+// the one in the request's URL, so a redirect to another name is
+// checked as that name.
+func PrivateTransport(private []string) *http.Transport {
+	return defaultPolicy.transport(hostNames(private))
+}
+
+// dialPolicy says which addresses a dial may reach: public ones for any
+// name, private ones for a name declared private. Tests swap the
+// classifiers to tell two loopback listeners apart.
+type dialPolicy struct {
+	public, private func(netip.AddrPort) bool
+}
+
+// defaultPolicy is Public and Private on the address alone.
+var defaultPolicy = dialPolicy{
+	public:  func(ap netip.AddrPort) bool { return Public(ap.Addr()) },
+	private: func(ap netip.AddrPort) bool { return Private(ap.Addr()) },
+}
+
+// transport is an HTTP transport whose dials are checked after
+// resolution, on the address dialled: a name in private may reach a
+// public or a private address, any other name a public one only. It
+// uses no proxy, so the address dialled is the registry's.
+func (p *dialPolicy) transport(private map[string]bool) *http.Transport {
+	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, _, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		allowPrivate := private[images.HostName(host)]
+		d := &net.Dialer{
+			Timeout: 30 * time.Second, KeepAlive: 30 * time.Second,
+			Control: func(_, address string, _ syscall.RawConn) error { return p.check(address, allowPrivate) },
+		}
+		return d.DialContext(ctx, network, addr)
+	}
 	return &http.Transport{
-		DialContext: d.DialContext, ForceAttemptHTTP2: true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
+		DialContext: dial, ForceAttemptHTTP2: true, MaxIdleConns: 100, IdleConnTimeout: 90 * time.Second,
 		TLSHandshakeTimeout: 10 * time.Second, ExpectContinueTimeout: time.Second,
 	}
+}
+
+// check is a dialer's Control: it refuses an address that is not
+// public, unless allowPrivate and the address is private.
+func (p *dialPolicy) check(address string, allowPrivate bool) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	if p.public(ap) || (allowPrivate && p.private(ap)) {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", ErrPrivateAddress, ap.Addr())
 }
 
 // shared is the carrier-grade NAT range, not public either.
 var shared = netip.MustParsePrefix("100.64.0.0/10")
 
-// refusePrivate is a dialer's Control: it refuses a non-public address.
-func refusePrivate(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	ip, err := netip.ParseAddr(host)
-	if err != nil {
-		return err
-	}
-	if !Public(ip) {
-		return fmt.Errorf("%w: %s", ErrPrivateAddress, ip)
-	}
-	return nil
-}
-
 // Public reports whether ip is a public unicast address.
 func Public(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsValid() && ip.IsGlobalUnicast() && !ip.IsPrivate() && !shared.Contains(ip)
+}
+
+// Private reports whether ip is a private (RFC 1918, fc00::/7) or shared
+// (100.64.0.0/10) unicast address: where a registry declared private
+// may be. Loopback, link-local, unspecified and multicast are neither
+// public nor private.
+func Private(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.IsValid() && (ip.IsPrivate() || shared.Contains(ip))
 }
