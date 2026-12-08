@@ -19,8 +19,10 @@ limitations under the License.
 // carries Renovate's version, which is not always the tag (debian:12-slim
 // is stored as version 12, INV-0006). A side is named by its repository,
 // registry host and path, and its reference: the digest the report gives,
-// else the value as written. The package is pure; the registry is reached
-// by boopd-scan's ResolveImages, and the store joins what it resolved.
+// else the value as written. FromPurl goes the other way for a package
+// page, from an image purl to its repository. The package is pure; the
+// registry is reached by boopd-scan's ResolveImages, and the store joins
+// what it resolved.
 package images
 
 import (
@@ -28,6 +30,8 @@ import (
 	"net"
 	"regexp"
 	"strings"
+
+	packageurl "github.com/package-url/packageurl-go"
 
 	"github.com/donaldgifford/boop/internal/effects"
 )
@@ -76,6 +80,45 @@ func Repository(packageName string) string {
 		path = "library/" + path
 	}
 	return host + "/" + path
+}
+
+// FromPurl is the repository and digest an image package URL names
+// (DESIGN-0004 § Package identity), for GET /images?purl=:
+// pkg:docker/library/debian@12 is docker.io/library/debian, a
+// repository_url qualifier naming the registry, and
+// pkg:oci/debian@sha256:…?repository_url=docker.io/library/debian is that
+// repository and the digest. A tag version gives no digest: Renovate's
+// version is not always the tag (debian:12-slim is version 12, INV-0006),
+// so the repository is all a tag names reliably. ok is false for any
+// other type or an unparsable purl.
+func FromPurl(s string) (repository, digest string, ok bool) {
+	p, err := packageurl.FromString(s)
+	if err != nil || p.Name == "" {
+		return "", "", false
+	}
+	q := p.Qualifiers.Map()
+	switch p.Type {
+	case packageurl.TypeDocker:
+		name := p.Name
+		if p.Namespace != "" {
+			name = p.Namespace + "/" + name
+		}
+		if reg := strings.Trim(q["repository_url"], "/"); reg != "" {
+			name = reg + "/" + name
+		}
+		repository = Repository(name)
+	case packageurl.TypeOCI:
+		repository = Repository(p.Name)
+		if repo := strings.Trim(q["repository_url"], "/"); repo != "" {
+			repository = Repository(repo)
+		}
+	default:
+		return "", "", false
+	}
+	if strings.HasPrefix(p.Version, "sha256:") {
+		digest = p.Version
+	}
+	return repository, digest, true
 }
 
 // Host is a repository's registry host.

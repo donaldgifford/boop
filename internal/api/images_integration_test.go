@@ -20,6 +20,7 @@ package api_test
 
 import (
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -219,6 +220,43 @@ func TestAPI_Images(t *testing.T) {
 		}
 	})
 
+	// GET /images?purl= (IMPL-0007 note of 2026-12-08): the package
+	// page's Image card for any image, not only one a pull request
+	// updates.
+	t.Run("the known images of an image purl", func(t *testing.T) {
+		images := func(purl string) gen.ImageList {
+			return get[gen.ImageList](t, a, "/images?purl="+url.QueryEscape(purl), a.team)
+		}
+		l := images("pkg:docker/library/debian?repository_url=registry.example.com")
+		if l.Repository != debianRepo || len(l.Items) != 2 {
+			t.Fatalf("images of debian = %+v", l)
+		}
+		from, to := l.Items[0], l.Items[1]
+		if from.Digest != imageFrom || from.State != "scanned" || from.Platform != "linux/amd64" ||
+			!slices.Equal(from.References, []string{"12.7-slim"}) {
+			t.Errorf("first image = %+v", from)
+		}
+		if to.Digest != imageTo || !slices.Equal(to.References, []string{"12.8-slim"}) {
+			t.Errorf("second image = %+v", to)
+		}
+		// A tag version names the repository only: Renovate's version is
+		// not always the tag.
+		if l := images("pkg:docker/library/debian@12?repository_url=registry.example.com"); len(l.Items) != 2 {
+			t.Errorf("images of debian@12 = %+v, want both", l.Items)
+		}
+		// A digest narrows to that image.
+		l = images("pkg:oci/debian@" + imageTo + "?repository_url=registry.example.com/library/debian")
+		if l.Repository != debianRepo || len(l.Items) != 1 || l.Items[0].Digest != imageTo {
+			t.Errorf("images of the oci digest = %+v", l)
+		}
+		if l := images("pkg:docker/library/debian"); l.Repository != "docker.io/library/debian" || len(l.Items) != 0 {
+			t.Errorf("images of Docker Hub's debian = %+v, want none", l)
+		}
+		if resp := a.client.Get("/images?purl="+url.QueryEscape("pkg:npm/lodash@4.17.21"), a.team); resp.Status != http.StatusBadRequest {
+			t.Errorf("an npm purl = %d, want 400", resp.Status)
+		}
+	})
+
 	t.Run("an image's SBOM", func(t *testing.T) {
 		resp := a.client.Get("/images/"+imageTo+"/sbom", a.team)
 		if resp.Status != http.StatusOK || string(resp.Body) != imageSBOM {
@@ -231,7 +269,8 @@ func TestAPI_Images(t *testing.T) {
 
 	t.Run("no owners is 403, unknown is 404", func(t *testing.T) {
 		other := a.issuer.Valid(t, "nobody")
-		for _, path := range []string{"/images/" + imageFrom, "/images/" + imageTo + "/sbom"} {
+		purl := "/images?purl=" + url.QueryEscape("pkg:docker/library/debian?repository_url=registry.example.com")
+		for _, path := range []string{"/images/" + imageFrom, "/images/" + imageTo + "/sbom", purl} {
 			if resp := a.client.Get(path, other); resp.Status != http.StatusForbidden {
 				t.Errorf("%s as a caller with no owners = %d, want 403", path, resp.Status)
 			}
@@ -254,7 +293,8 @@ func TestAPI_ImagesOff(t *testing.T) {
 	if pr := get[gen.PullRequestDetail](t, a, "/pull-requests/1/7", a.platform); pr.ImageEffects != nil {
 		t.Errorf("image_effects = %+v with images off", pr.ImageEffects)
 	}
-	for _, path := range []string{"/images/" + imageTo, "/images/" + imageTo + "/sbom"} {
+	purl := "/images?purl=" + url.QueryEscape("pkg:docker/library/debian?repository_url=registry.example.com")
+	for _, path := range []string{"/images/" + imageTo, "/images/" + imageTo + "/sbom", purl} {
 		if resp := a.client.Get(path, a.platform); resp.Status != http.StatusNotFound {
 			t.Errorf("%s with images off = %d, want 404", path, resp.Status)
 		}

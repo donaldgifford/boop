@@ -337,6 +337,27 @@ func (s *Store) ImageDetail(ctx context.Context, scope Scope, digest string) (*I
 	return out, nil
 }
 
+// MaxImagesOfRepository caps ImagesOfRepository.
+const MaxImagesOfRepository = 50
+
+// ImagesOfRepository is the known images of an image repository that
+// scope may see, newest referred to first and at most
+// MaxImagesOfRepository; with a digest, only those it names (as the
+// reference, or the index or platform digest it resolved to).
+func (s *Store) ImagesOfRepository(ctx context.Context, scope Scope, repository, reference string) ([]db.ImagesOfRepositoryRow, error) {
+	var ref *string
+	if reference != "" {
+		ref = &reference
+	}
+	rows, err := db.New(s.pool).ImagesOfRepository(ctx, db.ImagesOfRepositoryParams{
+		Repository: repository, Reference: ref, AllOwners: scope.All, Owners: scope.owners(), Lim: MaxImagesOfRepository,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("images of %s: %w", repository, err)
+	}
+	return rows, nil
+}
+
 // ImageMatchesFor is the matches of the two digests of an update at
 // dbVersion, for a pull request's effect detail; a digest with none is
 // missing.

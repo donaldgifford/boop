@@ -116,3 +116,31 @@ func TestValidPlatform(t *testing.T) {
 		}
 	}
 }
+
+// FromPurl names the repository of an image purl, and the digest only
+// when the version is one (IMPL-0007 note of 2026-12-08).
+func TestFromPurl(t *testing.T) {
+	t.Parallel()
+	const digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	tests := []struct {
+		purl, repo, digest string
+		ok                 bool
+	}{
+		{"pkg:docker/library/debian@12", "docker.io/library/debian", "", true},
+		{"pkg:docker/library/debian", "docker.io/library/debian", "", true},
+		{"pkg:docker/grafana/grafana@11.0.0", "docker.io/grafana/grafana", "", true},
+		{"pkg:docker/x/y@1.2?repository_url=ghcr.io", "ghcr.io/x/y", "", true},
+		{"pkg:docker/library/debian?repository_url=index.docker.io", "docker.io/library/debian", "", true},
+		{"pkg:oci/debian@" + digest + "?repository_url=docker.io/library/debian", "docker.io/library/debian", digest, true},
+		{"pkg:oci/y@" + digest + "?repository_url=ghcr.io/x/y", "ghcr.io/x/y", digest, true},
+		{"pkg:oci/busybox", "docker.io/library/busybox", "", true},
+		{"pkg:npm/lodash@4.17.21", "", "", false},
+		{"not a purl", "", "", false},
+	}
+	for _, tt := range tests {
+		repo, d, ok := images.FromPurl(tt.purl)
+		if repo != tt.repo || d != tt.digest || ok != tt.ok {
+			t.Errorf("FromPurl(%q) = %q, %q, %v; want %q, %q, %v", tt.purl, repo, d, ok, tt.repo, tt.digest, tt.ok)
+		}
+	}
+}

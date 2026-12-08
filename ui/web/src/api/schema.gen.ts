@@ -582,6 +582,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The known images of an image package.
+         * @description The platform images boopd has resolved and recorded for the
+         *     image repository a `pkg:docker` or `pkg:oci` package URL names,
+         *     newest referred to first, at most 50, not paged; each with the
+         *     references of that repository that resolve to it. A digest
+         *     version narrows the list to that digest; a tag version does not,
+         *     as Renovate's version is not always the tag (INV-0006). Visible
+         *     as `/images/{digest}` is: to operators, and to callers who may
+         *     see a repository with an update whose image effect names the
+         *     image. 400 for another purl type; 404 with image effects off.
+         */
+        get: operations["listImages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/images/{digest}": {
         parameters: {
             query?: never;
@@ -2336,6 +2364,33 @@ export interface components {
             /** @description The tags and digests that resolve to it. */
             references: components["schemas"]["ImageReference"][];
         };
+        /** @description The known images of an image package, not paged. */
+        ImageList: {
+            /**
+             * @description The image repository the purl names, registry host and path.
+             * @example docker.io/library/debian
+             */
+            repository: string;
+            items: components["schemas"]["ImageSummary"][];
+        };
+        /** @description One known platform image of a repository; /images/{digest} has the rest. */
+        ImageSummary: {
+            /** @example sha256:3f1a… */
+            digest: string;
+            /** @example linux/amd64 */
+            platform: string;
+            /** @description Open enum: scanned, empty, too-large, failed, rate-limited. */
+            state: string;
+            /** Format: date-time */
+            scanned_at: string;
+            /**
+             * Format: date-time
+             * @description When an effect pass last found an update naming it.
+             */
+            last_referred_at: string;
+            /** @description The repository's tags and digests that resolve to it. */
+            references: string[];
+        };
         /** @description A reference that resolves to an image. */
         ImageReference: {
             repository: string;
@@ -3650,6 +3705,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisoryDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listImages: {
+        parameters: {
+            query: {
+                /** @description An image package URL, pkg:docker or pkg:oci. */
+                purl: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The images. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageList"];
                 };
             };
             400: components["responses"]["BadRequest"];

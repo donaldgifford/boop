@@ -22,16 +22,19 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/effects"
+	"github.com/donaldgifford/boop/internal/images"
 	"github.com/donaldgifford/boop/internal/store"
 )
 
 // The image reads (DESIGN-0012 § API / Interface Changes): one image by
-// digest and its SBOM, and a pull request's image updates with their
+// digest and its SBOM, the known images of an image purl, and a pull
+// request's image updates with their
 // matches by component. With image effects off, /images is 404 and no
 // image_effects is attached.
 
@@ -61,6 +64,41 @@ func (s *server) image(ctx context.Context, digest string) (*store.ImageDetail, 
 		return nil, errNotFound
 	}
 	return d, err
+}
+
+// ListImages lists the known images of an image package URL's
+// repository that the caller may see (IMPL-0007 note of 2026-12-08), so
+// the package page's Image card works for an image no pull request
+// updates.
+func (s *server) ListImages(ctx context.Context, req gen.ListImagesRequestObject) (gen.ListImagesResponseObject, error) {
+	if !s.opts.Capabilities.Images {
+		return nil, errNotFound
+	}
+	repo, digest, ok := images.FromPurl(req.Params.Purl)
+	if !ok {
+		return nil, statusError(http.StatusBadRequest, "purl must be a pkg:docker or pkg:oci package URL")
+	}
+	sc, err := imageScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.opts.Reader.ImagesOfRepository(ctx, sc, repo, digest)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]gen.ImageSummary, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		refs := r.Refs
+		if refs == nil {
+			refs = []string{}
+		}
+		items = append(items, gen.ImageSummary{
+			Digest: r.Digest, Platform: r.Platform, State: r.State, ScannedAt: r.ScannedAt,
+			LastReferredAt: r.LastReferredAt, References: refs,
+		})
+	}
+	return gen.ListImages200JSONResponse{Repository: repo, Items: items}, nil
 }
 
 // GetImage reads one image the caller may see.

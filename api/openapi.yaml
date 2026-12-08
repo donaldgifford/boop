@@ -1102,6 +1102,44 @@ paths:
           $ref: "#/components/responses/NotFound"
         default:
           $ref: "#/components/responses/Error"
+  /images:
+    get:
+      operationId: listImages
+      summary: The known images of an image package.
+      description: |
+        The platform images boopd has resolved and recorded for the
+        image repository a `pkg:docker` or `pkg:oci` package URL names,
+        newest referred to first, at most 50, not paged; each with the
+        references of that repository that resolve to it. A digest
+        version narrows the list to that digest; a tag version does not,
+        as Renovate's version is not always the tag (INV-0006). Visible
+        as `/images/{digest}` is: to operators, and to callers who may
+        see a repository with an update whose image effect names the
+        image. 400 for another purl type; 404 with image effects off.
+      tags: [security]
+      parameters:
+        - name: purl
+          in: query
+          required: true
+          description: An image package URL, pkg:docker or pkg:oci.
+          schema:
+            type: string
+            maxLength: 500
+      responses:
+        "200":
+          description: The images.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImageList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
   /images/{digest}:
     get:
       operationId: getImage
@@ -3943,6 +3981,45 @@ components:
           description: The tags and digests that resolve to it.
           items:
             $ref: "#/components/schemas/ImageReference"
+    ImageList:
+      description: The known images of an image package, not paged.
+      type: object
+      required: [repository, items]
+      properties:
+        repository:
+          description: The image repository the purl names, registry host and path.
+          type: string
+          examples: [docker.io/library/debian]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageSummary"
+    ImageSummary:
+      description: One known platform image of a repository; /images/{digest} has the rest.
+      type: object
+      required: [digest, platform, state, scanned_at, last_referred_at, references]
+      properties:
+        digest:
+          type: string
+          examples: ["sha256:3f1a…"]
+        platform:
+          type: string
+          examples: [linux/amd64]
+        state:
+          description: "Open enum: scanned, empty, too-large, failed, rate-limited."
+          type: string
+        scanned_at:
+          type: string
+          format: date-time
+        last_referred_at:
+          description: When an effect pass last found an update naming it.
+          type: string
+          format: date-time
+        references:
+          description: The repository's tags and digests that resolve to it.
+          type: array
+          items:
+            type: string
     ImageReference:
       description: A reference that resolves to an image.
       type: object
