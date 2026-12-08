@@ -67,14 +67,14 @@ type ImageResolver interface {
 }
 
 // NewImageResolver is the registry client for security.images: its
-// allowlist, and each registry block's mirror and credential, read by
-// config.ReadImageSecrets.
+// allowlist, each registry block's mirror and credential, read by
+// config.ReadImageSecrets, and the hosts declared private.
 func NewImageResolver(im *config.Images) *registry.Client {
 	eps := make(map[string]registry.Endpoint, len(im.Registries))
 	for _, r := range im.Registries {
 		eps[r.Host] = registry.Endpoint{Mirror: r.Mirror, Credential: r.Credential.Bytes()}
 	}
-	return registry.New(&registry.Options{Allow: im.Allow, Endpoints: eps})
+	return registry.New(&registry.Options{Allow: im.Allow, Endpoints: eps, Private: im.PrivateHosts()})
 }
 
 // refsPerEvent caps the references one image.resolved carries.
@@ -358,6 +358,30 @@ func (a *Activities) syftRunner() (*config.Runner, scan.Runner, error) {
 	return rc, r, nil
 }
 
+// imageSource sets where the image Job fetches from: the repository's
+// registry block's mirror and credential Secret, and the private hosts
+// when the target, the mirror or the host, is declared private; a fetch
+// from any other registry dials public addresses alone. It returns the
+// credential, nil for an anonymous pull.
+func imageSource(im *config.Images, spec *jobspec.ImageInput) []byte {
+	var credential []byte
+	target := images.Host(spec.Repository)
+	if reg := im.Registry(target); reg != nil {
+		spec.Mirror = reg.Mirror
+		if reg.Mirror != "" {
+			target = images.Host(reg.Mirror)
+		}
+		if !reg.Credential.IsZero() {
+			credential = reg.Credential.Bytes()
+			spec.CredentialSecret = jobspec.ImageJobName(spec.Digest, spec.Attempt)
+		}
+	}
+	if im.IsPrivate(target) {
+		spec.Private = im.PrivateHosts()
+	}
+	return credential
+}
+
 // RunImageScan runs one image Job (DESIGN-0012 § The image Job) and
 // says how it ended: succeeded with its SBOM, too-large, rate-limited
 // with the registry's wait, or failed for a manifest that is not an
@@ -379,14 +403,7 @@ func (a *Activities) RunImageScan(ctx context.Context, in *workflows.ImageScan) 
 		spec.WorkflowID, spec.RunID, attempt = info.WorkflowExecution.ID, info.WorkflowExecution.RunID, int(info.Attempt)
 	}
 	spec.Attempt = attempt
-	var credential []byte
-	if reg := im.Registry(images.Host(in.Repository)); reg != nil {
-		spec.Mirror = reg.Mirror
-		if !reg.Credential.IsZero() {
-			credential = reg.Credential.Bytes()
-			spec.CredentialSecret = jobspec.ImageJobName(in.Digest, attempt)
-		}
-	}
+	credential := imageSource(im, spec)
 	job, err := jobspec.BuildImageJob(spec)
 	if err != nil {
 		return nil, err

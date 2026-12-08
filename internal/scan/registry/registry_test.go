@@ -138,18 +138,18 @@ func digestOf(t *testing.T, d interface{ Digest() (v1.Hash, error) }) v1.Hash {
 	return h
 }
 
-func (f *fixture) client(o registry.Options) *registry.Client {
+func (f *fixture) client(o *registry.Options) *registry.Client {
 	o.Insecure = true
 	if o.Allow == nil {
 		o.Allow = []string{f.host}
 	}
-	return registry.New(&o)
+	return registry.New(o)
 }
 
 func TestResolve(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	c := f.client(registry.Options{})
+	c := f.client(&registry.Options{})
 	ctx := t.Context()
 	tests := []struct {
 		name, repo, ref, platform string
@@ -220,7 +220,7 @@ func TestResolve_ChartPullsNoLayer(t *testing.T) {
 			h.ServeHTTP(w, r)
 		})
 	})
-	got, err := f.client(registry.Options{}).Resolve(t.Context(), f.host+"/team/chart", "1", "linux/amd64")
+	got, err := f.client(&registry.Options{}).Resolve(t.Context(), f.host+"/team/chart", "1", "linux/amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestResolve_ChartPullsNoLayer(t *testing.T) {
 func TestResolve_Denied(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	c := f.client(registry.Options{Allow: []string{"ghcr.io"}})
+	c := f.client(&registry.Options{Allow: []string{"ghcr.io"}})
 	for _, repo := range []string{f.host + "/team/app", "evil.example.com/x/y", "10.0.0.1/x"} {
 		got, err := c.Resolve(t.Context(), repo, "1", "linux/amd64")
 		if err != nil {
@@ -267,7 +267,7 @@ func TestResolve_Unauthorized(t *testing.T) {
 			h.ServeHTTP(w, r)
 		})
 	})
-	got, err := f.client(registry.Options{}).Resolve(t.Context(), f.host+"/team/app", "1", "linux/amd64")
+	got, err := f.client(&registry.Options{}).Resolve(t.Context(), f.host+"/team/app", "1", "linux/amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestResolve_Unauthorized(t *testing.T) {
 	// config, is presented.
 	auth := base64.StdEncoding.EncodeToString([]byte("bot:s3cret"))
 	for _, cred := range []string{"bot:s3cret", `{"auths":{"` + f.host + `":{"auth":"` + auth + `"}}}`} {
-		c := f.client(registry.Options{Endpoints: map[string]registry.Endpoint{f.host: {Credential: []byte(cred)}}})
+		c := f.client(&registry.Options{Endpoints: map[string]registry.Endpoint{f.host: {Credential: []byte(cred)}}})
 		got, err := c.Resolve(t.Context(), f.host+"/team/app", "1", "linux/amd64")
 		if err != nil {
 			t.Fatal(err)
@@ -302,7 +302,7 @@ func TestResolve_RateLimited(t *testing.T) {
 		})
 	})
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	c := f.client(registry.Options{Now: func() time.Time { return now }})
+	c := f.client(&registry.Options{Now: func() time.Time { return now }})
 	got, err := c.Resolve(t.Context(), f.host+"/team/app", "1", "linux/amd64")
 	if err != nil {
 		t.Fatal(err)
@@ -321,7 +321,7 @@ func TestResolve_RateLimited(t *testing.T) {
 func TestResolve_Mirror(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	c := f.client(registry.Options{
+	c := f.client(&registry.Options{
 		Allow:     []string{images.DockerHub},
 		Endpoints: map[string]registry.Endpoint{images.DockerHub: {Mirror: f.host + "/team"}},
 	})
@@ -340,7 +340,7 @@ func TestResolve_Mirror(t *testing.T) {
 func TestFetch(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, nil)
-	c := f.client(registry.Options{})
+	c := f.client(&registry.Options{})
 	dir := filepath.Join(t.TempDir(), "image")
 	n, err := c.Fetch(t.Context(), f.host+"/team/app", f.amd64.String(), 1<<30, dir)
 	if err != nil {
@@ -376,7 +376,7 @@ func TestFetch_TooLarge(t *testing.T) {
 			h.ServeHTTP(w, r)
 		})
 	})
-	c := f.client(registry.Options{})
+	c := f.client(&registry.Options{})
 	dir := filepath.Join(t.TempDir(), "image")
 	if _, err := c.Fetch(t.Context(), f.host+"/team/app", f.amd64.String(), 100, dir); !errors.Is(err, registry.ErrTooLarge) {
 		t.Fatalf("Fetch = %v, want ErrTooLarge", err)
@@ -401,7 +401,7 @@ func TestFetch_RateLimited(t *testing.T) {
 			w.WriteHeader(http.StatusTooManyRequests)
 		})
 	})
-	_, err := f.client(registry.Options{}).Fetch(t.Context(), f.host+"/team/app", f.amd64.String(), 0, t.TempDir())
+	_, err := f.client(&registry.Options{}).Fetch(t.Context(), f.host+"/team/app", f.amd64.String(), 0, t.TempDir())
 	var re *registry.RegistryError
 	if !errors.As(err, &re) || re.Reason != effects.ReasonRateLimited || re.RetryAfter != 30*time.Second {
 		t.Errorf("Fetch = %v, want rate-limited for 30s", err)
