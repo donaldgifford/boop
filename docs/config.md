@@ -679,7 +679,10 @@ configuration that runs it is present: `findings` with this block on;
 runner; `imports` with it and a `source` block; `effects` with scans
 and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
 updates' purls against that runner's database, and the boopd worker
-asks for a pass after a run that changed them); `images` with
+asks for a pass after a run that changed them; ingest, or the worker's
+pull-request reconcile when a webhook was missed, asks for one when
+one of the bot's pull requests closes or merges, so its findings change
+bucket without waiting for a run); `images` with
 `effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
 scans and matches the images the updates name); `policy` with
 `effects` and a `security_policy` in mode `prioritize` or `gate`

@@ -69,13 +69,12 @@ func effectsFixedByOpenPR(ctx context.Context, t *testing.T, h *securityHarness,
 }
 
 // effectsClosedUnmerged (21.2): the bot's pull request closed unmerged
-// leaves its finding in fix-not-proposed at the next effect pass.
-// Buckets move only in a pass, and the pull request's closing does not
-// ask for one: the stub Renovate's next run reports the same updates,
-// so the run asks for none either. An operator's rescan does.
+// leaves its finding in fix-not-proposed at the next effect pass. The
+// closing delivery itself asks for that pass (IMPL-0007 note of
+// 2026-12-08), so no run or rescan is needed.
 //
 //nolint:contextcheck // Deliver uses t.Context
-func effectsClosedUnmerged(ctx context.Context, t *testing.T, h *securityHarness, api *apiClient) {
+func effectsClosedUnmerged(ctx context.Context, t *testing.T, h *securityHarness) {
 	t.Helper()
 	pr := fakegithub.PullRequest("closed", &h.repo, 1, uiPullNumber, e2eBot, e2eBot)
 	pr["pull_request"].(map[string]any)["head"] = map[string]any{"ref": minimistBranch}
@@ -85,10 +84,6 @@ func effectsClosedUnmerged(ctx context.Context, t *testing.T, h *securityHarness
 		return h.count(ctx, t, "events", fmt.Sprintf("kind = 'pr.closed' AND repo_id = %d", h.repo.ID)) == 1
 	})
 
-	status, body := api.call(ctx, t, "operator", http.MethodPost, fmt.Sprintf("/repositories/%d/rescan", h.repo.ID))
-	if status != http.StatusAccepted {
-		t.Fatalf("rescan = %d %s", status, body)
-	}
 	h.waitBucket(ctx, t, "fix-not-proposed")
 }
 

@@ -81,6 +81,9 @@ type Options struct {
 	// the bot's pull requests (IMPL-0007 16.6): the assessment
 	// capability.
 	Assess bool
+	// Effects asks EffectWorkflow for a pass after a delivery closing
+	// one of the bot's pull requests: the effects capability.
+	Effects bool
 }
 
 // Handler is the webhook endpoint (DESIGN-0003 § The ingest role).
@@ -94,6 +97,7 @@ type Handler struct {
 	deadline  time.Duration
 	now       func() time.Time
 	assess    bool
+	effects   bool
 }
 
 // NewHandler builds the handler from opts.
@@ -108,6 +112,7 @@ func NewHandler(opts *Options) *Handler {
 		deadline:  opts.Deadline,
 		now:       opts.Now,
 		assess:    opts.Assess,
+		effects:   opts.Effects,
 	}
 	if h.log == nil {
 		h.log = slog.Default()
@@ -139,6 +144,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.metrics.Delivery(rec.App, rec.Event, string(rec.Outcome))
 	h.sink.Record(context.WithoutCancel(r.Context()), rec)
 	h.notifyAssess(r.Context(), rec)
+	h.notifyEffects(r.Context(), rec)
 }
 
 // serve decides the answer and fills rec.

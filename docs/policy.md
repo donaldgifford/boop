@@ -282,10 +282,6 @@ From the boopd worker, which plans each run:
   the release set, holds the rest under Pending Approval, and opens one
   when a box is ticked is its documented behaviour, still to be checked
   by a person with a real App and a scratch repository.
-- **Whether a closed pull request should ask for an effect pass is
-  open.** Closing one unmerged does not ask for a pass; the next pass,
-  at the next run that changes the updates or a rescan, moves its
-  findings back to `fix-not-proposed`.
 
 ## Rollback
 
