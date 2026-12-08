@@ -2053,6 +2053,12 @@ export interface components {
             policy: boolean;
             /** @description Update assessment (DESIGN-0011). */
             assessment: boolean;
+            /**
+             * @description With assessment, a classifier whose answers are shown (one in
+             *     use_public or use_private). Shadow classifiers alone leave it
+             *     off; the risk filter and the model's risk need it.
+             */
+            classifier: boolean;
         };
         /**
          * @description Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).

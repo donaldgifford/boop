@@ -684,7 +684,9 @@ asks for a pass after a run that changed them); `images` with
 scans and matches the images the updates name); `policy` with
 `effects` and a `security_policy` in mode `prioritize` or `gate`
 (DESIGN-0010); `assessment` with scans and the top-level `assessment`
-block on (DESIGN-0011, below).
+block on (DESIGN-0011, below); `classifier` with `assessment` and a
+classifier named in `use_public` or `use_private`, whose answers are
+shown (shadow classifiers alone leave it off).
 
 The effect cache in `purl_matches` is pruned by the `effects`
 maintenance rule a day after its database is superseded, and the

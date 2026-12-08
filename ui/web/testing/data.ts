@@ -173,7 +173,7 @@ export const status: Schemas["Status"] = {
 
 // --- security (DESIGN-0006, DESIGN-0007, DESIGN-0013) ---
 
-export const allCapabilities: Schemas["Capabilities"] = { findings: true, scans: true, imports: false, effects: false, images: false, policy: false, assessment: false };
+export const allCapabilities: Schemas["Capabilities"] = { findings: true, scans: true, imports: false, effects: false, images: false, policy: false, assessment: false, classifier: false };
 
 // hostile is text from outside boopd that tries to become markup, a
 // script, a link and an instruction to a model (DESIGN-0013 § Text that
@@ -731,7 +731,7 @@ export const tickedPullDetail: Schemas["PullRequestDetail"] = { ...tickedPull, t
 
 // --- assessment (DESIGN-0011, IMPL-0007 Phase 20) ---
 
-export const assessmentCapabilities: Schemas["Capabilities"] = { ...policyCapabilities, assessment: true };
+export const assessmentCapabilities: Schemas["Capabilities"] = { ...policyCapabilities, assessment: true, classifier: true };
 
 // INJECTION mirrors internal/classify/testdata/injection.json: what a
 // model told to break out might write in a statement. The parser drops

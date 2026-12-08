@@ -16,6 +16,7 @@ export const SETTINGS: Readonly<Record<Capability, { title: string; setting: str
   images: { title: "Image effects are off", setting: "security.enabled with image effects" },
   policy: { title: "Security policy is off", setting: "a security policy" },
   assessment: { title: "Assessment is off", setting: "assessment" },
+  classifier: { title: "No classifier is shown", setting: "assessment with use_public or use_private" },
 };
 
 // CapabilityOff is what a page or tab shows when its feature is off.

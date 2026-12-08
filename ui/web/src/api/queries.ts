@@ -40,7 +40,7 @@ export function useMe() {
 export type Capabilities = Schemas["Capabilities"];
 export type Capability = keyof Capabilities;
 
-export const noCapabilities: Capabilities = { findings: false, scans: false, imports: false, effects: false, images: false, policy: false, assessment: false };
+export const noCapabilities: Capabilities = { findings: false, scans: false, imports: false, effects: false, images: false, policy: false, assessment: false, classifier: false };
 
 export function useCapabilitiesQuery() {
   return useQuery({ queryKey: keys.capabilities(), queryFn: () => unwrap(api.GET("/capabilities")), staleTime: Infinity, refetchInterval: false });

@@ -3506,7 +3506,7 @@ components:
     Capabilities:
       description: The optional features this deployment runs; each off hides its UI.
       type: object
-      required: [findings, scans, imports, effects, images, policy, assessment]
+      required: [findings, scans, imports, effects, images, policy, assessment, classifier]
       properties:
         findings:
           type: boolean
@@ -3529,6 +3529,12 @@ components:
         assessment:
           type: boolean
           description: Update assessment (DESIGN-0011).
+        classifier:
+          type: boolean
+          description: |
+            With assessment, a classifier whose answers are shown (one in
+            use_public or use_private). Shadow classifiers alone leave it
+            off; the risk filter and the model's risk need it.
     PolicyTier:
       description: "Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers)."
       type: string

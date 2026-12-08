@@ -108,8 +108,8 @@ const POLICY_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
   { label: "raised by a Renovate alert", patch: { released_by: "renovate-alert" } },
 ];
 
-// ASSESSMENT_PRESETS are offered with assessment on: the model's risk,
-// for reading, never a decision.
+// ASSESSMENT_PRESETS are offered with a shown classifier (the classifier
+// capability): the model's risk, for reading, never a decision.
 const ASSESSMENT_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
   { label: "risk high (model)", patch: { risk: "high" } },
   { label: "risk medium (model)", patch: { risk: "medium" } },
@@ -119,9 +119,9 @@ const ASSESSMENT_PRESETS: readonly Preset<Partial<PullsSearch>>[] = [
 
 // filtersOf is the page's query. The effect filters and the sort reach
 // the API only with effects on, and tier and released_by only with a
-// policy, and risk only with assessment, so a stale link with them is
-// today's list.
-export function filtersOf(s: PullsSearch, effects = false, policy = false, assessment = false): PullRequestFilters {
+// policy, and risk only with a shown classifier, so a stale link with
+// them is today's list.
+export function filtersOf(s: PullsSearch, effects = false, policy = false, classifier = false): PullRequestFilters {
   return {
     state: s.state ?? "open",
     owner: s.owner,
@@ -135,7 +135,7 @@ export function filtersOf(s: PullsSearch, effects = false, policy = false, asses
     ...(policy ? { tier: s.tier, released_by: s.released_by } : {}),
     // The router keeps a value parsePullsSearch dropped, so the enum is
     // checked again here: only breaking_risk's values reach the API.
-    ...(assessment && isRisk(s.risk) ? { risk: s.risk } : {}),
+    ...(classifier && isRisk(s.risk) ? { risk: s.risk } : {}),
   };
 }
 
@@ -181,24 +181,27 @@ export const pullColumns = helper.columns([repositoryColumn, ...pullDetailColumn
 const tierColumn = helper.accessor((pr) => pr.tier ?? "", { id: "tier", header: "Tier", cell: ({ row }) => <TierCell pr={row.original} />, meta: { hideBelow: "lg" } });
 
 // assessmentColumn is the compact assessment, with assessment on
-// (DESIGN-0013 § Pull requests list): size, fleet and the model's risk
-// as schema values only; it collapses first on a narrow screen.
-const assessmentColumn = helper.accessor((pr) => pr.assessment?.classification?.breaking_risk ?? "", {
-  id: "assessment",
-  header: "Assessment",
-  cell: ({ row }) => <AssessmentSummary a={row.original.assessment} />,
-  meta: { hideBelow: "xl" },
-});
+// (DESIGN-0013 § Pull requests list): size, fleet and, with a shown
+// classifier, the model's risk, as schema values only; it collapses
+// first on a narrow screen.
+const assessmentColumn = (classifier: boolean) =>
+  helper.accessor((pr) => (classifier ? (pr.assessment?.classification?.breaking_risk ?? "") : ""), {
+    id: "assessment",
+    header: "Assessment",
+    cell: ({ row }) => <AssessmentSummary a={row.original.assessment} risk={classifier} />,
+    meta: { hideBelow: "xl" },
+  });
 
 // columnsFor adds Fixes and Introduces after the update with effects on,
-// Tier after them with a policy, and Assessment after that.
-export const columnsFor = (effects: boolean, policy: boolean, assessment = false) =>
+// Tier after them with a policy, and Assessment after that, its risk part
+// only with a shown classifier.
+export const columnsFor = (effects: boolean, policy: boolean, assessment = false, classifier = false) =>
   helper.columns([
     repositoryColumn,
     ...pullDetailColumns.slice(0, 1),
     ...(effects ? effectColumns : []),
     ...(policy ? [tierColumn] : []),
-    ...(assessment ? [assessmentColumn] : []),
+    ...(assessment ? [assessmentColumn(classifier)] : []),
     ...pullDetailColumns.slice(1),
   ]);
 
@@ -243,12 +246,15 @@ export function PullsView() {
   const search = useSearch({ strict: false }) as PullsSearch;
   const navigate = useNavigate();
   const inline = useMediaQuery(DETAIL_INLINE_QUERY);
-  const { effects, policy, assessment } = useCapabilities();
-  const list = usePullRequests(filtersOf(search, effects, policy, assessment));
-  const columns = useMemo(() => columnsFor(effects, policy, assessment), [effects, policy, assessment]);
+  const { effects, policy, assessment, classifier: shown } = useCapabilities();
+  // The risk filter and the risk part need a shown classifier, which
+  // needs assessment.
+  const classifier = assessment && shown;
+  const list = usePullRequests(filtersOf(search, effects, policy, classifier));
+  const columns = useMemo(() => columnsFor(effects, policy, assessment, classifier), [effects, policy, assessment, classifier]);
   const selected = parsePrId(search.open);
   const patch = (next: Partial<PullsSearch>) => void navigate({ to: ".", search: (prev: PullsSearch) => ({ ...prev, ...next }) });
-  const chips = CHIP_FILTERS.filter((k) => (effects || !EFFECT_CHIPS.includes(k)) && (policy || !POLICY_CHIPS.includes(k)) && (assessment || !ASSESSMENT_CHIPS.includes(k)));
+  const chips = CHIP_FILTERS.filter((k) => (effects || !EFFECT_CHIPS.includes(k)) && (policy || !POLICY_CHIPS.includes(k)) && (classifier || !ASSESSMENT_CHIPS.includes(k)));
   const active = chips.filter((k) => search[k] !== undefined);
   const clearAll = Object.fromEntries(chips.map((k) => [k, undefined])) as Partial<PullsSearch>;
   const bySeverity = effects && search.sort === "severity";
@@ -269,7 +275,7 @@ export function PullsView() {
           {active.map((k) => (
             <RemovableChip key={k} name={k} value={String(search[k])} onRemove={() => patch({ [k]: undefined } as Partial<PullsSearch>)} />
           ))}
-          <AddFilter presets={[...PRESETS, ...(effects ? EFFECT_PRESETS : []), ...(policy ? POLICY_PRESETS : []), ...(assessment ? ASSESSMENT_PRESETS : [])]} onAdd={patch} />
+          <AddFilter presets={[...PRESETS, ...(effects ? EFFECT_PRESETS : []), ...(policy ? POLICY_PRESETS : []), ...(classifier ? ASSESSMENT_PRESETS : [])]} onAdd={patch} />
         </FilterBar>
       </div>
 
@@ -284,7 +290,7 @@ export function PullsView() {
           selectedId={search.open}
           compact={Boolean(selected && inline)}
         />
-        <PullDrawer selected={selected} inline={inline} effects={effects} policy={policy} assessment={assessment} onClose={() => patch({ open: undefined })} />
+        <PullDrawer selected={selected} inline={inline} effects={effects} policy={policy} assessment={assessment} classifier={classifier} onClose={() => patch({ open: undefined })} />
       </div>
     </>
   );
@@ -296,6 +302,7 @@ function PullDrawer({
   effects,
   policy,
   assessment,
+  classifier,
   onClose,
 }: {
   selected: { repoId: number; number: number } | undefined;
@@ -303,6 +310,7 @@ function PullDrawer({
   effects: boolean;
   policy: boolean;
   assessment: boolean;
+  classifier: boolean;
   onClose: () => void;
 }) {
   const detail = usePullRequest(selected?.repoId, selected?.number);
@@ -329,12 +337,12 @@ function PullDrawer({
         ) : null
       }
     >
-      {detail.isError ? <ErrorState error={detail.error} /> : pr ? <PullDetail pr={pr} effects={effects} policy={policy} assessment={assessment} /> : selected ? <InlineLoading /> : null}
+      {detail.isError ? <ErrorState error={detail.error} /> : pr ? <PullDetail pr={pr} effects={effects} policy={policy} assessment={assessment} classifier={classifier} /> : selected ? <InlineLoading /> : null}
     </DetailPanel>
   );
 }
 
-function PullDetail({ pr, effects, policy, assessment }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean }) {
+function PullDetail({ pr, effects, policy, assessment, classifier }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean; classifier: boolean }) {
   const age = daysSince(pr.opened_at);
   return (
     <>
@@ -350,7 +358,7 @@ function PullDetail({ pr, effects, policy, assessment }: { pr: Schemas["PullRequ
           ...(policy && (pr.tier || pr.released_by) ? [{ label: "Tier", value: <ReleaseInfo pr={pr} /> }] : []),
           // The compact assessment: the model's statements are on the
           // page's Assessment tab, framed, never here.
-          ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} /> }] : []),
+          ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} risk={classifier} /> }] : []),
         ]}
       />
       {effects && pr.effects ? (
