@@ -160,7 +160,21 @@ kubectl -n boopd create secret generic boopd-artifacts \
 
 The scan and match Jobs read the Secret by the same name in the scan
 namespace. With `boopd.scans.namespace` set to another namespace,
-create the same Secret there too.
+the Secret must exist there too. Either create the same Secret there
+yourself, or let the chart create it in both namespaces from values:
+
+```yaml
+security:
+  artifactsSecret:
+    create: true
+    accessKeyId: GK0123456789abcdef
+    secretAccessKey: the-secret-key   # e.g. from --set-file or a values Secret
+```
+
+With `create` the chart owns the Secret in the release namespace as
+well, so skip the `kubectl create secret` above (Helm refuses to adopt
+an existing one). The render fails without
+`boopd.store.artifacts.credentialsSecretRef.name` or either key.
 
 ## 3. Create the database roles
 
@@ -268,13 +282,14 @@ The chart fails the render without `store.enabled` or
 - a Role in the scan namespace for Jobs, Pods, logs and Secrets, as the
   Renovate worker has in the runs namespace;
 - the `security`, `scans`, `runner` and `app` blocks in `boopd.hcl`;
-- the `boopd-scan-grype-db` PersistentVolumeClaim;
+- the `boopd-scan-grype-db` PersistentVolumeClaim, and a Job that
+  binds it at install (see "The vulnerability database");
 - the scan Jobs' NetworkPolicies (`security.networkPolicy.enabled`, on
   by default).
 
 The scan namespace is not created by the chart. With a dedicated
 `boopd.scans.namespace`, create it first, with the bucket's Secret in
-it.
+it unless `security.artifactsSecret.create` is on (step 2).
 
 ## 5. Upgrade the release
 
@@ -355,15 +370,21 @@ current SBOM when it changed. Match Jobs mount it read-only.
   a stale or failed database never resolves a finding.
   `/api/v1/scanners` shows the age, and with `prometheusRule.enabled`
   `BoopdVulnDBStale` fires.
-- **The volume stays Pending until its first consumer.** On a storage
-  class with `volumeBindingMode: WaitForFirstConsumer`, such as k3d's
-  `local-path`, the claim is not bound until the database Job first
-  mounts it, up to an hour after the install. `helm upgrade --wait`
-  waits for every claim to be bound, so it hangs and then fails at its
-  timeout, although nothing is wrong. Either upgrade without `--wait`,
-  or set `security.vulnDB.storageClassName` to a class with
-  `volumeBindingMode: Immediate`. Triggering `match/grype` (step 6)
-  binds it at once.
+- **The bind Job.** On a storage class with `volumeBindingMode:
+  WaitForFirstConsumer`, such as k3d's `local-path`, a claim is not
+  bound until a pod mounts it, and `helm upgrade --wait` waits for
+  every claim. The database Job would first mount it up to an hour
+  after the install. So the chart renders a Job,
+  `boopd-scan-grype-db-bind-<hash>`, whose one pod mounts the volume
+  read-only, prints boopd-scan's version and exits, which binds the
+  claim during `--wait`. It runs boopd-scan's image under the chart's
+  restricted security contexts, with no ServiceAccount token. It is a
+  plain Job, not a Helm hook, because Helm runs post-install hooks
+  only after `--wait`. Its name carries a hash of its spec, so a new
+  image renders a new Job and Helm removes the old one. It is not
+  deleted when it finishes, which would make Argo CD run it again. On
+  an `Immediate` class it changes nothing and can be turned off with
+  `security.vulnDB.bindJob.enabled: false`.
 
 ## Network policies
 
@@ -377,9 +398,24 @@ ingress and allows DNS plus its rules:
 | `boopd-scan-vulndb` | the database Job (`vulndb`) | TCP 443 anywhere | the database host |
 | `boopd-scan-images` | image Jobs (`images`), with image effects | TCP 443 to public addresses only | the registries; add a rule for a mirror or bucket at a private address |
 
-Kubernetes has no per-container network, so the runners share the
-scan Job's pod, and its policy, with `fetch` and `upload`. The runners
-hold no credential for anything it reaches.
+**The runners share the scan pod's network (decided 2026-12-08).**
+DESIGN-0007 asks for no network in the runner containers. Kubernetes
+has no per-container network, so the runners share the scan Job's
+pod, and its policy, with `fetch` and `upload`. This is the design:
+
+- the policy is per pod and allows only what `fetch` and `upload`
+  need, GitHub's API and the bucket;
+- the runners hold no credential for either. The token is mounted in
+  `fetch` alone, the bucket's credential in `upload` alone, and the pod
+  mounts no ServiceAccount token;
+- the runners are init containers between the two: each starts after
+  `fetch` exits and ends before `upload` starts, reads the source
+  `fetch` wrote read-only, and writes only the output `upload` sends.
+
+So a compromised runner can reach GitHub and the bucket without
+authority on either. Splitting the scan into separate Jobs, with the
+runners in a pod that has no egress at all, could be offered later as
+an option. It is not planned.
 
 The scan worker's own egress policy is off by default
 (`security.networkPolicy.worker.enabled`). On, it allows DNS,
@@ -458,20 +494,19 @@ overrides it).
 
 ## Known issues and open items
 
-- **The grype volume and `helm --wait`.** See
-  [The vulnerability database](#the-vulnerability-database).
-- **The runs quota counts scan pods that share its namespace.** The
-  runs ResourceQuota (`boopd.runs.maxConcurrent > 0`) covers every pod
-  in the runs namespace, and its `pods` does not include the scan
-  worker, the push API or scan, match, database and image Jobs. When
-  any of them share that namespace, add them to
-  `resourceQuota.extraPods` (each Deployment's replicas plus one, and
-  the Job caps), or give runs or scans a namespace of their own.
-- **Runners share the scan Job's network.** DESIGN-0007 asks for no
-  network in the runner containers. Kubernetes has no per-container
-  policy, so the scan Job's policy allows what `fetch` and `upload`
-  need; the runners hold no credential. Accepting this, or splitting
-  the Job, is a person's decision still open (IMPL-0007 6.4).
+- **The runs quota and scan pods.** The runs ResourceQuota
+  (`boopd.runs.maxConcurrent > 0`) covers every pod in the runs
+  namespace, and the chart counts boopd-scan's pods in its `pods`.
+  When they share it, the scan worker and the push API count as each
+  Deployment's replicas plus one surge pod. When scans share it (the
+  default, `boopd.scans.namespace` empty), so do their Jobs:
+  `boopd.scans.maxConcurrent` (10 when unset) scan and image Jobs, a
+  database or match Job per runner with a database, one effects match
+  Job with effects on, and the bind Jobs. The quota's cpu and memory
+  entries (`resourceQuota.hard`) do not grow for them; raise those
+  yourself, or give scans a namespace of their own.
+- **Runners share the scan Job's network.** Decided, not a gap: see
+  [Network policies](#network-policies).
 - **Not yet tested end to end (Blocked):**
   - image effects against real images in a registry (IMPL-0007 14.12):
     `fetch-image` and `config validate` refuse cluster-local hosts by
@@ -496,8 +531,9 @@ To turn scanning off entirely, set `security.enabled: false`, and
 `importApi.enabled: false` with it (the render fails on the push API
 without security), and upgrade:
 
-- The scan worker, the push API, the grype volume and the scan
-  NetworkPolicies are removed. The `security` block leaves `boopd.hcl`,
+- The scan worker, the push API, the grype volume, its bind Job, the
+  scan NetworkPolicies and, with `security.artifactsSecret.create`, the
+  bucket's Secrets are removed. The `security` block leaves `boopd.hcl`,
   so `/api/v1/capabilities` reports every security feature off, the UI
   hides its security pages, and the boopd worker stops sending
   annotation and policy rules to Renovate.

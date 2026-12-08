@@ -1260,8 +1260,14 @@ What the chart adds:
   rolling-update surge pod (worker, redis, ingest, api, ui), the migrate
   hook's pod with `store.enabled`, the setup Job's pod with
   `store.setup.enabled`, and `resourceQuota.extraPods` for pods
-  the chart does not manage there, such as a CNPG instance. A pod past
-  the quota is refused, so an undercount stalls runs or a rollout.
+  the chart does not manage there, such as a CNPG instance. With
+  `security.enabled` the scan worker and the push API count the same
+  way, and when the scan namespace is the runs namespace (the default)
+  so do boopd-scan's Jobs: `scans.maxConcurrent` (10 when unset) scan
+  and image Jobs, a database or match Job per runner with a database,
+  an effects match Job with effects on, and the volume bind Jobs
+  (`security.vulnDB.bindJob`). A pod past the quota is refused, so an
+  undercount stalls runs or a rollout.
 - **The sandbox:** `sandbox.enabled` also renders the `boopd-sandbox`
   ServiceAccount (`sandbox.serviceAccount.create`), an egress policy per
   sandboxed profile for `networkPolicies.provider` (`cilium`,
@@ -1306,10 +1312,12 @@ What the chart adds:
   it.
 - **Security:** the top-level `security.*` values (not in the file)
   run the `boopd-scan` worker with its image, replicas and resources,
-  render its Role in the scan namespace, the grype database volume
-  (`security.vulnDB`), the scan Jobs' NetworkPolicies and the scan
-  worker's own (`security.networkPolicy`). It fails the render without
-  `store.enabled` and `boopd.store.artifacts.bucket`. The scan worker
+  render its Role in the scan namespace, the grype database volume and
+  a Job that binds it at install (`security.vulnDB`), the scan Jobs'
+  NetworkPolicies and the scan worker's own (`security.networkPolicy`),
+  and with `security.artifactsSecret.create` the artifacts credential's
+  Secret in the release and the scan namespace. It fails the render
+  without `store.enabled` and `boopd.store.artifacts.bucket`. The scan worker
   mounts the scan Apps' keys, `scan-dsn`, the artifacts credential, the
   image-effects pull credentials and the classifiers' keys; the API
   mounts the artifacts credential too. `importApi.*` runs the push API
