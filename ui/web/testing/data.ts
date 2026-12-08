@@ -173,7 +173,7 @@ export const status: Schemas["Status"] = {
 
 // --- security (DESIGN-0006, DESIGN-0007, DESIGN-0013) ---
 
-export const allCapabilities: Schemas["Capabilities"] = { findings: true, scans: true, imports: false, effects: false, images: false, policy: false, assessment: false };
+export const allCapabilities: Schemas["Capabilities"] = { findings: true, scans: true, imports: false, effects: false, images: false, policy: false, assessment: false, classifier: false };
 
 // hostile is text from outside boopd that tries to become markup, a
 // script, a link and an instruction to a model (DESIGN-0013 § Text that
@@ -643,6 +643,16 @@ export const imageDetail: Schemas["ImageDetail"] = {
   references: [{ repository: "docker.io/library/node", reference: "20", platform: "linux/amd64" }],
 };
 
+// imagesOfRedis is GET /images?purl= for an image no pull request
+// updates: two known images, newest referred to first.
+export const imagesOfRedis: Schemas["ImageList"] = {
+  repository: "docker.io/library/redis",
+  items: [
+    { digest: digestTo, platform: "linux/amd64", state: "scanned", scanned_at: at, last_referred_at: at, references: ["7.4", "7"] },
+    { digest: digestFrom, platform: "linux/amd64", state: "too-large", scanned_at: at, last_referred_at: at, references: ["7.2"] },
+  ],
+};
+
 // --- security policy (IMPL-0007 Phase 20, DESIGN-0010) ---
 
 export const policyCapabilities: Schemas["Capabilities"] = { ...effectsCapabilities, policy: true };
@@ -731,7 +741,7 @@ export const tickedPullDetail: Schemas["PullRequestDetail"] = { ...tickedPull, t
 
 // --- assessment (DESIGN-0011, IMPL-0007 Phase 20) ---
 
-export const assessmentCapabilities: Schemas["Capabilities"] = { ...policyCapabilities, assessment: true };
+export const assessmentCapabilities: Schemas["Capabilities"] = { ...policyCapabilities, assessment: true, classifier: true };
 
 // INJECTION mirrors internal/classify/testdata/injection.json: what a
 // model told to break out might write in a statement. The parser drops

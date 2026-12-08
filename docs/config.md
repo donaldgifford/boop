@@ -679,12 +679,17 @@ configuration that runs it is present: `findings` with this block on;
 runner; `imports` with it and a `source` block; `effects` with scans
 and a match `runner` (DESIGN-0009: boopd-scan matches the proposed
 updates' purls against that runner's database, and the boopd worker
-asks for a pass after a run that changed them); `images` with
+asks for a pass after a run that changed them; ingest, or the worker's
+pull-request reconcile when a webhook was missed, asks for one when
+one of the bot's pull requests closes or merges, so its findings change
+bucket without waiting for a run); `images` with
 `effects` and `security.images` on (DESIGN-0012: boopd-scan resolves,
 scans and matches the images the updates name); `policy` with
 `effects` and a `security_policy` in mode `prioritize` or `gate`
 (DESIGN-0010); `assessment` with scans and the top-level `assessment`
-block on (DESIGN-0011, below).
+block on (DESIGN-0011, below); `classifier` with `assessment` and a
+classifier named in `use_public` or `use_private`, whose answers are
+shown (shadow classifiers alone leave it off).
 
 The effect cache in `purl_matches` is pruned by the `effects`
 maintenance rule a day after its database is superseded, and the
@@ -712,7 +717,8 @@ rule matches its update by package name, current version and new value,
 or for a digest or pin update by current value and update type, and by
 file name only to tell one package at one version in two files apart.
 A new critical or known-exploited fix asks the repository's next run
-sooner. Needs `effects` on.
+sooner with `effects` on, with or without this block; the run then
+carries the annotation. Needs `effects` on.
 
 | Setting | Type | Default | Description |
 | - | - | - | - |

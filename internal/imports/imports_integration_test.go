@@ -188,7 +188,7 @@ func TestImport_CycloneDXWithVulnerabilities(t *testing.T) {
 	if _, ok := f.objects.objs[out.ObjectKey]; !ok || !strings.HasPrefix(out.ObjectKey, "import/ci-grype/") {
 		t.Errorf("object %q not stored", out.ObjectKey)
 	}
-	rows, err := f.ro.Sources(t.Context(), t0.Add(-time.Hour))
+	rows, err := f.ro.Sources(t.Context(), store.Scope{All: true}, true, t0.Add(-time.Hour))
 	if err != nil || len(rows) != 1 || rows[0].Name != "ci-grype" || rows[0].LastOkAt == nil || rows[0].Documents != 1 {
 		t.Errorf("sources = %+v, %v", rows, err)
 	}

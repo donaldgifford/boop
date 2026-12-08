@@ -141,15 +141,17 @@ export function ClassificationSummary({ c }: { c: Classification | undefined }) 
 }
 
 // AssessmentSummary is the compact assessment in three short parts:
-// size, fleet and risk (DESIGN-0013 § Pull requests list).
-export function AssessmentSummary({ a }: { a: Compact | undefined }) {
+// size, fleet and risk (DESIGN-0013 § Pull requests list). The risk part
+// needs a shown classifier (the classifier capability); without one it is
+// left out.
+export function AssessmentSummary({ a, risk = true }: { a: Compact | undefined; risk?: boolean }) {
   if (!a) return null;
   const size = sizeText(a);
   return (
     <span data-slot="assessment" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
       {size ? <span className="font-mono">{size}</span> : null}
       <span className="text-muted-foreground">{fleetText(a.fleet)}</span>
-      <ClassificationSummary c={a.classification} />
+      {risk ? <ClassificationSummary c={a.classification} /> : null}
     </span>
   );
 }

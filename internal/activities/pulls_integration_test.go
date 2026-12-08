@@ -115,8 +115,10 @@ func TestReconcilePullRequests_MatchesGitHub(t *testing.T) {
 	)
 	cfg := &config.Config{Apps: []*config.App{{Name: "boop-bot", AppID: 1, Endpoint: gh.BaseURL(), PrivateKey: config.NewSecret(gh.PEM)}}}
 	env := (&testsuite.WorkflowTestSuite{}).NewTestActivityEnvironment()
-	assess := &memAssess{}
-	activities.New(&activities.Deps{Config: cfg, Store: store.New(worker, storetest.RoleWorker, nil), Assess: assess}).Register(env)
+	assess, effects := &memAssess{}, &memEffects{}
+	activities.New(&activities.Deps{
+		Config: cfg, Store: store.New(worker, storetest.RoleWorker, nil), Assess: assess, Effects: effects,
+	}).Register(env)
 	reconcile := func() *workflows.ReconcilePRsResult {
 		t.Helper()
 		val, err := env.ExecuteActivity(workflows.ReconcilePullRequestsActivity,
@@ -180,6 +182,11 @@ func TestReconcilePullRequests_MatchesGitHub(t *testing.T) {
 	if len(assess.reqs) != 1 || !slices.Equal(assess.reqs[0].RepoIDs, []int64{1}) {
 		t.Errorf("assess requests = %+v, want one for repository 1", assess.reqs)
 	}
+	// #2 merged and #3 closed past the open search: one effect pass for
+	// their repository (IMPL-0007 note of 2026-12-08).
+	if len(effects.reqs) != 1 || !slices.Equal(effects.reqs[0].RepoIDs, []int64{1}) {
+		t.Errorf("effect requests = %+v, want one for repository 1", effects.reqs)
+	}
 
 	// Only #1 is still open in the store, and GitHub lists it unchanged.
 	if got := reconcile(); got.Left != 0 || got.Synced != 2 {
@@ -188,6 +195,10 @@ func TestReconcilePullRequests_MatchesGitHub(t *testing.T) {
 	check()
 	if n := count(t, owner, "SELECT count(*) FROM events WHERE kind = 'pr.synced'"); n != 4 {
 		t.Errorf("pr.synced events after a second pass = %d, want still 4", n)
+	}
+	// Nothing closed since: no new effect pass.
+	if len(effects.reqs) != 1 {
+		t.Errorf("effect requests after a second pass = %+v, want still one", effects.reqs)
 	}
 }
 

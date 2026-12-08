@@ -225,3 +225,29 @@ func TestAssessment_ReadClassifierSecrets(t *testing.T) {
 		t.Errorf("jev key = %q", got)
 	}
 }
+
+// The classifier capability is on only with a shown classifier: one in
+// use_public or use_private. Shadow alone, or assessment with no
+// classifier, leaves it off (IMPL-0007 note of 2026-12-08).
+func TestAssessment_ClassifierCapability(t *testing.T) {
+	t.Parallel()
+	base := minimalApp + securedStore + scanning + storeApp
+	if c := parseOK(t, base+assessmentOn).Capabilities(); !c.Assessment || c.Classifier {
+		t.Errorf("assessment without classifiers = %+v, want assessment only", c)
+	}
+	if c := parseOK(t, base+classifiers).Capabilities(); !c.Classifier {
+		t.Errorf("shown classifiers = %+v, want classifier on", c)
+	}
+	shadowOnly := strings.Replace(classifiers, "  use_public  = \"jev\"\n  use_private = \"local\"\n", "", 1)
+	if c := parseOK(t, base+shadowOnly).Capabilities(); !c.Assessment || c.Classifier {
+		t.Errorf("shadow only = %+v, want classifier off", c)
+	}
+	privateOnly := strings.Replace(classifiers, "  use_public  = \"jev\"\n", "", 1)
+	if c := parseOK(t, base+privateOnly).Capabilities(); !c.Classifier {
+		t.Errorf("use_private only = %+v, want classifier on", c)
+	}
+	off := strings.Replace(classifiers, "enabled = true", "enabled = false", 1)
+	if c := parseOK(t, base+off).Capabilities(); c.Assessment || c.Classifier {
+		t.Errorf("assessment off = %+v, want both off", c)
+	}
+}

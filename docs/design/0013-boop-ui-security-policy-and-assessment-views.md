@@ -323,7 +323,9 @@ than a side panel can hold. The panel stays as a summary and gains an
 
 - A **Fixes** column, as on pull requests.
 - Under a `gate` policy, each held item shows its position:
-  "3 ahead in tier high, 0 slots free".
+  "3 ahead in tier high, 0 slots free". It comes from the item's
+  `held` field on `/dashboard-items` (amended 2026-12-08; see
+  [API gaps](#api-gaps)).
 - A filter chip `fixes_severity`, so "waiting criticals" is one click.
 
 ### Findings
@@ -473,6 +475,17 @@ is implemented.
 | `GET /scanners` | database age on the Sources page | DESIGN-0007 |
 | a streamed `/repositories/{id}/sbom` | a download that works behind the proxy | DESIGN-0006 |
 | `risk` and `tier` filters on `/pull-requests` | the chips | DESIGN-0010, DESIGN-0011 |
+| `held` on `/dashboard-items` (amended 2026-12-08) | a held item's position on Waiting | DESIGN-0010 |
+
+**`held` on dashboard items** (amended 2026-12-08 from IMPL-0007 20.3):
+the held position on Waiting needed a read the gaps above did not list.
+Each item on `/dashboard-items` gains `held` (`HeldPosition`): its
+tier, the reason it waits, how many wait ahead of it in its tier, the
+plan's free slots, the advisories that set the tier and when the plan
+was made, from the repository's newest plan under `gate`. It is absent
+with the policy capability off, when the newest plan did not run under
+`gate`, or when the branch is past the plan's first 100 held entries.
+DESIGN-0010 § Endpoints carries the same amendment.
 <!--docz:detailed-design:end-->
 
 <!--docz:api-changes:start-->

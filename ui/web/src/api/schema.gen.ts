@@ -582,6 +582,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The known images of an image package.
+         * @description The platform images boopd has resolved and recorded for the
+         *     image repository a `pkg:docker` or `pkg:oci` package URL names,
+         *     newest referred to first, at most 50, not paged; each with the
+         *     references of that repository that resolve to it. A digest
+         *     version narrows the list to that digest; a tag version does not,
+         *     as Renovate's version is not always the tag (INV-0006). Visible
+         *     as `/images/{digest}` is: to operators, and to callers who may
+         *     see a repository with an update whose image effect names the
+         *     image. 400 for another purl type; 404 with image effects off.
+         */
+        get: operations["listImages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/images/{digest}": {
         parameters: {
             query?: never;
@@ -709,8 +737,11 @@ export interface paths {
          * The configured import sources and their status.
          * @description One row per source in the configuration, in its order: the last
          *     applied document and error, whether it is stale, and its counts
-         *     over the last day. Needs an owner-wide view (`"*"`); others get
-         *     403. Empty with imports off.
+         *     over the last day. An operator or an owner-wide view (`"*"`)
+         *     sees every count; an owner sees every source with its counts over
+         *     their own repositories, and as its last error the newest
+         *     rejection of one of their own documents (DESIGN-0013 OQ12).
+         *     Empty with imports off.
          */
         get: operations["listSources"];
         put?: never;
@@ -1174,9 +1205,16 @@ export interface components {
             updates: components["schemas"]["Update"][];
             fixes?: components["schemas"]["EffectCounts"];
             introduces?: components["schemas"]["EffectCounts"];
+            /**
+             * @description With effects on, the one advisory the branch's updates fix
+             *     when they fix exactly one and no image update adds fixes, so
+             *     the list can link straight to it; absent otherwise.
+             * @example GHSA-jf85-cpcp-j695
+             */
+            fixes_advisory?: string;
             /** @description The tier the plan in force when it opened gave its branch; absent when that plan did not name the branch or no plan covered it. */
             tier?: components["schemas"]["PolicyTier"];
-            /** @description What released it under the plan in force when it opened; absent when no plan covered it. */
+            /** @description What released it under the plan in force when it opened; none when nothing did, including a pull request no plan covered. */
             released_by?: components["schemas"]["ReleasedBy"];
             /** @description With assessment on, the compact assessment; absent before the first pass. */
             assessment?: components["schemas"]["AssessmentCompact"];
@@ -2050,6 +2088,12 @@ export interface components {
             policy: boolean;
             /** @description Update assessment (DESIGN-0011). */
             assessment: boolean;
+            /**
+             * @description With assessment, a classifier whose answers are shown (one in
+             *     use_public or use_private). Shadow classifiers alone leave it
+             *     off; the risk filter and the model's risk need it.
+             */
+            classifier: boolean;
         };
         /**
          * @description Open enum, ascending: routine, low, medium, high, critical, kev (DESIGN-0010 § Tiers).
@@ -2319,6 +2363,33 @@ export interface components {
             base_counts?: components["schemas"]["EffectCounts"];
             /** @description The tags and digests that resolve to it. */
             references: components["schemas"]["ImageReference"][];
+        };
+        /** @description The known images of an image package, not paged. */
+        ImageList: {
+            /**
+             * @description The image repository the purl names, registry host and path.
+             * @example docker.io/library/debian
+             */
+            repository: string;
+            items: components["schemas"]["ImageSummary"][];
+        };
+        /** @description One known platform image of a repository; /images/{digest} has the rest. */
+        ImageSummary: {
+            /** @example sha256:3f1a… */
+            digest: string;
+            /** @example linux/amd64 */
+            platform: string;
+            /** @description Open enum: scanned, empty, too-large, failed, rate-limited. */
+            state: string;
+            /** Format: date-time */
+            scanned_at: string;
+            /**
+             * Format: date-time
+             * @description When an effect pass last found an update naming it.
+             */
+            last_referred_at: string;
+            /** @description The repository's tags and digests that resolve to it. */
+            references: string[];
         };
         /** @description A reference that resolves to an image. */
         ImageReference: {
@@ -3634,6 +3705,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdvisoryDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listImages: {
+        parameters: {
+            query: {
+                /** @description An image package URL, pkg:docker or pkg:oci. */
+                purl: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The images. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageList"];
                 };
             };
             400: components["responses"]["BadRequest"];

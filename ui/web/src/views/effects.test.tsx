@@ -134,6 +134,19 @@ describe("pull requests list", () => {
     expect(router.state.location.pathname).toBe("/advisories/CVE-2024-1234");
   });
 
+  // IMPL-0007 note of 2026-12-08: a pull request that fixes exactly one
+  // advisory links straight to it.
+  test("one click on Fixes reaches the advisory when the pull request fixes exactly one", async () => {
+    const single = { ...d.fixingPull, fixes: d.counts({ critical: 1 }), fixes_advisory: "CVE-2024-1234" };
+    const { findByRole, router } = mount("/pulls", (c) => {
+      c.setQueryData(pullsKey, d.page([single]));
+    });
+    const link = await findByRole("link", { name: /1 critical.*acme-web\/site #43: open CVE-2024-1234/ });
+    expect(link.getAttribute("href")).toBe("/advisories/CVE-2024-1234");
+    await user().click(link);
+    expect(router.state.location.pathname).toBe("/advisories/CVE-2024-1234");
+  });
+
   test("the sort control and the effect chips live in the URL and the query", async () => {
     const { findByRole, router, client } = mount("/pulls?fixes_severity=critical", (c) => {
       c.setQueryData(keys.pullRequests({ state: "open", fixes_severity: "critical" }), d.page([d.fixingPull]));
@@ -413,10 +426,18 @@ describe("sources", () => {
     noMarkupFrom(container);
   });
 
-  test("without an every-owner view, the sources say so and the scanners still show", async () => {
-    reply = (s) => (s.path === "/sources" ? new Response(JSON.stringify({ title: "Forbidden", status: 403 }), { status: 403, headers: { "content-type": "application/problem+json" } }) : notFound());
-    const { findByText, getByRole } = mount("/sources", (c) => c.setQueryData(keys.scanners(), { items: [d.scanner] }));
-    expect(await findByText(/Source status needs a view of every owner/)).toBeTruthy();
+  // DESIGN-0013 OQ12 (IMPL-0007 note of 2026-12-08): an owner without an
+  // every-owner view gets the source rows, counted over their own
+  // repositories, instead of a note sending them to Imports.
+  test("an owner sees the source rows and the scanners, and no note", async () => {
+    const { findByRole, getByRole, queryByText } = mount("/sources", (c) => {
+      c.setQueryData(keys.sources(), { items: [d.source] });
+      c.setQueryData(keys.scanners(), { items: [d.scanner] });
+    });
+    const sources = await findByRole("table", { name: "Import sources" });
+    expect(within(sources).getByRole("link", { name: "osv" }).getAttribute("href")).toBe("/imports?source=osv");
+    expect(queryByText(/view of every owner/)).toBeNull();
+    expect(queryByText(/Imports page/)).toBeNull();
     expect(getByRole("table", { name: "Scanners" })).toBeTruthy();
   });
 
@@ -645,7 +666,37 @@ describe("image effects (19.8)", () => {
     expect(within(proposed).queryByRole("button", { name: /Download SBOM/ })).toBeNull();
   });
 
-  test("package: an image with no pull request says why there is no digest", async () => {
+  // IMPL-0007 note of 2026-12-08: GET /images?purl= gives an image no
+  // pull request updates its card; before, the card said there was no
+  // digest to show.
+  test("package: an image with no pull request lists its known images and shows the newest", async () => {
+    const purl = "pkg:docker/redis";
+    const { findByRole, getByRole } = mount(
+      `/packages/${encodeURIComponent(purl)}`,
+      (c) => {
+        c.setQueryData(keys.updates(purl), d.page([{ ...d.unknownImageUpdate, pr_number: null }]));
+        c.setQueryData(keys.dependencies(purl), d.page([]));
+        c.setQueryData(keys.findings({ purl, kind: "vulnerability", state: "open" }), d.page([]));
+        c.setQueryData(keys.imagesOf(purl), d.imagesOfRedis);
+        c.setQueryData(keys.image(d.digestTo), { ...d.imageDetail, digest: d.digestTo, repository: "docker.io/library/redis" });
+        c.setQueryData(keys.image(d.digestFrom), { ...d.imageDetail, repository: "docker.io/library/redis", state: "too-large" });
+      },
+      images,
+    );
+    const table = await findByRole("table", { name: "Known images" });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(within(table).getByText("7.4, 7")).toBeTruthy();
+    expect(getByRole("heading", { name: "Known images" }).closest("[data-slot=card]")?.textContent).toContain("docker.io/library/redis");
+    // The newest is shown until another row is picked.
+    const newest = getByRole("heading", { name: /^Image sha256:2/ }).closest("[data-slot=card]") as HTMLElement;
+    expect(within(newest).getByText(d.digestTo)).toBeTruthy();
+    await user().click(within(table).getByText("7.2"));
+    const picked = (await findByRole("heading", { name: /^Image sha256:1/ })).closest("[data-slot=card]") as HTMLElement;
+    expect(within(picked).getByText("too-large")).toBeTruthy();
+    expect(sent.filter((s) => s.path.startsWith("/pull-requests"))).toEqual([]);
+  });
+
+  test("package: an image boopd has not resolved says so", async () => {
     const purl = "pkg:docker/redis";
     const { findByText } = mount(
       `/packages/${encodeURIComponent(purl)}`,
@@ -653,11 +704,12 @@ describe("image effects (19.8)", () => {
         c.setQueryData(keys.updates(purl), d.page([{ ...d.unknownImageUpdate, pr_number: null }]));
         c.setQueryData(keys.dependencies(purl), d.page([]));
         c.setQueryData(keys.findings({ purl, kind: "vulnerability", state: "open" }), d.page([]));
+        c.setQueryData(keys.imagesOf(purl), { repository: "docker.io/library/redis", items: [] });
       },
       images,
     );
-    expect(await findByText(/No pull request updates this image yet/)).toBeTruthy();
-    expect(sent.filter((s) => s.path.startsWith("/images") || s.path.startsWith("/pull-requests"))).toEqual([]);
+    expect(await findByText(/boopd has resolved no image of this repository yet/)).toBeTruthy();
+    expect(sent.filter((s) => s.path.startsWith("/images/") || s.path.startsWith("/pull-requests"))).toEqual([]);
   });
 
   test("images off: no Image card and no image request, on a package or a pull request", async () => {

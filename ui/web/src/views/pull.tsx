@@ -98,7 +98,7 @@ export function PullView() {
 function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
   const search = useSearch({ strict: false }) as PullSearch;
   const patch = useSearchPatch<PullSearch>();
-  const { effects, policy, assessment } = useCapabilities();
+  const { effects, policy, assessment, classifier } = useCapabilities();
   const tab = search.tab ?? "overview";
   return (
     <>
@@ -122,7 +122,7 @@ function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
-          <Overview pr={pr} effects={effects} policy={policy} assessment={assessment} />
+          <Overview pr={pr} effects={effects} policy={policy} assessment={assessment} classifier={assessment && classifier} />
         </TabsContent>
         {tab === "security" ? <TabsContent value="security">{effects ? <SecurityTab pr={pr} /> : <CapabilityOff capability="effects" />}</TabsContent> : null}
         {tab === "assessment" ? <TabsContent value="assessment">{assessment ? <AssessmentTab pr={pr} /> : <CapabilityOff capability="assessment" />}</TabsContent> : null}
@@ -136,7 +136,7 @@ function Pull({ pr }: { pr: Schemas["PullRequestDetail"] }) {
   );
 }
 
-function Overview({ pr, effects, policy, assessment }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean }) {
+function Overview({ pr, effects, policy, assessment, classifier }: { pr: Schemas["PullRequestDetail"]; effects: boolean; policy: boolean; assessment: boolean; classifier: boolean }) {
   const age = daysSince(pr.opened_at);
   const e = prEffect(pr);
   return (
@@ -172,8 +172,9 @@ function Overview({ pr, effects, policy, assessment }: { pr: Schemas["PullReques
               // (DESIGN-0013 § Pull request page).
               ...(policy && (pr.tier || pr.released_by) ? [{ label: "Tier", value: <ReleaseInfo pr={pr} /> }] : []),
               // The compact assessment, schema values only (DESIGN-0013 §
-              // Pull request page); the Assessment tab has the rest.
-              ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} /> }] : []),
+              // Pull request page); the Assessment tab has the rest. The
+              // risk part needs a shown classifier.
+              ...(assessment && pr.assessment ? [{ label: "Assessment", value: <AssessmentSummary a={pr.assessment} risk={classifier} /> }] : []),
             ]}
           />
         </CardContent>

@@ -115,7 +115,8 @@ func TestPolicy_FactsPlansAndReleases(t *testing.T) {
 		t.Errorf("dashboard seen = %v", seen)
 	}
 
-	// A pull request opened before any plan has neither field.
+	// A pull request opened before any plan has no tier, and nothing
+	// released it: none, not null (IMPL-0007 note of 2026-12-08).
 	opened := func(key string, number int, branch string, at time.Time) store.Event {
 		return ev(store.KindPROpened, key, at, repo, &store.PullRequest{
 			V: 1, Number: number, Branch: branch, State: store.PRStateOpen, OpenedAt: &at, UpdatedAt: at,
@@ -124,8 +125,8 @@ func TestPolicy_FactsPlansAndReleases(t *testing.T) {
 	if err := f.ingest.Append(t.Context(), opened("pr/701/1", 1, "renovate/old", base.Add(2*time.Minute))); err != nil {
 		t.Fatal(err)
 	}
-	if tier, by := prRelease(t, f, repo, 1); tier != nil || by != nil {
-		t.Errorf("before a plan: tier %s released_by %s, want both null", str(tier), str(by))
+	if tier, by := prRelease(t, f, repo, 1); tier != nil || by == nil || *by != store.ReleasedByNone {
+		t.Errorf("before a plan: tier %s released_by %s, want <nil> none", str(tier), str(by))
 	}
 
 	planAt := base.Add(time.Hour)

@@ -381,6 +381,16 @@ tier and a rule naming a missing policy.
 | GET | `/repositories/{id}/policy` | the resolved policy, slots in use, the release set and the held queue with positions |
 | GET | `/policies` | the configured policies and how many repositories each covers |
 | GET | `/pull-requests` | rows gain `tier` and `released_by` (`policy`, `tick`, `renovate-alert`, `none`); both are filters too (DESIGN-0013) |
+| GET | `/dashboard-items` | under gate, a held item gains `held` (amended 2026-12-08): its tier, the reason it waits, how many wait `ahead` of it in its tier, the plan's `free` slots, the advisories that set the tier and `planned_at` |
+
+**`held` on dashboard items** (amended 2026-12-08 from IMPL-0007 20.3):
+the position [Explaining a decision](#explaining-a-decision) shows a
+held update needs a read per waiting item, which the endpoints above
+did not give. `/dashboard-items` gives each item `held` (`HeldPosition`
+in the API) from the repository's newest plan when that plan ran under
+`gate` and lists the item's branch among its held entries (the first
+100); otherwise it is absent, as it is with the policy capability off.
+It reads the plans already recorded, so nothing new is stored.
 
 ### Workflow and activity changes
 

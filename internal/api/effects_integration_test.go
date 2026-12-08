@@ -123,6 +123,13 @@ func TestAPI_Effects(t *testing.T) {
 		if site.Fixes == nil || site.Fixes.Critical != 1 || site.Fixes.Total != 1 || site.Introduces == nil || site.Introduces.Total != 0 {
 			t.Errorf("site fixes %+v introduces %+v", site.Fixes, site.Introduces)
 		}
+		// One advisory fixed: the list names it, so Fixes links to it.
+		if site.FixesAdvisory == nil || *site.FixesAdvisory != cveLodash {
+			t.Errorf("site fixes_advisory = %v, want %s", site.FixesAdvisory, cveLodash)
+		}
+		if list.Items[1].FixesAdvisory != nil {
+			t.Errorf("ledger fixes_advisory = %v, want none", *list.Items[1].FixesAdvisory)
+		}
 		if e := site.Updates[0].Effect; e == nil || e.State != "known" || e.Fixes.Critical != 1 {
 			t.Errorf("site update effect = %+v", e)
 		}

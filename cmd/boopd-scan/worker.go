@@ -205,12 +205,12 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 		repos   activities.RepoSignaler
 	)
 	if cfg.Capabilities().Effects {
-		notify, effects = &activities.Effects{Temporal: c}, st
-		if cfg.Security.Annotate.On() {
-			// A new urgent fix asks for the repository's next run sooner,
-			// so its annotation lands then (IMPL-0007 13.5).
-			repos = &activities.Repos{Temporal: c}
-		}
+		// A new kev or critical fix asks for the repository's next run
+		// sooner, whether or not the annotation is on: that run carries
+		// its annotation and its policy plan, and Renovate's own alerts
+		// act on it (DESIGN-0010 § Getting a run when it matters;
+		// IMPL-0007 13.5 and the note of 2026-12-08).
+		notify, effects, repos = &activities.Effects{Temporal: c}, st, &activities.Repos{Temporal: c}
 	}
 	var extra []worker.Registrar
 	if len(cfg.Sources) > 0 {

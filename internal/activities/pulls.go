@@ -133,6 +133,15 @@ func (a *Activities) reconcilePRs(
 			repos[i] = prs[i].RepoID
 		}
 		a.notifyAssess(ctx, repos)
+		// The ones past the open search closed or merged since the store
+		// last saw them: a missed webhook's effect pass.
+		closed := make([]int64, 0, len(prs)-len(search.PRs))
+		for i := len(search.PRs); i < len(prs); i++ {
+			if prs[i].State != store.PRStateOpen {
+				closed = append(closed, prs[i].RepoID)
+			}
+		}
+		a.notifyClosedEffects(ctx, closed)
 	}
 	return false, nil
 }

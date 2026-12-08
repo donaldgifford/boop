@@ -18,7 +18,6 @@ package api
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
@@ -96,21 +95,21 @@ func (s *server) GetImport(ctx context.Context, req gen.GetImportRequestObject) 
 }
 
 // ListSources lists the configured sources with their status rows; a
-// source that has received nothing yet has zero counts. Its counts span
-// every owner, so it needs an every-owner view.
+// source that has received nothing yet has zero counts. An operator or
+// an every-owner view sees every count; an owner sees each source with
+// its counts over their own repositories and, as its last error, the
+// newest reject of one of their imports (DESIGN-0013 OQ12).
 func (s *server) ListSources(ctx context.Context, _ gen.ListSourcesRequestObject) (gen.ListSourcesResponseObject, error) {
 	pr, err := principal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if !pr.Visible.All() {
-		return nil, statusError(http.StatusForbidden, "sources need an every-owner view")
-	}
+	all := pr.Visible.All() || pr.Operator
 	items := make([]gen.Source, 0, len(s.opts.Sources))
 	if len(s.opts.Sources) == 0 {
 		return gen.ListSources200JSONResponse{Items: items}, nil
 	}
-	rows, err := s.opts.Reader.Sources(ctx, s.opts.Now().Add(-sourcesWindow))
+	rows, err := s.opts.Reader.Sources(ctx, pr.Visible.Store(), pr.Operator, s.opts.Now().Add(-sourcesWindow))
 	if err != nil {
 		return nil, err
 	}
@@ -125,6 +124,9 @@ func (s *server) ListSources(ctx context.Context, _ gen.ListSourcesRequestObject
 		}
 		if r := byName[src.Name]; r != nil {
 			item.LastOkAt, item.LastError, item.LastErrorAt = r.LastOkAt, ptrString(r.LastError), r.LastErrorAt
+			if !all {
+				item.LastError, item.LastErrorAt = ptrString(r.OwnError), r.OwnErrorAt
+			}
 			item.Stale, item.StaleCheckedAt = r.Stale, r.StaleCheckedAt
 			item.Documents, item.Findings, item.Rejects = r.Documents, r.Findings, r.Rejects
 			item.OpenFindings, item.StaleFindings = r.OpenFindings, r.StaleFindings
