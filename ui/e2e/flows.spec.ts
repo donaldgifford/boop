@@ -61,15 +61,20 @@ test.describe("operator", () => {
   });
 
   // DESIGN-0013 § Testing Strategy, IMPL-0007 Phase 19's criteria: one
-  // click from the list reaches what a pull request fixes, one more its
-  // advisory; one click from a finding reaches its fixing pull request.
+  // click from the list reaches the advisory a pull request fixes alone
+  // (the note of 2026-12-08; the seeded one fixes one advisory), and its
+  // Security tab names the same advisory; one click from a finding
+  // reaches its fixing pull request.
   test("from the pull requests list to the advisory a pull request fixes", async ({ page }) => {
+    test.skip(!stack.pull, "no seeded pull request (BOOP_E2E_PULL)");
     await page.goto("/pulls?fixes_severity=unknown");
-    await page.getByRole("link", { name: /open its security tab/ }).first().click();
-    await expect(page).toHaveURL(/\/pulls\/\d+\/\d+\?tab=security/);
+    await page.getByRole("link", { name: /: open (CVE|GHSA)-/ }).first().click();
+    await expect(page).toHaveURL(/\/advisories\//);
+    const advisory = new URL(page.url()).pathname;
+    await page.goto(`/pulls/${stack.pull}?tab=security`);
     await expectNoAxeViolations(page);
     await page.getByRole("table", { name: "Fixes: advisories" }).getByRole("link").first().click();
-    await expect(page).toHaveURL(/\/advisories\//);
+    await expect(page).toHaveURL(new RegExp(`${advisory}$`));
   });
 
   test("from a finding to its fixing pull request", async ({ page }) => {
