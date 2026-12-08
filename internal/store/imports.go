@@ -113,9 +113,13 @@ func (s *Store) Imports(ctx context.Context, scope Scope, operator bool, p *db.L
 	return rows, nil
 }
 
-// Sources reads every source's status row, its counts since since.
-func (s *Store) Sources(ctx context.Context, since time.Time) ([]db.ListSourcesRow, error) {
-	rows, err := db.New(s.pool).ListSources(ctx, since)
+// Sources reads every source's status row, its counts since since,
+// counted over the repositories scope sees unless scope is all or the
+// caller is an operator (DESIGN-0013 OQ12).
+func (s *Store) Sources(ctx context.Context, scope Scope, operator bool, since time.Time) ([]db.ListSourcesRow, error) {
+	rows, err := db.New(s.pool).ListSources(ctx, db.ListSourcesParams{
+		AllOwners: scope.All, Owners: scope.owners(), Operator: operator, Since: since,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("list sources: %w", err)
 	}

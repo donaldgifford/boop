@@ -1264,8 +1264,11 @@ paths:
       description: |
         One row per source in the configuration, in its order: the last
         applied document and error, whether it is stale, and its counts
-        over the last day. Needs an owner-wide view (`"*"`); others get
-        403. Empty with imports off.
+        over the last day. An operator or an owner-wide view (`"*"`)
+        sees every count; an owner sees every source with its counts over
+        their own repositories, and as its last error the newest
+        rejection of one of their own documents (DESIGN-0013 OQ12).
+        Empty with imports off.
       tags: [security]
       responses:
         "200":

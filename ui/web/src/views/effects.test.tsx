@@ -413,10 +413,18 @@ describe("sources", () => {
     noMarkupFrom(container);
   });
 
-  test("without an every-owner view, the sources say so and the scanners still show", async () => {
-    reply = (s) => (s.path === "/sources" ? new Response(JSON.stringify({ title: "Forbidden", status: 403 }), { status: 403, headers: { "content-type": "application/problem+json" } }) : notFound());
-    const { findByText, getByRole } = mount("/sources", (c) => c.setQueryData(keys.scanners(), { items: [d.scanner] }));
-    expect(await findByText(/Source status needs a view of every owner/)).toBeTruthy();
+  // DESIGN-0013 OQ12 (IMPL-0007 note of 2026-12-08): an owner without an
+  // every-owner view gets the source rows, counted over their own
+  // repositories, instead of a note sending them to Imports.
+  test("an owner sees the source rows and the scanners, and no note", async () => {
+    const { findByRole, getByRole, queryByText } = mount("/sources", (c) => {
+      c.setQueryData(keys.sources(), { items: [d.source] });
+      c.setQueryData(keys.scanners(), { items: [d.scanner] });
+    });
+    const sources = await findByRole("table", { name: "Import sources" });
+    expect(within(sources).getByRole("link", { name: "osv" }).getAttribute("href")).toBe("/imports?source=osv");
+    expect(queryByText(/view of every owner/)).toBeNull();
+    expect(queryByText(/Imports page/)).toBeNull();
     expect(getByRole("table", { name: "Scanners" })).toBeTruthy();
   });
 

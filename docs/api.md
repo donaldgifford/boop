@@ -209,7 +209,7 @@ Every path is under `/api/v1`. All but one are GETs, and all but
 | `/images/{digest}/sbom` | Its SBOM (CycloneDX JSON), streamed as an attachment after its SHA-256 is checked; 404 when it has none. |
 | `/imports` | Documents the import sources received (DESIGN-0008), newest first: `source`, `outcome` (`applied`, `rejected`), `since`, `until`. Each has its subject (matched or not), counts, whether it was a full set, and a rejection's reason. One tied to no repository is listed only to operators. |
 | `/imports/{id}` | One import; one tied to no repository is 404 to anyone but an operator. |
-| `/sources` | The configured import sources, not paged: adapter, mode, `every` and `stale_after` in seconds, the last applied document and rejection, whether the source is stale, its documents, findings and rejects over the last day, and its open and stale findings (owners `"*"` only). Empty with imports off. |
+| `/sources` | The configured import sources, not paged: adapter, mode, `every` and `stale_after` in seconds, the last applied document and rejection, whether the source is stale, its documents, findings and rejects over the last day, and its open and stale findings. Operators and owners `"*"` see every count; an owner sees every source with its counts over their own repositories, and the newest rejection of one of their own documents as its last error (DESIGN-0013 OQ12). Empty with imports off. |
 | `/status` | Public aggregate status: no owner or repository names, and nothing from the security tables. |
 | `/openapi.yaml` | The contract. |
 

@@ -5,7 +5,6 @@ import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
-import { isApiError } from "@donaldgifford/design-system/lib/errors";
 import { Link } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
@@ -144,19 +143,16 @@ function Sources() {
 }
 
 function SourceList() {
+  // Everyone sees every source; an owner's counts and last error cover
+  // their own repositories only (DESIGN-0013 OQ12).
   const sources = useSources();
-  // Source status needs an every-owner view (DESIGN-0013 OQ12 as the API
-  // has it); anyone else sees their imports on the Imports page.
-  const forbidden = sources.isError && isApiError(sources.error) && sources.error.status === 403;
   return (
     <Card className="gap-0 pb-0">
       <CardHeader className="pb-3">
         <CardTitle render={<h2 />}>Import sources</CardTitle>
-        <CardDescription>A source is stale when no document was applied within its stale_after.</CardDescription>
+        <CardDescription>A source is stale when no document was applied within its stale_after. Counts and errors cover the repositories you can see.</CardDescription>
       </CardHeader>
-      {forbidden ? (
-        <InlineEmpty>Source status needs a view of every owner. Your imports are on the Imports page.</InlineEmpty>
-      ) : sources.isError ? (
+      {sources.isError ? (
         <ErrorState error={sources.error} onRetry={() => void sources.refetch()} />
       ) : (
         <DataTable

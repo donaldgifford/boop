@@ -89,7 +89,7 @@ type Reader interface {
 	// repository only when operator is set. Sources is every source's
 	// status row with its counts since since (DESIGN-0008).
 	Imports(ctx context.Context, scope store.Scope, operator bool, p *db.ListImportsParams) ([]db.ListImportsRow, error)
-	Sources(ctx context.Context, since time.Time) ([]db.ListSourcesRow, error)
+	Sources(ctx context.Context, scope store.Scope, operator bool, since time.Time) ([]db.ListSourcesRow, error)
 
 	// The policy reads (DESIGN-0010): a repository's newest plan (nil
 	// for none), the onboarded repositories in scope with theirs, and
