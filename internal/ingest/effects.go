@@ -38,7 +38,7 @@ const actionEffects = "effects"
 // is logged, never the delivery's outcome, and the repository's next run
 // or the next database asks again.
 func (h *Handler) notifyEffects(ctx context.Context, rec *Record) {
-	if !h.effects || !assessable(rec) || rec.Action != "closed" {
+	if !h.effects || !assessable(rec) || rec.Action != actionClosed {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.deadline)

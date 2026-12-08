@@ -145,7 +145,7 @@ var prKinds = map[string]store.Kind{
 	"edited":      store.KindPREdited,
 	"labeled":     store.KindPREdited,
 	"unlabeled":   store.KindPREdited,
-	"closed":      store.KindPRClosed,
+	actionClosed:  store.KindPRClosed,
 	"reopened":    store.KindPRReopened,
 	"synchronize": store.KindPRSynchronized,
 }
