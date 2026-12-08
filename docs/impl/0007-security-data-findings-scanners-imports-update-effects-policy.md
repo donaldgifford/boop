@@ -948,6 +948,12 @@ for each purl, and nothing in boopd parses a version range; the only
   identifier on a public repository under `labels`.
 - [x] 13.5 A new `kev` or `critical` effect sends the repository's
   `RepoWorkflow` an `event` signal at raised priority.
+  Note (2026-12-08): decided: the signal no longer needs the
+  annotation. `scanExtras` wired the `RepoSignaler` only with
+  `security.annotate` on, so a policy alone left a new `kev` or
+  `critical` fix waiting for the next ordinary run, against
+  DESIGN-0010 § Getting a run when it matters. It is wired whenever
+  effects are on; `docs/policy.md` and `docs/config.md` say so.
 - [x] 13.6 Tests: golden JSON for the generated rules; replay tests for
   the `RunPlan` change.
 - [x] 13.7 A Renovate dry run in the e2e harness proving a generated
@@ -1302,6 +1308,14 @@ the homelab.
   (`policy`, `tick`, `renovate-alert`, `none`) from the plan in force
   when it opened, and a plan applied late recomputes the ones opened
   since, so a rebuild matches. Plans are kept 30 days per repository.
+  Note (2026-12-08): decided: `released_by` is `none`, not null, for a
+  pull request no plan covered, so the column holds the design's four
+  values; `tier` stays null when no plan names the branch. The apply
+  writes `none`, and migration `0018_released_by_none.sql` sets the rows
+  recorded before, which is what a rebuild gives. The API carries
+  `released_by: none` for such a pull request, and
+  `TestPolicy_FactsPlansAndReleases` and `TestAPI_Policy` check `none`
+  where they checked null.
 - [x] 15.9 API: `/repositories/{id}/policy`, `/policies`, `tier` and
   `released_by` as fields and filters.
   Note (2026-12-06): `/repositories/{id}/policy` is the policy
@@ -1428,6 +1442,9 @@ DESIGN-0011 without a model.
   version (or older than the new) or proposes the same update again.
   Outcomes inside the 14 days, and `abandoned` for a pull request open
   past 60 days, are recorded with `final = false` and decided again.
+  Note (2026-12-08): decided: the 6-hour sweep and the provisional
+  outcomes (`final = false` inside the 14 days, and `abandoned` past 60
+  days, decided again) are accepted as built. No change.
 - [x] 16.6 `AssessWorkflow` on the `boopd-scan` queue with
   `ComputeSignals` and `RecordAssessment`; the events `update.assessed`
   and `update.outcome`.
@@ -1439,6 +1456,8 @@ DESIGN-0011 without a model.
   `worker.ScanOptions.Extra` (`internal/assess/assessrun`, in the
   `scanOnly` list); on with the `assessment { enabled }` block and the
   scans capability. Replay history `assess.json`.
+  Note (2026-12-08): decided: the sweep every 6 hours stays as built
+  (see 16.5).
 - [x] 16.7 API: the compact assessment on `/pull-requests` and
   `/updates`; the detail on a pull request.
   Note (2026-12-06): `assessment` (AssessmentCompact) on `PullRequest`
@@ -1735,6 +1754,15 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
   `/imports` (OQ12 as the API has it). A finding's report from an
   import source is labelled stale once unseen past the source's
   `stale_after`.
+  Note (2026-12-08): decided, OQ12 as the design has it. `GET /sources`
+  no longer answers 403: an operator or an every-owner view sees every
+  count, and an owner sees every source with its documents, findings,
+  rejects and open and stale findings counted over their own
+  repositories, and as its last error the newest rejection of one of
+  their own documents (an unattached reject stays an operator's). The
+  page drops the note that sent an owner to `/imports`.
+  `TestAPI_Imports` now checks the owner's scoped row where it checked
+  the 403.
 - [x] 19.2 `views/pulls.tsx`: the Fixes and Introduces columns, the
   chips and the sort control.
   Note (2026-12-06): the effect has no reason field, so the reason an
@@ -1775,6 +1803,17 @@ DESIGN-0013 phases 2 to 4. Ships with M3 and M4.
   BFF and a stub API over the fixtures. `just e2e-ui` passed on the
   local k3d stack, which runs no image effects, so it saw their off
   state. The pinned screenshots did not run.
+  Note (2026-12-08): decided: `GET /images?purl=` reads from an image
+  purl to its digests. It takes a `pkg:docker` or `pkg:oci` purl
+  (`images.FromPurl`) and lists the images resolved for the repository
+  it names, newest referred to first, at most 50, with their references,
+  visible as `/images/{digest}` is; a digest version narrows it, a tag
+  version does not (INV-0006: Renovate's version is not always the
+  tag). The package page keeps the pull request's two images and adds
+  Known images, the newest shown as an image card until another row is
+  picked, so every image has its card (`TestAPI_Images`, `TestFromPurl`,
+  `views/effects.test.tsx`). The UI test that checked the "no digest to
+  show" note now checks the known images.
 - [x] 19.9 Tests, screenshots and axe for each.
   Note (2026-12-06): `views/effects.test.tsx` covers 19.1 to 19.7, each
   with its capability on and off. `/imports`, `/sources` and the seeded
@@ -1813,6 +1852,14 @@ request tests: an unknown effect is "?" with its reason as a title and
 to a screen reader, an empty count beside it is never rendered, the
 Security tab says why it is unknown instead of "nothing known", and a
 waiting item without a known effect shows "?" with its reason.
+
+Note (2026-12-08): decided: when a pull request fixes exactly one
+advisory, one click on its Fixes reaches that advisory's page. The list
+item gains `fixes_advisory` (the one advisory its package updates fix,
+when no image update adds fixes; `TestAPI_Effects`), and the cell links
+to `/advisories/<id>`; any other pull request's Fixes still opens its
+Security tab, where the advisory is the second click
+(`views/effects.test.tsx`, "one click on Fixes reaches the advisory").
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
 
@@ -1850,6 +1897,9 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
   with the policy capability on only (`TestAPI_Policy`,
   `TestAPI_PolicyHeldCapabilityOff`). An item past the plan's first 100
   held entries has no position.
+  Note (2026-12-08): decided: `DashboardItem.held` (`HeldPosition`) is
+  recorded as an amendment to DESIGN-0010 (§ Endpoints) and DESIGN-0013
+  (§ Waiting, § API gaps).
 - [x] 20.4 The Assessment column on the pull requests list, and the
   Assessment tab on the pull request page with `ModelOutput`, the
   conflict notice and the outcome.
@@ -1868,6 +1918,20 @@ DESIGN-0013 phases 5 and 6. Ships with M5 and M6.
   `classifier` capability was added: the UI reads a classification's
   presence from the data, and the `risk` chip and the eval say plainly
   when no classifier is shown.
+  Note (2026-12-08): decided: `/capabilities` gains `classifier`, on
+  with assessment and a classifier in `use_public` or `use_private`
+  (shadow classifiers alone leave it off). The pull requests list offers
+  the `risk` presets and chip, sends `risk`, and shows the risk part of
+  the Assessment column, the panel and the Overview only with it on
+  (`TestAssessment_ClassifierCapability`, `views/assessment.test.tsx`).
+  The `bun test` crash (exit 133) seen while this task was built, with
+  the list loaded from an off-enum `risk` and the API answering 404, did
+  not reproduce on Bun 1.3.14: not with today's code, not with
+  `filtersOf` sending the off-enum value as it did then, not with the
+  panel open, and not in three runs of the whole suite (304 passed).
+  Exit 133 is SIGTRAP, how Bun aborts on an internal panic; nothing in
+  boop sends it, so it is taken as Bun's; if it returns, keep the
+  crash report Bun prints and file it upstream.
 - [x] 20.5 `views/assessment.tsx`, operators only.
   Note (2026-12-06): per classifier, endpoint and prompt version,
   shown or shadow, outcomes and not clean, high and the `major`
@@ -1984,6 +2048,18 @@ state. The pinned screenshots (`just ui-visual`) did not run.
   behind a public name in the k3d network, or a decision to accept an
   e2e build.
   Blocked: 15.11's run against GitHub stays a person's check, like 7.9.
+  Note (2026-12-08): decided: closing or merging one of the bot's pull
+  requests asks for an effect pass. Ingest signal-starts
+  `EffectWorkflow` for the repository after a delivery closing one,
+  merged or not (`internal/ingest/effects.go`, with the effects
+  capability), and the worker's pull-request reconcile does the same
+  for those it finds closed past the open search, so a missed webhook
+  is covered. Both are best effort, like the assess request, and never
+  change a delivery's outcome (`TestHandler_Effects`,
+  `TestHandler_EffectsBestEffort`,
+  `TestReconcilePullRequests_MatchesGitHub`). `Effects_ClosedUnmerged`
+  no longer starts a rescan before checking `fix-not-proposed`; the
+  assertion stays. Reopening a pull request does not ask for a pass.
 - [x] 21.3 `test/e2e/import_test.go`: a pushed SARIF document.
   Note (2026-12-06): `Import_PushedSARIF` posts a two-result SARIF
   document to the `boopd-import-api` Service as the `ci` writer, whose
