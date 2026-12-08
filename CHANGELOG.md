@@ -5,9 +5,20 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Features
+
+- *(images)* Opt-in private address for a declared registry
+- *(chart)* Private registries in security.images
+
+### Documentation
+
+- *(images)* Amend DESIGN-0012 for registries declared private
+- *(impl)* Check off IMPL-0007 14.12
+
 ### Testing
 
 - *(classify)* A dead endpoint that keeps its port
+- *(e2e)* Image effects against a private in-cluster registry
 
 ## [0.16.0] - 2026-12-07
 
