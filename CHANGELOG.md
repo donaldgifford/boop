@@ -3,6 +3,18 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
+## [unreleased]
+
+### Features
+
+- *(classify)* Add the systemone provider for Jev
+- *(classify)* Cap a classifier's daily spend in dollars
+- *(classify)* Let a classifier opt in to private packages
+
+### Documentation
+
+- *(design)* Amend DESIGN-0011 with a System One classifier for Jev
+
 ## [0.19.0] - 2026-12-08
 
 ### Features
