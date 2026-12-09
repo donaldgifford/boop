@@ -937,7 +937,8 @@
                     "type": "string",
                     "enum": [
                       "openai-compatible",
-                      "anthropic"
+                      "anthropic",
+                      "systemone"
                     ]
                   },
                   "model": {
@@ -1019,6 +1020,25 @@
                       "type": "string",
                       "minLength": 1
                     }
+                  },
+                  "allowPrivate": {
+                    "type": "boolean",
+                    "description": "Send private packages to every endpoint, local or not."
+                  },
+                  "maxSpendPerDay": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US dollars the classifier may spend in a UTC day; 0 or unset is no cap."
+                  },
+                  "inputPricePerMtok": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US dollars a million input tokens; systemone defaults to Jev's list price."
+                  },
+                  "outputPricePerMtok": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "US dollars a million output tokens."
                   }
                 }
               }

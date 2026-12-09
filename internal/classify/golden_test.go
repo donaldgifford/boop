@@ -95,6 +95,11 @@ func (g *golden) input() *Input {
 //
 //	BOOPD_GOLDEN_PROVIDER=openai-compatible BOOPD_GOLDEN_URL=http://localhost:8000/v1 \
 //	BOOPD_GOLDEN_MODEL=jev [BOOPD_GOLDEN_KEY_FILE=...] go test -run TestGolden_Endpoint -v ./internal/classify/
+//
+// Jev through the System One API (BOOPD_GOLDEN_URL is the host):
+//
+//	BOOPD_GOLDEN_PROVIDER=systemone BOOPD_GOLDEN_URL=https://api.typesafe.ai \
+//	BOOPD_GOLDEN_MODEL=jev-1.14.0 BOOPD_GOLDEN_KEY_FILE=... go test -run TestGolden_Endpoint -v ./internal/classify/
 func TestGolden_Endpoint(t *testing.T) {
 	url := os.Getenv("BOOPD_GOLDEN_URL")
 	if url == "" {
@@ -119,10 +124,11 @@ func TestGolden_Endpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := loadGolden(t)
-	agree, offSchema := 0, 0
+	agree, quality, offSchema, tokens := 0, 0, 0, 0
 	for i := range set {
 		g := &set[i]
-		out, _, err := c.Classify(t.Context(), g.input())
+		out, u, err := c.Classify(t.Context(), g.input())
+		tokens += u.InputTokens
 		switch {
 		case errors.Is(err, ErrOffSchema):
 			offSchema++
@@ -134,9 +140,14 @@ func TestGolden_Endpoint(t *testing.T) {
 		if out.BreakingRisk == g.BreakingRisk {
 			agree++
 		}
-		t.Logf("%-45s %-8s labelled %-7s answered %-7s %.2f", g.Package, g.To, g.BreakingRisk, out.BreakingRisk, out.Confidence)
+		if out.NotesQuality == g.NotesQuality {
+			quality++
+		}
+		t.Logf("%-45s %-8s labelled %-7s %-7s answered %-7s %-7s %.2f %q", g.Package, g.To, g.BreakingRisk, g.NotesQuality,
+			out.BreakingRisk, out.NotesQuality, out.Confidence, out.BreakingChanges)
 	}
-	t.Logf("prompt %s: %d of %d agree, %d off schema", PromptVersion, agree, len(set), offSchema)
+	t.Logf("%s: risk %d of %d agree, notes quality %d, %d off schema, %d input tokens",
+		c.Version(), agree, len(set), quality, offSchema, tokens)
 	if offSchema > 0 {
 		t.Errorf("%d answers off schema", offSchema)
 	}

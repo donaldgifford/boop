@@ -36,10 +36,17 @@ const PromptVersion = "v1"
 var prompts embed.FS
 
 // Prompt is one request's text: the fixed instruction and the user
-// message that carries the input.
+// message that carries the input. For a systemone classifier System is
+// the questions and User the state, both JSON.
 type Prompt struct {
 	System string
 	User   string
+
+	// lines are the release-notes lines a systemone request asks about
+	// one by one, in question order.
+	lines []string
+	// cut is set when the notes were cut to the input cap.
+	cut bool
 }
 
 // Bytes is the prompt's size, the input cap's measure.

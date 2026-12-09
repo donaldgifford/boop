@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -31,7 +32,13 @@ import (
 const (
 	ProviderOpenAICompatible = "openai-compatible"
 	ProviderAnthropic        = "anthropic"
+	// ProviderSystemOne is TypeSafe's System One API, which serves Jev
+	// (DESIGN-0011 § A System One classifier).
+	ProviderSystemOne = "systemone"
 )
+
+// providers are the classifier providers, in the order errors name them.
+var providers = []string{ProviderOpenAICompatible, ProviderAnthropic, ProviderSystemOne}
 
 // Assessment defaults and bounds (DESIGN-0011 § Budget).
 const (
@@ -40,6 +47,13 @@ const (
 	// DefaultAnthropicURL is an anthropic classifier's url when it names
 	// none.
 	DefaultAnthropicURL = "https://api.anthropic.com"
+	// DefaultSystemOneURL is a systemone classifier's url when it names
+	// none.
+	DefaultSystemOneURL = "https://api.typesafe.ai"
+	// DefaultSystemOneInputPrice is a systemone classifier's
+	// input_price_per_mtok when it names none: TypeSafe's list price for
+	// jev-1.14.0 on 2026-12-08, in US dollars. Output tokens are free.
+	DefaultSystemOneInputPrice = 0.042
 
 	maxMaxPerDay     = 100000
 	minMaxInputBytes = 4096
@@ -83,6 +97,15 @@ type Classifier struct {
 	Provider  string
 	Model     string
 	Endpoints []*ClassifierEndpoint
+	// AllowPrivate sends private packages to every endpoint, local or not
+	// (DESIGN-0011 OQ4, amended 2026-12-09).
+	AllowPrivate bool
+	// MaxSpendPerDay caps what the classifier's calls cost in a UTC day,
+	// in US dollars; 0 is no cap beyond max_per_day.
+	MaxSpendPerDay float64
+	// InputPrice and OutputPrice are US dollars a million tokens, which
+	// each call's usage is costed at.
+	InputPrice, OutputPrice float64
 }
 
 // ClassifierEndpoint is one place that serves a classifier's model.
@@ -175,12 +198,23 @@ func (b *builder) buildAssessment(in *assessmentBlock) Assessment {
 // Its own url, local and api_key_secret_ref are shorthand for one
 // endpoint named after it.
 func buildClassifier(in *classifierBlock) *Classifier {
-	out := &Classifier{Name: in.Name, Provider: in.Provider, Model: in.Model}
+	out := &Classifier{
+		Name:     in.Name,
+		Provider: in.Provider,
+		Model:    in.Model,
+		AllowPrivate: derefOr(
+			in.AllowPrivate,
+			false,
+		),
+		MaxSpendPerDay: derefOr(in.MaxSpendPerDay, 0),
+		InputPrice:     derefOr(in.InputPrice, 0),
+		OutputPrice:    derefOr(in.OutputPrice, 0),
+	}
+	if in.Provider == ProviderSystemOne && in.InputPrice == nil {
+		out.InputPrice = DefaultSystemOneInputPrice
+	}
 	if len(in.Endpoints) == 0 {
-		u := derefOr(in.URL, "")
-		if u == "" && in.Provider == ProviderAnthropic {
-			u = DefaultAnthropicURL
-		}
+		u := derefOr(in.URL, defaultURL(in.Provider))
 		out.Endpoints = []*ClassifierEndpoint{{
 			Name: in.Name, URL: u, Model: in.Model, Local: derefOr(in.Local, false), APIKeySecretRef: secretRef(in.APIKeySecretRef),
 		}}
@@ -205,6 +239,18 @@ func buildClassifier(in *classifierBlock) *Classifier {
 		}
 	}
 	return out
+}
+
+// defaultURL is provider's url when a classifier names none: empty for
+// openai-compatible, which has no default.
+func defaultURL(provider string) string {
+	switch provider {
+	case ProviderAnthropic:
+		return DefaultAnthropicURL
+	case ProviderSystemOne:
+		return DefaultSystemOneURL
+	}
+	return ""
 }
 
 // validateAssessment checks the classifiers and the plan, and that an
@@ -262,9 +308,10 @@ func (b *builder) validatePlan(a *Assessment, in *assessmentBlock) {
 		return c
 	}
 	named("use_public", a.UsePublic, rangeOr(in.UsePublicRange, in.DefRange))
-	if c := named("use_private", a.UsePrivate, rangeOr(in.UsePrivateRange, in.DefRange)); c != nil && !hasLocal(c) {
+	if c := named("use_private", a.UsePrivate, rangeOr(in.UsePrivateRange, in.DefRange)); c != nil && !hasLocal(c) && !c.AllowPrivate {
 		b.errorf(in.UsePrivateRange, "Private classifier not local",
-			"assessment.use_private %q has no endpoint with local = true; private packages are sent to local endpoints only.", c.Name)
+			"assessment.use_private %q has no endpoint with local = true; private packages are sent to local endpoints only, "+
+				"unless the classifier says allow_private = true.", c.Name)
 	}
 	for i, n := range a.Shadow {
 		named("shadow", n, rangeOr(in.ShadowRange, in.DefRange))
@@ -287,29 +334,17 @@ func hasLocal(c *Classifier) bool {
 
 func (b *builder) validateClassifier(c *classifierBlock) {
 	what := fmt.Sprintf("classifier %q", c.Name)
-	if c.Provider != ProviderOpenAICompatible && c.Provider != ProviderAnthropic {
-		b.errorf(
-			c.ProviderRange,
-			"Invalid provider",
-			"%s provider %q must be %q or %q.",
-			what,
-			c.Provider,
-			ProviderOpenAICompatible,
-			ProviderAnthropic,
-		)
+	if !slices.Contains(providers, c.Provider) {
+		b.errorf(c.ProviderRange, "Invalid provider", "%s provider %q must be %q, %q or %q.",
+			what, c.Provider, ProviderOpenAICompatible, ProviderAnthropic, ProviderSystemOne)
 	}
 	if strings.TrimSpace(c.Model) == "" {
 		b.errorf(rangeOr(c.ModelRange, c.DefRange), "Invalid model", "%s needs a model.", what)
 	}
+	b.validateSpend(what, c)
 	shorthand := c.URL != nil || c.Local != nil || c.APIKeySecretRef != nil
 	if len(c.Endpoints) == 0 {
-		if c.Provider == ProviderOpenAICompatible && c.URL == nil {
-			b.errorf(c.DefRange, "No endpoint", "%s needs a url or endpoint blocks.", what)
-		}
-		if c.Use != nil {
-			b.errorf(c.UseRange, "Use without endpoints", "%s.use names endpoint blocks, and it has none.", what)
-		}
-		b.validateEndpoint(what, derefOr(c.URL, DefaultAnthropicURL), derefOr(c.Local, false), c.URLRange, c.APIKeySecretRef, c.DefRange)
+		b.validateShorthand(what, c)
 		return
 	}
 	if shorthand {
@@ -321,6 +356,47 @@ func (b *builder) validateClassifier(c *classifierBlock) {
 		)
 	}
 	b.validateEndpoints(what, c)
+}
+
+// validateSpend checks a classifier's spend cap and prices: none
+// negative, and a cap only with an input price to cost calls at, which a
+// systemone classifier has by default.
+func (b *builder) validateSpend(what string, c *classifierBlock) {
+	for _, v := range []struct {
+		name string
+		p    *float64
+		r    hcl.Range
+	}{
+		{"max_spend_per_day", c.MaxSpendPerDay, c.MaxSpendRange},
+		{"input_price_per_mtok", c.InputPrice, c.InputPriceRange},
+		{"output_price_per_mtok", c.OutputPrice, c.OutPriceRange},
+	} {
+		if v.p != nil && (math.IsNaN(*v.p) || *v.p < 0) {
+			b.errorf(rangeOr(v.r, c.DefRange), "Invalid "+v.name, "%s %s must be zero or more.", what, v.name)
+		}
+	}
+	if derefOr(c.MaxSpendPerDay, 0) > 0 && c.InputPrice == nil && c.Provider != ProviderSystemOne {
+		b.errorf(rangeOr(c.MaxSpendRange, c.DefRange), "Spend cap without a price",
+			"%s max_spend_per_day needs input_price_per_mtok (and output_price_per_mtok when output is billed) to cost its calls.", what)
+	}
+}
+
+// validateShorthand checks a classifier with no endpoint blocks: its own
+// url, or its provider's default, is its one endpoint.
+func (b *builder) validateShorthand(what string, c *classifierBlock) {
+	if c.Use != nil {
+		b.errorf(c.UseRange, "Use without endpoints", "%s.use names endpoint blocks, and it has none.", what)
+	}
+	if u := derefOr(c.URL, defaultURL(c.Provider)); u != "" {
+		b.validateEndpoint(what, u, derefOr(c.Local, false), c.URLRange, c.APIKeySecretRef, c.DefRange)
+		return
+	}
+	if c.Provider == ProviderOpenAICompatible {
+		b.errorf(c.DefRange, "No endpoint", "%s needs a url or endpoint blocks.", what)
+	}
+	if c.APIKeySecretRef != nil {
+		b.validateSecretRef(c.APIKeySecretRef, what+" api_key_secret_ref")
+	}
 }
 
 // validateEndpoints checks a classifier's endpoint blocks and use.

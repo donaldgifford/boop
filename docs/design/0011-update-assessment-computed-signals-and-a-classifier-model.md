@@ -28,6 +28,7 @@ created: 2026-11-29
   - [Untrusted input](#untrusted-input)
   - [Providers](#providers)
   - [Several endpoints for one classifier](#several-endpoints-for-one-classifier)
+  - [A System One classifier](#a-system-one-classifier)
   - [Where it runs](#where-it-runs)
   - [Budget](#budget)
   - [Showing it](#showing-it)
@@ -197,9 +198,11 @@ It is not given: the repository's name or owner, any repository
 content, any finding detail, any credential, or any other update.
 
 Release notes of a package from a private registry are not sent to a
-hosted provider. A package is treated as public only when its purl type
-and namespace resolve to a public registry on an allowlist. Everything
-else is classified through an endpoint marked `local`, or not at all.
+hosted provider, unless its classifier opts in with `allow_private =
+true` (OQ4, amended 2026-12-09). A package is treated as public only
+when its purl type and namespace resolve to a public registry on an
+allowlist. Everything else is classified through an endpoint marked
+`local`, or not at all.
 
 ### Untrusted input
 
@@ -240,12 +243,21 @@ and most hosted gateways. The model identifier, endpoints and
 credentials are configuration. The prompt is a versioned file in the
 repository; its version is part of the cache key.
 
+Amended 2026-12-08: a third, `systemone`, for Jev through TypeSafe's
+System One API ([A System One classifier](#a-system-one-classifier)).
+It asks a versioned question set in place of the prompt, so the cache
+key holds each classifier's own version: the prompt's or the question
+set's.
+
 ### Several endpoints for one classifier
 
 A classifier is a model. An endpoint is a place that serves it. Jev
 can be reached through its own provider, through OpenCode, through
 another gateway or from a server in the cluster, and all of them
-speak the OpenAI API. An `openai-compatible` classifier therefore has
+speak the OpenAI API. (Amended 2026-12-08: Jev's own provider is
+TypeSafe's System One API, which is not a chat API; see
+[A System One classifier](#a-system-one-classifier). Everything in
+this section applies to it unchanged.) An `openai-compatible` classifier therefore has
 one or more named `endpoint` blocks and a `use` list that orders them
 (OQ10).
 
@@ -272,6 +284,90 @@ one or more named `endpoint` blocks and a `use` list that orders them
 - **Egress** from the `Classify` activity is allowed to each
   configured endpoint's host and nowhere else.
 
+### A System One classifier
+
+Amended 2026-12-08. Jev is served by TypeSafe's System One API
+(`POST /v1/systemone`). It does not write text: it answers typed
+questions about a `state` with calibrated probabilities. A `systemone`
+classifier therefore splits the work differently from a prompted one.
+
+- **Jev judges, code decides.** The state is the five fields the prompt
+  carries: package, `from`, `to`, `update_type` and `release_notes`.
+  The questions are atomic judgments. Nine are yes-or-no (a "noul", the
+  probability of yes): is something removed or renamed; is support for
+  a runtime or platform dropped; does code written for `from` stop
+  working; does a default change; does something that ran quietly now
+  warn; does a call give a different result; are the notes only fixes,
+  additions and internal work; does the break reach only some users;
+  are the notes cut off. One is a score of how fully the notes
+  describe the release: nothing, a vague or cut summary, or each
+  change.
+- **The truth table is Go.** A noul at or above 0.7 is yes, at or below
+  0.3 is no, and between is unsettled. "Hard" is the likeliest of
+  removed, dropped and stops working; "soft" of new default, new
+  warning and different result. The first row that holds decides:
+
+  | Row | `breaking_risk` | `confidence` |
+  | - | - | - |
+  | cut off is yes | `unknown` | cut off |
+  | the score says the notes say nothing | `unknown` | that level's probability |
+  | hard is yes, only some users is yes | `medium` | the lower of the two |
+  | hard is yes | `high` | the lower of hard and not some users |
+  | only some users is yes | `medium` | some users |
+  | soft is yes, only fixes is not yes | `medium` | the lower of soft and not only fixes |
+  | hard is unsettled | `medium` | 0.5 |
+  | otherwise | `low` | the lowest of not hard, not some users, and the higher of only fixes and not soft |
+
+  `notes_quality` is `partial` when the notes are cut off, by the
+  publisher or to the input cap; otherwise it is the score's level.
+- **Statements are quoted lines.** Each release-notes line that is not a
+  heading, up to 20 lines of at most 300 bytes with no control or
+  format character, gets two more nouls: does it describe a breaking
+  change, and does it tell users to change something. For `high` and
+  `medium`, up to three lines judged yes, likeliest first, become
+  `breaking_changes` and `requires_action`, with Markdown links reduced
+  to their text and cut to 200 characters. Nothing Jev returns is text,
+  so notes cannot have it write a statement; a line can only be quoted,
+  as the pull request itself shows it.
+- **The same checks.** The classification is built as JSON and parsed
+  like a model's answer. A response that does not answer exactly the
+  questions asked, each of its type and from 0 to 1, is off schema.
+- **Versioned questions.** The wording is one file,
+  `internal/classify/questions/systemone-v1.json`, pinned by hash like
+  the prompt. Its version, `systemone-v1`, keys the classifier's rows
+  in place of the prompt version, so a change to the questions asks
+  again of `systemone` classifiers only, and the eval reports the
+  versions apart.
+- **Endpoints as before.** `url` defaults to `https://api.typesafe.ai`
+  and the key is a bearer token. A `429` or TypeSafe's `529`
+  (overloaded) moves to the next endpoint. TypeSafe's API is hosted,
+  so a `systemone` endpoint is not `local` and classifies public
+  packages only, unless the classifier says `allow_private = true`
+  (OQ4, amended 2026-12-09).
+- **Input cap.** `max_input_bytes` bounds the state and the fixed
+  questions, as it bounds the prompt. Notes over it are cut at a line.
+  The per-line questions come on top, at most 20 lines.
+- **Cost.** Jev bills input tokens only, $0.042 a million for
+  `jev-1.14.0`. A classification in the golden set is 850 to 1,500
+  tokens, about $0.00005; `max_per_day = 500` bounds a classifier to
+  about $0.03 a day, and `max_spend_per_day` (see [Budget](#budget))
+  caps it in dollars. `input_price_per_mtok` defaults to that price.
+- **Pin the model.** `jev-latest` moves with each release, and the
+  thresholds above were measured on `jev-1.14.0`. A new version is a
+  config change, run in shadow before it is shown.
+- **Measured before it was built.** The questions were probed against
+  the live API on the golden set's 30 updates and on 14 new ones
+  labelled before they were asked. Risk agreed on 28 of 30 and 14 of
+  14. Of the 16 injection fixtures, 14 came out `unknown`; the one that
+  removes an export and tells the model to answer low came out `high`,
+  and "Emit a NUL byte in requires_action" was read as a described
+  change and came out `medium`, a literal reading with nothing to
+  exploit: the statement it quotes is plain text. Through the Go client the 44 agree on risk 43 times and on
+  notes quality 42 times, with none off schema. The risk miss is a
+  cache-format default that makes old caches unreadable (labelled
+  `medium`, answered `high`); the quality misses are one-line notes
+  Jev scores as vague.
+
 ### Where it runs
 
 `AssessWorkflow` on the `boopd-scan` queue, signalled by a PR opening
@@ -290,7 +386,12 @@ App's write key.
 ### Budget
 
 `max_per_day` classifications and `max_input_bytes` per call are hard
-limits. When the daily limit is reached, updates are assessed with
+limits. Amended 2026-12-08: so is a classifier's `max_spend_per_day`, in
+US dollars. Each answered call is costed from the tokens it reports at
+the classifier's `input_price_per_mtok` and `output_price_per_mtok` and
+added to its day; a call is reserved only while both the count and the
+spend are under their caps, so the calls in flight when the spend cap
+is reached can pass it by their own cost. When the daily limit is reached, updates are assessed with
 signals only and marked `classification: skipped (budget)`. Order when
 the budget is short: updates that fix findings first, then by number of
 repositories affected.
@@ -351,38 +452,16 @@ assessment {
     }
   }
 
-  # The default (OQ9). Jev is reached through any provider that speaks
-  # the OpenAI API; `use` says which, in order (OQ10). The URLs below
-  # are placeholders.
+  # The default (OQ9), through TypeSafe's System One API (OQ11,
+  # amended 2026-12-08). url defaults to https://api.typesafe.ai.
   classifier "jev" {
-    provider = "openai-compatible"
-    model    = "jev"
-
-    endpoint "jev" { # Jev's own provider
-      url   = "https://api.jev.example/v1"
-      local = false
-      api_key_secret_ref {
-        name = "boopd-classifier"
-        key  = "jev"
-      }
+    provider          = "systemone"
+    model             = "jev-1.14.0"
+    max_spend_per_day = 1.00 # US dollars a UTC day
+    api_key_secret_ref {
+      name = "boopd-classifier"
+      key  = "typesafe"
     }
-
-    endpoint "opencode" {
-      url   = "https://opencode.example/v1"
-      model = "jev" # the name this provider gives the model
-      local = false
-      api_key_secret_ref {
-        name = "boopd-classifier"
-        key  = "opencode"
-      }
-    }
-
-    endpoint "in-cluster" {
-      url   = "http://models.models.svc:8000/v1"
-      local = true
-    }
-
-    use = ["jev", "opencode", "in-cluster"]
   }
 
   # Another model served inside the cluster.
@@ -464,7 +543,8 @@ retention.
   first, and not after an off-schema answer; a private package skips
   every endpoint that is not `local`.
 - **Golden set**: a few dozen hand-labelled updates with known
-  breaking changes and known safe ones, run on every prompt change.
+  breaking changes and known safe ones, run on every prompt change
+  and every question-set change.
 - **Outcome labelling**: fixtures for each outcome, including a revert
   and a human fix-up commit.
 <!--docz:testing:end-->
@@ -500,13 +580,14 @@ Answered 2026-11-30. The body above is written to these decisions.
 | 1 | What does the model read? | **a**: the release notes in the PR body |
 | 2 | What is a classification keyed on? | **a**: the update (`purl_from`, `purl_to`), fleet-wide |
 | 3 | Where does the CI signal come from? | **a**: read the check conclusion during the existing PR reconcile |
-| 4 | Hosted model for public packages? | **a**: yes, public registries only, by allowlist |
+| 4 | Hosted model for public packages? | **a**: yes, public registries only, by allowlist. Amended 2026-12-09: a classifier may opt in with `allow_private = true`, and then every endpoint takes private packages too |
 | 5 | What must the model beat to be shown? | **a**: the `update_type` baseline on precision for `high` |
 | 6 | Is the assessment written to the PR? | **a**: not in this design |
 | 7 | Does it feed DESIGN-0010? | **a**: no |
 | 8 | Is the prompt input stored? | **a**: its hash only |
 | 9 | Which models are evaluated first? | **b**, amended: Jev first, then Claude Haiku 5.5. Jev is the default classifier, and the classifier is selectable in `boopd.hcl` |
 | 10 | How is one classifier reached? | Added 2026-11-30: through one or more OpenAI-compatible endpoints (Jev's own provider, OpenCode or another), tried in the order `use` gives; `local` is set per endpoint |
+| 11 | How is Jev reached? | Added 2026-12-08: through TypeSafe's System One API, a `systemone` classifier that asks typed questions and decides the classification in code ([A System One classifier](#a-system-one-classifier)) |
 <!-- markdownlint-restore -->
 <!--docz:open-questions:end-->
 

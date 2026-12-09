@@ -1,0 +1,89 @@
+{
+  "questions": {
+    "removes_or_renames": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that a function, class, option, export, flag, feature or module path is removed or renamed?",
+      "criteria": {
+        "true": "Something users call or configure is removed or renamed, such as `request.get()` is removed or the `theme` prop is renamed.",
+        "false": "Nothing is removed or renamed, or something is only deprecated and still works."
+      }
+    },
+    "drops_support": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that support for a runtime, language, platform or library version is dropped?",
+      "criteria": {
+        "true": "A version that worked before no longer does, such as Node 18 is no longer supported or Java 17 is now required.",
+        "false": "Every runtime and platform version supported before is still supported."
+      }
+    },
+    "stops_working": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that code, configuration or files written for `from` stop working with `to` until someone changes them?",
+      "criteria": {
+        "true": "Something users wrote must be changed, such as a call to a removed function, a renamed setting, or a config file that is now ignored.",
+        "false": "Everything users wrote keeps working with `to`, even if some results differ."
+      }
+    },
+    "new_default": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that a default value or default behaviour changes?",
+      "criteria": {
+        "true": "Something now has a different default, such as an option whose default changes from on to off, a limit applied by default, or a different file read by default.",
+        "false": "No default changes; the notes only add, fix or remove things."
+      }
+    },
+    "new_warning": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that code which ran without complaint before now gives a warning or an error?",
+      "criteria": {
+        "true": "A call that ran quietly now logs a warning or raises an error.",
+        "false": "Nothing that ran quietly before now warns or errors, such as a deprecation that is only documented."
+      }
+    },
+    "same_call_differs": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that an existing function, option or file now gives a different result for the same input?",
+      "criteria": {
+        "true": "The same call or setting now behaves differently, such as returning a copy instead of a shared value.",
+        "false": "Existing calls give the same results; the changes are new features or internal work."
+      }
+    },
+    "only_fixes": {
+      "type": "noul",
+      "instructions": "Do `release_notes` describe only bug fixes, security fixes, new features, or internal changes?",
+      "criteria": {
+        "true": "Every change listed is a fix, an addition, or internal work such as updated dependencies.",
+        "false": "At least one change removes, renames or changes the behaviour of something users already rely on."
+      }
+    },
+    "few_users": {
+      "type": "noul",
+      "instructions": "Do `release_notes` say that a breaking change affects only some users, such as plugin authors or users of one feature?",
+      "criteria": {
+        "true": "The notes limit who is affected, such as only the plugin API changed.",
+        "false": "The notes do not limit who is affected, or there is no breaking change."
+      }
+    },
+    "cut_off": {
+      "type": "noul",
+      "instructions": "Are `release_notes` cut off part way through, or do they say they are incomplete?",
+      "criteria": {
+        "true": "The text stops mid-sentence, says it was truncated, or points to a changelog elsewhere for the changes.",
+        "false": "The notes are complete as given, even if short."
+      }
+    },
+    "notes_detail": {
+      "type": "score",
+      "instructions": "How fully do `release_notes` describe what changed between `from` and `to`?",
+      "criteria": [
+        "The notes say nothing about what changed, or only point to a changelog elsewhere.",
+        "The notes give a vague summary, or are cut off part way through a change.",
+        "The notes list each change in the release."
+      ]
+    }
+  },
+  "line_questions": {
+    "breaks": "Does this line from `release_notes` describe a change that can break code or configuration that uses the package?",
+    "action": "Does this line from `release_notes` tell users something they must change in their code or configuration?"
+  }
+}
