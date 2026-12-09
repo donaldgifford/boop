@@ -198,9 +198,11 @@ It is not given: the repository's name or owner, any repository
 content, any finding detail, any credential, or any other update.
 
 Release notes of a package from a private registry are not sent to a
-hosted provider. A package is treated as public only when its purl type
-and namespace resolve to a public registry on an allowlist. Everything
-else is classified through an endpoint marked `local`, or not at all.
+hosted provider, unless its classifier opts in with `allow_private =
+true` (OQ4, amended 2026-12-09). A package is treated as public only
+when its purl type and namespace resolve to a public registry on an
+allowlist. Everything else is classified through an endpoint marked
+`local`, or not at all.
 
 ### Untrusted input
 
@@ -340,7 +342,8 @@ classifier therefore splits the work differently from a prompted one.
   and the key is a bearer token. A `429` or TypeSafe's `529`
   (overloaded) moves to the next endpoint. TypeSafe's API is hosted,
   so a `systemone` endpoint is not `local` and classifies public
-  packages only.
+  packages only, unless the classifier says `allow_private = true`
+  (OQ4, amended 2026-12-09).
 - **Input cap.** `max_input_bytes` bounds the state and the fixed
   questions, as it bounds the prompt. Notes over it are cut at a line.
   The per-line questions come on top, at most 20 lines.
@@ -577,7 +580,7 @@ Answered 2026-11-30. The body above is written to these decisions.
 | 1 | What does the model read? | **a**: the release notes in the PR body |
 | 2 | What is a classification keyed on? | **a**: the update (`purl_from`, `purl_to`), fleet-wide |
 | 3 | Where does the CI signal come from? | **a**: read the check conclusion during the existing PR reconcile |
-| 4 | Hosted model for public packages? | **a**: yes, public registries only, by allowlist |
+| 4 | Hosted model for public packages? | **a**: yes, public registries only, by allowlist. Amended 2026-12-09: a classifier may opt in with `allow_private = true`, and then every endpoint takes private packages too |
 | 5 | What must the model beat to be shown? | **a**: the `update_type` baseline on precision for `high` |
 | 6 | Is the assessment written to the PR? | **a**: not in this design |
 | 7 | Does it feed DESIGN-0010? | **a**: no |

@@ -97,6 +97,9 @@ type Classifier struct {
 	Provider  string
 	Model     string
 	Endpoints []*ClassifierEndpoint
+	// AllowPrivate sends private packages to every endpoint, local or not
+	// (DESIGN-0011 OQ4, amended 2026-12-09).
+	AllowPrivate bool
 	// MaxSpendPerDay caps what the classifier's calls cost in a UTC day,
 	// in US dollars; 0 is no cap beyond max_per_day.
 	MaxSpendPerDay float64
@@ -196,8 +199,16 @@ func (b *builder) buildAssessment(in *assessmentBlock) Assessment {
 // endpoint named after it.
 func buildClassifier(in *classifierBlock) *Classifier {
 	out := &Classifier{
-		Name: in.Name, Provider: in.Provider, Model: in.Model,
-		MaxSpendPerDay: derefOr(in.MaxSpendPerDay, 0), InputPrice: derefOr(in.InputPrice, 0), OutputPrice: derefOr(in.OutputPrice, 0),
+		Name:     in.Name,
+		Provider: in.Provider,
+		Model:    in.Model,
+		AllowPrivate: derefOr(
+			in.AllowPrivate,
+			false,
+		),
+		MaxSpendPerDay: derefOr(in.MaxSpendPerDay, 0),
+		InputPrice:     derefOr(in.InputPrice, 0),
+		OutputPrice:    derefOr(in.OutputPrice, 0),
 	}
 	if in.Provider == ProviderSystemOne && in.InputPrice == nil {
 		out.InputPrice = DefaultSystemOneInputPrice
@@ -297,9 +308,10 @@ func (b *builder) validatePlan(a *Assessment, in *assessmentBlock) {
 		return c
 	}
 	named("use_public", a.UsePublic, rangeOr(in.UsePublicRange, in.DefRange))
-	if c := named("use_private", a.UsePrivate, rangeOr(in.UsePrivateRange, in.DefRange)); c != nil && !hasLocal(c) {
+	if c := named("use_private", a.UsePrivate, rangeOr(in.UsePrivateRange, in.DefRange)); c != nil && !hasLocal(c) && !c.AllowPrivate {
 		b.errorf(in.UsePrivateRange, "Private classifier not local",
-			"assessment.use_private %q has no endpoint with local = true; private packages are sent to local endpoints only.", c.Name)
+			"assessment.use_private %q has no endpoint with local = true; private packages are sent to local endpoints only, "+
+				"unless the classifier says allow_private = true.", c.Name)
 	}
 	for i, n := range a.Shadow {
 		named("shadow", n, rangeOr(in.ShadowRange, in.DefRange))

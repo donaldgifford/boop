@@ -1035,7 +1035,7 @@ assessment {
 | Setting | Type | Default | Description |
 | - | - | - | - |
 | `use_public` | string | `""` | The classifier shown for a public package. Empty classifies none. |
-| `use_private` | string | `""` | The classifier shown for any other package. It must have an endpoint with `local = true`; only those are tried for it. |
+| `use_private` | string | `""` | The classifier shown for any other package. It must have an endpoint with `local = true`, and only those are tried for it, unless it says `allow_private = true`. |
 | `shadow` | list(string) | `[]` | Classifiers run beside the shown one, stored and reported by the eval, never shown. A classifier cannot be shown and in shadow. A shadow classifier with no local endpoint is not asked about private packages. |
 | `public_registries` | list(string) | `["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]` | The purl types a package may be public in. A package is public only when its type is listed, its purl names no `repository_url`, and its namespace is not one of the fleet's owners (`github.com/<owner>/...` in Go, `@<owner>/...` in npm). Empty warns: every package is private. |
 | `max_per_day` | number | `500` | Calls each classifier may make in a UTC day, 1 to 100000. The cap holds across workers; a call that reaches no endpoint is given back. When it is spent, updates are assessed with signals only and marked skipped (budget). |
@@ -1052,6 +1052,7 @@ Each `classifier` block, by name:
 | `api_key_secret_ref` | block | none | The shorthand endpoint's key: `name` and `key` of a Secret, mounted at `<secrets_dir>/<name>/<key>`. Sent as a bearer token (`openai-compatible`, `systemone`) or `x-api-key` (`anthropic`). |
 | `endpoint` | block | none | One place the model is served, by name: `url` (required), `model`, `local`, `api_key_secret_ref`. |
 | `use` | list(string) | every `endpoint` in file order | The order endpoints are tried in. |
+| `allow_private` | bool | `false` | Lets every endpoint of this classifier take private packages, `local` or not, so a hosted classifier can be `use_private` and a shadow one is asked about them. The release notes of the fleet's own and unlisted packages then leave the deployment. |
 | `max_spend_per_day` | number | `0`, no cap | US dollars the classifier's calls may cost in a UTC day, beside `max_per_day`. Each answered call, an off-schema one included, is costed from its reported tokens at the prices below; a call is not started once the day's spend reaches the cap, and the day's last calls may pass it by their own cost. Needs `input_price_per_mtok` unless the provider is `systemone`. |
 | `input_price_per_mtok` | number | `0.042` for `systemone` (Jev's list price on 2026-12-08), else `0` | US dollars a million input tokens. |
 | `output_price_per_mtok` | number | `0` | US dollars a million output tokens. |
@@ -1095,7 +1096,8 @@ questions are a versioned file (`internal/classify/questions`); its
 version, `systemone-v1`, keys these classifications in place of the
 prompt version, so changing a `jev` classifier from
 `openai-compatible` to `systemone` asks every update again. The
-endpoint is hosted, so it classifies public packages only. Pin the
+endpoint is hosted, so it classifies public packages only unless the
+classifier says `allow_private = true`. Pin the
 model (`jev-1.14.0`): `jev-latest` moves, and the thresholds were
 measured on 1.14. Jev bills input tokens only, $0.042 a million; a
 classification is 850 to 1,500 tokens, about $0.00005, so the default
@@ -1113,7 +1115,7 @@ patch); `GET /assessments/eval` reports every classifier, shadow ones
 included, against the `update_type` baseline, to operators.
 
 In the chart these are `boopd.assessment.classifiers` (with
-`maxSpendPerDay`, `inputPricePerMtok` and `outputPricePerMtok`),
+`allowPrivate`, `maxSpendPerDay`, `inputPricePerMtok` and `outputPricePerMtok`),
 `usePublic`,
 `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay` and
 `maxInputBytes`; `security.networkPolicy.worker` renders the scan

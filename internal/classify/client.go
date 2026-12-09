@@ -93,6 +93,8 @@ type Client struct {
 	http      *http.Client
 	timeout   time.Duration
 	maxInput  int
+	// allowPrivate sends private packages to every endpoint.
+	allowPrivate bool
 }
 
 // Options configures a Client.
@@ -110,6 +112,9 @@ type Options struct {
 	HTTP *http.Client
 	// Timeout bounds one endpoint's request; DefaultTimeout when zero.
 	Timeout time.Duration
+	// AllowPrivate lets every endpoint take a private package, local or
+	// not (allow_private, DESIGN-0011 OQ4 as amended 2026-12-09).
+	AllowPrivate bool
 }
 
 // New returns a Client.
@@ -133,7 +138,7 @@ func New(o *Options) (*Client, error) {
 	}
 	c := &Client{
 		name: o.Name, endpoints: append([]Endpoint(nil), o.Endpoints...), provider: p,
-		http: o.HTTP, timeout: o.Timeout, maxInput: o.MaxInputBytes,
+		http: o.HTTP, timeout: o.Timeout, maxInput: o.MaxInputBytes, allowPrivate: o.AllowPrivate,
 	}
 	if c.http == nil {
 		c.http = &http.Client{CheckRedirect: noRedirect}
@@ -167,6 +172,9 @@ func (c *Client) Local() bool {
 
 // CanPrivate implements Classifier.
 func (c *Client) CanPrivate() bool {
+	if c.allowPrivate {
+		return true
+	}
 	for i := range c.endpoints {
 		if c.endpoints[i].Local {
 			return true
@@ -189,7 +197,7 @@ func (c *Client) Classify(ctx context.Context, in *Input) (Output, Usage, error)
 	tried := false
 	for i := range c.endpoints {
 		ep := &c.endpoints[i]
-		if in.Private && !ep.Local {
+		if in.Private && !ep.Local && !c.allowPrivate {
 			continue
 		}
 		tried = true

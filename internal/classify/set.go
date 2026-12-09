@@ -81,7 +81,9 @@ func FromConfig(a *config.Assessment, hc *http.Client) (*Set, error) {
 		for _, e := range c.Endpoints {
 			eps = append(eps, Endpoint{Name: e.Name, URL: e.URL, Model: e.Model, Local: e.Local, APIKey: e.APIKey.Reveal()})
 		}
-		cl, err := New(&Options{Name: c.Name, Provider: c.Provider, Endpoints: eps, MaxInputBytes: a.MaxInputBytes, HTTP: hc})
+		cl, err := New(&Options{
+			Name: c.Name, Provider: c.Provider, Endpoints: eps, MaxInputBytes: a.MaxInputBytes, HTTP: hc, AllowPrivate: c.AllowPrivate,
+		})
 		if err != nil {
 			return nil, err
 		}

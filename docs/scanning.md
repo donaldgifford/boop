@@ -519,6 +519,7 @@ boopd:
         provider: systemone
         model: jev-1.14.0
         maxSpendPerDay: 1.00
+        allowPrivate: true # also your own packages; their notes go to TypeSafe
         apiKeySecretRef: {name: boopd-classifiers, key: typesafe}
     shadow: [jev]
 ```

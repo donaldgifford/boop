@@ -294,7 +294,7 @@ assessment {
   classifier {{ include "boopd.hclValue" $name }} {
     provider = {{ include "boopd.hclValue" (required (printf "boopd.assessment.classifiers.%s.provider is required" $name) $cl.provider) }}
     model    = {{ include "boopd.hclValue" (required (printf "boopd.assessment.classifiers.%s.model is required" $name) $cl.model) }}
-{{- include "boopd.hclAttrs" (list $cl (list "url:url" "local:local" "use:use" "maxSpendPerDay:max_spend_per_day" "inputPricePerMtok:input_price_per_mtok" "outputPricePerMtok:output_price_per_mtok") 4) }}
+{{- include "boopd.hclAttrs" (list $cl (list "url:url" "local:local" "use:use" "allowPrivate:allow_private" "maxSpendPerDay:max_spend_per_day" "inputPricePerMtok:input_price_per_mtok" "outputPricePerMtok:output_price_per_mtok") 4) }}
 {{- with $cl.apiKeySecretRef }}
 {{- include "boopd.hclSecretRef" (list "api_key_secret_ref" . 4) }}
 {{- end }}

@@ -1021,6 +1021,10 @@
                       "minLength": 1
                     }
                   },
+                  "allowPrivate": {
+                    "type": "boolean",
+                    "description": "Send private packages to every endpoint, local or not."
+                  },
                   "maxSpendPerDay": {
                     "type": "number",
                     "minimum": 0,

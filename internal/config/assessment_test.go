@@ -180,6 +180,14 @@ func TestAssessment_SystemOne(t *testing.T) {
 	if e := c.Endpoints[0]; e.URL != config.DefaultSystemOneURL || e.Local || e.Model != "jev-1.14.0" || e.APIKeySecretRef.Key != "typesafe" {
 		t.Errorf("jev endpoint = %+v", e)
 	}
+	private := strings.Replace(jev, "  shadow = [\"jev\"]", "  use_public  = \"jev\"\n  use_private = \"jev\"", 1)
+	if _, diags := config.Parse("assessment.hcl", []byte(minimalApp+securedStore+scanning+storeApp+private)); !diags.HasErrors() {
+		t.Error("use_private named a hosted classifier without allow_private")
+	}
+	private = strings.Replace(private, "max_spend_per_day = 1.00", "max_spend_per_day = 1.00\n    allow_private     = true", 1)
+	if cfg := parseOK(t, minimalApp+securedStore+scanning+storeApp+private); !cfg.Assessment.Classifier("jev").AllowPrivate {
+		t.Error("allow_private did not decode")
+	}
 	plain := strings.Replace(jev, `model             = "jev-1.14.0"`, "model    = \"jev-1.14.0\"\n    url      = \"http://api.typesafe.ai\"", 1)
 	_, diags := config.Parse("assessment.hcl", []byte(minimalApp+securedStore+scanning+storeApp+plain))
 	var b strings.Builder

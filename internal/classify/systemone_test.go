@@ -397,3 +397,29 @@ func TestStatement(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// With allow_private a private package goes to a hosted endpoint, and
+// the set shows the classifier for private packages; without it the
+// package reaches no endpoint (DESIGN-0011 OQ4, amended 2026-12-09).
+func TestAllowPrivate(t *testing.T) {
+	t.Parallel()
+	m := newFakeModel(t, jevReply(t, nil, fullNotes, func(string, string) float64 { return 0.1 }))
+	in := testInput
+	in.Private = true
+	eps := []Endpoint{{Name: "typesafe", URL: m.URL, Model: "jev-1.14.0"}}
+	closed := newJev(t, eps...)
+	if _, _, err := closed.Classify(t.Context(), &in); !errors.Is(err, ErrNoEndpoint) || closed.CanPrivate() {
+		t.Errorf("without allow_private: %v, can private %v", err, closed.CanPrivate())
+	}
+	open, err := New(&Options{Name: "jev", Provider: ProviderSystemOne, Endpoints: eps, MaxInputBytes: testMaxInput, AllowPrivate: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, u, err := open.Classify(t.Context(), &in); err != nil || u.Endpoint != "typesafe" {
+		t.Errorf("with allow_private: %+v, %v", u, err)
+	}
+	set := NewSet(&Plan{UsePublic: "jev", UsePrivate: "jev", MaxPerDay: 1}, open)
+	if set.Shown(false) != "jev" {
+		t.Errorf("shown for private = %q", set.Shown(false))
+	}
+}
