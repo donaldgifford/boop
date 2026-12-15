@@ -141,7 +141,7 @@ func New(o *Options) (*Client, error) {
 		http: o.HTTP, timeout: o.Timeout, maxInput: o.MaxInputBytes, allowPrivate: o.AllowPrivate,
 	}
 	if c.http == nil {
-		c.http = &http.Client{CheckRedirect: noRedirect}
+		c.http = &http.Client{CheckRedirect: NoRedirect}
 	}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
@@ -149,9 +149,10 @@ func New(o *Options) (*Client, error) {
 	return c, nil
 }
 
-// noRedirect refuses redirects, so a key is never sent where the
-// configuration did not name.
-func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+// NoRedirect refuses redirects, so a key is never sent where the
+// configuration did not name. A client passed in Options.HTTP sets it
+// as its CheckRedirect.
+func NoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // Name implements Classifier.
 func (c *Client) Name() string { return c.name }

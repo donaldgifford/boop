@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -233,7 +234,9 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 		// AssessWorkflow reads the store only (IMPL-0007 16.6), and
 		// with classifiers asks them about release notes (17.6).
 		d := &assessrun.Deps{Store: st, Logger: log}
-		set, err := classify.FromConfig(&cfg.Assessment, nil)
+		// Traced, and refusing redirects as classify's own client does.
+		hc := &http.Client{Transport: observability.HTTPTransport(nil), CheckRedirect: classify.NoRedirect}
+		set, err := classify.FromConfig(&cfg.Assessment, hc)
 		if err != nil {
 			return nil, err
 		}

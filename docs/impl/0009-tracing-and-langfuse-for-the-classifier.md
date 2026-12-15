@@ -495,7 +495,7 @@ depends on what it shows.
       in `internal/platform/github`, so App and token clients are both
       traced. Check that the span's URL never carries a token (the
       installation token is a header).
-- [ ] 3.3 Classifier: `cmd/boopd-scan/worker.go` passes an HTTP client
+- [x] 3.3 Classifier: `cmd/boopd-scan/worker.go` passes an HTTP client
       with `otelhttp.NewTransport` (keeping `noRedirect`).
 - [ ] 3.4 Registry: the same on `registry.Options.Transport` for both
       the public and private transports.
