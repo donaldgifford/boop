@@ -42,5 +42,6 @@ docz create impl "Your Implementation Title"
 | IMPL-0006 | Sandboxed execution of repository code in Renovate runs | In Progress | 2026-10-25 | Donald Gifford | [0006-sandboxed-execution-of-repository-code-in-renovate-runs.md](0006-sandboxed-execution-of-repository-code-in-renovate-runs.md) |
 | IMPL-0007 | Security data: findings, scanners, imports, update effects, policy, assessment and UI | In Progress | 2026-12-02 | Donald Gifford | [0007-security-data-findings-scanners-imports-update-effects-policy.md](0007-security-data-findings-scanners-imports-update-effects-policy.md) |
 | IMPL-0008 | Store setup Job: database roles on external Postgres and Argo CD sync ordering | In Progress | 2026-12-03 | Donald Gifford | [0008-store-setup-job-database-roles-on-external-postgres-and-argo-cd.md](0008-store-setup-job-database-roles-on-external-postgres-and-argo-cd.md) |
+| IMPL-0009 | Tracing and Langfuse for the classifier | Draft | 2026-12-15 | Donald Gifford | [0009-tracing-and-langfuse-for-the-classifier.md](0009-tracing-and-langfuse-for-the-classifier.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->

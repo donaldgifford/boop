@@ -11,6 +11,8 @@ created: 2026-10-01
 # DESIGN-0001: boopd spike: workflows, RunRenovate activity and worker
 
 <!--toc:start-->
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
 - [Overview](#overview)
 - [Goals and Non-Goals](#goals-and-non-goals)
   - [Goals](#goals)
@@ -47,6 +49,7 @@ created: 2026-10-01
   - [OQ11: Where does the App private key live?](#oq11-where-does-the-app-private-key-live)
   - [OQ12: How is cluster capacity capped?](#oq12-how-is-cluster-capacity-capped)
 - [References](#references)
+<!-- markdownlint-restore -->
 <!--toc:end-->
 
 ## Overview

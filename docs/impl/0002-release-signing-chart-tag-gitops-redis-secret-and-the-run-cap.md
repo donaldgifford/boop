@@ -11,6 +11,8 @@ created: 2026-10-12
 # IMPL-0002: Release signing, chart tag, GitOps Redis secret and the run cap (issues 8-11)
 
 <!--toc:start-->
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
 - [Objective](#objective)
 - [Scope](#scope)
   - [In Scope](#in-scope)
@@ -44,6 +46,7 @@ created: 2026-10-12
   - [OQ6: How long does a run wait when the cap is full?](#oq6-how-long-does-a-run-wait-when-the-cap-is-full)
   - [OQ7: Does the chart turn the ResourceQuota on by default?](#oq7-does-the-chart-turn-the-resourcequota-on-by-default)
 - [References](#references)
+<!-- markdownlint-restore -->
 <!--toc:end-->
 
 ## Objective
