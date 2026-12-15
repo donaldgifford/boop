@@ -338,7 +338,7 @@ turned on.
       boopd-scan worker, import-api) with `service.name` per role, set
       it global, and shut it down after the role stops, bounded below
       the grace period.
-- [ ] 1.13 Unit tests: off builds no exporter and starts no goroutine;
+- [x] 1.13 Unit tests: off builds no exporter and starts no goroutine;
       on exports to an in-memory exporter; the logger adds the fields
       only inside a recording span.
 
