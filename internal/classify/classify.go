@@ -95,6 +95,9 @@ var (
 type Classifier interface {
 	// Name is the classifier's name in boopd.hcl.
 	Name() string
+	// Version is the prompt or question set it asks under, part of a
+	// classification's key: a new one asks every update again.
+	Version() string
 	// Local reports whether input stays inside the deployment: every
 	// endpoint is local.
 	Local() bool
@@ -226,13 +229,17 @@ func statements(field string, in []string) ([]string, error) {
 			return nil, offSchema("%s[%d] is empty", field, i)
 		case utf8.RuneCountInString(s) > MaxStatementRunes:
 			return nil, offSchema("%s[%d] is longer than %d characters", field, i, MaxStatementRunes)
-		case strings.ContainsFunc(s, func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Cs) }):
+		case strings.ContainsFunc(s, unsafeRune):
 			return nil, offSchema("%s[%d] holds a control or format character", field, i)
 		}
 		out = append(out, s)
 	}
 	return out, nil
 }
+
+// unsafeRune is a control, format (bidi overrides among them), private
+// use or surrogate character, which no statement may hold.
+func unsafeRune(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Co, unicode.Cs) }
 
 func offSchema(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrOffSchema, fmt.Sprintf(format, args...))

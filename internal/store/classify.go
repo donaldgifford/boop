@@ -106,13 +106,13 @@ func dayOf(t time.Time) pgtype.Date {
 	return pgtype.Date{Time: time.Date(y, m, d, 0, 0, 0, 0, time.UTC), Valid: true}
 }
 
-// ReserveClassification takes one of a classifier's calls for the UTC
-// day of at, while fewer than limit are taken (DESIGN-0011 § Budget). It
-// reports false with the budget spent. One upsert does it, so the cap
-// holds under any number of concurrent callers.
-func (s *Store) ReserveClassification(ctx context.Context, classifier string, at time.Time, limit int) (bool, error) {
+// ReserveClassification takes one of classifier's calls on the UTC day
+// of at, only while fewer than limit are taken and, with spendCap above
+// zero, less than spendCap micro-dollars are spent. It reports whether a
+// call was taken; the cap holds however many workers reserve at once.
+func (s *Store) ReserveClassification(ctx context.Context, classifier string, at time.Time, limit int, spendCap int64) (bool, error) {
 	rows, err := db.New(s.pool).ReserveClassifierBudget(ctx, db.ReserveClassifierBudgetParams{
-		Classifier: classifier, Day: dayOf(at), Cap: i32(limit),
+		Classifier: classifier, Day: dayOf(at), Cap: i32(limit), SpendCap: spendCap,
 	})
 	if err != nil {
 		return false, fmt.Errorf("reserve a call of %s: %w", classifier, err)
@@ -128,15 +128,36 @@ func (s *Store) ReleaseClassification(ctx context.Context, classifier string, at
 	return nil
 }
 
-// ClassificationsUsed is each classifier's calls on the UTC day of at.
-func (s *Store) ClassificationsUsed(ctx context.Context, at time.Time) (map[string]int, error) {
+// AddClassificationSpend adds an answered call's cost, in micro-dollars,
+// to classifier's UTC day of at, the day its call was reserved on.
+func (s *Store) AddClassificationSpend(ctx context.Context, classifier string, at time.Time, micros int64) error {
+	if micros <= 0 {
+		return nil
+	}
+	if err := db.New(s.pool).
+		AddClassifierSpend(ctx, db.AddClassifierSpendParams{Classifier: classifier, Day: dayOf(at), Micros: micros}); err != nil {
+		return fmt.Errorf("add the spend of %s: %w", classifier, err)
+	}
+	return nil
+}
+
+// ClassifierUsage is a classifier's calls and spend on a day.
+type ClassifierUsage struct {
+	Calls int
+	// SpentMicros is in millionths of a US dollar.
+	SpentMicros int64
+}
+
+// ClassificationsUsed is each classifier's calls and spend on the UTC
+// day of at.
+func (s *Store) ClassificationsUsed(ctx context.Context, at time.Time) (map[string]ClassifierUsage, error) {
 	rows, err := db.New(s.pool).ClassifierBudgetUsed(ctx, dayOf(at))
 	if err != nil {
 		return nil, fmt.Errorf("read the classifier budget: %w", err)
 	}
-	out := make(map[string]int, len(rows))
+	out := make(map[string]ClassifierUsage, len(rows))
 	for _, r := range rows {
-		out[r.Classifier] = int(r.Used)
+		out[r.Classifier] = ClassifierUsage{Calls: int(r.Used), SpentMicros: r.SpentMicros}
 	}
 	return out, nil
 }

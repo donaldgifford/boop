@@ -1153,6 +1153,8 @@ The classifiers' endpoint URLs, with assessment on, as a JSON list of
 {{- $out = append $out (dict "url" $cl.url "local" ($cl.local | default false)) -}}
 {{- else if eq $cl.provider "anthropic" -}}
 {{- $out = append $out (dict "url" "https://api.anthropic.com" "local" false) -}}
+{{- else if eq $cl.provider "systemone" -}}
+{{- $out = append $out (dict "url" "https://api.typesafe.ai" "local" false) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

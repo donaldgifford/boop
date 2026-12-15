@@ -19,6 +19,7 @@ package assessrun
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,10 +36,11 @@ import (
 // one.
 type ClassifyStore interface {
 	Classifications(ctx context.Context, keys []store.UpdatePurls, promptVersion string) (map[store.UpdatePurls]map[string]string, error)
-	ClassificationsUsed(ctx context.Context, at time.Time) (map[string]int, error)
+	ClassificationsUsed(ctx context.Context, at time.Time) (map[string]store.ClassifierUsage, error)
 	FleetOwners(ctx context.Context) ([]string, error)
 	ReleaseNotes(ctx context.Context, repoID int64, number int) (string, error)
-	ReserveClassification(ctx context.Context, classifier string, at time.Time, limit int) (bool, error)
+	ReserveClassification(ctx context.Context, classifier string, at time.Time, limit int, spendCap int64) (bool, error)
+	AddClassificationSpend(ctx context.Context, classifier string, at time.Time, micros int64) error
 	ReleaseClassification(ctx context.Context, classifier string, at time.Time) error
 	RecordClassification(ctx context.Context, c *store.NewClassification) (bool, error)
 }
@@ -63,7 +65,7 @@ func (p *page) classify(ctx context.Context, xs []*assessed) ([]workflows.Classi
 	if len(leads) == 0 {
 		return nil, nil
 	}
-	cache, err := cl.Store.Classifications(ctx, keys, classify.PromptVersion)
+	cache, err := classifications(ctx, cl, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -95,6 +97,31 @@ func (p *page) classify(ctx context.Context, xs []*assessed) ([]workflows.Classi
 		})
 	}
 	return reqs, nil
+}
+
+// classifications are keys' recorded statuses by update and classifier,
+// each classifier's under the version it asks under: a row under another
+// version is not its classification.
+func classifications(ctx context.Context, cl *Classifying, keys []store.UpdatePurls) (map[store.UpdatePurls]map[string]string, error) {
+	out := map[store.UpdatePurls]map[string]string{}
+	for v, names := range cl.Set.ByVersion() {
+		rows, err := cl.Store.Classifications(ctx, keys, v)
+		if err != nil {
+			return nil, err
+		}
+		for k, byName := range rows {
+			for n, status := range byName {
+				if !slices.Contains(names, n) {
+					continue
+				}
+				if out[k] == nil {
+					out[k] = map[string]string{}
+				}
+				out[k][n] = status
+			}
+		}
+	}
+	return out, nil
 }
 
 // lead is an open pull request's lead update, which is classified.
@@ -144,15 +171,16 @@ func (p *page) readable(ctx context.Context, c *store.AssessCandidate, ref *asse
 // notes are read, and the classifiers to ask: those without a row under
 // the prompt version and with budget left. rows is u's recorded statuses
 // by classifier.
-func (p *page) decide(u *assess.Update, public bool, rows map[string]string, used map[string]int) (*assess.ClassificationRef, []string) {
+func (p *page) decide(u *assess.Update, public bool, rows map[string]string, used map[string]store.ClassifierUsage,
+) (*assess.ClassificationRef, []string) {
 	set := p.a.d.Classify.Set
 	shown := set.Shown(public)
 	ref := &assess.ClassificationRef{
-		PurlFrom: u.PurlFrom, PurlTo: u.PurlTo, Classifier: shown, PromptVersion: classify.PromptVersion, Status: assess.ClassPending,
+		PurlFrom: u.PurlFrom, PurlTo: u.PurlTo, Classifier: shown, PromptVersion: set.Version(shown), Status: assess.ClassPending,
 	}
 	var need []string
 	for _, n := range set.Targets(public) {
-		if rows[n] == "" && used[n] < set.MaxPerDay() {
+		if rows[n] == "" && set.HasBudget(n, used[n].Calls, used[n].SpentMicros) {
 			need = append(need, n)
 		}
 	}
@@ -163,7 +191,7 @@ func (p *page) decide(u *assess.Update, public bool, rows map[string]string, use
 		ref.Status, ref.Reason = assess.ClassSkipped, assess.SkipPrivate
 	case rows[shown] != "":
 		ref.Status = rows[shown]
-	case used[shown] >= set.MaxPerDay():
+	case !set.HasBudget(shown, used[shown].Calls, used[shown].SpentMicros):
 		ref.Status, ref.Reason = assess.ClassSkipped, assess.SkipBudget
 	}
 	return ref, need
@@ -222,7 +250,7 @@ func (a *Activities) classifyOne(ctx context.Context, r *workflows.ClassifyReque
 		asked[n] = true
 	}
 	key := store.UpdatePurls{From: r.PurlFrom, To: r.PurlTo}
-	cached, err := cl.Store.Classifications(ctx, []store.UpdatePurls{key}, classify.PromptVersion)
+	cached, err := classifications(ctx, cl, []store.UpdatePurls{key})
 	if err != nil {
 		return false, err
 	}
@@ -262,7 +290,7 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 ) (bool, error) {
 	cl := a.d.Classify
 	now := a.d.Now().UTC()
-	ok, err := cl.Store.ReserveClassification(ctx, n, now, cl.Set.MaxPerDay())
+	ok, err := cl.Store.ReserveClassification(ctx, n, now, cl.Set.MaxPerDay(), cl.Set.SpendCap(n))
 	if err != nil {
 		return false, err
 	}
@@ -272,7 +300,7 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 	}
 	out, usage, err := c.Classify(ctx, in)
 	row := &store.NewClassification{
-		PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: n, PromptVersion: classify.PromptVersion,
+		PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: n, PromptVersion: c.Version(),
 		InputSHA256: usage.InputSHA256, Endpoint: usage.Endpoint, Usage: usage, CreatedAt: a.d.Now().UTC(),
 	}
 	switch {
@@ -291,6 +319,9 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 		row.Status, row.BreakingRisk, row.Confidence = assess.ClassClassified, out.BreakingRisk, out.Confidence
 		row.BreakingChanges, row.RequiresAction, row.NotesQuality = out.BreakingChanges, out.RequiresAction, out.NotesQuality
 		res.Classified++
+	}
+	if err := cl.Store.AddClassificationSpend(ctx, n, now, cl.Set.Cost(n, &usage)); err != nil {
+		return false, err
 	}
 	if _, err := cl.Store.RecordClassification(ctx, row); err != nil {
 		return false, err

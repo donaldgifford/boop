@@ -315,6 +315,89 @@ func TestClassify_Pass(t *testing.T) {
 	}
 }
 
+// jevAnswers is a System One response that answers every question in
+// body: each noul 0.05 but only_fixes 0.95, and notes_detail full, so
+// the classification is low.
+func jevAnswers(t *testing.T, body string) string {
+	t.Helper()
+	var req struct {
+		Questions map[string]json.RawMessage `json:"questions"`
+	}
+	if err := json.Unmarshal([]byte(body), &req); err != nil {
+		t.Errorf("System One request %s: %v", body, err)
+		return "{}"
+	}
+	ans := map[string]any{}
+	for name := range req.Questions {
+		switch name {
+		case "notes_detail":
+			ans[name] = map[string]any{"type": "score", "probabilities": map[string]float64{"0": 0, "1": 0.05, "2": 0.95}}
+		case "only_fixes":
+			ans[name] = map[string]any{"type": "noul", "noul": 0.95}
+		default:
+			ans[name] = map[string]any{"type": "noul", "noul": 0.05}
+		}
+	}
+	b, err := json.Marshal(map[string]any{
+		"model": "jev-1.14.0", "answers": ans,
+		"usage": map[string]int{"input_tokens": 1100, "output_tokens": 15},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A classifier's rows are keyed by the version it asks under: jev moved
+// from an openai-compatible endpoint to the System One API is asked
+// again, under QuestionsVersion, while the shadow's rows under the
+// prompt version still stand (DESIGN-0011 § A System One classifier).
+func TestClassify_SystemOneVersion(t *testing.T) {
+	s := newSeeded(t)
+	s.seedOpen(t)
+	plan := &classify.Plan{UsePublic: "jev", Shadow: []string{"haiku"}, PublicRegistries: []string{"npm"}, MaxPerDay: 10}
+	cloud := newModel(t, func(string) (int, string) { return http.StatusOK, chat(midAnswer) })
+	haiku := newModel(t, func(string) (int, string) { return http.StatusOK, message(lowAnswer) })
+	newHaiku := func() *classify.Client {
+		return newClassifier(t, "haiku", classify.ProviderAnthropic, classify.Endpoint{Name: "haiku", URL: haiku.URL, Model: "claude-haiku-5-5"})
+	}
+	clock := ticking(now)
+	run := func(jev *classify.Client) *workflows.ClassifyUpdateResult {
+		return classifyPass(t, assessrun.New(&assessrun.Deps{
+			Store: s.scan, Logger: quiet, Now: clock,
+			Classify: &assessrun.Classifying{Set: classify.NewSet(plan, jev, newHaiku()), Store: s.scan},
+		}))
+	}
+	if res := run(newClassifier(t, "jev", classify.ProviderOpenAI, classify.Endpoint{Name: "cloud", URL: cloud.URL, Model: "jev"})); res == nil ||
+		res.Classified != 4 {
+		t.Fatalf("first pass = %+v, want lodash and react by jev and haiku", res)
+	}
+
+	typesafe := newModel(t, func(body string) (int, string) { return http.StatusOK, jevAnswers(t, body) })
+	jev := newClassifier(t, "jev", classify.ProviderSystemOne, classify.Endpoint{Name: "typesafe", URL: typesafe.URL, Model: "jev-1.14.0"})
+	if res := run(jev); res == nil || res.Classified != 2 || res.Failed != 0 {
+		t.Fatalf("second pass = %+v, want lodash and react by jev under %s", res, classify.QuestionsVersion)
+	}
+	if got := len(haiku.seen()); got != 2 {
+		t.Errorf("haiku was asked %d times, want 2: its rows under %s stand", got, classify.PromptVersion)
+	}
+	if res := run(jev); res != nil {
+		t.Errorf("a third pass asked again: %+v", res)
+	}
+	if r := s.ref(t, 1); r == nil || r.Classifier != "jev" || r.PromptVersion != classify.QuestionsVersion || r.Status != assess.ClassClassified {
+		t.Errorf("1#1 pointer = %+v, want jev's row under %s", r, classify.QuestionsVersion)
+	}
+	if n := s.count(t, `SELECT count(*) FROM update_classifications WHERE classifier = 'jev' AND prompt_version = $1
+		AND status = 'classified' AND breaking_risk = 'low' AND usage->>'input_tokens' = '1100'`, classify.QuestionsVersion); n != 2 {
+		t.Errorf("%d jev rows under %s, want 2", n, classify.QuestionsVersion)
+	}
+	for _, b := range typesafe.seen() {
+		if strings.Contains(b, "acme/r1") || strings.Contains(b, "renovate/") || strings.Contains(b, "widgets") {
+			t.Errorf("a System One request carries the repository, branch or private package: %s", b)
+		}
+	}
+}
+
 // With the budget spent the update is assessed on signals and marked
 // skipped; a classifier whose endpoints are down gives its calls back
 // (IMPL-0007 17.8).
@@ -369,7 +452,7 @@ func TestClassify_Budget(t *testing.T) {
 		t.Errorf("ClassifyUpdate with the endpoint down = %+v", res)
 	}
 	used, err := s.scan.ClassificationsUsed(t.Context(), tomorrow)
-	if err != nil || used["jev"] != 0 {
+	if err != nil || used["jev"].Calls != 0 {
 		t.Errorf("calls used with no endpoint answering = %v, %v; want 0", used, err)
 	}
 }
@@ -384,7 +467,7 @@ func TestClassify_ReserveConcurrent(t *testing.T) {
 	got := 0
 	for range callers {
 		wg.Go(func() {
-			ok, err := s.scan.ReserveClassification(t.Context(), "jev", now, limit)
+			ok, err := s.scan.ReserveClassification(t.Context(), "jev", now, limit, 0)
 			if err != nil {
 				t.Error(err)
 				return
@@ -398,12 +481,61 @@ func TestClassify_ReserveConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 	used, err := s.scan.ClassificationsUsed(t.Context(), now)
-	if got != limit || err != nil || used["jev"] != limit {
+	if got != limit || err != nil || used["jev"].Calls != limit {
 		t.Errorf("%d of %d reservations taken, %v used (%v); want %d", got, callers, used, err, limit)
 	}
-	if ok, err := s.scan.ReserveClassification(t.Context(), "jev", now.Add(day), limit); !ok || err != nil {
+	if ok, err := s.scan.ReserveClassification(t.Context(), "jev", now.Add(day), limit, 0); !ok || err != nil {
 		t.Errorf("the next day's first reservation = %v, %v", ok, err)
 	}
+}
+
+// A classifier's spend cap stops its calls once a day's answered calls
+// cost it, and the next day starts again (DESIGN-0011 § Budget, amended
+// 2026-12-08): one Jev call of 1,100 input tokens at $0.042 a million
+// costs 47 micro-dollars, over a cap of 40.
+func TestClassify_SpendCap(t *testing.T) {
+	s := newSeeded(t)
+	s.seedOpen(t)
+	typesafe := newModel(t, func(body string) (int, string) { return http.StatusOK, jevAnswers(t, body) })
+	set := classify.NewSet(&classify.Plan{
+		UsePublic: "jev", PublicRegistries: []string{"npm"}, MaxPerDay: 100,
+		Spend: map[string]classify.Spend{"jev": {MaxPerDay: 0.00004, InputPerMtok: 0.042}},
+	}, newClassifier(t, "jev", classify.ProviderSystemOne, classify.Endpoint{Name: "typesafe", URL: typesafe.URL, Model: "jev-1.14.0"}))
+	a := assessrun.New(&assessrun.Deps{
+		Store: s.scan, Logger: quiet, Now: ticking(now),
+		Classify: &assessrun.Classifying{Set: set, Store: s.scan},
+	})
+	if res := classifyPass(t, a); res == nil || res.Classified != 1 || !res.BudgetSpent {
+		t.Fatalf("ClassifyUpdate = %+v, want one classified and the budget spent", res)
+	}
+	used, err := s.scan.ClassificationsUsed(t.Context(), now)
+	if err != nil || used["jev"].SpentMicros != 47 || used["jev"].Calls != 1 {
+		t.Errorf("used = %+v, %v; want 1 call and 47 micro-dollars", used, err)
+	}
+	if got := len(typesafe.seen()); got != 1 {
+		t.Errorf("TypeSafe was asked %d times, want 1", got)
+	}
+	// The next pass points the unasked update at the spent budget.
+	pass(t, a, workflows.AssessRequest{All: true}, 100)
+	if n := countSkipped(t, s); n != 1 {
+		t.Errorf("%d pull requests skipped (budget), want 1", n)
+	}
+	if ok, err := s.scan.ReserveClassification(t.Context(), "jev", now.Add(day), 100, set.SpendCap("jev")); !ok || err != nil {
+		t.Errorf("the next day's first reservation = %v, %v", ok, err)
+	}
+}
+
+// countSkipped is how many of r1's pull requests are skipped for the
+// budget.
+func countSkipped(t *testing.T, s *seeded) int {
+	t.Helper()
+	n := 0
+	for _, number := range []int{1, 2} {
+		if r := s.ref(t, number); r != nil && r.Status == assess.ClassSkipped && r.Reason == assess.SkipBudget {
+			n++
+		}
+	}
+	return n
 }
 
 // ticking is a clock from start that moves a second a reading, so each

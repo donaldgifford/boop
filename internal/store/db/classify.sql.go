@@ -13,6 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addClassifierSpend = `-- name: AddClassifierSpend :exec
+UPDATE classifier_budget SET spent_micros = spent_micros + $1::bigint
+WHERE classifier = $2 AND day = $3
+`
+
+type AddClassifierSpendParams struct {
+	Micros     int64
+	Classifier string
+	Day        pgtype.Date
+}
+
+// AddClassifierSpend adds an answered call's cost to its day.
+func (q *Queries) AddClassifierSpend(ctx context.Context, arg AddClassifierSpendParams) error {
+	_, err := q.db.Exec(ctx, addClassifierSpend, arg.Micros, arg.Classifier, arg.Day)
+	return err
+}
+
 const classificationsFor = `-- name: ClassificationsFor :many
 
 SELECT c.purl_from, c.purl_to, c.classifier, c.status
@@ -66,15 +83,16 @@ func (q *Queries) ClassificationsFor(ctx context.Context, arg ClassificationsFor
 }
 
 const classifierBudgetUsed = `-- name: ClassifierBudgetUsed :many
-SELECT classifier, used FROM classifier_budget WHERE day = $1
+SELECT classifier, used, spent_micros FROM classifier_budget WHERE day = $1
 `
 
 type ClassifierBudgetUsedRow struct {
-	Classifier string
-	Used       int32
+	Classifier  string
+	Used        int32
+	SpentMicros int64
 }
 
-// ClassifierBudgetUsed is each classifier's calls on a day.
+// ClassifierBudgetUsed is each classifier's calls and spend on a day.
 func (q *Queries) ClassifierBudgetUsed(ctx context.Context, day pgtype.Date) ([]ClassifierBudgetUsedRow, error) {
 	rows, err := q.db.Query(ctx, classifierBudgetUsed, day)
 	if err != nil {
@@ -84,7 +102,7 @@ func (q *Queries) ClassifierBudgetUsed(ctx context.Context, day pgtype.Date) ([]
 	var items []ClassifierBudgetUsedRow
 	for rows.Next() {
 		var i ClassifierBudgetUsedRow
-		if err := rows.Scan(&i.Classifier, &i.Used); err != nil {
+		if err := rows.Scan(&i.Classifier, &i.Used, &i.SpentMicros); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -249,6 +267,7 @@ const reserveClassifierBudget = `-- name: ReserveClassifierBudget :many
 INSERT INTO classifier_budget (classifier, day, used) VALUES ($1, $2, 1)
 ON CONFLICT (classifier, day) DO UPDATE SET used = classifier_budget.used + 1
 WHERE classifier_budget.used < $3::integer
+  AND ($4::bigint <= 0 OR classifier_budget.spent_micros < $4::bigint)
 RETURNING used
 `
 
@@ -256,13 +275,20 @@ type ReserveClassifierBudgetParams struct {
 	Classifier string
 	Day        pgtype.Date
 	Cap        int32
+	SpendCap   int64
 }
 
 // ReserveClassifierBudget takes one of a classifier's calls for a day,
-// only while fewer than cap are taken: no row back is no budget. The
-// conflict update locks the row, so concurrent reservations serialise.
+// only while fewer than cap are taken and, with spend_cap above zero,
+// less than spend_cap is spent: no row back is no budget. The conflict
+// update locks the row, so concurrent reservations serialise.
 func (q *Queries) ReserveClassifierBudget(ctx context.Context, arg ReserveClassifierBudgetParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, reserveClassifierBudget, arg.Classifier, arg.Day, arg.Cap)
+	rows, err := q.db.Query(ctx, reserveClassifierBudget,
+		arg.Classifier,
+		arg.Day,
+		arg.Cap,
+		arg.SpendCap,
+	)
 	if err != nil {
 		return nil, err
 	}

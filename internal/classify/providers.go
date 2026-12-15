@@ -28,7 +28,7 @@ import (
 // Providers). The answer is constrained with a strict json_schema
 // response format where the server supports one; Parse checks it either
 // way.
-type openAI struct{}
+type openAI struct{ prompted }
 
 type openAIMessage struct {
 	Role    string `json:"role"`
@@ -74,7 +74,7 @@ type openAIResponse struct {
 	} `json:"usage"`
 }
 
-func (openAI) answer(body []byte) (string, int, int, error) {
+func (openAI) answer(_ *Prompt, body []byte) (string, int, int, error) {
 	var r openAIResponse
 	if err := json.Unmarshal(body, &r); err != nil {
 		return "", 0, 0, offSchema("response is not chat completions JSON")
@@ -98,7 +98,7 @@ func (openAI) answer(body []byte) (string, int, int, error) {
 // anthropic is the Anthropic Messages API (DESIGN-0011 § Providers),
 // requested with a JSON schema output format and low effort; any
 // thinking blocks are ignored and only text is read.
-type anthropic struct{}
+type anthropic struct{ prompted }
 
 // jsonSchema is both providers' name for a JSON schema output format.
 const jsonSchema = "json_schema"
@@ -157,7 +157,7 @@ type anthropicResponse struct {
 	} `json:"usage"`
 }
 
-func (anthropic) answer(body []byte) (string, int, int, error) {
+func (anthropic) answer(_ *Prompt, body []byte) (string, int, int, error) {
 	var r anthropicResponse
 	if err := json.Unmarshal(body, &r); err != nil || r.Type != "message" {
 		return "", 0, 0, offSchema("response is not a Messages API message")

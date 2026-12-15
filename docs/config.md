@@ -987,30 +987,36 @@ assessment {
   enabled = true
 
   use_public        = "jev"
-  use_private       = "jev"
+  use_private       = "local"
   shadow            = ["haiku"]
   public_registries = ["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]
   max_per_day       = 500
   max_input_bytes   = 16384
 
   classifier "jev" {
+    provider          = "systemone"
+    model             = "jev-1.14.0"
+    max_spend_per_day = 1.00
+
+    api_key_secret_ref {
+      name = "boopd-classifiers"
+      key  = "typesafe"
+    }
+  }
+
+  classifier "local" {
     provider = "openai-compatible"
-    model    = "jev"
-    use      = ["in-cluster", "hosted"]
+    model    = "small-local-model"
+    use      = ["in-cluster", "fallback"]
 
     endpoint "in-cluster" {
-      url   = "http://jev.models.svc.cluster.local:8080/v1"
+      url   = "http://models.models.svc.cluster.local:8080/v1"
       local = true
     }
 
-    endpoint "hosted" {
-      url   = "https://jev.example/v1"
-      model = "jev-hosted"
-
-      api_key_secret_ref {
-        name = "boopd-classifiers"
-        key  = "jev"
-      }
+    endpoint "fallback" {
+      url   = "http://models.lan.example:8080/v1"
+      local = true
     }
   }
 
@@ -1029,23 +1035,27 @@ assessment {
 | Setting | Type | Default | Description |
 | - | - | - | - |
 | `use_public` | string | `""` | The classifier shown for a public package. Empty classifies none. |
-| `use_private` | string | `""` | The classifier shown for any other package. It must have an endpoint with `local = true`; only those are tried for it. |
+| `use_private` | string | `""` | The classifier shown for any other package. It must have an endpoint with `local = true`, and only those are tried for it, unless it says `allow_private = true`. |
 | `shadow` | list(string) | `[]` | Classifiers run beside the shown one, stored and reported by the eval, never shown. A classifier cannot be shown and in shadow. A shadow classifier with no local endpoint is not asked about private packages. |
 | `public_registries` | list(string) | `["npm", "pypi", "golang", "cargo", "gem", "maven", "nuget"]` | The purl types a package may be public in. A package is public only when its type is listed, its purl names no `repository_url`, and its namespace is not one of the fleet's owners (`github.com/<owner>/...` in Go, `@<owner>/...` in npm). Empty warns: every package is private. |
 | `max_per_day` | number | `500` | Calls each classifier may make in a UTC day, 1 to 100000. The cap holds across workers; a call that reaches no endpoint is given back. When it is spent, updates are assessed with signals only and marked skipped (budget). |
-| `max_input_bytes` | number | `16384` | The largest prompt sent, 4096 to 262144. Release notes are cut, on a character boundary, to fit. |
+| `max_input_bytes` | number | `16384` | The largest prompt sent, 4096 to 262144. Release notes are cut, on a character boundary, to fit. For `systemone` it bounds the state and the fixed questions; notes are cut at a line, and the per-line questions come on top. |
 
 Each `classifier` block, by name:
 
 | Setting | Type | Default | Description |
 | - | - | - | - |
-| `provider` | string | required | `openai-compatible` (`POST {url}/chat/completions`, a strict JSON schema response format) or `anthropic` (the Messages API, `POST {url}/v1/messages`, a JSON schema output format). |
+| `provider` | string | required | `openai-compatible` (`POST {url}/chat/completions`, a strict JSON schema response format), `anthropic` (the Messages API, `POST {url}/v1/messages`, a JSON schema output format) or `systemone` (TypeSafe's System One API for Jev, `POST {url}/v1/systemone`; see below). |
 | `model` | string | required | The model asked for; an endpoint's `model` overrides it. |
-| `url` | string | none; `https://api.anthropic.com` for `anthropic` | Shorthand for one endpoint named after the classifier. Not with `endpoint` blocks. |
+| `url` | string | none; `https://api.anthropic.com` for `anthropic`, `https://api.typesafe.ai` for `systemone` | Shorthand for one endpoint named after the classifier. Not with `endpoint` blocks. |
 | `local` | bool | `false` | The shorthand endpoint's `local`. |
-| `api_key_secret_ref` | block | none | The shorthand endpoint's key: `name` and `key` of a Secret, mounted at `<secrets_dir>/<name>/<key>`. Sent as a bearer token (`openai-compatible`) or `x-api-key` (`anthropic`). |
+| `api_key_secret_ref` | block | none | The shorthand endpoint's key: `name` and `key` of a Secret, mounted at `<secrets_dir>/<name>/<key>`. Sent as a bearer token (`openai-compatible`, `systemone`) or `x-api-key` (`anthropic`). |
 | `endpoint` | block | none | One place the model is served, by name: `url` (required), `model`, `local`, `api_key_secret_ref`. |
 | `use` | list(string) | every `endpoint` in file order | The order endpoints are tried in. |
+| `allow_private` | bool | `false` | Lets every endpoint of this classifier take private packages, `local` or not, so a hosted classifier can be `use_private` and a shadow one is asked about them. The release notes of the fleet's own and unlisted packages then leave the deployment. |
+| `max_spend_per_day` | number | `0`, no cap | US dollars the classifier's calls may cost in a UTC day, beside `max_per_day`. Each answered call, an off-schema one included, is costed from its reported tokens at the prices below; a call is not started once the day's spend reaches the cap, and the day's last calls may pass it by their own cost. Needs `input_price_per_mtok` unless the provider is `systemone`. |
+| `input_price_per_mtok` | number | `0.042` for `systemone` (Jev's list price on 2026-12-08), else `0` | US dollars a million input tokens. |
+| `output_price_per_mtok` | number | `0` | US dollars a million output tokens. |
 
 An endpoint's `url` is `http` or `https` with a host and a path, no
 user, query or fragment, and `https` unless it is `local`, since the
@@ -1071,6 +1081,30 @@ author. The prompt is a versioned file in the image
 a classification is made once per update, classifier and prompt
 version, fleet-wide, whichever endpoint answered.
 
+**Jev (`systemone`).** Jev, through TypeSafe's System One API, does
+not write an answer: it answers typed questions with probabilities,
+and boopd decides the classification from them (DESIGN-0011 § A System
+One classifier). The state is the same five fields; the questions are
+ten fixed judgments (is something removed or renamed, is a runtime
+dropped, does a default change, are the notes cut off, and so on) and
+two for each release-notes line, up to 20: does it describe a breaking
+change, and does it ask users to change something. A truth table in
+`internal/classify` turns the answers into `breaking_risk`,
+`confidence` and `notes_quality`, and the lines judged yes, quoted and
+cleaned, become the statements of a `high` or `medium` answer. The
+questions are a versioned file (`internal/classify/questions`); its
+version, `systemone-v1`, keys these classifications in place of the
+prompt version, so changing a `jev` classifier from
+`openai-compatible` to `systemone` asks every update again. The
+endpoint is hosted, so it classifies public packages only unless the
+classifier says `allow_private = true`. Pin the
+model (`jev-1.14.0`): `jev-latest` moves, and the thresholds were
+measured on 1.14. Jev bills input tokens only, $0.042 a million; a
+classification is 850 to 1,500 tokens, about $0.00005, so the default
+`max_per_day` of 500 already bounds it to about $0.03 a day, and
+`max_spend_per_day` caps it in dollars whatever the count. A `529` (overloaded) moves to the
+next endpoint like a `5xx`.
+
 **Where it runs.** `ClassifyUpdate`, an activity on boopd-scan, is the
 only code with egress to a model; only the scan worker mounts the
 keys. `AssessWorkflow` holds the pass's requests, orders them by
@@ -1080,7 +1114,9 @@ with the signals (`low` on a major update, `high` on a lockfile-only
 patch); `GET /assessments/eval` reports every classifier, shadow ones
 included, against the `update_type` baseline, to operators.
 
-In the chart these are `boopd.assessment.classifiers`, `usePublic`,
+In the chart these are `boopd.assessment.classifiers` (with
+`allowPrivate`, `maxSpendPerDay`, `inputPricePerMtok` and `outputPricePerMtok`),
+`usePublic`,
 `usePrivate`, `shadow`, `publicRegistries`, `maxPerDay` and
 `maxInputBytes`; `security.networkPolicy.worker` renders the scan
 worker's egress policy, with a rule for each endpoint's host.

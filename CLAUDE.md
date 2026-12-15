@@ -164,7 +164,7 @@ internal/effects/         # pure update effects (DESIGN-0009, DESIGN-0012): fixe
 internal/images/          # pure: the two images of a Renovate image update (DESIGN-0012)
 internal/policy/          # pure security policy (DESIGN-0010): tiers, order, slots, release set and held queue
 internal/assess/          # pure assessment (DESIGN-0011): version distance, diff shape, fleet signals, outcomes; assessrun/ the AssessWorkflow activities (boopd-scan only)
-internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, endpoint order, strict parse, public/private; prompts/ the versioned prompt
+internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, the systemone (Jev) provider with its truth table, endpoint order, strict parse, public/private; prompts/ the versioned prompt, questions/ the versioned question set
 images/boop-trivy/        # Trivy with its checks bundle baked in, the trivy runner's image (bake targets boop-trivy, boop-trivy-release)
 test/stub-renovate/       # stub Renovate image for e2e (bake target stub-renovate; never pushed)
 test/stub-github/         # test/fakegithub over TLS as an image for the chart e2e (bake target stub-github; never pushed)
