@@ -298,7 +298,7 @@ turned on.
 
 - [x] 1.1 Answer this plan's open questions; amend the phases where an
       answer is not option a (all a, 2026-12-15).
-- [ ] 1.2 Add `telemetryBlock { tracing }` to `fileSchema` and the
+- [x] 1.2 Add `telemetryBlock { tracing }` to `fileSchema` and the
       `langfuseBlock` to `assessmentBlock`, with the settings and
       defaults in DESIGN-0014 § boopd.hcl.
 - [ ] 1.3 Build `config.Telemetry` and `Assessment.Langfuse`, then

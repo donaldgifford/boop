@@ -88,6 +88,8 @@ type Assessment struct {
 	// caps one call's prompt.
 	MaxPerDay     int
 	MaxInputBytes int
+	// Langfuse records classifier calls in Langfuse (DESIGN-0014).
+	Langfuse Langfuse
 }
 
 // Classifier is one classifier block: a model and the endpoints that
@@ -174,9 +176,10 @@ func (c *Config) ReadClassifierSecrets() error {
 
 func (b *builder) buildAssessment(in *assessmentBlock) Assessment {
 	if in == nil {
-		return Assessment{}
+		return Assessment{Langfuse: buildLangfuse(nil)}
 	}
 	out := Assessment{
+		Langfuse:         buildLangfuse(in.Langfuse),
 		Enabled:          derefOr(in.Enabled, false),
 		UsePublic:        derefOr(in.UsePublic, ""),
 		UsePrivate:       derefOr(in.UsePrivate, ""),

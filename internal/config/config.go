@@ -160,6 +160,8 @@ type Config struct {
 	DefaultPolicy string
 	// Assessment is the assessment block (DESIGN-0011): off by default.
 	Assessment Assessment
+	// Telemetry is the telemetry block (DESIGN-0014): off by default.
+	Telemetry Telemetry
 }
 
 // Security is the security block (ADR-0010): off by default, behind the
@@ -599,6 +601,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 	}
 	b.policies(cfg, raw)
 	cfg.Assessment = b.buildAssessment(raw.Assessment)
+	cfg.Telemetry = buildTelemetry(raw.Telemetry)
 	return cfg
 }
 
