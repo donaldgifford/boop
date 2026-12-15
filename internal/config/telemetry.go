@@ -27,6 +27,8 @@ import (
 	"strings"
 
 	"github.com/hashicorp/hcl/v2"
+
+	"github.com/donaldgifford/boop/internal/observability"
 )
 
 // Tracing protocols and samplers (DESIGN-0014 § boopd.hcl).
@@ -391,6 +393,23 @@ func (b *builder) errorAt(r hcl.Range, summary, format string, args ...any) {
 		return
 	}
 	b.errorf(r, summary, format, args...)
+}
+
+// Observability is t for observability.NewTracerProvider, with the
+// build's version.
+func (t *Tracing) Observability(version string) *observability.TracingConfig {
+	return &observability.TracingConfig{
+		Enabled:            t.Enabled,
+		Endpoint:           t.Endpoint,
+		SignalEndpoint:     t.SignalEndpoint,
+		Protocol:           t.Protocol,
+		Sampler:            t.Sampler,
+		SamplerArg:         t.SamplerArg,
+		ServiceName:        t.ServiceName,
+		Version:            version,
+		ResourceAttributes: maps.Clone(t.ResourceAttributes),
+		Headers:            t.Headers.Reveal(),
+	}
 }
 
 // ReadTracingSecrets reads tracing.headers_secret_ref into

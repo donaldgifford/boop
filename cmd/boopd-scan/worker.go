@@ -123,15 +123,11 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 		return err
 	}
 
-	mp, metricsHandler, err := observability.NewMeterProvider(temporal.MetricViews()...)
+	mp, metricsHandler, stopTelemetry, err := startTelemetry(ctx, cfg, "boopd-scan", log, temporal.MetricViews()...)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
-			log.Warn("meter provider shutdown", "error", err)
-		}
-	}()
+	defer stopTelemetry()
 	metrics, err := observability.NewMetrics(mp)
 	if err != nil {
 		return err

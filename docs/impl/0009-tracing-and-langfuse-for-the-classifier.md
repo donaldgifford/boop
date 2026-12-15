@@ -334,7 +334,7 @@ turned on.
       drop count as `dropped`; failures logged at most once a minute.
 - [x] 1.11 The logger: wrap `NewLogger`'s handler so a record with a
       recording span in its context gains `trace_id` and `span_id`.
-- [ ] 1.12 Wire the provider into every role (boopd worker, ingest, API;
+- [x] 1.12 Wire the provider into every role (boopd worker, ingest, API;
       boopd-scan worker, import-api) with `service.name` per role, set
       it global, and shut it down after the role stops, bounded below
       the grace period.

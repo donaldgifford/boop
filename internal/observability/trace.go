@@ -134,6 +134,25 @@ func NewTracerProvider(ctx context.Context, cfg *TracingConfig, service string, 
 	return tp, tp.Shutdown, nil
 }
 
+// StartTracing builds the process's tracer provider, sets it global,
+// and returns a stop that flushes it within SpanExportTimeout, for a
+// role to defer once it has stopped. With tracing off the global
+// provider stays the no-op one.
+func StartTracing(ctx context.Context, cfg *TracingConfig, service string, mp metric.MeterProvider, log *slog.Logger) (func(), error) {
+	tp, shutdown, err := NewTracerProvider(ctx, cfg, service, WithTraceMetrics(mp), WithTraceLogger(log))
+	if err != nil {
+		return nil, err
+	}
+	otel.SetTracerProvider(tp)
+	return func() {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), SpanExportTimeout)
+		defer cancel()
+		if err := shutdown(sctx); err != nil {
+			log.Warn("tracer provider shutdown", "error", err)
+		}
+	}, nil
+}
+
 // newSpanExporter builds the OTLP exporter for cfg's protocol, with
 // every option explicit so the SDK's own reading of OTEL_* (already
 // resolved by config) cannot override it.

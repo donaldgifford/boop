@@ -73,15 +73,11 @@ func runIngestRole(ctx context.Context, path string, stdout, stderr io.Writer, l
 		return err
 	}
 
-	mp, metricsHandler, err := observability.NewMeterProvider()
+	mp, metricsHandler, stopTelemetry, err := startTelemetry(ctx, cfg, "boopd-ingest", log)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
-			log.Warn("meter provider shutdown", "error", err)
-		}
-	}()
+	defer stopTelemetry()
 	metrics, err := observability.NewMetrics(mp)
 	if err != nil {
 		return err
