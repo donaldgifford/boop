@@ -311,7 +311,7 @@ turned on.
       `SecretRef`s; `LANGFUSE_SECRET_KEY` and `OTEL_EXPORTER_OTLP_HEADERS`
       as values that win over the files. The Langfuse key is read only by
       boopd-scan's worker, beside `ReadClassifierSecrets`.
-- [ ] 1.5 Validation: endpoint required when on; protocol `grpc` or
+- [x] 1.5 Validation: endpoint required when on; protocol `grpc` or
       `http/protobuf`; known sampler names and a ratio in [0, 1];
       Langfuse needs `assessment.enabled` and a classifier, its URL
       follows the classifier endpoint rules (`https` unless

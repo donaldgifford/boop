@@ -20,7 +20,9 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
+	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -288,6 +290,107 @@ func parseResourceAttributes(s string) (map[string]string, error) {
 		out[k] = dv
 	}
 	return out, nil
+}
+
+var (
+	protocols = []string{ProtocolHTTPProtobuf, ProtocolGRPC}
+	samplers  = []string{
+		SamplerAlwaysOn, SamplerAlwaysOff, SamplerTraceIDRatio,
+		SamplerParentBasedAlwaysOn, SamplerParentBasedAlwaysOff, SamplerParentBasedTraceIDRatio,
+	}
+)
+
+// validateTelemetry checks the resolved tracing and Langfuse settings.
+// A value from the environment has no place in the file, so its error
+// points at the block, or at nothing when the file has none.
+func (b *builder) validateTelemetry(cfg *Config, raw *fileSchema) {
+	var tr tracingBlock
+	if raw.Telemetry != nil && raw.Telemetry.Tracing != nil {
+		tr = *raw.Telemetry.Tracing
+	}
+	if tr.HeadersSecretRef != nil {
+		b.validateSecretRef(tr.HeadersSecretRef, "telemetry.tracing.headers_secret_ref")
+	}
+	if t := &cfg.Telemetry.Tracing; t.Enabled {
+		b.validateTracing(t, &tr)
+	}
+	var lf langfuseBlock
+	if raw.Assessment != nil && raw.Assessment.Langfuse != nil {
+		lf = *raw.Assessment.Langfuse
+	}
+	if lf.SecretKeySecretRef != nil {
+		b.validateSecretRef(lf.SecretKeySecretRef, "assessment.langfuse.secret_key_secret_ref")
+	}
+	if cfg.Assessment.Langfuse.Enabled {
+		b.validateLangfuse(&cfg.Assessment, &lf)
+	}
+}
+
+func (b *builder) validateTracing(t *Tracing, in *tracingBlock) {
+	if t.Endpoint == "" {
+		b.errorAt(in.DefRange, "No tracing endpoint", "telemetry.tracing needs an endpoint (or %s) when it is enabled.", EnvOTLPEndpoint)
+	} else if u, err := url.Parse(t.Endpoint); err != nil || u.Host == "" || (u.Scheme != schemeHTTP && u.Scheme != schemeHTTPS) ||
+		u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+		b.errorAt(rangeOr(in.EndpointRange, in.DefRange), "Invalid tracing endpoint",
+			"telemetry.tracing endpoint %q must be an absolute http or https URL without credentials, a query or a fragment.", t.Endpoint)
+	}
+	if !slices.Contains(protocols, t.Protocol) {
+		b.errorAt(rangeOr(in.ProtocolRange, in.DefRange), "Invalid tracing protocol",
+			"telemetry.tracing protocol %q must be %q or %q.", t.Protocol, ProtocolHTTPProtobuf, ProtocolGRPC)
+	}
+	if !slices.Contains(samplers, t.Sampler) {
+		b.errorAt(rangeOr(in.SamplerRange, in.DefRange), "Invalid tracing sampler",
+			"telemetry.tracing sampler %q must be one of %s.", t.Sampler, strings.Join(samplers, ", "))
+	}
+	if math.IsNaN(t.SamplerArg) || t.SamplerArg < 0 || t.SamplerArg > 1 {
+		b.errorAt(rangeOr(in.SamplerArgRange, in.DefRange), "Invalid tracing sampler_arg",
+			"telemetry.tracing sampler_arg %v must be between 0 and 1.", t.SamplerArg)
+	}
+}
+
+func (b *builder) validateLangfuse(a *Assessment, in *langfuseBlock) {
+	l := &a.Langfuse
+	if !a.Enabled || len(a.Classifiers) == 0 {
+		b.errorAt(in.DefRange, "Langfuse without classifiers",
+			"assessment.langfuse records classifier calls; it needs assessment { enabled = true } and a classifier.")
+	}
+	if l.URL == "" {
+		b.errorAt(in.DefRange, "No Langfuse url", "assessment.langfuse needs a url (or %s).", EnvLangfuseBaseURL)
+	} else {
+		inCluster := false
+		if u, err := url.Parse(l.URL); err == nil {
+			inCluster = clusterHost(u.Hostname())
+		}
+		b.validateEndpoint("assessment.langfuse", l.URL, inCluster, in.URLRange, nil, in.DefRange)
+	}
+	if l.ProjectID == "" {
+		b.errorAt(in.DefRange, "No Langfuse project", "assessment.langfuse needs a project_id (or %s).", EnvLangfuseProjectID)
+	}
+	if l.SecretKeySecretRef == nil && l.SecretKey.IsZero() {
+		b.errorAt(in.DefRange, "No Langfuse secret key",
+			"assessment.langfuse needs secret_key_secret_ref (or %s).", EnvLangfuseSecretKey)
+	}
+	if l.Scores && l.PublicKey == "" {
+		b.errorAt(in.DefRange, "No Langfuse public key",
+			"assessment.langfuse needs a public_key (or %s) for scores; set scores = false to go without.", EnvLangfusePublicKey)
+	}
+}
+
+// clusterHost reports whether h is a Service in the cluster:
+// <svc>.<ns>.svc, optionally followed by the cluster domain.
+func clusterHost(h string) bool {
+	labels := strings.Split(h, ".")
+	return len(labels) >= 3 && labels[2] == "svc"
+}
+
+// errorAt is errorf at r, or with no subject when r is empty (a value
+// from the environment, in a file without the block).
+func (b *builder) errorAt(r hcl.Range, summary, format string, args ...any) {
+	if r.Filename == "" {
+		b.diags = append(b.diags, &hcl.Diagnostic{Severity: hcl.DiagError, Summary: summary, Detail: fmt.Sprintf(format, args...)})
+		return
+	}
+	b.errorf(r, summary, format, args...)
 }
 
 // ReadTracingSecrets reads tracing.headers_secret_ref into
