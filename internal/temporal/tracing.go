@@ -146,8 +146,11 @@ type Unit struct {
 // descendant of it. Whether it is sampled follows from the trace ID by
 // the provider's sampler. start, kept in workflow state, is when the
 // unit began; traceparents are the requests that asked for it, linked
-// (at most MaxUnitLinks). With tracing off ctx is returned as it is.
-func StartUnit(ctx workflow.Context, kind string, seq int64, start time.Time, traceparents []string) (workflow.Context, *Unit) {
+// (at most MaxUnitLinks), and dropped counts those already left out.
+// With tracing off ctx is returned as it is.
+func StartUnit(
+	ctx workflow.Context, kind string, seq int64, start time.Time, traceparents []string, dropped int,
+) (workflow.Context, *Unit) {
 	ut, ok := ctx.Value(unitTracerKey{}).(*unitTracer)
 	if !ok || ut == nil {
 		return ctx, nil
@@ -163,10 +166,10 @@ func StartUnit(ctx workflow.Context, kind string, seq int64, start time.Time, tr
 	}
 	sc := trace.NewSpanContext(trace.SpanContextConfig{TraceID: tid, SpanID: sid, TraceFlags: flags, Remote: true})
 	span := ut.contrib.SpanFromContext(trace.ContextWithSpanContext(context.Background(), sc))
-	links, dropped := unitLinks(traceparents)
+	links, over := unitLinks(traceparents)
 	u := &Unit{
 		tracer: ut, kind: kind, seq: seq, tid: tid, sid: sid,
-		sampled: sampled, start: start, links: links, dropped: dropped,
+		sampled: sampled, start: start, links: links, dropped: dropped + over,
 	}
 	return workflow.WithValue(ctx, workflowSpanKey{}, span), u
 }

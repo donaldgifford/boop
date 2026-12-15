@@ -187,7 +187,9 @@ func RepoWorkflow(ctx workflow.Context, in *RepoState) error {
 			workflow.GetLogger(ctx).Info("continuing as new to record to the store", "repo_id", r.s.RepoID)
 			return r.continueAsNew(ctx)
 		}
-		rctx, run := startUnit(ctx, UnitRun, &r.s.Unit, nil)
+		links := r.s.Links
+		r.s.Links = TraceLinks{}
+		rctx, run := startUnit(ctx, UnitRun, &r.s.Unit, &links)
 		end, err := r.runOnce(rctx, prio)
 		run.End(ctx, err)
 		if err != nil {
@@ -370,6 +372,7 @@ func (r *repo) drainRecheck(ctx workflow.Context) bool {
 			return got
 		}
 		got = true
+		r.s.Links.Add(rc.TraceParent)
 		r.noteRecheck(ctx, &rc)
 	}
 }

@@ -435,7 +435,7 @@ depends on what it shows.
       time go in each workflow's state (`RepoState`,
       `AssessWorkflowInput`, ...) as `omitempty` fields, carried across
       continue-as-new.
-- [ ] 2.6 Links: an optional `TraceParent` on `Event`, `Changed`,
+- [x] 2.6 Links: an optional `TraceParent` on `Event`, `Changed`,
       `Recheck` and `AssessRequest`; `AssessRequest.Merge` and the
       repository's settle keep every distinct one up to a cap (OQ2), and
       the unit links each.

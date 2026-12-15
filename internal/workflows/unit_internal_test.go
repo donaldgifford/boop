@@ -31,11 +31,11 @@ func unitTestWorkflow(ctx workflow.Context) (*unitTestResult, error) {
 	ctx = workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
 	var res unitTestResult
 	for i := range 2 {
-		var links []string
+		var links TraceLinks
 		if i == 0 {
-			links = []string{unitTestParent}
+			links.Add(unitTestParent)
 		}
-		uctx, u := startUnit(ctx, UnitRun, &res.State, links)
+		uctx, u := startUnit(ctx, UnitRun, &res.State, &links)
 		err := workflow.ExecuteActivity(uctx, unitTestActivity).Get(uctx, nil)
 		u.End(ctx, err)
 		if err != nil {

@@ -51,7 +51,7 @@ func toyEntity(ctx workflow.Context) ([]string, error) {
 	next := workflow.GetSignalChannel(ctx, toySignal)
 	var ids []string
 	for seq := range int64(toyUnits) {
-		uctx, unit := temporal.StartUnit(ctx, toyKind, seq, workflow.Now(ctx), nil)
+		uctx, unit := temporal.StartUnit(ctx, toyKind, seq, workflow.Now(ctx), nil, 0)
 		err := workflow.ExecuteActivity(uctx, toyActivity).Get(uctx, nil)
 		unit.End(ctx, err)
 		if err != nil {

@@ -67,6 +67,10 @@ const assessClassifyChange = "assess-classify"
 type AssessRequest struct {
 	RepoIDs []int64 `json:",omitempty"`
 	All     bool    `json:",omitempty"`
+	// TraceParent is the sender's W3C traceparent; empty with tracing
+	// off. Merge folds it into Links, which the pass links.
+	TraceParent string     `json:",omitempty"`
+	Links       TraceLinks `json:",omitzero"`
 }
 
 // Empty reports a request for nothing.
@@ -74,6 +78,10 @@ func (r *AssessRequest) Empty() bool { return !r.All && len(r.RepoIDs) == 0 }
 
 // Merge adds o to r: a request for every repository absorbs the rest.
 func (r *AssessRequest) Merge(o *AssessRequest) {
+	r.Links.Add(r.TraceParent)
+	r.Links.Add(o.TraceParent)
+	r.Links.Merge(&o.Links)
+	r.TraceParent = ""
 	r.All = r.All || o.All
 	if r.All {
 		r.RepoIDs = nil
@@ -264,7 +272,7 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 		if req.All {
 			lastSweep = workflow.Now(ctx)
 		}
-		pctx, pass := startUnit(ctx, UnitAssessPass, &unit, nil)
+		pctx, pass := startUnit(ctx, UnitAssessPass, &unit, &req.Links)
 		again := assessPass(pctx, &req)
 		pass.End(ctx, nil)
 		if len(again) > 0 {

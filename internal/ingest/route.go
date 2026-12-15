@@ -201,7 +201,7 @@ func routeRepository(e *github.RepositoryEvent, p *Payload) []Action {
 	if p.Repo == nil {
 		return nil
 	}
-	return []Action{changed(p.Repo.ID, workflows.Changed{
+	return []Action{changed(p.Repo.ID, &workflows.Changed{
 		Reason:         workflows.ChangedReasonRepository,
 		Slug:           p.Repo.Slug,
 		DefaultBranch:  p.Repo.DefaultBranch,
@@ -302,7 +302,7 @@ func discovery(app *config.App, installationID int64) []Action {
 func changedEach(repos []*github.Repository, p *Payload, reason string) []Action {
 	acts := make([]Action, 0, len(repos))
 	for _, r := range repos {
-		acts = append(acts, changed(r.GetID(), workflows.Changed{
+		acts = append(acts, changed(r.GetID(), &workflows.Changed{
 			Reason:         reason,
 			InstallationID: p.InstallationID,
 			DeliveryID:     p.DeliveryID,
@@ -311,11 +311,11 @@ func changedEach(repos []*github.Repository, p *Payload, reason string) []Action
 	return acts
 }
 
-func changed(repoID int64, c workflows.Changed) Action {
+func changed(repoID int64, c *workflows.Changed) Action {
 	return Action{
 		Kind:       KindSignal,
 		WorkflowID: workflows.RepoWorkflowID(repoID),
 		Signal:     workflows.ChangedSignal,
-		Arg:        c,
+		Arg:        *c,
 	}
 }
