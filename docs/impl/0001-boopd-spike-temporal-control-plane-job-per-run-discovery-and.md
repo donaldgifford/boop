@@ -11,6 +11,8 @@ created: 2026-10-10
 # IMPL-0001: boopd spike: Temporal control plane, Job per run, discovery and the homelab deploy
 
 <!--toc:start-->
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
 - [Objective](#objective)
 - [Scope](#scope)
   - [In Scope](#in-scope)
@@ -61,6 +63,7 @@ created: 2026-10-10
   - [OQ10: Where do the scratch fixture repositories live?](#oq10-where-do-the-scratch-fixture-repositories-live)
   - [OQ11: Where does the Renovate 44 log fixture come from?](#oq11-where-does-the-renovate-44-log-fixture-come-from)
 - [References](#references)
+<!-- markdownlint-restore -->
 <!--toc:end-->
 
 ## Objective

@@ -68,9 +68,8 @@ other.
   judged and compared where LLM work is reviewed.
 
 Each pipeline is configured in `boopd.hcl`, and the usual environment
-variables override the file. The decisions taken on the first review
-are recorded in [Open Questions](#open-questions); where a question is
-still open, the body follows its option **a**.
+variables override the file. Every open question is decided; the
+decisions are recorded in [Open Questions](#open-questions).
 <!--docz:overview:end-->
 
 ## Goals and Non-Goals
@@ -299,7 +298,7 @@ What is instrumented:
 | The S3-compatible object store | `otelaws` middleware on the AWS SDK config | One span per call |
 | The Kubernetes client | `client-go`'s `WrapTransport` with `otelhttp` | Job, Secret and Pod calls |
 | `ClassifyUpdate` | A `classify` span per classifier call; attributes are metadata only | The classifier, endpoint, model, version, status, tokens, cost, `boop.update.key` |
-| `RunRenovate` | Span events per update the run proposed | `boop.run_id`, and each update's `boop.update.key` |
+| `RunRenovate` | Span events per update the run proposed, the key computed with `purl.FromRenovate` (the report's tuples carry no purl) | `boop.run_id`, and each update's `boop.update.key` |
 
 Span attributes never hold a credential, a token, a release note, a
 prompt, a model answer or a file from a repository. Workflow IDs
@@ -543,9 +542,9 @@ recipe, so each classifier version is an experiment run that can be
 compared with the last (OQ12):
 
 - **`just golden-langfuse`** runs `TestGolden_Endpoint` with the
-  Langfuse settings from the environment (`LANGFUSE_*`, as the 1Password
-  environment already mounts the classifier keys). Without them the test
-  runs as it does today.
+  Langfuse settings from the environment (`LANGFUSE_*`, beside the
+  `BOOPD_GOLDEN_*` variables the test already reads). Without them the
+  test runs as it does today.
 - **The dataset** is `boopd-golden`, upserted on each run. An item per
   case, with the case's name as the item ID, its classify input as the
   input, and its label as the expected output, so changing
@@ -796,7 +795,7 @@ tests for what e2e cannot reach cheaply:
 - **Chart.** helm-unittest: the rendered `telemetry` and `langfuse`
   blocks; `OTEL_*` allowed in `extraEnv`; the UI's variables; the
   Langfuse key mounted on the scan worker only; the egress rules.
-- **UI.** A Vitest case: a proxied `/api` call carries the BFF span's
+- **UI.** A `bun test` case: a proxied `/api` call carries the BFF span's
   `traceparent`.
 - **e2e.** The k3d chart e2e installs with tracing and Langfuse pointed
   at a stub OTLP receiver image (`test/stub-otlp`, never pushed) that
@@ -823,7 +822,7 @@ Nothing changes until a setting turns a pipeline on.
 3. **The golden dataset**: `just golden-langfuse` for each classifier,
    to have a baseline run per version.
 4. **Scores**, once outcomes are being decided for Jev's
-   classifications (if OQ7 keeps them).
+   classifications.
 
 Each step turns off by reverting its setting; no data in boopd depends
 on either pipeline.
@@ -832,8 +831,8 @@ on either pipeline.
 <!--docz:open-questions:start-->
 ## Open Questions
 
-Each question's **a** was the first recommendation. Decided questions
-say what was chosen; for the open ones the body follows **a**.
+Each question's **a** was the first recommendation. Each question
+says what was chosen.
 
 **OQ1. How is pipeline 1 (tracing) configured?**
 
@@ -911,6 +910,8 @@ against hand-written labels.
   eval stays in boopd (`GET /assessments/eval`).
 - **c.** Yes, in the first phase with everything else.
 - other:
+
+Decision: a (2026-12-15).
 
 **OQ8. Do log lines carry `trace_id` and `span_id`?**
 
