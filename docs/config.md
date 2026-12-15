@@ -131,6 +131,7 @@ app "boop-bot" { … } # one or more; webhook { … } inside enables ingest for 
 | `policy_rule` | block | none | Selects a `security_policy` by owner and repository. |
 | `default_security_policy` | string | none | The policy for a repository no `policy_rule` matches. |
 | `assessment` | block | off | Update assessment: each proposed update's signals and outcome (DESIGN-0011). |
+| `telemetry` | block | off | OpenTelemetry tracing from every process (DESIGN-0014). |
 
 ## renovate
 
@@ -1121,6 +1122,48 @@ In the chart these are `boopd.assessment.classifiers` (with
 `maxInputBytes`; `security.networkPolicy.worker` renders the scan
 worker's egress policy, with a rule for each endpoint's host.
 
+### Langfuse
+
+The `langfuse` block in `assessment` records every classifier call, shown or shadow,
+in a Langfuse project (DESIGN-0014 § Pipeline 2): one trace per call,
+rooted at a `generation`, with the model, tokens, cost, decision and
+status and, by default, the request and the response. It has its own
+exporter, always sampled, and only boopd-scan's worker builds it and
+mounts its key. A Langfuse fault never fails a classification.
+
+```hcl
+assessment {
+  # ...classifiers...
+
+  langfuse {
+    enabled         = true
+    url             = "https://langfuse.example.com"
+    project_id      = "cm4example"
+    public_key      = "pk-lf-example"
+    capture_content = true
+    environment     = "prod"
+
+    secret_key_secret_ref {
+      name = "boopd-langfuse"
+      key  = "secret-key"
+    }
+  }
+}
+```
+
+| Setting | Type | Default | Environment | Description |
+| - | - | - | - | - |
+| `enabled` | bool | `false` | `BOOPD_LANGFUSE_ENABLED` | Records classifier calls. Needs `assessment.enabled` and a classifier. |
+| `url` | string | required when on | `LANGFUSE_BASE_URL` | Langfuse's base URL; traces go to `<url>/api/public/otel/v1/traces`. `https` unless the host is a Service in the cluster (`<svc>.<ns>.svc`). |
+| `project_id` | string | required when on | `BOOPD_LANGFUSE_PROJECT_ID` | Sent as `langfuse-project-id`. |
+| `public_key` | string | required for scores | `LANGFUSE_PUBLIC_KEY` | The project's public key, for the scores and datasets API. |
+| `secret_key_secret_ref` | block | required when on | `LANGFUSE_SECRET_KEY` | The project's secret key, `name` and `key` of a Secret mounted on the scan worker only. |
+| `capture_content` | bool | `true` | `BOOPD_LANGFUSE_CAPTURE_CONTENT` | Records each call's request (the prompt, or the System One state and questions) and response. Never more than the classifier was sent: a private package a classifier may not take has no call and no trace. |
+| `environment` | string | `""` | `BOOPD_LANGFUSE_ENVIRONMENT` | The trace's `langfuse.environment`. |
+| `scores` | bool | `true` | none | Pushes pull request outcomes as scores on the classifications' traces. |
+
+An environment variable, when set, wins over the file.
+
 ## scans
 
 The `scans` block configures `boopd-scan`'s scan Jobs and which
@@ -1268,6 +1311,49 @@ repositories and nothing else.
 | `claim` | string | required | The token claim that names the owner, such as `repository_owner`. |
 | `owners` | list of strings | required | The owners the claim may name. Compared case-insensitively. |
 | `formats` | list of strings | `[<adapter>]` | The document formats this writer may push. Each must be a known adapter. |
+
+## telemetry
+
+The `tracing` block (DESIGN-0014 § Pipeline 1) sends OpenTelemetry spans from every
+boopd process to an OTLP endpoint, such as an OpenTelemetry Collector or
+Grafana Alloy in front of Tempo. Off by default: with tracing off no
+exporter is built and nothing leaves the process. Spans never carry a
+credential, a prompt, release notes or a model's answer.
+
+```hcl
+telemetry {
+  tracing {
+    enabled             = true
+    endpoint            = "http://alloy-external.alloy.svc.cluster.local:4318"
+    protocol            = "http/protobuf"
+    sampler             = "parentbased_traceidratio"
+    sampler_arg         = 0.1
+    resource_attributes = { "deployment.environment" = "prod" }
+    jobs                = true
+
+    # headers_secret_ref {
+    #   name = "boopd-otlp"
+    #   key  = "headers"
+    # }
+  }
+}
+```
+
+| Setting | Type | Default | Environment | Description |
+| - | - | - | - | - |
+| `enabled` | bool | `false` | `OTEL_TRACES_EXPORTER` (`otlp` on, `none` off) | Turns tracing on. `OTEL_SDK_DISABLED=true` turns it off whatever else says. |
+| `endpoint` | string | required when on | `OTEL_EXPORTER_OTLP_ENDPOINT`, or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` (used as it is, winning) | The OTLP endpoint, an `http` or `https` URL. With `http/protobuf`, `/v1/traces` is appended to a base endpoint. |
+| `protocol` | string | `http/protobuf` | `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_EXPORTER_OTLP_TRACES_PROTOCOL` | `http/protobuf` or `grpc`. |
+| `sampler` | string | `parentbased_traceidratio` | `OTEL_TRACES_SAMPLER` | `always_on`, `always_off`, `traceidratio`, `parentbased_always_on`, `parentbased_always_off` or `parentbased_traceidratio`. |
+| `sampler_arg` | number | `0.1` | `OTEL_TRACES_SAMPLER_ARG` | The ratio, 0 to 1, for the ratio samplers. |
+| `resource_attributes` | map(string) | `{}` | `OTEL_RESOURCE_ATTRIBUTES` (merged per key, winning) | Added to every process's resource, such as `deployment.environment`. |
+| `jobs` | bool | `true` | none | Renovate and scan Jobs trace when their run is sampled. Not while `headers_secret_ref` is set: a Job pod holds only its repository token. |
+| `headers_secret_ref` | block | none | `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_EXPORTER_OTLP_TRACES_HEADERS` | Headers sent with every export (`key=value`, comma separated), from a Secret, for an endpoint that wants a token. |
+
+`OTEL_SERVICE_NAME` overrides each process's `service.name` (`boopd`,
+`boopd-ingest`, `boopd-api`, `boopd-scan`, `boopd-scan-import-api`).
+An environment variable, when set, wins over the file; the chart sets
+none, so `extraEnv` can.
 
 ## Secrets
 

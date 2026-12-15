@@ -378,6 +378,22 @@ assessment {
   #     key  = "anthropic"
   #   }
   # }
+
+  # Record every classifier call in Langfuse (DESIGN-0014 § Pipeline 2).
+  # LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and the
+  # BOOPD_LANGFUSE_* variables override these.
+  # langfuse {
+  #   enabled         = true
+  #   url             = "https://langfuse.example.com"
+  #   project_id      = "cm4example"
+  #   public_key      = "pk-lf-example"
+  #   capture_content = true
+  #
+  #   secret_key_secret_ref {
+  #     name = "boopd-langfuse"
+  #     key  = "secret-key"
+  #   }
+  # }
 }
 
 app "boop-scan" {
@@ -429,3 +445,15 @@ source "ci-grype" {
   mode        = "push"
   stale_after = "336h"
 }
+
+# OpenTelemetry tracing from every process (DESIGN-0014 § Pipeline 1).
+# The OTEL_* environment variables override these; OTEL_SDK_DISABLED=true
+# turns tracing off.
+# telemetry {
+#   tracing {
+#     enabled             = true
+#     endpoint            = "http://alloy-external.alloy.svc.cluster.local:4318"
+#     sampler_arg         = 0.1
+#     resource_attributes = { "deployment.environment" = "prod" }
+#   }
+# }

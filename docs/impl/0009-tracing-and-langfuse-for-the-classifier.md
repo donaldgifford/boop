@@ -319,7 +319,7 @@ turned on.
 - [x] 1.6 Table tests over `config.Load` for each setting: default,
       file, environment, both; `OTEL_SDK_DISABLED` over an enabled file;
       the validation errors.
-- [ ] 1.7 `docs/config.md`: a `telemetry` section and the `langfuse`
+- [x] 1.7 `docs/config.md`: a `telemetry` section and the `langfuse`
       block under Assessment, so `TestReferenceCoversSchema` passes;
       `examples/boopd.hcl` gains both, commented.
 - [ ] 1.8 `go get` the OTLP trace exporters (`otlptracehttp`,
