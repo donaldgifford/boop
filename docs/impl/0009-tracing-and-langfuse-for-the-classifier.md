@@ -497,7 +497,7 @@ depends on what it shows.
       installation token is a header).
 - [x] 3.3 Classifier: `cmd/boopd-scan/worker.go` passes an HTTP client
       with `otelhttp.NewTransport` (keeping `noRedirect`).
-- [ ] 3.4 Registry: the same on `registry.Options.Transport` for both
+- [x] 3.4 Registry: the same on `registry.Options.Transport` for both
       the public and private transports.
 - [ ] 3.5 S3: `otelaws` middleware on the AWS config in
       `internal/artifacts` (OQ3).
