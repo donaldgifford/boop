@@ -329,7 +329,7 @@ turned on.
       with explicit options, a batch processor (queue 2,048, export
       timeout 10 s), the sampler, the resource (`service.name`,
       `service.version`, attributes), and the global W3C propagator.
-- [ ] 1.10 `boopd_trace_spans_exported_total{pipeline,outcome}`: an
+- [x] 1.10 `boopd_trace_spans_exported_total{pipeline,outcome}`: an
       exporter wrapper counting `ok` and `failed`, and the processor's
       drop count as `dropped`; failures logged at most once a minute.
 - [ ] 1.11 The logger: wrap `NewLogger`'s handler so a record with a

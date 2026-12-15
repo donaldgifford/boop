@@ -19,6 +19,7 @@ package observability
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -79,13 +81,31 @@ type TracingConfig struct {
 // Shutdown flushes and stops a tracer provider.
 type Shutdown func(context.Context) error
 
+// TraceOption tunes NewTracerProvider.
+type TraceOption func(*traceOptions)
+
+type traceOptions struct {
+	mp  metric.MeterProvider
+	log *slog.Logger
+}
+
+// WithTraceMetrics counts the pipeline's spans on mp's boopd meter.
+func WithTraceMetrics(mp metric.MeterProvider) TraceOption {
+	return func(o *traceOptions) { o.mp = mp }
+}
+
+// WithTraceLogger logs failed exports, at most once a minute.
+func WithTraceLogger(log *slog.Logger) TraceOption {
+	return func(o *traceOptions) { o.log = log }
+}
+
 // NewTracerProvider returns pipeline 1's tracer provider for the process
 // named service, and its shutdown. With tracing off it is OpenTelemetry's
 // no-op provider: no exporter, no goroutine, nothing recorded. With it
 // on, spans are batched to the OTLP endpoint, and the W3C trace-context
 // and baggage propagators are set globally. The caller sets the provider
 // global and calls shutdown after the process stops.
-func NewTracerProvider(ctx context.Context, cfg *TracingConfig, service string) (trace.TracerProvider, Shutdown, error) {
+func NewTracerProvider(ctx context.Context, cfg *TracingConfig, service string, opts ...TraceOption) (trace.TracerProvider, Shutdown, error) {
 	if !cfg.Enabled {
 		return noop.NewTracerProvider(), func(context.Context) error { return nil }, nil
 	}
@@ -101,8 +121,12 @@ func NewTracerProvider(ctx context.Context, cfg *TracingConfig, service string) 
 	if err != nil {
 		return nil, nil, err
 	}
+	var o traceOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exp, sdktrace.WithMaxQueueSize(SpanQueueSize), sdktrace.WithExportTimeout(SpanExportTimeout)),
+		sdktrace.WithSpanProcessor(NewBatchProcessor(exp, PipelineTracing, o.mp, o.log)),
 		sdktrace.WithSampler(sampler),
 		sdktrace.WithResource(res),
 	)
