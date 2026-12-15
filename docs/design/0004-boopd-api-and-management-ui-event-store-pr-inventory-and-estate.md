@@ -20,6 +20,8 @@ created: 2026-10-18
 > shows are unchanged.
 
 <!--toc:start-->
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
 - [Overview](#overview)
 - [Goals and Non-Goals](#goals-and-non-goals)
   - [Goals](#goals)
@@ -60,6 +62,7 @@ created: 2026-10-18
 - [Open Questions](#open-questions)
 - [Resolved Questions](#resolved-questions)
 - [References](#references)
+<!-- markdownlint-restore -->
 <!--toc:end-->
 
 ## Overview

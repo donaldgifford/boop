@@ -11,6 +11,8 @@ created: 2026-10-15
 # DESIGN-0002: Valkey as the bundled Renovate cache
 
 <!--toc:start-->
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
 - [Overview](#overview)
 - [Goals and Non-Goals](#goals-and-non-goals)
   - [Goals](#goals)
@@ -39,6 +41,7 @@ created: 2026-10-15
 - [Open Questions](#open-questions)
 - [Resolved Questions](#resolved-questions)
 - [References](#references)
+<!-- markdownlint-restore -->
 <!--toc:end-->
 
 ## Overview
