@@ -488,7 +488,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 3.1 Servers: wrap only the app handler of ingest, API and
+- [x] 3.1 Servers: wrap only the app handler of ingest, API and
       import-api in `otelhttp.NewHandler`, with the route pattern as the
       span name (`r.Pattern`), not the path.
 - [ ] 3.2 GitHub: `otelhttp.NewTransport` around the shared transport

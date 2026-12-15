@@ -73,7 +73,7 @@ func Run(ctx context.Context, o *RunOptions) error {
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", health)
 	mux.Handle("GET /readyz", health)
-	mux.Handle(BaseURL+"/", h)
+	mux.Handle(BaseURL+"/", observability.HTTPHandler(h, "api"))
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", o.ListenAddr)
 	if err != nil {
