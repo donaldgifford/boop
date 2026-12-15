@@ -79,6 +79,23 @@ func (t *Tracing) interceptors() ([]interceptor.ClientInterceptor, error) {
 	}, nil
 }
 
+// WorkerInterceptors are the interceptors Dial adds, as a workflow
+// replayer takes them, so a replay test runs workflow code the way a
+// tracing worker does.
+func (t *Tracing) WorkerInterceptors() ([]interceptor.WorkerInterceptor, error) {
+	ics, err := t.interceptors()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]interceptor.WorkerInterceptor, 0, len(ics))
+	for _, ic := range ics {
+		if wi, ok := ic.(interceptor.WorkerInterceptor); ok {
+			out = append(out, wi)
+		}
+	}
+	return out, nil
+}
+
 // unitTracer starts and ends units; one per client.
 type unitTracer struct {
 	contrib interceptor.Tracer
