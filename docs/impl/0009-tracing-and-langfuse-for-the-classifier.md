@@ -307,7 +307,7 @@ turned on.
       `OTEL_*` table, `OTEL_SDK_DISABLED`, the `_TRACES_` variants
       winning over the general ones, `OTEL_RESOURCE_ATTRIBUTES` merged
       per key, `LANGFUSE_*` and `BOOPD_LANGFUSE_*`.
-- [ ] 1.4 Secrets: `headers_secret_ref` and `secret_key_secret_ref` as
+- [x] 1.4 Secrets: `headers_secret_ref` and `secret_key_secret_ref` as
       `SecretRef`s; `LANGFUSE_SECRET_KEY` and `OTEL_EXPORTER_OTLP_HEADERS`
       as values that win over the files. The Langfuse key is read only by
       boopd-scan's worker, beside `ReadClassifierSecrets`.

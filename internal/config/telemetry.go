@@ -17,6 +17,7 @@ limitations under the License.
 package config
 
 import (
+	"bytes"
 	"fmt"
 	"maps"
 	"net/url"
@@ -287,4 +288,37 @@ func parseResourceAttributes(s string) (map[string]string, error) {
 		out[k] = dv
 	}
 	return out, nil
+}
+
+// ReadTracingSecrets reads tracing.headers_secret_ref into
+// Tracing.Headers, unless OTEL_EXPORTER_OTLP_HEADERS already set them.
+// Every process that traces calls it once at start; with tracing off or
+// no ref it does nothing.
+func (c *Config) ReadTracingSecrets() error {
+	t := &c.Telemetry.Tracing
+	if !t.Enabled || t.HeadersSecretRef == nil || !t.Headers.IsZero() {
+		return nil
+	}
+	v, err := readSecret(t.HeadersSecretRef.Path(c.SecretsDir))
+	if err != nil {
+		return fmt.Errorf("tracing headers: %w", err)
+	}
+	t.Headers = Secret{value: bytes.TrimSpace(v.value)}
+	return nil
+}
+
+// ReadLangfuseSecret reads langfuse.secret_key_secret_ref into
+// Langfuse.SecretKey, unless LANGFUSE_SECRET_KEY already set it. Only
+// boopd-scan's worker calls it, beside ReadClassifierSecrets.
+func (c *Config) ReadLangfuseSecret() error {
+	l := &c.Assessment.Langfuse
+	if !l.Enabled || l.SecretKeySecretRef == nil || !l.SecretKey.IsZero() {
+		return nil
+	}
+	v, err := readSecret(l.SecretKeySecretRef.Path(c.SecretsDir))
+	if err != nil {
+		return fmt.Errorf("langfuse secret key: %w", err)
+	}
+	l.SecretKey = Secret{value: bytes.TrimSpace(v.value)}
+	return nil
 }

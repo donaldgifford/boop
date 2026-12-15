@@ -104,6 +104,11 @@ func loadScanConfig(path string, stderr io.Writer) (*config.Config, error) {
 		if err := cfg.ReadClassifierSecrets(); err != nil {
 			return nil, err
 		}
+		// The Langfuse key; only the classifier's recorder sends it
+		// (DESIGN-0014 § Pipeline 2).
+		if err := cfg.ReadLangfuseSecret(); err != nil {
+			return nil, err
+		}
 	}
 	return cfg, nil
 }
