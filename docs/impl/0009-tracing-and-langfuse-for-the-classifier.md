@@ -256,6 +256,23 @@ What the code looks like today, from reading it before planning.
   and by CI (`ci.yml:303-312`); a new stub goes in all three.
   `test/stub-github` is the pattern.
 
+## Findings (Phase 1)
+
+- The OTLP exporters at v1.48.0 moved the otel SDK from v1.47.0 to
+  v1.48.0; `otelhttp` stays indirect until Phase 3 imports it.
+- The SDK's batch processor keeps its drop count internal (only a debug
+  log), so `NewBatchProcessor` bounds pending spans at 2,048 itself and
+  counts what it drops; the SDK's own queue never fills.
+- `config` cannot be imported by `observability` (it depends on
+  `workflows` and `jobspec`), so `observability.TracingConfig` is a
+  plain struct and `config.Tracing.Observability` maps one into the
+  other. The commands share `startTelemetry`, which builds the meter and
+  tracer providers and stops them in order.
+- Success criteria: `just check` passes; the example validates with its
+  `telemetry` block uncommented, with and without `OTEL_SDK_DISABLED`;
+  off is the no-op provider (`TestNewTracerProvider_Off`). The k3d e2e
+  was not run locally; CI's E2E Tests job runs it on the pull request.
+
 ## Phase order
 
 ```mermaid

@@ -14,11 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package observability holds boopd's logs, metrics and health
+// Package observability holds boopd's logs, metrics, traces and health
 // endpoints (DESIGN-0001 § Observability). Metrics is the boopd metric
 // set over an OpenTelemetry meter; instruments carry their full
 // Prometheus names, so the exporter must add no unit or counter
-// suffixes.
+// suffixes. NewTracerProvider is pipeline 1 of DESIGN-0014: OTLP
+// traces, OpenTelemetry's no-op provider until tracing is turned on;
+// NewBatchProcessor bounds and counts any pipeline's spans; NewLogger's
+// records carry trace_id and span_id inside a recording span.
 package observability
 
 import (

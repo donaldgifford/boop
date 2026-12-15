@@ -22,7 +22,10 @@ limitations under the License.
 // attributes and blocks are errors), resolves profile inheritance,
 // applies the defaults and runs every validation rule, returning every
 // diagnostic rather than the first, each with its file, line and column.
-// Secret-backed values are not read by Load; ReadSecrets does that at
+// The telemetry settings alone take the environment over the file: the
+// OTEL_*, LANGFUSE_* and BOOPD_LANGFUSE_* variables are applied after
+// the build and before validation (DESIGN-0014 § Settings and
+// precedence). Secret-backed values are not read by Load; ReadSecrets does that at
 // worker start, so `boopd config validate` runs without secrets mounted.
 //
 // A Config is read-only once built. It never travels as a workflow
