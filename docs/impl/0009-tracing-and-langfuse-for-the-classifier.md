@@ -442,7 +442,7 @@ depends on what it shows.
 - [x] 2.7 Record new replay histories with tracing on
       (`BOOPD_RECORD_HISTORIES=1`) for `repo` and `assess`, and keep the
       old ones, so both payload shapes replay.
-- [ ] 2.8 Dev-server tests: two runs of one `RepoWorkflow` are two
+- [x] 2.8 Dev-server tests: two runs of one `RepoWorkflow` are two
       traces; each `RunActivity` in a run is a descendant of its unit
       root; a forced eviction mid-run keeps the trace ID; a signal's
       `TraceParent` appears as a link.

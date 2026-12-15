@@ -900,14 +900,15 @@ const (
 	recordParentB = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 )
 
-// tracedClient dials srv with tracing on, sampling every unit into an
-// in-memory exporter, so the recorded histories carry the interceptor's
-// headers and the units' state.
-func tracedClient(ctx context.Context, t *testing.T, srv *temporaltest.Server) client.Client {
+// tracedClient dials srv with tracing on, sampling every unit into the
+// returned in-memory exporter, so the recorded histories carry the
+// interceptor's headers and the units' state.
+func tracedClient(ctx context.Context, t *testing.T, srv *temporaltest.Server) (client.Client, *tracetest.InMemoryExporter) {
 	t.Helper()
+	exp := tracetest.NewInMemoryExporter()
 	sampler := sdktrace.AlwaysSample()
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithSyncer(tracetest.NewInMemoryExporter()),
+		sdktrace.WithSyncer(exp),
 		sdktrace.WithSampler(sampler),
 		sdktrace.WithIDGenerator(observability.IDGenerator()),
 	)
@@ -916,7 +917,7 @@ func tracedClient(ctx context.Context, t *testing.T, srv *temporaltest.Server) c
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	return c
+	return c, exp
 }
 
 // TestRecordTracedHistories writes the baselines recorded with tracing
@@ -936,7 +937,7 @@ func TestRecordTracedHistories(t *testing.T) {
 	if err := temporal.EnsureSearchAttributes(ctx, srv.Client, srv.Config.Namespace, workflows.SearchAttributes); err != nil {
 		t.Fatal(err)
 	}
-	c := tracedClient(ctx, t, srv)
+	c, _ := tracedClient(ctx, t, srv)
 	w := sdkworker.New(c, srv.Config.TaskQueue, sdkworker.Options{})
 	workflows.Register(w)
 	w.RegisterWorkflowWithOptions(workflows.AssessWorkflow, workflow.RegisterOptions{Name: workflows.AssessWorkflowName})

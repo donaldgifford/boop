@@ -372,7 +372,6 @@ func (r *repo) drainRecheck(ctx workflow.Context) bool {
 			return got
 		}
 		got = true
-		r.s.Links.Add(rc.TraceParent)
 		r.noteRecheck(ctx, &rc)
 	}
 }
