@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
+## [unreleased]
+
+### Documentation
+
+- *(design)* Add DESIGN-0014 for tracing and Langfuse
+- *(impl)* Add IMPL-0009 for DESIGN-0014
+- *(impl)* Record IMPL-0009's decisions
+
 ## [0.20.0] - 2026-12-15
 
 ### Features
