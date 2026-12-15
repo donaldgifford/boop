@@ -211,6 +211,9 @@ type DialOptions struct {
 	// Lazy connects on first use instead of at Dial, so a role that only
 	// sometimes calls Temporal (the API's recheck) starts without it.
 	Lazy bool
+	// Tracing adds the tracing interceptors (DESIGN-0014); nil, with
+	// tracing off, adds none.
+	Tracing *Tracing
 }
 
 // Dial connects to the frontend. The caller must Close the client.
@@ -260,6 +263,14 @@ func Dial(ctx context.Context, cfg *Config, opts DialOptions) (client.Client, er
 			// fault must never take a worker down.
 			OnError: func(err error) { logger.Warn("temporal: SDK metric error", "error", err) },
 		})
+	}
+
+	if opts.Tracing != nil {
+		ics, err := opts.Tracing.interceptors()
+		if err != nil {
+			return nil, err
+		}
+		co.Interceptors = ics
 	}
 
 	if opts.Lazy {

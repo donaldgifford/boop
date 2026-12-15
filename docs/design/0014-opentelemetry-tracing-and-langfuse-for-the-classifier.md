@@ -350,6 +350,11 @@ phase is a spike on it against the dev server and replay tests; if it
 cannot be made replay-safe, the fallback is OQ13 b, one trace per
 execution, bounded by continue-as-new.
 
+The spike passed (IMPL-0009 Phase 2 findings), so OQ13 a stands. The
+contrib interceptor only accepts its own span types as a parent, so
+the helper wraps the computed span context with the contrib tracer's
+`SpanFromContext` before putting it on the workflow context.
+
 ### Renovate and scan Jobs
 
 Job tracing is a setting, `telemetry.tracing.jobs`, on by default when
@@ -968,7 +973,7 @@ work, and the interceptor alone gives one trace per execution.)
   workflow ID.
 - other:
 
-Decision: a (2026-12-15).
+Decision: a (2026-12-15), confirmed by the IMPL-0009 spike.
 
 **OQ14. Do Jobs trace when the gateway needs authentication headers?**
 (New: a Job pod holds only its repository token, ADR-0009.)

@@ -113,7 +113,7 @@ func NewTracerProvider(ctx context.Context, cfg *TracingConfig, service string, 
 	if err != nil {
 		return nil, nil, err
 	}
-	sampler, err := newSampler(cfg.Sampler, cfg.SamplerArg)
+	sampler, err := NewSampler(cfg.Sampler, cfg.SamplerArg)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -129,6 +129,7 @@ func NewTracerProvider(ctx context.Context, cfg *TracingConfig, service string, 
 		sdktrace.WithSpanProcessor(NewBatchProcessor(exp, PipelineTracing, o.mp, o.log)),
 		sdktrace.WithSampler(sampler),
 		sdktrace.WithResource(res),
+		sdktrace.WithIDGenerator(IDGenerator()),
 	)
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
 	return tp, tp.Shutdown, nil
@@ -187,8 +188,10 @@ func newSpanExporter(ctx context.Context, cfg *TracingConfig) (sdktrace.SpanExpo
 	return exp, nil
 }
 
-// newSampler maps a specification sampler name to its sampler.
-func newSampler(name string, arg float64) (sdktrace.Sampler, error) {
+// NewSampler maps a specification sampler name to its sampler. A
+// workflow's unit of work asks it whether a computed trace ID is
+// sampled, so the unit and the provider agree.
+func NewSampler(name string, arg float64) (sdktrace.Sampler, error) {
 	switch name {
 	case samplerAlwaysOn:
 		return sdktrace.AlwaysSample(), nil

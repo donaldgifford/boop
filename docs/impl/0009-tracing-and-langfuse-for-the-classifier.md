@@ -274,6 +274,26 @@ What the code looks like today, from reading it before planning.
   off is the no-op provider (`TestNewTracerProvider_Off`). The k3d e2e
   was not run locally; CI's E2E Tests job runs it on the pull request.
 
+## Findings (Phase 2)
+
+- The spike passed (`TestTracing_UnitSpike`, build tag `integration`):
+  a toy entity workflow ran three units separated by signals, with
+  `worker.SetStickyWorkflowCacheSize(0)` so every workflow task replays
+  from the start. Each unit was its own trace, its `StartActivity` span
+  a child of the unit root, the trace IDs the workflow returned matched
+  the emitted roots, and each root was emitted once. DESIGN-0014 OQ13 a
+  stands.
+- The contrib interceptor's `StartSpan` only accepts its own unexported
+  span types as a parent, so a bare `trace.SpanContext` under the key
+  is ignored. The contrib tracer's `SpanFromContext`, given a context
+  holding the computed span context, returns one of those types, and
+  that is what goes under boopd's `SpanContextKey`.
+- The root span is started with `trace.WithNewRoot` on a context from
+  `observability.ContextWithIDs`; the provider's `IDGenerator` hands
+  back the computed IDs for it, so the root's IDs are the ones the
+  activities already parented to. A provider without that generator
+  would give the root random IDs.
+
 ## Phase order
 
 ```mermaid
@@ -387,7 +407,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 2.1 Spike: on a branch, with `temporaltest.Start` and an
+- [x] 2.1 Spike: on a branch, with `temporaltest.Start` and an
       in-memory exporter, a toy entity workflow that signals itself
       through three units. Prove that setting a span context under the
       interceptor's `SpanContextKey` with `workflow.WithValue` re-parents
@@ -397,7 +417,7 @@ depends on what it shows.
       emitted when `!workflow.IsReplaying` is emitted once. Record the
       result in a Findings section. If it fails, take DESIGN-0014 OQ13 b
       and drop 2.4 to 2.6.
-- [ ] 2.2 `temporal.Dial`: when tracing is on, add
+- [x] 2.2 `temporal.Dial`: when tracing is on, add
       `contrib/opentelemetry.NewTracingInterceptor` with boopd's
       `SpanContextKey`, to `client.Options.Interceptors`; workers inherit
       it. No interceptor when off.
