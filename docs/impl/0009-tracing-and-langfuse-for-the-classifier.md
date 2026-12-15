@@ -332,7 +332,7 @@ turned on.
 - [x] 1.10 `boopd_trace_spans_exported_total{pipeline,outcome}`: an
       exporter wrapper counting `ok` and `failed`, and the processor's
       drop count as `dropped`; failures logged at most once a minute.
-- [ ] 1.11 The logger: wrap `NewLogger`'s handler so a record with a
+- [x] 1.11 The logger: wrap `NewLogger`'s handler so a record with a
       recording span in its context gains `trace_id` and `span_id`.
 - [ ] 1.12 Wire the provider into every role (boopd worker, ingest, API;
       boopd-scan worker, import-api) with `service.name` per role, set
