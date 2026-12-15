@@ -423,7 +423,7 @@ depends on what it shows.
       it. No interceptor when off.
 - [x] 2.3 `TestReplay_Histories` replays every history twice: with no
       interceptor and with the tracing interceptor (and the unit helper).
-- [ ] 2.4 `internal/workflows.startUnit(ctx, kind, seq, links)` and its
+- [x] 2.4 `internal/workflows.startUnit(ctx, kind, seq, links)` and its
       end: deterministic span context, the workflow context value, the
       root span emitted outside replay with the start time from state,
       and the links. The sampled flag from the trace ID with the
