@@ -493,8 +493,8 @@ type options struct {
 	getenv func(string) string
 }
 
-// WithGetenv sets the lookup behind the env() function; os.Getenv by
-// default.
+// WithGetenv sets the lookup behind the env() function and the
+// environment applied over the telemetry settings; os.Getenv by default.
 func WithGetenv(getenv func(string) string) Option {
 	return func(o *options) { o.getenv = getenv }
 }
@@ -537,6 +537,7 @@ func Parse(filename string, src []byte, opts ...Option) (*Config, hclkit.Diagnos
 
 	b := &builder{ctx: ctx, filename: filename}
 	cfg := b.build(&raw)
+	b.applyTelemetryEnv(cfg, o.getenv)
 	b.validate(cfg, &raw)
 	all := append(slices.Clone(diags.Diagnostics), b.diags...)
 	if all.HasErrors() {

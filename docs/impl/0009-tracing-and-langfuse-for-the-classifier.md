@@ -301,7 +301,7 @@ turned on.
 - [x] 1.2 Add `telemetryBlock { tracing }` to `fileSchema` and the
       `langfuseBlock` to `assessmentBlock`, with the settings and
       defaults in DESIGN-0014 § boopd.hcl.
-- [ ] 1.3 Build `config.Telemetry` and `Assessment.Langfuse`, then
+- [x] 1.3 Build `config.Telemetry` and `Assessment.Langfuse`, then
       apply the environment over them in one `applyTelemetryEnv` step
       between build and validate, using the `WithGetenv` lookup: the
       `OTEL_*` table, `OTEL_SDK_DISABLED`, the `_TRACES_` variants
