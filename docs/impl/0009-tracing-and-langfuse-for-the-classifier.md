@@ -26,6 +26,7 @@ created: 2026-12-15
   - [Jobs](#jobs)
   - [Classifier](#classifier)
   - [Chart, UI and e2e](#chart-ui-and-e2e)
+- [Findings (Phase 1)](#findings-phase-1)
 - [Phase order](#phase-order)
 - [Implementation Phases](#implementation-phases)
   - [Phase 1: Settings, providers and log correlation](#phase-1-settings-providers-and-log-correlation)
