@@ -439,7 +439,7 @@ depends on what it shows.
       `Recheck` and `AssessRequest`; `AssessRequest.Merge` and the
       repository's settle keep every distinct one up to a cap (OQ2), and
       the unit links each.
-- [ ] 2.7 Record new replay histories with tracing on
+- [x] 2.7 Record new replay histories with tracing on
       (`BOOPD_RECORD_HISTORIES=1`) for `repo` and `assess`, and keep the
       old ones, so both payload shapes replay.
 - [ ] 2.8 Dev-server tests: two runs of one `RepoWorkflow` are two

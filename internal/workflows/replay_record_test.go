@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	enumspb "go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/activity"
@@ -22,6 +24,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/donaldgifford/boop/internal/assess"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/temporal"
 	"github.com/donaldgifford/boop/internal/temporal/temporaltest"
 	"github.com/donaldgifford/boop/internal/workflows"
@@ -889,4 +892,134 @@ func TestRecordAssessClassifyHistories(t *testing.T) {
 	if err := srv.Client.TerminateWorkflow(ctx, workflows.AssessWorkflowID, "", "recorded"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// Traceparents the traced recordings' signals carry.
+const (
+	recordParentA = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+	recordParentB = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+)
+
+// tracedClient dials srv with tracing on, sampling every unit into an
+// in-memory exporter, so the recorded histories carry the interceptor's
+// headers and the units' state.
+func tracedClient(ctx context.Context, t *testing.T, srv *temporaltest.Server) client.Client {
+	t.Helper()
+	sampler := sdktrace.AlwaysSample()
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithSyncer(tracetest.NewInMemoryExporter()),
+		sdktrace.WithSampler(sampler),
+		sdktrace.WithIDGenerator(observability.IDGenerator()),
+	)
+	c, err := temporal.Dial(ctx, &srv.Config, temporal.DialOptions{Tracing: &temporal.Tracing{Provider: tp, Sampler: sampler}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return c
+}
+
+// TestRecordTracedHistories writes the baselines recorded with tracing
+// on (IMPL-0009 2.7): a RepoWorkflow that runs, takes an event and a
+// recheck that carry traceparents, and runs again; and an AssessWorkflow
+// pass over two requests that carry them. The untraced baselines stay,
+// so both payload shapes replay. It takes AssessSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordTracedHistories ./internal/workflows/
+func TestRecordTracedHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*workflows.AssessSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	if err := temporal.EnsureSearchAttributes(ctx, srv.Client, srv.Config.Namespace, workflows.SearchAttributes); err != nil {
+		t.Fatal(err)
+	}
+	c := tracedClient(ctx, t, srv)
+	w := sdkworker.New(c, srv.Config.TaskQueue, sdkworker.Options{})
+	workflows.Register(w)
+	w.RegisterWorkflowWithOptions(workflows.AssessWorkflow, workflow.RegisterOptions{Name: workflows.AssessWorkflowName})
+	registerTracedActivities(w)
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	now := time.Now()
+	run, err := c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{ID: workflows.RepoWorkflowID(201), TaskQueue: srv.Config.TaskQueue},
+		workflows.RepoWorkflowName, &workflows.RepoState{
+			RepoID: 201, Slug: "boop-e2e/traced", DefaultBranch: "main", InstallationID: 1,
+			DiscoveryInterval: time.Hour, LastSeen: now, NextDue: now,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(ctx, t, c, 201, func(s *workflows.RepoState) bool { return s.LastRun != nil })
+	signal(ctx, t, c, 201, workflows.EventSignal, workflows.Event{
+		Reason: workflows.EventReasonDashboard, DeliveryID: "d-1", TraceParent: recordParentA,
+	})
+	signal(ctx, t, c, 201, workflows.RecheckSignal, workflows.Recheck{
+		Actor: "dg@example.com", RequestID: "req-1", TraceParent: recordParentB,
+	})
+	// The second run has finished once the last run started after it.
+	waitState(ctx, t, c, 201, func(s *workflows.RepoState) bool {
+		return s.Unit.Seq >= 2 && s.LastRun != nil && !s.LastRun.StartedAt.Before(s.Unit.Start)
+	})
+	if err := c.TerminateWorkflow(ctx, workflows.RepoWorkflowID(201), "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+	write(ctx, t, c, run, "repo-traced-event-recheck.json")
+
+	opts := client.StartWorkflowOptions{ID: workflows.AssessWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	for i, id := range []int64{11, 12} {
+		tp := []string{recordParentA, recordParentB}[i]
+		if _, err := c.SignalWithStartWorkflow(ctx, workflows.AssessWorkflowID, workflows.AssessSignal,
+			&workflows.AssessRequest{RepoIDs: []int64{id}, TraceParent: tp}, opts, workflows.AssessWorkflowName,
+			&workflows.AssessWorkflowInput{LastSweep: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	arun := c.GetWorkflow(ctx, workflows.AssessWorkflowID, "")
+	for ctx.Err() == nil && completedActivities(ctx, t, c, arun) < 2 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, c, arun, "assess-traced.json")
+	if err := c.TerminateWorkflow(ctx, workflows.AssessWorkflowID, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// registerTracedActivities registers what the traced recordings' runs
+// and pass call.
+func registerTracedActivities(w sdkworker.Worker) {
+	register := func(name string, fn any) {
+		w.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
+	}
+	register(workflows.PlanRunActivity, func(context.Context, *workflows.PlanRunInput) (*workflows.RunPlan, error) {
+		return &workflows.RunPlan{Profile: "default", Cadence: time.Hour, Settle: time.Second}, nil
+	})
+	register(workflows.AcquireBudgetActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: in.UpdateID}, nil
+	})
+	register(workflows.AcquireCapacityActivity, func(_ context.Context, in *workflows.AcquireInput) (*workflows.AcquireResult, error) {
+		return &workflows.AcquireResult{Granted: true, LeaseID: "capacity/" + in.UpdateID}, nil
+	})
+	register(workflows.RunRenovateActivity, func(context.Context, *workflows.RunInput) (*workflows.RunResult, error) {
+		return &workflows.RunResult{Outcome: workflows.OutcomeSucceeded, RepositoryResult: "done"}, nil
+	})
+	register(workflows.ComputeSignalsActivity, func(_ context.Context, in *workflows.ComputeSignalsInput) (*workflows.ComputeSignalsResult, error) {
+		pr := workflows.PRAssessment{
+			RepoID: in.RepoIDs[0], Number: 1, Branch: "renovate/lodash-4.x",
+			Signals: &assess.Signals{UpdateType: "minor", CI: assess.CISuccess, DiffShape: assess.ShapeLockfile}, Digest: "d1",
+		}
+		return &workflows.ComputeSignalsResult{Assessed: []workflows.PRAssessment{pr}, Examined: 1, ComputedAt: time.Now()}, nil
+	})
+	register(
+		workflows.RecordAssessmentActivity,
+		func(_ context.Context, in *workflows.RecordAssessmentInput) (*workflows.RecordAssessmentResult, error) {
+			return &workflows.RecordAssessmentResult{Assessed: len(in.Assessed)}, nil
+		},
+	)
 }
