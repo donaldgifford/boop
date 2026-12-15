@@ -322,7 +322,7 @@ turned on.
 - [x] 1.7 `docs/config.md`: a `telemetry` section and the `langfuse`
       block under Assessment, so `TestReferenceCoversSchema` passes;
       `examples/boopd.hcl` gains both, commented.
-- [ ] 1.8 `go get` the OTLP trace exporters (`otlptracehttp`,
+- [x] 1.8 `go get` the OTLP trace exporters (`otlptracehttp`,
       `otlptracegrpc`) and promote `otel/trace` and `otelhttp` to direct.
 - [ ] 1.9 `observability.NewTracerProvider(ctx, cfg, service)`: no-op
       and a no-op shutdown when off; otherwise the exporter by protocol
