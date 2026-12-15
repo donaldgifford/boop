@@ -276,7 +276,8 @@ flowchart LR
 ```
 
 Phases 1 to 5 make pipeline 1 shippable; 7 to 9 make pipeline 2. Each
-phase is one pull request (OQ1).
+phase is one pull request (OQ1), merged with `dont-release` except
+Phases 5 and 9, which carry `minor`.
 
 ## Implementation Phases
 
@@ -295,8 +296,8 @@ turned on.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 1.1 Answer this plan's open questions; amend the phases where an
-      answer is not option a.
+- [x] 1.1 Answer this plan's open questions; amend the phases where an
+      answer is not option a (all a, 2026-12-15).
 - [ ] 1.2 Add `telemetryBlock { tracing }` to `fileSchema` and the
       `langfuseBlock` to `assessmentBlock`, with the settings and
       defaults in DESIGN-0014 § boopd.hcl.
@@ -828,7 +829,7 @@ costly.
 
 ## Open Questions
 
-Each question's **a** is the recommendation the phases are written to.
+All ten are decided: option **a**, which the phases are written to.
 
 **OQ1. How is the work split into pull requests?**
 
@@ -839,6 +840,8 @@ Each question's **a** is the recommendation the phases are written to.
   (Phases 7 to 10).
 - **c.** One pull request for everything.
 - other:
+
+Decision: a (2026-12-15).
 
 **OQ2. How many request links does a unit keep?**
 
@@ -851,6 +854,8 @@ requests; each carries a `traceparent` to link.
 - **c.** All of them.
 - other:
 
+Decision: a (2026-12-15).
+
 **OQ3. How are S3 calls traced?**
 
 - **a.** `otelaws` middleware, which names spans by operation
@@ -858,6 +863,8 @@ requests; each carries a `traceparent` to link.
 - **b.** `otelhttp` on the AWS SDK's HTTP client: no new dependency,
   spans named by method and host only.
 - other:
+
+Decision: a (2026-12-15).
 
 **OQ4. Where does `RunRenovate` get `boop.update.key`?**
 
@@ -868,6 +875,8 @@ requests; each carries a `traceparent` to link.
   attributes and join on those instead.
 - other:
 
+Decision: a (2026-12-15).
+
 **OQ5. What if the pinned Renovate image ignores part of the OTEL
 environment (4.3)?**
 
@@ -876,6 +885,8 @@ environment (4.3)?**
   join the traces.
 - **b.** Hold Phase 4's Renovate half until it works fully.
 - other:
+
+Decision: a (2026-12-15).
 
 **OQ6. What receives OTLP in the e2e?**
 
@@ -886,6 +897,8 @@ environment (4.3)?**
 - **c.** Jaeger all-in-one, queried by its API.
 - other:
 
+Decision: a (2026-12-15).
+
 **OQ7. What if Bun cannot run OpenTelemetry's JavaScript SDK (6.1)?**
 
 - **a.** Propagate only: the BFF forwards an incoming `traceparent` (or
@@ -895,6 +908,8 @@ environment (4.3)?**
 - **c.** Drop the BFF from this plan.
 - other:
 
+Decision: a (2026-12-15).
+
 **OQ8. Where does the Langfuse code live?**
 
 - **a.** `internal/classify/langfuse`: only the classifier uses it, and
@@ -902,11 +917,15 @@ environment (4.3)?**
 - **b.** `internal/observability/langfuse`, beside the other telemetry.
 - other:
 
+Decision: a (2026-12-15).
+
 **OQ9. How is the Langfuse API called for datasets and scores?**
 
 - **a.** A small hand-written client for the four endpoints used.
 - **b.** A client generated from Langfuse's OpenAPI specification.
 - other:
+
+Decision: a (2026-12-15).
 
 **OQ10. How does `just golden-langfuse` get its keys?**
 
@@ -914,6 +933,8 @@ environment (4.3)?**
   `op run --env-file` example. The recipe reads no file itself.
 - **b.** The recipe calls `op run` with a fixed env file path.
 - other:
+
+Decision: a (2026-12-15).
 
 <!--docz:references:start-->
 ## References
