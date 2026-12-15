@@ -491,7 +491,7 @@ depends on what it shows.
 - [x] 3.1 Servers: wrap only the app handler of ingest, API and
       import-api in `otelhttp.NewHandler`, with the route pattern as the
       span name (`r.Pattern`), not the path.
-- [ ] 3.2 GitHub: `otelhttp.NewTransport` around the shared transport
+- [x] 3.2 GitHub: `otelhttp.NewTransport` around the shared transport
       in `internal/platform/github`, so App and token clients are both
       traced. Check that the span's URL never carries a token (the
       installation token is a header).
