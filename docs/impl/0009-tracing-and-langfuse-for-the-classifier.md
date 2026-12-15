@@ -316,7 +316,7 @@ turned on.
       Langfuse needs `assessment.enabled` and a classifier, its URL
       follows the classifier endpoint rules (`https` unless
       `<svc>.<ns>.svc`).
-- [ ] 1.6 Table tests over `config.Load` for each setting: default,
+- [x] 1.6 Table tests over `config.Load` for each setting: default,
       file, environment, both; `OTEL_SDK_DISABLED` over an enabled file;
       the validation errors.
 - [ ] 1.7 `docs/config.md`: a `telemetry` section and the `langfuse`
