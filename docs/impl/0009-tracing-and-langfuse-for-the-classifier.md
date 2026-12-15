@@ -27,6 +27,7 @@ created: 2026-12-15
   - [Classifier](#classifier)
   - [Chart, UI and e2e](#chart-ui-and-e2e)
 - [Findings (Phase 1)](#findings-phase-1)
+- [Findings (Phase 2)](#findings-phase-2)
 - [Phase order](#phase-order)
 - [Implementation Phases](#implementation-phases)
   - [Phase 1: Settings, providers and log correlation](#phase-1-settings-providers-and-log-correlation)
@@ -293,6 +294,25 @@ What the code looks like today, from reading it before planning.
   back the computed IDs for it, so the root's IDs are the ones the
   activities already parented to. A provider without that generator
   would give the root random IDs.
+- Units: `RepoWorkflow` runs, `ScanWorkflow` scans, `AssessWorkflow`
+  and `EffectWorkflow` passes and `ImportPushWorkflow` documents. Their
+  `UnitState` and `TraceLinks` are `omitzero` fields, so old histories
+  and payloads decode unchanged; none of it adds a command, so no
+  version gate was needed. All 27 histories replay with the tracing
+  interceptors and without.
+- `TestTracing_RepoRuns` found that a recheck taken by `wait`'s
+  selector skipped `drainRecheck`, so its link was lost; `noteRecheck`
+  adds it now, on both paths.
+- The dev-server tests (`TestTracing_UnitSpike`, `TestTracing_RepoRuns`)
+  carry the `integration` build tag like every other dev-server test,
+  so they run under `just test-integration` and CI's integration job,
+  not `just check`. `just check` runs the replay tests in both modes
+  and the `testsuite` unit tests (`TestStartUnit_*`).
+- `Changed` and `AssessRequest` grew past gocritic's `hugeParam`
+  threshold; ingest's `changed` and the assessrun tests' `pass` take
+  pointers.
+- Senders do not set `TraceParent` yet: ingest and the API's recheck
+  get their request spans in Phase 3.
 
 ## Phase order
 

@@ -68,6 +68,11 @@ limitations under the License.
 // (RecordAssessment; IMPL-0007 Phase 16); with a classifier it asks for
 // the updates' classifications after each pass (ClassifyUpdate; Phase
 // 17).
+// With tracing on, each run, scan, assess or effect pass and pushed
+// document is its own trace (unit.go, DESIGN-0014 § One trace per unit
+// of work): startUnit numbers it from the workflow's UnitState and
+// links the requests in its TraceLinks, which Event, Changed, Recheck
+// and AssessRequest carry as TraceParent (IMPL-0009 Phase 2).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 

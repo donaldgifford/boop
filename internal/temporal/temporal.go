@@ -20,6 +20,12 @@ limitations under the License.
 // through slog and reports SDK metrics on the process's meter provider,
 // and the startup checks the worker runs before doing work.
 //
+// With DialOptions.Tracing set, the client carries the SDK's tracing
+// interceptor and the unit interceptor (tracing.go, DESIGN-0014), which
+// workers inherit: StartUnit gives a unit of work in a long-lived
+// workflow its own trace, with IDs computed from the workflow so a
+// replay agrees, and Unit.End emits its root span once, outside replay.
+//
 // Copied from repo-guardian internal/temporal at d1f20a0
 // (feat/impl-0028-controls-foundations), with the controls roles' extra
 // task queues and worker deployments dropped: boopd has one role, one
