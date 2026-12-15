@@ -324,7 +324,7 @@ turned on.
       `examples/boopd.hcl` gains both, commented.
 - [x] 1.8 `go get` the OTLP trace exporters (`otlptracehttp`,
       `otlptracegrpc`) and promote `otel/trace` and `otelhttp` to direct.
-- [ ] 1.9 `observability.NewTracerProvider(ctx, cfg, service)`: no-op
+- [x] 1.9 `observability.NewTracerProvider(ctx, cfg, service)`: no-op
       and a no-op shutdown when off; otherwise the exporter by protocol
       with explicit options, a batch processor (queue 2,048, export
       timeout 10 s), the sampler, the resource (`service.name`,
