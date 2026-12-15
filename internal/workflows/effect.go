@@ -71,6 +71,8 @@ func (r *EffectRequest) Merge(o *EffectRequest) {
 // continued run carries over.
 type EffectWorkflowInput struct {
 	Pending EffectRequest
+	// Unit numbers the passes' traces (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
 }
 
 // CollectPurlsInput is CollectPurls' input.
@@ -171,7 +173,7 @@ func recordEffectsOptions(ctx workflow.Context) workflow.Context {
 // continues as new after EffectContinueAfter passes.
 func EffectWorkflow(ctx workflow.Context, in *EffectWorkflowInput) error {
 	ch := workflow.GetSignalChannel(ctx, EffectsSignal)
-	pending := in.Pending
+	pending, unit := in.Pending, in.Unit
 	drain := func() {
 		var r EffectRequest
 		for ch.ReceiveAsync(&r) {
@@ -186,7 +188,7 @@ func EffectWorkflow(ctx workflow.Context, in *EffectWorkflowInput) error {
 			}
 		}
 		if passes >= EffectContinueAfter {
-			return workflow.NewContinueAsNewError(ctx, EffectWorkflowName, &EffectWorkflowInput{Pending: pending})
+			return workflow.NewContinueAsNewError(ctx, EffectWorkflowName, &EffectWorkflowInput{Pending: pending, Unit: unit})
 		}
 		if err := workflow.Sleep(ctx, EffectSettle); err != nil {
 			return err
@@ -194,7 +196,9 @@ func EffectWorkflow(ctx workflow.Context, in *EffectWorkflowInput) error {
 		drain()
 		req := pending
 		pending = EffectRequest{}
-		effectPass(ctx, &req)
+		pctx, pass := startUnit(ctx, UnitEffect, &unit, nil)
+		effectPass(pctx, &req)
+		pass.End(ctx, nil)
 	}
 }
 

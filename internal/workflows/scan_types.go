@@ -66,6 +66,8 @@ type ScanState struct {
 	Failures int `json:",omitempty"`
 	// Iterations counts signals and scans since the last ContinueAsNew.
 	Iterations int
+	// Unit numbers the scans' traces (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
 }
 
 // ScanSummary is the last scan.
@@ -351,6 +353,8 @@ type ImportResult struct {
 type ImportPushInput struct {
 	Source  string
 	Pending []string `json:",omitempty"`
+	// Unit numbers the documents' traces (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
 }
 
 // ApplyImportInput is ApplyImport's input: the source and the import

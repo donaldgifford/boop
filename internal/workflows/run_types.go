@@ -336,6 +336,8 @@ type RepoState struct {
 	// OwnApproval is where the repository's config sets
 	// dependencyDashboardApproval, from discovery's probe or CheckRepo.
 	OwnApproval string `json:",omitempty"`
+	// Unit numbers the runs, each its own trace (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
 }
 
 // RepoView is RepoWorkflow's state Query answer: the state plus what the

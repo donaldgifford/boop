@@ -110,7 +110,10 @@ func ScanWorkflow(ctx workflow.Context, state *ScanState) error {
 		if !scan {
 			continue
 		}
-		if err := w.scanOnce(ctx, prio, reason); err != nil {
+		sctx, unit := startUnit(ctx, UnitScan, &w.s.Unit, nil)
+		err = w.scanOnce(sctx, prio, reason)
+		unit.End(ctx, err)
+		if err != nil {
 			return err
 		}
 	}

@@ -91,6 +91,8 @@ type AssessWorkflowInput struct {
 	// LastSweep is when the last pass over every pull request ran; zero
 	// makes the first pass one.
 	LastSweep time.Time
+	// Unit numbers the passes, each its own trace (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
 }
 
 // ComputeSignalsInput is one page of a pass: the pull requests after
@@ -234,7 +236,7 @@ func recordAssessmentOptions(ctx workflow.Context) workflow.Context {
 // moved get a pass of their own next, which records the pointers.
 func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 	ch := workflow.GetSignalChannel(ctx, AssessSignal)
-	pending, lastSweep := in.Pending, in.LastSweep
+	pending, lastSweep, unit := in.Pending, in.LastSweep, in.Unit
 	drain := func() {
 		var r AssessRequest
 		for ch.ReceiveAsync(&r) {
@@ -244,7 +246,8 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 	for passes := 0; ; passes++ {
 		drain()
 		if passes >= AssessContinueAfter {
-			return workflow.NewContinueAsNewError(ctx, AssessWorkflowName, &AssessWorkflowInput{Pending: pending, LastSweep: lastSweep})
+			return workflow.NewContinueAsNewError(ctx, AssessWorkflowName,
+				&AssessWorkflowInput{Pending: pending, LastSweep: lastSweep, Unit: unit})
 		}
 		if wait := AssessSweepEvery - workflow.Now(ctx).Sub(lastSweep); pending.Empty() && wait > 0 {
 			waitForAssess(ctx, ch, &pending, wait)
@@ -261,7 +264,10 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 		if req.All {
 			lastSweep = workflow.Now(ctx)
 		}
-		if again := assessPass(ctx, &req); len(again) > 0 {
+		pctx, pass := startUnit(ctx, UnitAssessPass, &unit, nil)
+		again := assessPass(pctx, &req)
+		pass.End(ctx, nil)
+		if len(again) > 0 {
 			pending.Merge(&AssessRequest{RepoIDs: again})
 		}
 	}

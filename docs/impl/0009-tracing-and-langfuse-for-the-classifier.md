@@ -429,7 +429,7 @@ depends on what it shows.
       and the links. The sampled flag from the trace ID with the
       configured ratio, passed to the worker by a `WorkflowInterceptor`
       field, not read in workflow code.
-- [ ] 2.5 Units: `RepoWorkflow`'s `runOnce`, `AssessWorkflow`'s
+- [x] 2.5 Units: `RepoWorkflow`'s `runOnce`, `AssessWorkflow`'s
       `assessPass`, `ScanWorkflow`'s scan, `EffectWorkflow`'s effect and
       `ImportPushWorkflow`'s document. The sequence number and start
       time go in each workflow's state (`RepoState`,
