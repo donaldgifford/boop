@@ -29,6 +29,13 @@ created: 2026-12-15
 - [Findings (Phase 1)](#findings-phase-1)
 - [Findings (Phase 2)](#findings-phase-2)
 - [Findings (Phase 3)](#findings-phase-3)
+- [Findings (Phase 4)](#findings-phase-4)
+- [Findings (Phase 5)](#findings-phase-5)
+- [Findings (Phase 6)](#findings-phase-6)
+- [Findings (Phase 7)](#findings-phase-7)
+- [Findings (Phase 8)](#findings-phase-8)
+- [Findings (Phase 9)](#findings-phase-9)
+- [Findings (Phase 10)](#findings-phase-10)
 - [Phase order](#phase-order)
 - [Implementation Phases](#implementation-phases)
   - [Phase 1: Settings, providers and log correlation](#phase-1-settings-providers-and-log-correlation)
@@ -543,6 +550,23 @@ What the code looks like today, from reading it before planning.
   unchanged, since their RecordAssessment results report nothing
   decided and the change ID is never asked.
 
+## Findings (Phase 10)
+
+- 10.1: `docs/tracing.md` documents both pipelines from the code as
+  built, including what the Phase 4 and 5 findings changed from the
+  design: Renovate reads no `TRACEPARENT`, so a run's Renovate trace is
+  found by `resource.boop.run_id`; the vulnerability database Job does
+  not trace; a sandboxed Renovate Job gets no egress rule to the
+  endpoint.
+- 10.2: the chart does not expose `assessment.langfuse.scores`, so
+  scores follow `boopd.hcl`'s default (on) whenever Langfuse is;
+  `docs/tracing.md` says so. The chart README's values table already
+  carried the tracing and Langfuse keys from Phase 5's comments; the
+  template gained a paragraph pointing at the guide.
+- 10.3 to 10.5 are a person's: approving DESIGN-0014 (and the
+  DESIGN-0011 OQ8 note after it), the release PR, and the homelab issue
+  and rollout.
+
 ## Phase order
 
 ```mermaid
@@ -1028,13 +1052,18 @@ depends on what it shows.
       `just helm-docs`, and `CLAUDE.md`'s layout and configuration
       contract.
 - [ ] 10.3 DESIGN-0014 to Approved with a person, then the amendment
-      note on DESIGN-0011 OQ8 pointing to it.
-- [ ] 10.4 Release with a `minor` label.
+      note on DESIGN-0011 OQ8 pointing to it. `deferred - human
+      required`: approving a design is a person's.
+- [ ] 10.4 Release with a `minor` label. `deferred - human required`:
+      the PR, its label and the merge are a person's.
 - [ ] 10.5 A homelab issue for the rollout in DESIGN-0014's order:
       tracing with Jobs at 100% to Alloy; Langfuse with content beside
       Jev in shadow (a project, keys in OpenBao, an ExternalSecret);
       the golden run; scores. Values and zsh-safe commands, with
-      done-when checks that read the traces back.
+      done-when checks that read the traces back. `deferred - human
+      required`: opening the issue and the homelab rollout are a
+      person's; `docs/tracing.md` holds the values, the golden command
+      and the Tempo queries it draws on.
 
 <!--docz:tasks:end-->
 
