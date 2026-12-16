@@ -381,6 +381,35 @@ What the code looks like today, from reading it before planning.
 - `just check` passes; `TestRenovate_TracingDryRun` passes under
   `just e2e-renovate`.
 
+## Findings (Phase 5)
+
+- `TestChart_Tracing` found that no role passed `DialOptions.Tracing`:
+  the tracer provider was built and the HTTP spans exported, but the
+  Temporal clients had no interceptors, so no unit root, no activity
+  span and no traced Job. Each role now dials with `withTracing(cfg,
+  opts)` (`cmd/boopd`, `cmd/boopd-scan`), the global provider and the
+  configured sampler. Phase 2's dev-server tests set the option
+  themselves, which is why they passed.
+- `boopd.egressForURL` is the one URL-to-rule helper; the classifier,
+  tracing and Langfuse rules all go through it, and the classifier
+  rules render as before (every existing suite unchanged).
+- `samplerArg` is a string in values, as DESIGN-0014 has it, and is
+  rendered as a number (`| float64`); the schema takes a string or a
+  number from 0 to 1.
+- The Job egress rule goes on the Renovate classes
+  (`networkPolicies.egress`) and the scan Job classes except `vulndb`:
+  the database Job runs `boopd-scan tools` and the runner's update,
+  neither traced. Sandboxed Renovate Jobs get none, since the sandbox's
+  policy must be all they get, so a sandboxed run's spans do not reach
+  the endpoint; not checked against a real sandbox.
+- `test/stub-otlp` takes OTLP/JSON's hex IDs by rewriting them to
+  base64 before `protojson`; `GET /records` gives IDs in hex either way.
+- `just helm-test` passes (343 tests, every existing suite unchanged),
+  with `boopd config validate` on a file with both blocks.
+  `TestChart_Tracing` and `TestChart_WorkerRunsUnderChartRBAC` (tracing
+  off) pass locally against k3d; CI's E2E Tests job runs both on the
+  push.
+
 ## Phase order
 
 ```mermaid
