@@ -158,3 +158,68 @@ tests:
           content:
             to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
             ports: [{port: 4318, protocol: TCP}]
+
+  - it: passes no OTEL_* variables while tracing is off
+    values: [values/store-api-ui.yaml]
+    template: templates/ui.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT}
+          any: true
+
+  - it: passes the tracing values as OTEL_* variables while tracing is on
+    values: [values/store-api-ui.yaml, values/telemetry.yaml]
+    template: templates/ui.yaml
+    set:
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://alloy-external.alloy.svc.cluster.local:4318"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_TRACES_SAMPLER, value: parentbased_traceidratio}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_TRACES_SAMPLER_ARG, value: "0.25"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: boopd-ui}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_RESOURCE_ATTRIBUTES, value: "service.version=0.0.0-dev,deployment.environment=test"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_HEADERS
+            valueFrom: {secretKeyRef: {name: boopd-otlp, key: headers}}
+
+  - it: leaves an OTEL_* variable ui.extraEnv sets to it
+    values: [values/store-api-ui.yaml, values/telemetry.yaml]
+    template: templates/ui.yaml
+    set:
+      ui.extraEnv:
+        - {name: OTEL_TRACES_SAMPLER_ARG, value: "1"}
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_TRACES_SAMPLER_ARG, value: "1"}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_TRACES_SAMPLER_ARG, value: "0.25"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: OTEL_SERVICE_NAME, value: boopd-ui}

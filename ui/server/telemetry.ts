@@ -56,7 +56,8 @@ const disabled: Telemetry = { enabled: false, shutdown: () => Promise.resolve() 
 
 // startTelemetry registers the global tracer provider, context manager
 // and propagator from env. Without OTEL_EXPORTER_OTLP_ENDPOINT (or its
-// traces variant) nothing is registered and no exporter is built.
+// traces variant), or with a protocol other than http/protobuf, nothing
+// is registered and no exporter is built.
 export function startTelemetry(
   env: TelemetryEnv,
   { log = jsonLogger, newExporter = () => new OTLPTraceExporter() }: TelemetryDeps = {},
@@ -66,7 +67,9 @@ export function startTelemetry(
   }
   const protocol = env.OTEL_EXPORTER_OTLP_TRACES_PROTOCOL || env.OTEL_EXPORTER_OTLP_PROTOCOL || httpProtobuf;
   if (protocol !== httpProtobuf) {
-    throw new TelemetryError(`OTEL_EXPORTER_OTLP_PROTOCOL ${protocol}: the BFF exports ${httpProtobuf} only`);
+    // Tracing is optional: the UI serves on with it off.
+    log("warn", "tracing off: the BFF exports http/protobuf only", { protocol });
+    return disabled;
   }
 
   const contextManager = new AsyncLocalStorageContextManager().enable();

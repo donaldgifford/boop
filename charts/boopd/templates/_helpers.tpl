@@ -294,6 +294,48 @@ while tracing is on, as configSecrets: every role that traces mounts it
 {{- end }}
 
 {{/*
+The UI's tracing environment (DESIGN-0014 § The UI's BFF): the BFF is
+configured by environment, so boopd.telemetry.tracing reaches it as
+OTEL_* variables while tracing is on. A name ui.extraEnv sets is left to
+it. The BFF exports http/protobuf only and stays off with grpc.
+*/}}
+{{- define "boopd.ui.tracingEnv" -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- if $t.enabled -}}
+{{- $extra := dict -}}
+{{- range .Values.ui.extraEnv -}}
+{{- $_ := set $extra .name true -}}
+{{- end -}}
+{{- $attrs := list (printf "service.version=%s" (.Values.ui.image.tag | default (include "boopd.appVersion" .))) -}}
+{{- range $k, $v := ($t.resourceAttributes | default dict) -}}
+{{- $attrs = append $attrs (printf "%s=%s" $k $v) -}}
+{{- end -}}
+{{- $env := list
+  (dict "name" "OTEL_EXPORTER_OTLP_ENDPOINT" "value" (required "boopd.telemetry.tracing.endpoint is required while tracing is on" $t.endpoint))
+  (dict "name" "OTEL_EXPORTER_OTLP_PROTOCOL" "value" ($t.protocol | default "http/protobuf"))
+  (dict "name" "OTEL_TRACES_SAMPLER" "value" ($t.sampler | default "parentbased_traceidratio"))
+  (dict "name" "OTEL_TRACES_SAMPLER_ARG" "value" (toString ($t.samplerArg | default "0.1" | float64)))
+  (dict "name" "OTEL_SERVICE_NAME" "value" "boopd-ui")
+  (dict "name" "OTEL_RESOURCE_ATTRIBUTES" "value" (join "," $attrs))
+-}}
+{{- with ($t.headersSecretRef | default dict) -}}
+{{- if .name -}}
+{{- $env = append $env (dict "name" "OTEL_EXPORTER_OTLP_HEADERS" "valueFrom" (dict "secretKeyRef" (dict "name" .name "key" .key))) -}}
+{{- end -}}
+{{- end -}}
+{{- $out := list -}}
+{{- range $env -}}
+{{- if not (hasKey $extra .name) -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- end -}}
+{{- with $out -}}
+{{- toYaml . -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 A role's Secrets with the tracing headers Secret added: (list <root>
 <json dict>), as configSecrets.
 */}}

@@ -758,7 +758,7 @@ depends on what it shows.
       attributes.
 - [x] 6.4 The proxy: the injected `upstreamFetch` injects `traceparent`
       into the upstream request.
-- [ ] 6.5 The chart renders the UI's `OTEL_*` from
+- [x] 6.5 The chart renders the UI's `OTEL_*` from
       `boopd.telemetry.tracing` in `templates/ui.yaml`, and `ui.extraEnv`
       can override them; `ui_test.yaml` covers both.
 - [ ] 6.6 `bun test`: a proxied `/api` call carries the BFF span's
