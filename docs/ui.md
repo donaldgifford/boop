@@ -118,8 +118,13 @@ ui:
   `ui.extraVolumeMounts`.
 - **Network policy.** With `networkPolicies.enabled`, the UI takes
   ingress from `ui.networkPolicy.from` (the ingress controller or
-  gateway). It reaches only DNS, the API pods and the IdP
-  (`ui.networkPolicy.idp`, port 443 by default).
+  gateway). It reaches only DNS, the API pods, the IdP
+  (`ui.networkPolicy.idp`, port 443 by default) and, with tracing on,
+  the tracing endpoint.
+- **Tracing.** With `boopd.telemetry.tracing` on, the BFF traces too,
+  and a page load is one trace from the BFF to the API's store reads
+  ([tracing.md](tracing.md)). `ui.extraEnv` overrides any of the
+  `OTEL_*` variables the chart sets.
 
 ## 4. Verify
 

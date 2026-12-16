@@ -49,6 +49,15 @@ Optional monitoring integrations (`serviceMonitor.enabled`,
 `prometheusRule.enabled`) are off by default and require the
 Prometheus Operator CRDs in the cluster.
 
+Tracing (`boopd.telemetry.tracing`) and Langfuse
+(`boopd.assessment.langfuse`) are off by default. Tracing sends every
+role's spans, the UI's and, while `jobs` is on, the Renovate and scan
+Jobs' to an OTLP endpoint; Langfuse records boopd-scan's classifier
+calls. The chart adds the egress rules from their URLs and, with
+`prometheusRule.enabled`, the `BoopdTraceExportFailing` alert.
+[docs/tracing.md](https://github.com/donaldgifford/boop/blob/main/docs/tracing.md)
+covers enabling, what is recorded and rolling back.
+
 ## GitOps installs
 
 The redis subchart generates its password on first install and keeps it

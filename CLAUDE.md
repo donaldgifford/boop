@@ -180,6 +180,7 @@ docs/api.md               # the API: IdP clients and mappers, authz file, endpoi
 docs/ui.md                # the UI: enabling, sessions and key rotation, pages, security pages, status page, security
 docs/scanning.md          # enabling boopd-scan: scan App, bucket, roles and DSNs, values, checks, vuln DB, egress, features on top, known issues, rollback
 docs/policy.md            # security policies (DESIGN-0010): modes, tiers, slots, release rules, fallbacks, rollout, metrics
+docs/tracing.md           # tracing and Langfuse (DESIGN-0014): enabling each pipeline, settings, what is recorded, Job tracing, Tempo joins, scores, golden recipe, metrics, rollback
 docs/investigation/       # INV-0001 is the founding document
 ui/                       # boopd-ui (DESIGN-0004): server/ the Bun + Hono BFF (OIDC, sealed session, /api proxy), web/ the React SPA on @donaldgifford/design-system, scripts/ the gates; ui.just recipes
 charts/boopd/             # Helm chart + unittest suites + values.schema.json; charts/redis is the cache subchart; files/ is the store setup script and SQL
@@ -273,6 +274,18 @@ The chart manages the container environment — the service must honor:
     credential, for SBOM downloads;
   - `security.trivyImage` (boop-trivy) at the chart's version is the
     trivy runner's default image.
+- Tracing and Langfuse ([docs/tracing.md](docs/tracing.md)), both off
+  by default:
+  - `boopd.telemetry.tracing` renders the `telemetry` block every role
+    reads, with `OTEL_*` overrides (`OTEL_SERVICE_NAME` defaults to the
+    role: `boopd`, `boopd-ingest`, `boopd-api`, `boopd-scan`,
+    `boopd-scan-import-api`); the UI gets it as `OTEL_*` variables.
+    `headersSecretRef` is mounted on every role, and while it is set
+    Jobs do not trace. A sampled run's Renovate Job gets `OTEL_*` with
+    `always_on` and `boop.run_id`; scan steps get `TRACEPARENT`;
+  - `boopd.assessment.langfuse` renders the `langfuse` block; only the
+    scan worker mounts its secret key and reaches Langfuse. `LANGFUSE_*`
+    and `BOOPD_LANGFUSE_*` override it.
 - The store setup Job (`store.setup.enabled`, off by default; IMPL-0008)
   is the one pod that does not run boopd: `psql` from the pinned
   `postgres` image runs `files/store-setup.sh` and `store-setup.sql` as

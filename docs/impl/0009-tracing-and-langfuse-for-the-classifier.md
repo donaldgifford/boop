@@ -1023,7 +1023,7 @@ depends on what it shows.
       conditions, joining a run to its Renovate trace and its
       classification in Tempo, the golden recipe, the metrics and the
       alert, and rolling back.
-- [ ] 10.2 `docs/scanning.md` (Langfuse under the classifier sections,
+- [x] 10.2 `docs/scanning.md` (Langfuse under the classifier sections,
       the egress), `docs/ui.md` (tracing), the chart README via
       `just helm-docs`, and `CLAUDE.md`'s layout and configuration
       contract.

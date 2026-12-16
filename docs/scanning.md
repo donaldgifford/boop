@@ -420,8 +420,9 @@ an option. It is not planned.
 The scan worker's own egress policy is off by default
 (`security.networkPolicy.worker.enabled`). On, it allows DNS,
 `security.networkPolicy.worker.egress` (Temporal, Postgres, the bucket,
-GitHub and the Kubernetes API: list them all) and each classifier
-endpoint's host.
+GitHub and the Kubernetes API: list them all), each classifier
+endpoint's host and, with them on, the Langfuse host and the tracing
+endpoint ([tracing.md](tracing.md)).
 
 With `networkPolicies.enabled`, the API reaches the bucket for SBOM
 downloads through `api.networkPolicy.idp`, and the push API through
@@ -442,6 +443,8 @@ turned off again on its own. Run one for a while before the next.
 | Security policies: which updates become pull requests | `boopd.securityPolicies`, `policyRules`, `defaultSecurityPolicy` | [policy.md](policy.md) |
 | Assessment: signals and outcomes of each pull request | `boopd.assessment.enabled` | [config.md § Assessment](config.md#assessment) |
 | A classifier over release notes | `boopd.assessment.classifiers` and the rest | [config.md § Classifier](config.md#classifier) |
+| Langfuse: every classifier call, its cost and answer, and outcome scores | `boopd.assessment.langfuse` | [tracing.md](tracing.md#enabling-langfuse) |
+| Traces across the roles, Temporal and the Jobs | `boopd.telemetry.tracing` | [tracing.md](tracing.md#enabling-tracing) |
 
 **Image effects** need the most care. Each image update's two images
 are resolved to a platform digest, pulled into an image Job by its
@@ -524,6 +527,37 @@ boopd:
     shadow: [jev]
 ```
 
+**Langfuse** records each classifier call, shown or shadow, in a
+Langfuse project: the model, tokens, cost, status and decision and, by
+default, the request and the response the classifier was sent. Once a
+pull request's outcome is final, it is pushed as a score on its
+classifications' traces, so Langfuse shows which answers were right.
+Like the classifiers' keys, the Langfuse secret key is mounted on the
+scan worker only, and only the scan worker's policy reaches Langfuse,
+by an egress rule the chart derives from the URL (a `<svc>.<ns>.svc`
+host by namespace, any other host at public addresses):
+
+```sh
+kubectl -n boopd create secret generic boopd-langfuse \
+  --from-literal=secret-key='sk-lf-...'
+```
+
+```yaml
+boopd:
+  assessment:
+    langfuse:
+      enabled: true
+      url: https://langfuse.example.com
+      projectId: cm4example
+      publicKey: pk-lf-example
+      secretKeySecretRef: {name: boopd-langfuse, key: secret-key}
+      # captureContent: false   # metadata only
+```
+
+A Langfuse fault never fails a classification. What is and is not
+recorded, the golden set as a Langfuse dataset and rolling back are in
+[tracing.md](tracing.md).
+
 ## Metrics and alerts
 
 The scan worker serves metrics on the metrics port of its Service,
@@ -538,9 +572,15 @@ The scan worker serves metrics on the metrics port of its Service,
 The policy metrics come from the boopd worker, which plans each run:
 [policy.md § Metrics](policy.md#metrics).
 
+With Langfuse on, `boopd_trace_spans_exported_total{pipeline="langfuse"}`
+counts the calls exported, failed or dropped, and
+`boopd_langfuse_scores_total` the outcome scores pushed
+([tracing.md § Metrics](tracing.md#metrics-and-the-alert)).
+
 With `prometheusRule.enabled`, `BoopdVulnDBStale` fires when a
 database is older than 48h (`prometheusRule.alerts.vulnDBStale`
-overrides it).
+overrides it), and `BoopdTraceExportFailing` when a pipeline has failed
+or dropped spans for 15 minutes.
 
 ## Known issues and open items
 
