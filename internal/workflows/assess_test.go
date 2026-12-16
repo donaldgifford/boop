@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -347,20 +348,30 @@ func TestAssessWorkflow_ClassifyUnavailable(t *testing.T) {
 }
 
 // pushEnv is newAssessEnv with PushScores, which records its inputs and
-// fails while fail is set.
-func pushEnv(t *testing.T, decide func(*RecordAssessmentInput) []DecidedPR, fail bool) (*assessEnv, *[]PushScoresInput) {
+// fails while fail is set. The pass runs its pages' pushes concurrently,
+// so the record is locked; pushed returns a copy of it.
+func pushEnv(t *testing.T, decide func(*RecordAssessmentInput) []DecidedPR, fail bool) (e *assessEnv, pushed func() []PushScoresInput) {
 	t.Helper()
-	e := newAssessEnv(t, pagedCompute)
+	e = newAssessEnv(t, pagedCompute)
 	e.decide = decide
-	var pushed []PushScoresInput
+	var (
+		mu  sync.Mutex
+		ins []PushScoresInput
+	)
 	e.env.RegisterActivityWithOptions(func(_ context.Context, in *PushScoresInput) (*PushScoresResult, error) {
-		pushed = append(pushed, *in)
+		mu.Lock()
+		ins = append(ins, *in)
+		mu.Unlock()
 		if fail {
 			return nil, errors.New("langfuse down")
 		}
 		return &PushScoresResult{Scores: 2 * len(in.Decided)}, nil
 	}, activity.RegisterOptions{Name: PushScoresActivity})
-	return e, &pushed
+	return e, func() []PushScoresInput {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(ins)
+	}
 }
 
 // decideFirst reports each page's first pull request decided clean.
@@ -380,11 +391,12 @@ func TestAssessWorkflow_PushesScores(t *testing.T) {
 	if err := e.env.GetWorkflowError(); !isCanceled(err) {
 		t.Fatalf("workflow error = %v", err)
 	}
-	if len(*pushed) != len(e.recorded) || len(*pushed) != 2 {
-		t.Fatalf("%d pushes for %d recorded pages, want one each", len(*pushed), len(e.recorded))
+	pushes := pushed()
+	if len(pushes) != len(e.recorded) || len(pushes) != 2 {
+		t.Fatalf("%d pushes for %d recorded pages, want one each", len(pushes), len(e.recorded))
 	}
 	want := DecidedPR{RepoID: 10, Number: 1, Outcome: assess.OutcomeClean}
-	for _, in := range *pushed {
+	for _, in := range pushes {
 		if len(in.Decided) != 1 || in.Decided[0] != want {
 			t.Errorf("pushed %+v, want %+v", in.Decided, want)
 		}
@@ -401,8 +413,8 @@ func TestAssessWorkflow_NoScoresWhenOff(t *testing.T) {
 	if err := e.env.GetWorkflowError(); !isCanceled(err) {
 		t.Fatalf("workflow error = %v", err)
 	}
-	if len(e.recorded) == 0 || len(*pushed) != 0 {
-		t.Errorf("%d pushes over %d recorded pages, want none", len(*pushed), len(e.recorded))
+	if n := len(pushed()); len(e.recorded) == 0 || n != 0 {
+		t.Errorf("%d pushes over %d recorded pages, want none", n, len(e.recorded))
 	}
 }
 
@@ -422,7 +434,7 @@ func TestAssessWorkflow_ScoresFail(t *testing.T) {
 			sweeps++
 		}
 	}
-	if sweeps != 2 || len(*pushed) < 2 {
-		t.Errorf("%d sweeps and %d pushes, want the second sweep despite the failures", sweeps, len(*pushed))
+	if n := len(pushed()); sweeps != 2 || n < 2 {
+		t.Errorf("%d sweeps and %d pushes, want the second sweep despite the failures", sweeps, n)
 	}
 }
