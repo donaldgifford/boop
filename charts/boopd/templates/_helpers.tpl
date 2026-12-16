@@ -272,6 +272,36 @@ as a dict of Secret name -> list of keys. Each is mounted at
 {{- with include "boopd.redisPasswordRef" . | fromJson -}}
 {{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
 {{- end -}}
+{{- include "boopd.withTracingSecrets" (list . (toJson $out)) -}}
+{{- end }}
+
+{{/*
+The tracing headers Secret (boopd.telemetry.tracing.headersSecretRef)
+while tracing is on, as configSecrets: every role that traces mounts it
+(the worker, ingest, the API, the scan worker and import-api).
+*/}}
+{{- define "boopd.tracingSecrets" -}}
+{{- $out := dict -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- if $t.enabled -}}
+{{- with ($t.headersSecretRef | default dict) -}}
+{{- if .name -}}
+{{- $_ := set $out .name (list .key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+A role's Secrets with the tracing headers Secret added: (list <root>
+<json dict>), as configSecrets.
+*/}}
+{{- define "boopd.withTracingSecrets" -}}
+{{- $out := index . 1 | fromJson -}}
+{{- range $name, $keys := include "boopd.tracingSecrets" (index . 0) | fromJson -}}
+{{- $_ := set $out $name (concat (get $out $name | default list) $keys | uniq) -}}
+{{- end -}}
 {{- toJson $out -}}
 {{- end }}
 
@@ -434,7 +464,7 @@ Ingest's credential volumes and mounts: the webhook Secrets and
 Temporal's, never an App key. Takes the root context.
 */}}
 {{- define "boopd.ingest.credentialVolumes" -}}
-{{- range $name, $keys := include "boopd.webhookSecrets" . | fromJson }}
+{{- range $name, $keys := include "boopd.withTracingSecrets" (list . (include "boopd.webhookSecrets" .)) | fromJson }}
 - name: {{ include "boopd.secretVolumeName" $name }}
   secret:
     secretName: {{ $name }}
@@ -450,7 +480,7 @@ Temporal's, never an App key. Takes the root context.
 
 {{- define "boopd.ingest.credentialMounts" -}}
 {{- $dir := .Values.boopd.secretsDir -}}
-{{- range $name, $_ := include "boopd.webhookSecrets" . | fromJson }}
+{{- range $name, $_ := include "boopd.withTracingSecrets" (list . (include "boopd.webhookSecrets" .)) | fromJson }}
 - name: {{ include "boopd.secretVolumeName" $name }}
   mountPath: {{ printf "%s/%s" $dir $name }}
   readOnly: true
@@ -1109,7 +1139,26 @@ image Job's own Secret). Never a renovate App's key.
 {{- range $ref := include "boopd.scan.classifierKeys" . | fromJsonArray -}}
 {{- $_ := set $out $ref.name (append (get $out $ref.name | default list) $ref.key | uniq) -}}
 {{- end -}}
-{{- toJson $out -}}
+{{- with include "boopd.scan.langfuseKey" . | fromJson -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- include "boopd.withTracingSecrets" (list . (toJson $out)) -}}
+{{- end }}
+
+{{/*
+The Langfuse secret key's ref while Langfuse is on (security.enabled,
+boopd.assessment.enabled and its langfuse.enabled), as JSON {name, key},
+else {}; only the scan worker mounts it (DESIGN-0014 § Pipeline 2).
+*/}}
+{{- define "boopd.scan.langfuseKey" -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- $l := $a.langfuse | default dict -}}
+{{- $ref := $l.secretKeySecretRef | default dict -}}
+{{- if and .Values.security.enabled $a.enabled $l.enabled $ref.name -}}
+{{- toJson (dict "name" $ref.name "key" $ref.key) -}}
+{{- else -}}
+{}
+{{- end -}}
 {{- end }}
 
 {{/*

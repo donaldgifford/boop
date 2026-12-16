@@ -660,7 +660,7 @@ depends on what it shows.
 - [x] 5.3 `_config.tpl` renders the `telemetry` block, and the
       `langfuse` block inside `assessment`, with `hclAttrs` and
       `hclSecretRef`.
-- [ ] 5.4 Mounts: `headersSecretRef` on every role that traces;
+- [x] 5.4 Mounts: `headersSecretRef` on every role that traces;
       `secretKeySecretRef` added to `boopd.scan.configSecrets` only.
 - [ ] 5.5 Egress from the endpoint: the ingest, API, import-api and UI
       policies, the scan worker's, the Renovate Job classes and the scan
