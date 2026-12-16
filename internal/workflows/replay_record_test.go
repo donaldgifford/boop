@@ -894,6 +894,63 @@ func TestRecordAssessClassifyHistories(t *testing.T) {
 	}
 }
 
+// TestRecordAssessScoresHistories writes the outcome scores baseline
+// (IMPL-0009 9.5): a request's pass whose page decides a pull request,
+// RecordAssessment reporting it decided as it does while Langfuse scores
+// are on, and the PushScores the pass schedules for it behind
+// assess-scores; then the wait. It takes AssessSettle of real time.
+//
+//	BOOPD_RECORD_HISTORIES=1 go test -tags integration -run TestRecordAssessScoresHistories ./internal/workflows/
+func TestRecordAssessScoresHistories(t *testing.T) {
+	if os.Getenv("BOOPD_RECORD_HISTORIES") != "1" {
+		t.Skip("set BOOPD_RECORD_HISTORIES=1 to record the replay histories")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*workflows.AssessSettle)
+	defer cancel()
+	srv := temporaltest.Start(t)
+	w := sdkworker.New(srv.Client, srv.Config.TaskQueue, sdkworker.Options{})
+	w.RegisterWorkflowWithOptions(workflows.AssessWorkflow, workflow.RegisterOptions{Name: workflows.AssessWorkflowName})
+	at := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.ComputeSignalsInput) (*workflows.ComputeSignalsResult, error) {
+		pr := workflows.PRAssessment{
+			RepoID: in.RepoIDs[0], Number: 1, Branch: "renovate/lodash-4.x",
+			Outcome: &assess.Outcome{Outcome: assess.OutcomeClean, DecidedAt: at, Final: true}, Decided: true,
+		}
+		return &workflows.ComputeSignalsResult{Assessed: []workflows.PRAssessment{pr}, Examined: 1, ComputedAt: at}, nil
+	}, activity.RegisterOptions{Name: workflows.ComputeSignalsActivity})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.RecordAssessmentInput) (*workflows.RecordAssessmentResult, error) {
+		res := &workflows.RecordAssessmentResult{Outcomes: len(in.Assessed)}
+		for _, pa := range in.Assessed {
+			res.Decided = append(res.Decided, workflows.DecidedPR{RepoID: pa.RepoID, Number: pa.Number, Outcome: pa.Outcome.Outcome})
+		}
+		return res, nil
+	}, activity.RegisterOptions{Name: workflows.RecordAssessmentActivity})
+	w.RegisterActivityWithOptions(func(_ context.Context, in *workflows.PushScoresInput) (*workflows.PushScoresResult, error) {
+		return &workflows.PushScoresResult{Scores: 2 * len(in.Decided)}, nil
+	}, activity.RegisterOptions{Name: workflows.PushScoresActivity})
+	if err := w.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer w.Stop()
+
+	opts := client.StartWorkflowOptions{ID: workflows.AssessWorkflowID, TaskQueue: srv.Config.TaskQueue}
+	if _, err := srv.Client.SignalWithStartWorkflow(ctx, workflows.AssessWorkflowID, workflows.AssessSignal,
+		&workflows.AssessRequest{RepoIDs: []int64{11}}, opts, workflows.AssessWorkflowName,
+		&workflows.AssessWorkflowInput{LastSweep: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	run := srv.Client.GetWorkflow(ctx, workflows.AssessWorkflowID, "")
+	// compute, record, push.
+	for ctx.Err() == nil && completedActivities(ctx, t, srv.Client, run) < 3 {
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second)
+	write(ctx, t, srv.Client, run, "assess-scores.json")
+	if err := srv.Client.TerminateWorkflow(ctx, workflows.AssessWorkflowID, "", "recorded"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Traceparents the traced recordings' signals carry.
 const (
 	recordParentA = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
