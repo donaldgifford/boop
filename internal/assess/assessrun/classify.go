@@ -31,6 +31,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/assess"
 	"github.com/donaldgifford/boop/internal/classify"
+	"github.com/donaldgifford/boop/internal/classify/langfuse"
 	"github.com/donaldgifford/boop/internal/purl"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
@@ -49,10 +50,13 @@ type ClassifyStore interface {
 	RecordClassification(ctx context.Context, c *store.NewClassification) (bool, error)
 }
 
-// Classifying is the configured classifiers and their store.
+// Classifying is the configured classifiers and their store, and the
+// Langfuse recorder when assessment.langfuse is on; a nil Recorder
+// records nothing.
 type Classifying struct {
-	Set   *classify.Set
-	Store ClassifyStore
+	Set      *classify.Set
+	Store    ClassifyStore
+	Recorder *langfuse.Recorder
 }
 
 // classify decides the classification pointer of each open pull request
@@ -303,9 +307,21 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 		return true, nil
 	}
 	sctx, span := startClassifySpan(ctx, n, c, cl.Set.Shadow(n), r)
+	start := time.Now()
 	out, usage, err := c.Classify(sctx, in)
+	end := time.Now()
 	status := ""
-	defer func() { endClassifySpan(span, &usage, status, cl.Set.Cost(n, &usage), err) }()
+	defer func() {
+		cost := cl.Set.Cost(n, &usage)
+		if recorded(status, err) {
+			cl.Recorder.Record(sctx, &langfuse.Call{
+				Key:     langfuse.Key{PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: n, Version: c.Version()},
+				Package: in.Package, Provider: providerOf(c), Shadow: cl.Set.Shadow(n), UpdateType: r.UpdateType, Public: r.Public,
+				Status: status, Err: err, Output: out, Usage: &usage, CostMicros: cost, Start: start, End: end,
+			})
+		}
+		endClassifySpan(span, &usage, status, cost, err)
+	}()
 	row := &store.NewClassification{
 		PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: n, PromptVersion: c.Version(),
 		InputSHA256: usage.InputSHA256, Endpoint: usage.Endpoint, Usage: usage, CreatedAt: a.d.Now().UTC(),
@@ -359,10 +375,32 @@ func startClassifySpan(
 		attribute.String("boop.classifier.role", role),
 		attribute.String("boop.update.key", purl.UpdateKey(r.PurlFrom, r.PurlTo)),
 	}
-	if p, ok := c.(interface{ Provider() string }); ok {
-		attrs = append(attrs, attribute.String("boop.classifier.provider", p.Provider()))
+	if p := providerOf(c); p != "" {
+		attrs = append(attrs, attribute.String("boop.classifier.provider", p))
 	}
 	return otel.Tracer(tracerName).Start(ctx, "classify", trace.WithAttributes(attrs...))
+}
+
+// providerOf is c's provider, when it names one.
+func providerOf(c classify.Classifier) string {
+	if p, ok := c.(interface{ Provider() string }); ok {
+		return p.Provider()
+	}
+	return ""
+}
+
+// recorded reports whether a call that ended with status and err goes to
+// Langfuse: classified, failed or unavailable, but not a call that sent
+// nothing (ErrNoEndpoint) or was cancelled.
+func recorded(status string, err error) bool {
+	if errors.Is(err, classify.ErrNoEndpoint) {
+		return false
+	}
+	switch status {
+	case langfuse.StatusClassified, langfuse.StatusFailed, langfuse.StatusUnavailable:
+		return true
+	}
+	return false
 }
 
 // endClassifySpan records the call's outcome on span and ends it: the

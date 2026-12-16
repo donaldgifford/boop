@@ -817,7 +817,7 @@ depends on what it shows.
       `<url>/api/public/otel/v1/traces` with the three headers.
 - [x] 7.2 `Classify` returns the request and raw response in an
       unexported `Usage` field (`json:"-"`), for every provider.
-- [ ] 7.3 The recorder in `ask`: a root `generation` per call with the
+- [x] 7.3 The recorder in `ask`: a root `generation` per call with the
       attributes in DESIGN-0014 § What a Langfuse trace holds; level by
       status; the pipeline 1 link and `boopd_trace_id` when tracing is
       on; nothing for `ErrNoEndpoint`.
