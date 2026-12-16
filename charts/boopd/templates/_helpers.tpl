@@ -1162,15 +1162,13 @@ The classifiers' endpoint URLs, with assessment on, as a JSON list of
 {{- end }}
 
 {{/*
-The scan worker's egress rules to the classifier endpoints, a JSON list
-of NetworkPolicy egress rules, one per distinct host and port: a
+The NetworkPolicy egress rule to one URL, as JSON: a
 `<service>.<namespace>.svc` host by its namespace, an IP address by
-itself, any other host at the public addresses only.
+itself, any other host at the public addresses only; the URL's port, or
+the scheme's (80 for http, else 443).
 */}}
-{{- define "boopd.scan.classifierEgress" -}}
-{{- $out := list -}}
-{{- range $e := include "boopd.scan.classifierEndpoints" . | fromJsonArray -}}
-{{- $u := urlParse $e.url -}}
+{{- define "boopd.egressForURL" -}}
+{{- $u := urlParse . -}}
 {{- $host := $u.hostname | default (first (splitList ":" $u.host)) -}}
 {{- $port := 443 -}}
 {{- if eq $u.scheme "http" }}{{ $port = 80 }}{{ end -}}
@@ -1185,7 +1183,18 @@ itself, any other host at the public addresses only.
 {{- else -}}
 {{- $to = list (dict "ipBlock" (dict "cidr" "0.0.0.0/0" "except" (list "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16"))) -}}
 {{- end -}}
-{{- $out = append $out (dict "to" $to "ports" (list (dict "port" $port "protocol" "TCP"))) -}}
+{{- toJson (dict "to" $to "ports" (list (dict "port" $port "protocol" "TCP"))) -}}
+{{- end }}
+
+{{/*
+The scan worker's egress rules to the classifier endpoints, a JSON list
+of NetworkPolicy egress rules (boopd.egressForURL), one per distinct
+host and port.
+*/}}
+{{- define "boopd.scan.classifierEgress" -}}
+{{- $out := list -}}
+{{- range $e := include "boopd.scan.classifierEndpoints" . | fromJsonArray -}}
+{{- $out = append $out (include "boopd.egressForURL" $e.url | fromJson) -}}
 {{- end -}}
 {{- toJson ($out | uniq) -}}
 {{- end }}

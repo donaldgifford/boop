@@ -652,7 +652,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 5.1 Factor the URL-to-egress-rule logic of
+- [x] 5.1 Factor the URL-to-egress-rule logic of
       `boopd.scan.classifierEgress` into `boopd.egressForURL`; the
       classifier rules render identically (existing tests unchanged).
 - [ ] 5.2 Values and `values.schema.json`: `boopd.telemetry.tracing.*`
