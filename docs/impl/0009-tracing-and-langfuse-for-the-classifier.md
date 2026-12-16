@@ -756,7 +756,7 @@ depends on what it shows.
 - [x] 6.3 Server spans with Hono's OpenTelemetry middleware in
       `createApp`; route patterns as names; no cookie, header or body
       attributes.
-- [ ] 6.4 The proxy: the injected `upstreamFetch` injects `traceparent`
+- [x] 6.4 The proxy: the injected `upstreamFetch` injects `traceparent`
       into the upstream request.
 - [ ] 6.5 The chart renders the UI's `OTEL_*` from
       `boopd.telemetry.tracing` in `templates/ui.yaml`, and `ui.extraEnv`
