@@ -815,7 +815,7 @@ depends on what it shows.
       own, always on, with an `IDGenerator` that takes the trace ID
       from the classification key on the context; `otlptracehttp` to
       `<url>/api/public/otel/v1/traces` with the three headers.
-- [ ] 7.2 `Classify` returns the request and raw response in an
+- [x] 7.2 `Classify` returns the request and raw response in an
       unexported `Usage` field (`json:"-"`), for every provider.
 - [ ] 7.3 The recorder in `ask`: a root `generation` per call with the
       attributes in DESIGN-0014 § What a Langfuse trace holds; level by
