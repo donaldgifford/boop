@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Stub OTLP receiver for the tracing e2e only (IMPL-0009 task 5.8). Never published.
-FROM golang:1.27.4 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.* ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
