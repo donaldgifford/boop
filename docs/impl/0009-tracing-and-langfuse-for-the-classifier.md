@@ -344,6 +344,23 @@ What the code looks like today, from reading it before planning.
   (`TestTrace_DeliveryToRun`, `TestClassify_SpanContent`) carry the
   `integration` tag and pass under `just test-integration`.
 
+## Findings (Phase 4)
+
+- 4.3, OQ5: the pinned `renovate:44-full` (Renovate 44.149.2) honours
+  every variable `jobspec` sets. `TestRenovate_TracingDryRun` (in
+  `just e2e-renovate`) ran it in dry run over the rules fixture against
+  an OTLP/HTTP receiver in the test: 1029 spans in 3 export batches,
+  over http/protobuf to `<endpoint>/v1/traces`. Every batch's resource
+  had `service.name=renovate`, `boop.run_id`, `boop.repo_id` and
+  `boop.workflow_id` as set, plus Renovate's own `service.namespace`
+  (`renovatebot.com`) and `service.version`. Spans seen: `run`, `init`,
+  `repository`, `discover`, `extract`, `lookup`, `getReleases`,
+  `checkoutBranch`, `rawExec: git …`, the HTTP client's `GET`, and one
+  `filter packageFiles for manager=<m>` per manager (about a hundred).
+  Renovate starts its own root trace; it reads no `TRACEPARENT`, so a
+  run's Renovate spans join its activity span by the resource
+  attributes, as DESIGN-0014 planned.
+
 ## Phase order
 
 ```mermaid
@@ -581,7 +598,7 @@ depends on what it shows.
       `OTEL_TRACES_SAMPLER=always_on`, `OTEL_SERVICE_NAME=renovate` and
       `OTEL_RESOURCE_ATTRIBUTES` (`boop.run_id`, `boop.repo_id`,
       `boop.workflow_id`). The env-table tests cover with and without.
-- [ ] 4.3 Check the pinned Renovate image (`44-full`) honours those
+- [x] 4.3 Check the pinned Renovate image (`44-full`) honours those
       variables: run it in `just e2e-renovate`'s dry run against a local
       OTLP receiver and record what arrives (OQ5).
 - [ ] 4.4 Scan Jobs: the scan, match and image Job builders add the same

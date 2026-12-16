@@ -160,7 +160,7 @@ e2e-renovate:
     set -euo pipefail
     image="$(sed -n 's/^    image: \(ghcr.io\/renovatebot\/renovate:.*\)$/\1/p' charts/boopd/values.yaml)"
     docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
-    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate)DryRun' ./test/e2e/...
+    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate|Tracing)DryRun' ./test/e2e/...
 
 # The real scanner images over the fixture trees (build tag `scanners`,
 # IMPL-0007 21.5): the runners examples/boopd.hcl pins and boop-trivy,
