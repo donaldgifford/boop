@@ -24,10 +24,13 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -36,6 +39,7 @@ import (
 	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/platform"
+	"github.com/donaldgifford/boop/internal/purl"
 	"github.com/donaldgifford/boop/internal/renovate"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
@@ -116,9 +120,40 @@ func (a *Activities) RunRenovate(ctx context.Context, in *workflows.RunInput) (*
 
 	a.metrics.RunStarted(in.Profile)
 	defer a.metrics.RunEnded(in.Profile)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("boop.run_id", runKey(r.runID, in.Attempt)))
 	res, err := r.execute(ctx)
+	addUpdateEvents(span, r.res.Tuples)
 	r.complete(ctx, err)
 	return res, err
+}
+
+// runKey is the run's ID as the store keys it, <run id>:<attempt>
+// (RepoWorkflow's recordRun), and as boop.run_id joins the activity's
+// span, the Renovate Job's trace and the store's run (DESIGN-0014).
+func runKey(runID string, attempt int) string { return runID + ":" + strconv.Itoa(attempt) }
+
+// addUpdateEvents adds a span event per update the run proposed, with
+// its boop.update.key (DESIGN-0014, IMPL-0009 OQ4): the same purls the
+// store computes, so the key finds the update's classify spans. An
+// update without a purl on either side has no event.
+func addUpdateEvents(span trace.Span, tuples []workflows.UpdateTuple) {
+	if !span.IsRecording() {
+		return
+	}
+	for i := range tuples {
+		t := &tuples[i]
+		from, okFrom := purl.FromRenovate(t.Datasource, t.PackageName, t.CurrentVersion)
+		to, okTo := purl.FromRenovate(t.Datasource, t.PackageName, t.NewVersion)
+		if !okFrom || !okTo {
+			continue
+		}
+		span.AddEvent("update", trace.WithAttributes(
+			attribute.String("boop.update.key", purl.UpdateKey(from, to)),
+			attribute.String("boop.update.type", t.UpdateType),
+			attribute.String("boop.update.manager", t.Manager),
+		))
+	}
 }
 
 // run is one RunRenovate execution.

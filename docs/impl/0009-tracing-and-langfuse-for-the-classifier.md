@@ -509,7 +509,7 @@ depends on what it shows.
 - [x] 3.8 The `classify` span in `ask`: classifier, provider, endpoint,
       model, version, role (`shown`, `shadow`), status, tokens, cost,
       `boop.update.key`; never content.
-- [ ] 3.9 `RunRenovate`: `boop.run_id` on the activity span, and a span
+- [x] 3.9 `RunRenovate`: `boop.run_id` on the activity span, and a span
       event per update with `boop.update.key` from `purl.FromRenovate`
       over the report's tuples (OQ4).
 - [ ] 3.10 Move activity logging to the context form (`InfoContext`, or
