@@ -37,7 +37,7 @@ const exitNotRun = 127
 // It runs the runner, records its exit code in the exit file and exits
 // 0, so one failed runner loses only its own output; upload reads the
 // codes. The wrapper's own failure to record is its exit code.
-func runExec(args []string, _, stderr io.Writer) int {
+func runExec(ctx context.Context, args []string, _, stderr io.Writer) int {
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	exitFile := fs.String("exit-file", "", "where to record the runner's exit code")
@@ -45,7 +45,7 @@ func runExec(args []string, _, stderr io.Writer) int {
 	if err := fs.Parse(args); err != nil || *exitFile == "" || fs.NArg() == 0 {
 		return exitUsage
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	argv := fs.Args()
 	out := io.Writer(os.Stdout)

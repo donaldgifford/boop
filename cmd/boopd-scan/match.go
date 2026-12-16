@@ -54,7 +54,7 @@ func matchItems() ([]scan.MatchItem, error) {
 // It reads each SBOM of the batch in EnvMatchItems from the object
 // store into /in/<i>.cdx.json and copies itself to /tools for the
 // runner's wrapper.
-func runMatchFetch(args []string, stdout, stderr io.Writer) int {
+func runMatchFetch(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("match-fetch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dest := fs.String("dest", "/in", "directory the SBOMs are written to")
@@ -71,7 +71,7 @@ func runMatchFetch(args []string, stdout, stderr io.Writer) int {
 			return write(stderr, exitInvalid, "boopd-scan match-fetch: copy to %s: %v\n", *tools, err)
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	client, err := artifacts.New(ctx, artifactsFromEnv())
 	if err != nil {
@@ -91,7 +91,7 @@ func runMatchFetch(args []string, stdout, stderr io.Writer) int {
 // item's input (an SBOM, or with --ext .purls a purl file) and output file, records the exit code in /out/<i>.exit,
 // and goes on: one SBOM the runner fails on loses only its own result.
 // It exits 0 unless it cannot record.
-func runMatch(args []string, _, stderr io.Writer) int {
+func runMatch(ctx context.Context, args []string, _, stderr io.Writer) int {
 	fs := flag.NewFlagSet("match", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	in := fs.String("in", "/in", "directory of the SBOMs")
@@ -102,7 +102,7 @@ func runMatch(args []string, _, stderr io.Writer) int {
 		(*ext != scan.SBOMExt && *ext != scan.PurlsExt) {
 		return exitUsage
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	argv := fs.Args()
 	for i := range *count {
@@ -145,7 +145,7 @@ func runOneTo(ctx context.Context, name string, args []string, stdout, stderr io
 //
 // It stores each item's output under scan/<repo>/<sha>/<runner>.json
 // and reports every item's exit code in its termination message.
-func runMatchUpload(args []string, stdout, stderr io.Writer) int {
+func runMatchUpload(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("match-upload", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dir := fs.String("dir", "/out", "runner output directory")
@@ -159,7 +159,7 @@ func runMatchUpload(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return write(stderr, exitInvalid, "boopd-scan match-upload: %v\n", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	client, err := artifacts.New(ctx, artifactsFromEnv())
 	if err != nil {

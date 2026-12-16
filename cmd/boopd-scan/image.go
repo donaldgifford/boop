@@ -46,7 +46,7 @@ import (
 // jobspec.ExitTooLarge with nothing pulled, a manifest that is not an
 // image jobspec.ExitNotAnImage, and a 429 jobspec.ExitRateLimited with
 // the seconds to wait as the termination message.
-func runFetchImage(args []string, stdout, stderr io.Writer) int {
+func runFetchImage(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("fetch-image", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	repository := fs.String("repository", "", "registry host and path")
@@ -85,7 +85,7 @@ func runFetchImage(args []string, stdout, stderr io.Writer) int {
 	c := registry.New(&registry.Options{
 		Allow: []string{host}, Endpoints: map[string]registry.Endpoint{host: ep}, Private: private,
 	})
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	n, err := c.Fetch(ctx, *repository, *digest, *maxBytes, *dest)
 	return fetchImageExit(err, n, *termLog, stdout, stderr)

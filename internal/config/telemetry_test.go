@@ -333,6 +333,55 @@ func tracingEqual(a, b *config.Tracing) bool {
 		maps.Equal(a.ResourceAttributes, b.ResourceAttributes) && (a.HeadersSecretRef == nil) == (b.HeadersSecretRef == nil)
 }
 
+// TestTracingFromEnv (IMPL-0009 4.5): a Job step traces when jobspec set
+// an endpoint, with jobspec's settings, and not otherwise.
+func TestTracingFromEnv(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		env     map[string]string
+		enabled bool
+		wantErr bool
+	}{
+		{name: "no endpoint"},
+		{
+			name: "jobspec's",
+			env: map[string]string{
+				"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel:4318", "OTEL_EXPORTER_OTLP_PROTOCOL": "grpc",
+				"OTEL_TRACES_SAMPLER": "always_on", "OTEL_SERVICE_NAME": "boopd-scan",
+				"OTEL_RESOURCE_ATTRIBUTES": "boop.workflow_id=scan%2F1",
+			},
+			enabled: true,
+		},
+		{
+			name:    "sdk disabled",
+			env:     map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel:4318", "OTEL_SDK_DISABLED": "true"},
+			enabled: false,
+		},
+		{
+			name:    "bad attributes",
+			env:     map[string]string{"OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel:4318", "OTEL_RESOURCE_ATTRIBUTES": "novalue"},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := config.TracingFromEnv(func(k string) string { return tt.env[k] })
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("TracingFromEnv err = %v, want error %v", err, tt.wantErr)
+			}
+			if got.Enabled != tt.enabled {
+				t.Errorf("TracingFromEnv Enabled = %v, want %v", got.Enabled, tt.enabled)
+			}
+			if tt.name == "jobspec's" && (got.Protocol != "grpc" || got.Sampler != "always_on" ||
+				got.ServiceName != "boopd-scan" || got.ResourceAttributes["boop.workflow_id"] != "scan/1") {
+				t.Errorf("TracingFromEnv = %+v", got)
+			}
+		})
+	}
+}
+
 // TestConfig_JobTracing (IMPL-0009 4.1, 4.6): a Job traces only with
 // tracing and jobs on, its activity sampled and no headers to hand it.
 func TestConfig_JobTracing(t *testing.T) {

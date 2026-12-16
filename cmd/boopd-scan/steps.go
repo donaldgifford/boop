@@ -43,7 +43,7 @@ import (
 //
 // with the repository-scoped token in BOOPD_SCAN_TOKEN. A tarball over
 // the cap exits jobspec.ExitTooLarge.
-func runFetch(args []string, stdout, stderr io.Writer) int {
+func runFetch(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("fetch", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	o := &scan.FetchOptions{}
@@ -69,7 +69,7 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 			return write(stderr, exitInvalid, "boopd-scan fetch: copy to %s: %v\n", *tools, err)
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	n, err := scan.Fetch(ctx, o)
 	if *termLog != "" && n > 0 {
@@ -93,7 +93,7 @@ func runFetch(args []string, stdout, stderr io.Writer) int {
 //	boopd-scan upload --dir /out --repo-id <id> --sha <sha> --runners syft,trivy
 //
 // with the object store in the BOOPD_ARTIFACTS_* variables.
-func runUpload(args []string, stdout, stderr io.Writer) int {
+func runUpload(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("upload", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	o := &scan.UploadOptions{}
@@ -109,7 +109,7 @@ func runUpload(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	o.Runners = strings.Split(runners, ",")
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := signal.NotifyContext(ctx, syscall.SIGTERM, os.Interrupt)
 	defer stop()
 	client, err := artifacts.New(ctx, artifactsFromEnv())
 	if err != nil {

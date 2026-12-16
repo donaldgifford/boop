@@ -604,7 +604,7 @@ depends on what it shows.
 - [x] 4.4 Scan Jobs: the scan, match and image Job builders add the same
       settings and `TRACEPARENT` of the activity span to each boopd-scan
       step container, under the same conditions.
-- [ ] 4.5 The boopd-scan step commands build a tracer provider from the
+- [x] 4.5 The boopd-scan step commands build a tracer provider from the
       environment (no `boopd.hcl` in a Job), start their span as a child
       of `TRACEPARENT`, and flush before exit.
 - [ ] 4.6 Unit tests: no `OTEL_*` on any Job when tracing is off, the

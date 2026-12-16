@@ -413,6 +413,21 @@ func (t *Tracing) Observability(version string) *observability.TracingConfig {
 	}
 }
 
+// TracingFromEnv is a Job step's tracing, read from the environment
+// alone: a step has no boopd.hcl, only the variables jobspec set
+// (IMPL-0009 4.5). It is on when an OTLP endpoint is set, unless
+// OTEL_TRACES_EXPORTER=none or OTEL_SDK_DISABLED says otherwise.
+func TracingFromEnv(getenv func(string) string) (Tracing, error) {
+	t := buildTelemetry(nil).Tracing
+	t.Enabled = firstEnv(getenv, EnvOTLPTracesEndpoint, EnvOTLPEndpoint) != ""
+	var b builder
+	b.applyTracingEnv(&t, getenv)
+	if b.diags.HasErrors() {
+		return Tracing{}, b.diags
+	}
+	return t, nil
+}
+
 // JobTracing is the OTLP settings for a Job whose activity span is
 // sampled, or nil: tracing off, jobs off, the activity unsampled, or
 // headers set, since a Job pod holds no credential but its repository
