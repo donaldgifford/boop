@@ -175,6 +175,29 @@ test-scanners:
     @docker buildx bake --load boop-trivy
     @go test -v -count=1 -timeout 20m -tags scanners -run TestRealScanners ./internal/scan/
 
+# The golden set against a real endpoint, recorded in Langfuse as a run
+# of the boopd-golden dataset (IMPL-0009 8.3, DESIGN-0014). Everything
+# comes from the caller's environment, never a file: BOOPD_GOLDEN_URL,
+# _PROVIDER, _MODEL, _KEY_FILE (and _COMMIT to name the run's commit),
+# LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and
+# BOOPD_LANGFUSE_PROJECT_ID. With the keys in 1Password, an env file of
+# op:// references keeps them out of the shell:
+#
+#   op run --env-file=golden.env -- just golden-langfuse
+#
+# Run the golden set against an endpoint, recorded in Langfuse
+[group('test')]
+golden-langfuse:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for v in BOOPD_GOLDEN_URL LANGFUSE_BASE_URL LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY BOOPD_LANGFUSE_PROJECT_ID; do
+      if [[ -z "${!v:-}" ]]; then
+        echo "golden-langfuse: set ${v}" >&2
+        exit 1
+      fi
+    done
+    go test -count=1 -v -timeout 30m -run '^TestGolden_Endpoint$' ./internal/classify/
+
 # Delete the k3d cluster the e2e suite runs in
 [group('test')]
 e2e-down: k3d-down

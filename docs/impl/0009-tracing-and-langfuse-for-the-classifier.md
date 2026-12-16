@@ -904,7 +904,7 @@ depends on what it shows.
       `<classifier>-<version>-<commit>`, and score
       `breaking_risk_match`, `notes_quality_match` and `on_schema`.
       Without it, the test is unchanged.
-- [ ] 8.3 `just golden-langfuse`: runs the test with `-count=1 -v` and
+- [x] 8.3 `just golden-langfuse`: runs the test with `-count=1 -v` and
       the `BOOPD_GOLDEN_*` and `LANGFUSE_*` variables from the caller's
       environment; documented with a 1Password `op run` example
       (OQ10).
