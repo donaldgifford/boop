@@ -35,8 +35,11 @@ const (
 	EnvTraceParent        = "TRACEPARENT"
 )
 
-// RenovateServiceName is the service a Renovate Job's spans carry.
-const RenovateServiceName = "renovate"
+// The services a Job's spans carry: Renovate's, and boopd-scan's steps'.
+const (
+	RenovateServiceName = "renovate"
+	ScanServiceName     = "boopd-scan"
+)
 
 // Tracing is the OTLP settings a Job's process traces with (DESIGN-0014
 // § Renovate and scan Jobs). The activities set it only when Job

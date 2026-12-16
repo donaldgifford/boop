@@ -113,6 +113,9 @@ type ImageInput struct {
 	WorkflowID, RunID string
 	ActiveDeadline    time.Duration
 	TTLAfterFinished  time.Duration
+	// Tracing, when set, has each boopd-scan step export its span under
+	// the activity's (IMPL-0009 4.4). nil traces nothing.
+	Tracing *Tracing
 }
 
 // ImageJobName is "image-<first 40 hex of the digest>-<attempt>".
@@ -186,6 +189,7 @@ const AnnotationImageDigest = "boopd.dev/image-digest"
 
 func imagePod(in *ImageInput) corev1.PodSpec {
 	tmp := corev1.VolumeMount{Name: tmpVolumeName, MountPath: scanTmpDir}
+	traced := in.Tracing.Env(ScanServiceName)
 	fetchArgs := []string{
 		"fetch-image", "--repository", in.Repository, "--digest", in.Digest, flagDest, ImageDir,
 		flagTools, ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxImageSize, 10),
@@ -207,7 +211,7 @@ func imagePod(in *ImageInput) corev1.PodSpec {
 		fetchMounts = append(fetchMounts, corev1.VolumeMount{Name: credentialVolume, MountPath: ImageCredentialDir, ReadOnly: true})
 	}
 	fetch := corev1.Container{
-		Name: ScanFetchContainer, Image: in.Image, Args: fetchArgs,
+		Name: ScanFetchContainer, Image: in.Image, Args: fetchArgs, Env: traced,
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
 		VolumeMounts:             fetchMounts,
@@ -216,11 +220,11 @@ func imagePod(in *ImageInput) corev1.PodSpec {
 	syftCmd := append([]string{ScanToolsDir + "/boopd-scan", subExec, flagExitFile, ExitFile(in.Syft.Name), "--"}, in.Syft.Command...)
 	syft := corev1.Container{
 		Name: in.Syft.Name, Image: in.Syft.Image, Command: syftCmd, Args: in.Syft.Args,
-		Env: []corev1.EnvVar{
+		Env: append([]corev1.EnvVar{
 			{Name: envHome, Value: scanTmpDir},
 			{Name: "TMPDIR", Value: scanTmpDir},
 			{Name: "SYFT_CHECK_FOR_APP_UPDATE", Value: "false"},
-		},
+		}, traced...),
 		SecurityContext: restricted(),
 		Resources: corev1.ResourceRequirements{
 			Limits: corev1.ResourceList{corev1.ResourceEphemeralStorage: *unpacked},
@@ -235,7 +239,7 @@ func imagePod(in *ImageInput) corev1.PodSpec {
 	upload := corev1.Container{
 		Name: ScanUploadContainer, Image: in.Image,
 		Args: []string{"upload", flagDir, ScanOutputDir, "--image", in.Digest, "--runners", in.Syft.Name},
-		Env:  artifactsEnv(&in.Artifacts), SecurityContext: restricted(),
+		Env:  append(artifactsEnv(&in.Artifacts), traced...), SecurityContext: restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageReadFile,
 		VolumeMounts: []corev1.VolumeMount{
 			{Name: scanOutVolume, MountPath: ScanOutputDir, ReadOnly: true},

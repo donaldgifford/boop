@@ -395,7 +395,7 @@ func (a *Activities) RunImageScan(ctx context.Context, in *workflows.ImageScan) 
 	attempt := 1
 	spec := &jobspec.ImageInput{
 		Namespace: a.d.Runner.Namespace(), Image: a.d.Image, Digest: in.Digest, Repository: in.Repository,
-		MaxImageSize: im.MaxImageSize, Artifacts: scanArtifacts(a.d.Config),
+		MaxImageSize: im.MaxImageSize, Artifacts: scanArtifacts(a.d.Config), Tracing: a.jobTracing(ctx),
 		Syft: jobspec.ScanRunner{Name: rc.Name, Image: rc.Image, Command: syft.Command(), Args: jobspec.ImageSyftArgs()},
 	}
 	if activity.IsActivity(ctx) {
@@ -641,7 +641,7 @@ func (a *Activities) matchImageBatch(ctx context.Context, rc *config.Runner, dbr
 		Runner: jobspec.ScanRunner{Name: rc.Name, Image: rc.Image, Command: dbr.Command(), Args: dbr.Args(t)},
 		Items:  items, DBClaim: jobspec.VulnDBClaim(rc.Name),
 		DBEnv:     jobspec.EnvList(dbr.DBEnv(jobspec.MatchDBDir, false)),
-		Artifacts: scanArtifacts(a.d.Config), Batch: in.Pass + "-img-" + strconv.Itoa(n),
+		Artifacts: scanArtifacts(a.d.Config), Tracing: a.jobTracing(ctx), Batch: in.Pass + "-img-" + strconv.Itoa(n),
 	}
 	if activity.IsActivity(ctx) {
 		info := activity.GetInfo(ctx)

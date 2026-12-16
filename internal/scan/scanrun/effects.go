@@ -177,7 +177,7 @@ func (a *Activities) matchPurlBatch(ctx context.Context, rc *config.Runner, pm s
 		Runner: jobspec.ScanRunner{Name: rc.Name, Image: rc.Image, Command: pm.Command(), Args: pm.PurlArgs(t)},
 		Items:  items, InputExt: scan.PurlsExt, DBClaim: jobspec.VulnDBClaim(rc.Name),
 		DBEnv:     jobspec.EnvList(pm.DBEnv(jobspec.MatchDBDir, false)),
-		Artifacts: scanArtifacts(a.d.Config), Batch: in.Pass + "-" + strconv.Itoa(first/scan.MaxMatchBatch),
+		Artifacts: scanArtifacts(a.d.Config), Tracing: a.jobTracing(ctx), Batch: in.Pass + "-" + strconv.Itoa(first/scan.MaxMatchBatch),
 	}
 	if activity.IsActivity(ctx) {
 		info := activity.GetInfo(ctx)

@@ -136,6 +136,9 @@ type ScanInput struct {
 	WorkflowID, RunID string
 	ActiveDeadline    time.Duration
 	TTLAfterFinished  time.Duration
+	// Tracing, when set, has each boopd-scan step export its span under
+	// the activity's (IMPL-0009 4.4). nil traces nothing.
+	Tracing *Tracing
 }
 
 // ScanJobName is the scan Job's name: "scan-<repo id>-<attempt>".
@@ -227,6 +230,7 @@ func restricted() *corev1.SecurityContext {
 
 func scanPod(in *ScanInput) corev1.PodSpec {
 	tmp := corev1.VolumeMount{Name: tmpVolumeName, MountPath: scanTmpDir}
+	traced := in.Tracing.Env(ScanServiceName)
 	fetch := corev1.Container{
 		Name:  ScanFetchContainer,
 		Image: in.Image,
@@ -235,12 +239,12 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 			flagDest, ScanSourceDir, flagTools, ScanToolsDir, "--max-bytes", strconv.FormatInt(in.MaxTarball, 10),
 			"--termination-log", corev1.TerminationMessagePathDefault,
 		},
-		Env: []corev1.EnvVar{{
+		Env: append([]corev1.EnvVar{{
 			Name: EnvScanToken,
 			ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{
 				LocalObjectReference: corev1.LocalObjectReference{Name: in.TokenSecret}, Key: TokenKey,
 			}},
-		}},
+		}}, traced...),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageFallbackToLogsOnError,
 		VolumeMounts: []corev1.VolumeMount{
@@ -260,7 +264,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 			Image:           r.Image,
 			Command:         cmd,
 			Args:            r.Args,
-			Env:             []corev1.EnvVar{{Name: envHome, Value: scanTmpDir}},
+			Env:             append([]corev1.EnvVar{{Name: envHome, Value: scanTmpDir}}, traced...),
 			SecurityContext: restricted(),
 			VolumeMounts: []corev1.VolumeMount{
 				{Name: scanSrcVolume, MountPath: ScanSourceDir, ReadOnly: true},
@@ -277,7 +281,7 @@ func scanPod(in *ScanInput) corev1.PodSpec {
 			"upload", flagDir, ScanOutputDir, "--repo-id", strconv.FormatInt(in.RepoID, 10),
 			"--sha", in.CommitSHA, "--runners", strings.Join(names, ","),
 		},
-		Env:                      artifactsEnv(&in.Artifacts),
+		Env:                      append(artifactsEnv(&in.Artifacts), traced...),
 		SecurityContext:          restricted(),
 		TerminationMessagePolicy: corev1.TerminationMessageReadFile,
 		VolumeMounts: []corev1.VolumeMount{

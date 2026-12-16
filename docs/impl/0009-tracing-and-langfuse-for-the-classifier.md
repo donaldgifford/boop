@@ -601,7 +601,7 @@ depends on what it shows.
 - [x] 4.3 Check the pinned Renovate image (`44-full`) honours those
       variables: run it in `just e2e-renovate`'s dry run against a local
       OTLP receiver and record what arrives (OQ5).
-- [ ] 4.4 Scan Jobs: the scan, match and image Job builders add the same
+- [x] 4.4 Scan Jobs: the scan, match and image Job builders add the same
       settings and `TRACEPARENT` of the activity span to each boopd-scan
       step container, under the same conditions.
 - [ ] 4.5 The boopd-scan step commands build a tracer provider from the

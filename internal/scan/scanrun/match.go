@@ -121,7 +121,7 @@ func (a *Activities) matchBatch(ctx context.Context, rc *config.Runner, db scan.
 		Runner: jobspec.ScanRunner{Name: rc.Name, Image: rc.Image, Command: db.Command(), Args: db.Args(t)},
 		Items:  items, DBClaim: jobspec.VulnDBClaim(rc.Name),
 		DBEnv:     jobspec.EnvList(db.DBEnv(jobspec.MatchDBDir, false)),
-		Artifacts: scanArtifacts(a.d.Config), Batch: in.Pass + "-" + strconv.Itoa(n),
+		Artifacts: scanArtifacts(a.d.Config), Tracing: a.jobTracing(ctx), Batch: in.Pass + "-" + strconv.Itoa(n),
 	}
 	if activity.IsActivity(ctx) {
 		info := activity.GetInfo(ctx)

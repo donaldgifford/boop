@@ -17,8 +17,12 @@ limitations under the License.
 package jobspec_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
+
+	batchv1 "k8s.io/api/batch/v1"
+	corev1 "k8s.io/api/core/v1"
 
 	"github.com/donaldgifford/boop/internal/jobspec"
 )
@@ -121,6 +125,66 @@ func TestTracing_Env(t *testing.T) {
 	if e := envEntry(env, jobspec.EnvResourceAttributes); e != nil {
 		t.Errorf("no attributes still sets %s = %q", e.Name, e.Value)
 	}
+}
+
+// TestScanJobs_Tracing (IMPL-0009 4.4, 4.6): with Tracing every
+// container of the scan, match and image Jobs runs a boopd-scan step
+// under the activity's TRACEPARENT; without it none has OTEL_* or
+// TRACEPARENT.
+func TestScanJobs_Tracing(t *testing.T) {
+	t.Parallel()
+	const tp = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+	builds := map[string]func(*jobspec.Tracing) (*batchv1.Job, error){
+		"scan": func(tr *jobspec.Tracing) (*batchv1.Job, error) {
+			in := scanInput()
+			in.Tracing = tr
+			return jobspec.BuildScanJob(in)
+		},
+		"match": func(tr *jobspec.Tracing) (*batchv1.Job, error) {
+			in := matchInput()
+			in.Tracing = tr
+			return jobspec.BuildMatchJob(in)
+		},
+		"image": func(tr *jobspec.Tracing) (*batchv1.Job, error) {
+			in := imageInput()
+			in.Tracing = tr
+			return jobspec.BuildImageJob(in)
+		},
+	}
+	for name, build := range builds {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			traced, err := build(&jobspec.Tracing{Endpoint: "http://otel:4318", Protocol: "http/protobuf", TraceParent: tp})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range podContainers(traced) {
+				if got := envValue(c.Env, jobspec.EnvTraceParent); got != tp {
+					t.Errorf("container %s %s = %q, want %q", c.Name, jobspec.EnvTraceParent, got, tp)
+				}
+				if got := envValue(c.Env, jobspec.EnvServiceName); got != jobspec.ScanServiceName {
+					t.Errorf("container %s %s = %q, want %s", c.Name, jobspec.EnvServiceName, got, jobspec.ScanServiceName)
+				}
+			}
+			plain, err := build(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range podContainers(plain) {
+				for _, e := range c.Env {
+					if strings.HasPrefix(e.Name, "OTEL_") || e.Name == jobspec.EnvTraceParent {
+						t.Errorf("untraced container %s sets %s", c.Name, e.Name)
+					}
+				}
+			}
+		})
+	}
+}
+
+// podContainers is a Job's init containers then its containers.
+func podContainers(job *batchv1.Job) []corev1.Container {
+	spec := job.Spec.Template.Spec
+	return append(slices.Clone(spec.InitContainers), spec.Containers...)
 }
 
 // TestResourceAttributes: keys sort, and a value's commas, equals signs
