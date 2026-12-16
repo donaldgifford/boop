@@ -144,3 +144,41 @@ func TestRecord_LinksPipelineOne(t *testing.T) {
 		t.Errorf("boopd_trace_id = %q, want %s", got, p1.TraceID())
 	}
 }
+
+// With content capture the generation holds the request sent and the
+// raw answer with the classification; without it, neither.
+func TestRecord_Content(t *testing.T) {
+	t.Parallel()
+	c := testCall(StatusClassified, nil)
+	c.Usage.Request = []byte(`{"model":"jev-1.14.0","state":{"release_notes":"Drops Node 18."}}`)
+	c.Usage.Response = []byte(`{"answers":{}}`)
+	got := attrMap(recordOne(context.Background(), t, &Options{CaptureContent: true}, c).Attributes())
+	if got["langfuse.observation.input"] != string(c.Usage.Request) {
+		t.Errorf("input = %q, want the request", got["langfuse.observation.input"])
+	}
+	want := `{"response":{"answers":{}},"classification":{"breaking_risk":"high","confidence":0.8,` +
+		`"breaking_changes":null,"requires_action":null,"notes_quality":"full"}}`
+	if got["langfuse.observation.output"] != want {
+		t.Errorf("output = %s, want %s", got["langfuse.observation.output"], want)
+	}
+
+	got = attrMap(recordOne(context.Background(), t, &Options{}, c).Attributes())
+	for _, k := range []string{"langfuse.observation.input", "langfuse.observation.output"} {
+		if v, ok := got[k]; ok {
+			t.Errorf("capture off: %s = %.80s", k, v)
+		}
+	}
+}
+
+// An unavailable call keeps what was sent and the error body, and has
+// no classification.
+func TestRecord_ContentUnavailable(t *testing.T) {
+	t.Parallel()
+	c := testCall(StatusUnavailable, errors.New("no endpoint answered"))
+	c.Usage.Request = []byte(`{"messages":[]}`)
+	c.Usage.Response = []byte("upstream timed out")
+	got := attrMap(recordOne(context.Background(), t, &Options{CaptureContent: true}, c).Attributes())
+	if got["langfuse.observation.output"] != `{"response":"upstream timed out"}` {
+		t.Errorf("output = %s", got["langfuse.observation.output"])
+	}
+}

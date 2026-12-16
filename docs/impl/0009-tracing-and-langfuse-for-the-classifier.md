@@ -821,7 +821,7 @@ depends on what it shows.
       attributes in DESIGN-0014 § What a Langfuse trace holds; level by
       status; the pipeline 1 link and `boopd_trace_id` when tracing is
       on; nothing for `ErrNoEndpoint`.
-- [ ] 7.4 Content: input and output when `capture_content` is on, and
+- [x] 7.4 Content: input and output when `capture_content` is on, and
       only for a call that was made; a test proves a private package a
       classifier skipped has no trace, and one with `allow_private` has
       its content.

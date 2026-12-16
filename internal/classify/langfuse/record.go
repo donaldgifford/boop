@@ -147,6 +147,38 @@ func (r *Recorder) attributes(c *Call) []attribute.KeyValue {
 	if len(u.Skipped) > 0 {
 		attrs = append(attrs, metadata("skipped_endpoints", mustJSON(u.Skipped)))
 	}
+	if r.capture {
+		attrs = append(attrs, content(c, u)...)
+	}
+	return attrs
+}
+
+// content is c's input and output (DESIGN-0014 § Content capture): the
+// request body the endpoint was sent, which holds the prompt or the
+// System One state and questions, and its raw answer with the
+// classification decided from it. Only a call that was made is
+// recorded, so nothing here went further than the classifier did.
+func content(c *Call, u *classify.Usage) []attribute.KeyValue {
+	var attrs []attribute.KeyValue
+	if len(u.Request) > 0 {
+		attrs = append(attrs, attribute.String("langfuse.observation.input", string(u.Request)))
+	}
+	out := struct {
+		Response       any              `json:"response,omitempty"`
+		Classification *classify.Output `json:"classification,omitempty"`
+	}{}
+	switch {
+	case json.Valid(u.Response):
+		out.Response = json.RawMessage(u.Response)
+	case len(u.Response) > 0:
+		out.Response = string(u.Response)
+	}
+	if c.Status == StatusClassified {
+		out.Classification = &c.Output
+	}
+	if out.Response != nil || out.Classification != nil {
+		attrs = append(attrs, attribute.String("langfuse.observation.output", mustJSON(&out)))
+	}
 	return attrs
 }
 
@@ -155,7 +187,7 @@ func metadata(k, v string) attribute.KeyValue {
 }
 
 // mustJSON is v as JSON; v is one of the plain types above, which always
-// marshal.
+// marshal (a response is held as a json.RawMessage only once valid).
 func mustJSON(v any) string {
 	b, err := json.Marshal(v)
 	if err != nil {
