@@ -655,7 +655,7 @@ depends on what it shows.
 - [x] 5.1 Factor the URL-to-egress-rule logic of
       `boopd.scan.classifierEgress` into `boopd.egressForURL`; the
       classifier rules render identically (existing tests unchanged).
-- [ ] 5.2 Values and `values.schema.json`: `boopd.telemetry.tracing.*`
+- [x] 5.2 Values and `values.schema.json`: `boopd.telemetry.tracing.*`
       and `boopd.assessment.langfuse.*` as in DESIGN-0014 § Chart values.
 - [ ] 5.3 `_config.tpl` renders the `telemetry` block, and the
       `langfuse` block inside `assessment`, with `hclAttrs` and
