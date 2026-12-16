@@ -56,11 +56,18 @@ const (
 	// heartbeats after each update.
 	ClassifyUpdateStartToClose = 30 * time.Minute
 	ClassifyUpdateHeartbeat    = 5 * time.Minute
+	// PushScoresStartToClose bounds one page's scores: a post per score,
+	// each up to the Langfuse client's ten-second timeout.
+	PushScoresStartToClose = 10 * time.Minute
 )
 
 // assessClassifyChange is the GetVersion change ID of the classification
 // stage at the end of a pass (IMPL-0007 17.6).
 const assessClassifyChange = "assess-classify"
+
+// assessScoresChange is the GetVersion change ID of the PushScores a
+// page schedules for the outcomes it made final (IMPL-0009 9.2).
+const assessScoresChange = "assess-scores"
 
 // AssessRequest asks AssessWorkflow for a pass over the pull requests of
 // some repositories, or of every one.
@@ -234,6 +241,14 @@ func classifyUpdateOptions(ctx workflow.Context) workflow.Context {
 	})
 }
 
+func pushScoresOptions(ctx workflow.Context) workflow.Context {
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: PushScoresStartToClose,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
+		Priority:            TaskPriority(PriorityLow, 0),
+	})
+}
+
 func recordAssessmentOptions(ctx workflow.Context) workflow.Context {
 	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: RecordAssessmentStartToClose,
@@ -262,6 +277,11 @@ func recordAssessmentOptions(ctx workflow.Context) workflow.Context {
 // first, then those in the most repositories, and stops when the budget
 // or the endpoints give out. The repositories whose classifications
 // moved get a pass of their own next, which records the pointers.
+//
+// With Langfuse scores on (IMPL-0009 Phase 9), RecordAssessment reports
+// the pull requests whose outcome a page made final, and the pass
+// schedules PushScores for them. Nothing waits on it but the end of the
+// pass, which logs what it pushed.
 func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 	ch := workflow.GetSignalChannel(ctx, AssessSignal)
 	pending, lastSweep, unit := in.Pending, in.LastSweep, in.Unit
@@ -306,6 +326,8 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 // repositories to pass over again for the classifications' pointers.
 func assessPass(ctx workflow.Context, req *AssessRequest) []int64 {
 	log := workflow.GetLogger(ctx)
+	var scores scorePushes
+	defer scores.wait(ctx)
 	in := ComputeSignalsInput{AssessRequest: *req, Limit: AssessPage}
 	examined, assessed, outcomes := 0, 0, 0
 	var classify []ClassifyRequest
@@ -326,6 +348,7 @@ func assessPass(ctx workflow.Context, req *AssessRequest) []int64 {
 				return nil
 			}
 			assessed, outcomes = assessed+rec.Assessed, outcomes+rec.Outcomes
+			scores.push(ctx, rec.Decided)
 		}
 		if !page.More {
 			break
@@ -375,6 +398,38 @@ func classifyPass(ctx workflow.Context, reqs []ClassifyRequest) []int64 {
 	again = slices.Compact(again)
 	log.Info("assess-classify", "updates", len(reqs), "classified", classified, "failed", failed, "repositories", len(again))
 	return again
+}
+
+// scorePushes are the PushScores a pass scheduled.
+type scorePushes []workflow.Future
+
+// push schedules PushScores for decided, behind assessScoresChange; a
+// history from before it has no decided pull requests to push.
+func (p *scorePushes) push(ctx workflow.Context, decided []DecidedPR) {
+	if len(decided) == 0 || workflow.GetVersion(ctx, assessScoresChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	*p = append(*p, workflow.ExecuteActivity(pushScoresOptions(ctx), PushScoresActivity, &PushScoresInput{Decided: decided}))
+}
+
+// wait waits for the pushes and logs them; a failed one is logged, not
+// retried past its policy: the next decided outcome is pushed anyway.
+func (p *scorePushes) wait(ctx workflow.Context) {
+	if len(*p) == 0 {
+		return
+	}
+	log := workflow.GetLogger(ctx)
+	pushed, failed := 0, 0
+	for _, f := range *p {
+		var res PushScoresResult
+		if err := f.Get(ctx, &res); err != nil {
+			failed++
+			log.Warn("push scores failed", "error", err)
+			continue
+		}
+		pushed += res.Scores
+	}
+	log.Info("assess-scores", "pages", len(*p), "scores", pushed, "failed", failed)
 }
 
 // holdClassify adds a page's requests to held: one request per update,
