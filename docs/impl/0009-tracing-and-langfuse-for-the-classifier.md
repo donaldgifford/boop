@@ -360,6 +360,26 @@ What the code looks like today, from reading it before planning.
   Renovate starts its own root trace; it reads no `TRACEPARENT`, so a
   run's Renovate spans join its activity span by the resource
   attributes, as DESIGN-0014 planned.
+- The decision lives in `config.JobTracing(sampled, attrs,
+  traceParent)`, shared by `RunRenovate` and scanrun's `jobTracing`:
+  nil unless tracing and `jobs` are on, the activity span is sampled and
+  no headers are set. A Job's sampler is `always_on`; the activity
+  already sampled.
+- Every container running boopd-scan carries the settings, the runner
+  containers too: their entrypoint is the `exec` (or `match`) wrapper,
+  a step of its own. The scanner the wrapper starts inherits the
+  variables; none of the pinned scanners exports OTLP.
+- A step has no `boopd.hcl`: `config.TracingFromEnv` reads the variables
+  jobspec set through the same parser as the roles' environment, on
+  when an endpoint is set. The steps moved from `roles` to a `steps`
+  map whose functions take the context carrying `boopd-scan <step>`, so
+  the step's own HTTP and S3 spans nest under it. The span records
+  `boop.step.exit_code` and is an error on a non-zero exit; tracing
+  never fails a step.
+- Scan Jobs' resources carry `boop.workflow_id`; they are joined by
+  `TRACEPARENT`, not by a run ID.
+- `just check` passes; `TestRenovate_TracingDryRun` passes under
+  `just e2e-renovate`.
 
 ## Phase order
 
@@ -607,7 +627,7 @@ depends on what it shows.
 - [x] 4.5 The boopd-scan step commands build a tracer provider from the
       environment (no `boopd.hcl` in a Job), start their span as a child
       of `TRACEPARENT`, and flush before exit.
-- [ ] 4.6 Unit tests: no `OTEL_*` on any Job when tracing is off, the
+- [x] 4.6 Unit tests: no `OTEL_*` on any Job when tracing is off, the
       run is unsampled, `jobs` is false, or headers are set; the step's
       span has the activity span as parent.
 

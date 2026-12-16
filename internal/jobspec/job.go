@@ -31,6 +31,11 @@ limitations under the License.
 // the environment are rejected in config, and so are Renovate's script and
 // env controls. Whether a profile override is a globalOnly option is checked
 // by the config package against Renovate's option list, not here.
+//
+// A Tracing on any of the inputs adds the OTLP environment
+// (DESIGN-0014 § Renovate and scan Jobs): Renovate's container gets the
+// run's join keys as resource attributes, and every boopd-scan step
+// container the activity span's TRACEPARENT as well. nil adds nothing.
 package jobspec
 
 import (

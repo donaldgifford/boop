@@ -1355,6 +1355,15 @@ telemetry {
 An environment variable, when set, wins over the file; the chart sets
 none, so `extraEnv` can.
 
+A traced Job gets the worker's resolved `endpoint` and `protocol` as
+`OTEL_*` variables, with `OTEL_TRACES_SAMPLER=always_on` (its activity
+already sampled). Renovate's resource carries `boop.run_id`,
+`boop.repo_id` and `boop.workflow_id`, and its spans start their own
+trace; boopd-scan's steps (`fetch`, `exec`, `upload`, the match and
+image steps) get `TRACEPARENT` too and nest under the scan activity's
+span as `boopd-scan <step>`. The Job pods must reach the endpoint: the
+runs egress policy has to allow it.
+
 ## Secrets
 
 Secrets are files, never values in this file and never environment
