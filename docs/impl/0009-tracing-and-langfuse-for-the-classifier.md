@@ -961,7 +961,7 @@ depends on what it shows.
 - [x] 9.2 `AssessWorkflow` schedules it after `RecordAssessment` when
       Langfuse and `scores` are on, behind a new `workflow.GetVersion`
       change ID (`assess-scores`), not waited on by anything else.
-- [ ] 9.3 Which outcomes are newly final comes from `RecordAssessment`'s
+- [x] 9.3 Which outcomes are newly final comes from `RecordAssessment`'s
       result, so a pass never pushes the same score twice in the normal
       path; the deterministic IDs make a retry an upsert.
 - [ ] 9.4 `boopd_langfuse_scores_total{outcome}`.

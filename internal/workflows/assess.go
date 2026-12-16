@@ -129,6 +129,9 @@ type PRAssessment struct {
 	Signals *assess.Signals `json:",omitempty"`
 	Digest  string          `json:",omitempty"`
 	Outcome *assess.Outcome `json:",omitempty"`
+	// Decided is an Outcome that is final where the recorded one was
+	// not, or that names another outcome: one to score (IMPL-0009 9.3).
+	Decided bool `json:",omitempty"`
 	// Classification is the pointer recorded with Signals: the lead
 	// update's shown classification, or why there is none.
 	Classification *assess.ClassificationRef `json:",omitempty"`
