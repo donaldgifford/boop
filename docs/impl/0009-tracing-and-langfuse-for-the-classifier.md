@@ -513,6 +513,36 @@ What the code looks like today, from reading it before planning.
   example sits in the recipe's comment until then. The recipe checks
   `BOOPD_GOLDEN_URL` and the four Langfuse variables before it runs.
 
+## Findings (Phase 9)
+
+- 9.1: `breaking_risk_correct` is the eval's calibration rule, now
+  `assess.RiskCorrect`: a high or medium risk predicts an outcome other
+  than clean, a low one a clean one; an unknown risk is not scored. The
+  lead update's classifications come from `pr_signals.classification`
+  joined to `update_classifications` (`LeadClassifications`), every
+  classifier's and version's, shadows included, so each trace the
+  recorder wrote can be scored. `outcome` goes on every one, failed
+  ones too, since their calls were recorded as well.
+- 9.1: PushScores fails on the first refused post and Temporal retries
+  it (three attempts); the IDs make the scores already posted an
+  upsert. It is registered only while Langfuse and its scores are on.
+- 9.2: the workflow cannot read the configuration, so "when Langfuse
+  and `scores` are on" is carried by `RecordAssessmentResult.Decided`,
+  which RecordAssessment fills only then. The pass collects the
+  PushScores futures and waits for them only at its end, after the
+  classification stage, to log what was pushed; a failure is logged and
+  nothing else.
+- 9.3: an outcome is decided (`PRAssessment.Decided`) when it is final
+  and the recorded one was not, or names another outcome. New evidence
+  on an outcome already final changes the recorded row but is not
+  pushed again.
+- 9.4: the counter is `boopd_langfuse_scores_total{outcome="ok|failed"}`
+  in boopd's metric set.
+- 9.5: `assess-scores.json` was recorded with
+  `TestRecordAssessScoresHistories`; the older assess histories replay
+  unchanged, since their RecordAssessment results report nothing
+  decided and the change ID is never asked.
+
 ## Phase order
 
 ```mermaid
