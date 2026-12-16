@@ -908,7 +908,7 @@ depends on what it shows.
       the `BOOPD_GOLDEN_*` and `LANGFUSE_*` variables from the caller's
       environment; documented with a 1Password `op run` example
       (OQ10).
-- [ ] 8.4 Tests against the fake Langfuse: the upserts, the run items
+- [x] 8.4 Tests against the fake Langfuse: the upserts, the run items
       and scores, and that a second run adds a run, not items.
 
 <!--docz:tasks:end-->
