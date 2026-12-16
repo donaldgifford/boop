@@ -1236,6 +1236,49 @@ the scheme's (80 for http, else 443).
 {{- end }}
 
 {{/*
+The egress rule to the tracing endpoint while tracing is on, as a JSON
+list of NetworkPolicy egress rules (boopd.egressForURL); empty when off.
+Every role that traces, and the UI, gets it.
+*/}}
+{{- define "boopd.tracingEgress" -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- if and $t.enabled $t.endpoint -}}
+{{- toJson (list (include "boopd.egressForURL" $t.endpoint | fromJson)) -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end }}
+
+{{/*
+The Jobs' egress rule to the tracing endpoint: boopd.tracingEgress while
+tracing.jobs is on and no headersSecretRef is set, since a Job is
+handed no headers (DESIGN-0014 OQ14); empty otherwise.
+*/}}
+{{- define "boopd.jobTracingEgress" -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- $jobs := ternary true $t.jobs (kindIs "invalid" $t.jobs) -}}
+{{- if and $jobs (not (($t.headersSecretRef | default dict).name)) -}}
+{{- include "boopd.tracingEgress" . -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end }}
+
+{{/*
+The scan worker's egress rule to Langfuse while it is on, as a JSON
+list (boopd.egressForURL); empty otherwise.
+*/}}
+{{- define "boopd.scan.langfuseEgress" -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- $l := $a.langfuse | default dict -}}
+{{- if and .Values.security.enabled $a.enabled $l.enabled $l.url -}}
+{{- toJson (list (include "boopd.egressForURL" $l.url | fromJson)) -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end }}
+
+{{/*
 The scan worker's egress rules to the classifier endpoints, a JSON list
 of NetworkPolicy egress rules (boopd.egressForURL), one per distinct
 host and port.

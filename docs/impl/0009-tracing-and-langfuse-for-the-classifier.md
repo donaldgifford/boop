@@ -662,7 +662,7 @@ depends on what it shows.
       `hclSecretRef`.
 - [x] 5.4 Mounts: `headersSecretRef` on every role that traces;
       `secretKeySecretRef` added to `boopd.scan.configSecrets` only.
-- [ ] 5.5 Egress from the endpoint: the ingest, API, import-api and UI
+- [x] 5.5 Egress from the endpoint: the ingest, API, import-api and UI
       policies, the scan worker's, the Renovate Job classes and the scan
       Job classes (the Job rules only while `jobs` is on and no headers
       are set). The Langfuse URL on the scan worker's.

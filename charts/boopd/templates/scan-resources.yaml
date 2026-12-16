@@ -55,6 +55,11 @@ spec:
     {{- with get $.Values.security.networkPolicy $class }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+    {{- if ne $class "vulndb" }}
+    {{- range $rule := include "boopd.jobTracingEgress" $ | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
+    {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}
