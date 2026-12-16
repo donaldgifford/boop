@@ -964,7 +964,7 @@ depends on what it shows.
 - [x] 9.3 Which outcomes are newly final comes from `RecordAssessment`'s
       result, so a pass never pushes the same score twice in the normal
       path; the deterministic IDs make a retry an upsert.
-- [ ] 9.4 `boopd_langfuse_scores_total{outcome}`.
+- [x] 9.4 `boopd_langfuse_scores_total{outcome}`.
 - [ ] 9.5 Tests: workflow tests with the activity mocked (scheduled only
       when on; not on replay of an old history); the activity against
       the fake Langfuse; a replay history recorded with the change.

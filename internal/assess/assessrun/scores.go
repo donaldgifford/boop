@@ -22,6 +22,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/assess"
 	"github.com/donaldgifford/boop/internal/classify/langfuse"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
@@ -52,6 +53,20 @@ type Scoring struct {
 	Client ScoreClient
 	// Environment is langfuse.environment on each score.
 	Environment string
+	// Metrics counts the scores; nil counts none.
+	Metrics ScoreMetrics
+}
+
+// ScoreMetrics counts the outcome scores under
+// boopd_langfuse_scores_total; *observability.Metrics is one.
+type ScoreMetrics interface {
+	LangfuseScore(outcome string)
+}
+
+func (s *Scoring) count(outcome string) {
+	if s.Metrics != nil {
+		s.Metrics.LangfuseScore(outcome)
+	}
 }
 
 // PushScores pushes each decided pull request's outcome onto the traces
@@ -80,8 +95,10 @@ func (a *Activities) PushScores(ctx context.Context, in *workflows.PushScoresInp
 		r := &rows[i]
 		for _, s := range outcomeScores(r, outcomes[r.PR], sc.Environment) {
 			if err := sc.Client.CreateScore(ctx, s); err != nil {
+				sc.count(observability.ExportFailed)
 				return nil, fmt.Errorf("push %s for repository %d #%d: %w", s.Name, r.PR.RepoID, r.PR.Number, err)
 			}
+			sc.count(observability.ExportOK)
 			res.Scores++
 		}
 	}

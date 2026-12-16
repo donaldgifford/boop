@@ -262,6 +262,7 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 			// Outcomes as scores): the public API takes both keys.
 			d.Scores = &assessrun.Scoring{
 				Store: st, Client: langfuse.NewClient(l.URL, l.PublicKey, l.SecretKey.Reveal(), nil), Environment: l.Environment,
+				Metrics: metrics,
 			}
 		}
 		extra = append(extra, assessrun.New(d))

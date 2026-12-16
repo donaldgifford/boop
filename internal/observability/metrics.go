@@ -79,6 +79,8 @@ const (
 	VulnDBAgeSeconds    = "boopd_vulndb_age_seconds"
 	MatchDurationSecs   = "boopd_match_duration_seconds"
 	FindingsTotal       = "boopd_findings_total"
+	// The Langfuse outcome scores' (DESIGN-0014 § Metrics).
+	LangfuseScoresTotal = "boopd_langfuse_scores_total"
 	// The security policy's (DESIGN-0010 § Metrics).
 	PolicyReleasesTotal    = "boopd_policy_releases_total"
 	PolicyHeldUpdates      = "boopd_policy_held_updates"
@@ -146,6 +148,7 @@ type Metrics struct {
 	vulnDBAge   metric.Float64Gauge
 	matchTime   metric.Float64Histogram
 	findings    metric.Int64Counter
+	lfScores    metric.Int64Counter
 
 	policyReleases    metric.Int64Counter
 	policyHeld        metric.Int64Histogram
@@ -304,7 +307,14 @@ func (m *Metrics) scanInstruments(
 		metric.WithDescription("Age of each match runner's vulnerability database at its last check, by runner."))
 	m.matchTime = hist(MatchDurationSecs, "Match Job creation to its end, by runner.")
 	m.findings = counter(FindingsTotal, "Findings each source reported, by source, kind and severity.")
+	m.lfScores = counter(LangfuseScoresTotal, "Outcome scores pushed to Langfuse, by outcome (ok, failed).")
 	return errors.Join(err1, err2, err3)
+}
+
+// LangfuseScore implements assessrun.ScoreMetrics: one outcome score
+// pushed (ExportOK) or not (ExportFailed).
+func (m *Metrics) LangfuseScore(outcome string) {
+	m.lfScores.Add(context.Background(), 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 }
 
 // MatchFinished implements scanrun.Metrics.
