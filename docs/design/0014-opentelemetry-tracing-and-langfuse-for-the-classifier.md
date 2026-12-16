@@ -295,7 +295,7 @@ What is instrumented:
 | Temporal client and workers (`internal/temporal.Dial`, `internal/worker`) | `contrib/opentelemetry.NewTracingInterceptor` in `client.Options.Interceptors`, only when tracing is on, plus the unit helper below | Workflow starts and signals, the unit roots, `StartActivity`, `RunActivity`, child workflows |
 | HTTP servers: ingest, API, import-api | `otelhttp.NewHandler` around the routers; health and metrics servers are not wrapped | One server span per request, named by route, not by path |
 | Outbound HTTP: GitHub, the classifier endpoints, the registry client | `otelhttp.NewTransport` on the clients' transports | Client spans; `otelhttp` records no headers, so no token or key |
-| The S3-compatible object store | `otelaws` middleware on the AWS SDK config | One span per call |
+| The S3-compatible object store | The AWS SDK's own tracing (`smithyoteltracing`) on the S3 client; `otelaws` is deprecated (IMPL-0009 OQ3) | One span per call, named by operation |
 | The Kubernetes client | `client-go`'s `WrapTransport` with `otelhttp` | Job, Secret and Pod calls |
 | `ClassifyUpdate` | A `classify` span per classifier call; attributes are metadata only | The classifier, endpoint, model, version, status, tokens, cost, `boop.update.key` |
 | `RunRenovate` | Span events per update the run proposed, the key computed with `purl.FromRenovate` (the report's tuples carry no purl) | `boop.run_id`, and each update's `boop.update.key` |

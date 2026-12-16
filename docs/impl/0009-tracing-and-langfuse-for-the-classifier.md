@@ -499,8 +499,9 @@ depends on what it shows.
       with `otelhttp.NewTransport` (keeping `noRedirect`).
 - [x] 3.4 Registry: the same on `registry.Options.Transport` for both
       the public and private transports.
-- [ ] 3.5 S3: `otelaws` middleware on the AWS config in
-      `internal/artifacts` (OQ3).
+- [x] 3.5 S3: `otelaws` middleware on the AWS config in
+      `internal/artifacts` (OQ3; built with the SDK's own tracing
+      instead, OQ3 other).
 - [ ] 3.6 Kubernetes: chain an `otelhttp` `WrapTransport` in
       `kube.Instrument`, after the metrics wrapper.
 - [ ] 3.7 ingest and the API put their request span's `traceparent` in
@@ -920,9 +921,14 @@ Decision: a (2026-12-15).
   (`S3.PutObject`) and adds a dependency.
 - **b.** `otelhttp` on the AWS SDK's HTTP client: no new dependency,
   spans named by method and host only.
-- other:
+- other: the AWS SDK's own tracing, `s3.Options.TracerProvider` set
+  to `smithyoteltracing.Adapt` over the global provider: spans named
+  by operation, as a wanted, from the SDK itself.
 
-Decision: a (2026-12-15).
+Decision: a (2026-12-15), changed to other (2026-12-15): `otelaws`
+v0.72.0 is deprecated ("This module is no longer supported"), fails
+staticcheck SA1019, and pulls in the DynamoDB, SNS, SQS and Route 53
+SDK modules.
 
 **OQ4. Where does `RunRenovate` get `boop.update.key`?**
 

@@ -44,6 +44,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go/tracing/smithyoteltracing"
+	"go.opentelemetry.io/otel"
 )
 
 // Checksum modes, as store.artifacts names them. Empty is the SDK's
@@ -143,9 +145,14 @@ func New(ctx context.Context, cfg *Config) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("artifacts: load SDK config: %w", err)
 	}
-
 	return &Client{
-		s3:     s3.NewFromConfig(awsCfg, func(o *s3.Options) { o.UsePathStyle = cfg.PathStyle }),
+		s3: s3.NewFromConfig(awsCfg, func(o *s3.Options) {
+			o.UsePathStyle = cfg.PathStyle
+			// One span per S3 call, named by operation, from the SDK's
+			// own tracing (IMPL-0009 OQ3, other: otelaws is deprecated),
+			// on the global tracer provider: a no-op one with tracing off.
+			o.TracerProvider = smithyoteltracing.Adapt(otel.GetTracerProvider())
+		}),
 		bucket: cfg.Bucket,
 	}, nil
 }
