@@ -21,10 +21,12 @@ import (
 	"log/slog"
 	"net/http"
 
+	"go.opentelemetry.io/otel"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/observability"
+	"github.com/donaldgifford/boop/internal/temporal"
 )
 
 // startTelemetry builds the process's meter provider, with the handler
@@ -56,4 +58,20 @@ func startTelemetry(
 		stopTracing()
 		stopMetrics()
 	}, nil
+}
+
+// withTracing is opts with, while tracing is on, the Temporal client's
+// tracing interceptors on the global tracer provider startTelemetry set,
+// asking the same sampler (DESIGN-0014 § One trace per unit of work).
+func withTracing(cfg *config.Config, opts temporal.DialOptions) (temporal.DialOptions, error) {
+	t := &cfg.Telemetry.Tracing
+	if !t.Enabled {
+		return opts, nil
+	}
+	sampler, err := observability.NewSampler(t.Sampler, t.SamplerArg)
+	if err != nil {
+		return opts, err
+	}
+	opts.Tracing = &temporal.Tracing{Provider: otel.GetTracerProvider(), Sampler: sampler}
+	return opts, nil
 }

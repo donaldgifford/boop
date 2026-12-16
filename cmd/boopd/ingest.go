@@ -94,7 +94,11 @@ func runIngestRole(ctx context.Context, path string, stdout, stderr io.Writer, l
 	if err != nil {
 		return err
 	}
-	c, err := temporal.Dial(ctx, &tcfg, temporal.DialOptions{Logger: log, MeterProvider: mp})
+	dopts, err := withTracing(cfg, temporal.DialOptions{Logger: log, MeterProvider: mp})
+	if err != nil {
+		return err
+	}
+	c, err := temporal.Dial(ctx, &tcfg, dopts)
 	if err != nil {
 		return err
 	}
