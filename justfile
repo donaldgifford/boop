@@ -139,14 +139,15 @@ e2e: k3d-up
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" \
         go test -v -count=1 -timeout 15m -tags e2e ./test/e2e/...
 
-# TestUI_Playwright (IMPL-0005 14.3) after `just e2e` has imported the
-# rest; needs Bun and Playwright's Chromium (`bunx playwright install chromium`).
+# TestUI_Playwright (IMPL-0005 14.3) and TestUI_Tracing (IMPL-0009) after
+# `just e2e` has imported the rest; needs Bun and Playwright's Chromium
+# (`bunx playwright install chromium`).
 # Run the UI's Playwright flows against the k3d stack with boopd-ui
 [group('test')]
 e2e-ui: k3d-up ui-docker-build
     @k3d image import ghcr.io/donaldgifford/boopd-ui:dev --cluster {{ project_name }}
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" BOOPD_E2E_UI=1 \
-        go test -v -count=1 -timeout 25m -tags e2e -run TestUI_Playwright ./test/e2e/...
+        go test -v -count=1 -timeout 25m -tags e2e -run 'TestUI_Playwright|TestUI_Tracing' ./test/e2e/...
 
 # TestRenovate_GeneratedRuleDryRun (IMPL-0007 13.7) and
 # TestRenovate_PolicyGateDryRun (15.11): the chart's pinned Renovate, in

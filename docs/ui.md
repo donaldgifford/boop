@@ -246,6 +246,12 @@ the page then works only for signed-in users.
   operator group.
 - **Tokens stay server-side.** They live in the sealed cookie, which
   only the BFF can open, and never reach the page's JavaScript.
+- **Traces carry no session.** With `boopd.telemetry.tracing` on, the
+  chart passes it to the BFF as `OTEL_*` variables and the BFF traces
+  its requests and its `/api` calls (`ui/README.md`). No span holds a
+  header, a cookie, a body or a query string, and a caller's own
+  `traceparent` is not forwarded to the API. The BFF exports
+  `http/protobuf` only; under `grpc` it serves untraced.
 - **Authorization is the API's.** The UI hides **Recheck** and
   **Rescan** from non-operators as a courtesy; the API is what refuses
   them.

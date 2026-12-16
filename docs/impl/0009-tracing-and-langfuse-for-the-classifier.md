@@ -425,6 +425,32 @@ What the code looks like today, from reading it before planning.
 - SDK 3.x renamed `sdk-trace-base` to `sdk-trace`, and
   `BatchSpanProcessor` takes `{exporter}`, not the exporter; passing the
   exporter alone fails at the first flush.
+- 6.2: the 3.x SDK no longer reads `OTEL_TRACES_SAMPLER`;
+  `samplerFromEnv` builds the sampler from the names `boopd.hcl`
+  accepts, with its default (`parentbased_traceidratio` at 0.1). The
+  exporter still reads its endpoint, headers and certificates from the
+  environment, and `envDetector` the resource attributes.
+- 6.2/6.5: the BFF ships the OTLP/HTTP protobuf exporter only. Under
+  `grpc` it logs a warning and serves untraced rather than failing to
+  start, since tracing is optional.
+- 6.3: `@hono/otel` puts the full request URL in `url.full` by default,
+  and the sign-in callback's query carries the authorization code;
+  `getUrlFull` keeps the origin and path. It captures no headers unless
+  asked.
+- 6.4: the proxy drops the caller's `traceparent`, `tracestate` and
+  `baggage` and injects the BFF span's context, so the API's parent is
+  always the BFF's span.
+- 6.5: `ui.extraEnv` overrides by name: the chart leaves out any
+  `OTEL_*` variable `extraEnv` sets, so the container never defines one
+  twice. `OTEL_RESOURCE_ATTRIBUTES` carries `service.version`, the
+  UI's image tag, since the BFF has no build version of its own.
+- Success criteria: `TestUI_Tracing` (BOOPD_E2E_UI=1, beside
+  `TestUI_Playwright` in `just e2e-ui` and CI's UI E2E job) installs the
+  store, the API and the UI with tracing on and checks the API's span
+  for `/api/v1/status` through the BFF has the BFF's span as its parent.
+  Locally `just e2e-ui` passed both: `TestUI_Tracing` and, with tracing
+  off, `TestUI_Playwright`'s 32 flows unchanged. CI's runs come with the
+  push.
 
 ## Phase order
 

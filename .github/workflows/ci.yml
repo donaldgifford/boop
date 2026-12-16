@@ -320,7 +320,9 @@ jobs:
 
   # The UI's Playwright flows against the k3d stack (IMPL-0005 14.3, OQ11):
   # TestUI_Playwright installs the store, the API and the UI, seeds them
-  # and runs `bun run e2e --project=chromium` in ui/. The design system
+  # and runs `bun run e2e --project=chromium` in ui/. TestUI_Tracing
+  # installs them with tracing on and follows a request from the BFF to
+  # the API in stub-otlp (IMPL-0009 Phase 6). The design system
   # installs from GitHub Packages with this workflow's token.
   test-e2e-ui:
     name: UI E2E Tests
@@ -377,12 +379,12 @@ jobs:
       # join the stack.
       - name: Build and import the images
         run: |
-          docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner ui-dev
+          docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-otlp stub-scanner ui-dev
           docker pull --quiet postgres:17.12-alpine
           for image in ghcr.io/donaldgifford/boopd-stub-renovate:dev ghcr.io/donaldgifford/boopd-stub-github:dev \
             ghcr.io/donaldgifford/boopd-stub-oidc:dev postgres:17.12-alpine ghcr.io/donaldgifford/boopd:dev \
             ghcr.io/donaldgifford/boopd-ui:dev ghcr.io/donaldgifford/boopd-scan:dev \
-            ghcr.io/donaldgifford/boopd-stub-scanner:dev; do
+            ghcr.io/donaldgifford/boopd-stub-scanner:dev ghcr.io/donaldgifford/boopd-stub-otlp:dev; do
             k3d image import "$image" --cluster boop
           done
 
@@ -392,7 +394,7 @@ jobs:
         run: |
           kubeconfig="$(k3d kubeconfig write boop)"
           export KUBECONFIG="$kubeconfig"
-          go test -v -count=1 -timeout 25m -tags e2e -run TestUI_Playwright ./test/e2e/...
+          go test -v -count=1 -timeout 25m -tags e2e -run 'TestUI_Playwright|TestUI_Tracing' ./test/e2e/...
 
       - name: Upload the Playwright report
         if: failure()

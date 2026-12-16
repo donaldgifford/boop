@@ -70,11 +70,25 @@ cd ui && OIDC_ISSUER=http://127.0.0.1:9400 OIDC_CLIENT_ID=boopd-ui \
 | `UI_SESSION_TTL` | `8h` | a session's absolute end; refreshes never extend it |
 | `UI_LINKS` | none | a JSON array of `{"label", "url"}` (https) for the sidebar's Links group |
 | `PORT` | `3000` | |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | none | the OTLP/HTTP collector; unset, the BFF does not trace |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | `http/protobuf` | the only one the BFF exports; with `grpc` it logs a warning and does not trace |
+| `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio`, `0.1` | the samplers `boopd.hcl` accepts; an unknown one, or a ratio outside 0 to 1, stops the BFF at start |
+| `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_SERVICE_NAME` | none, none, `boopd-ui` | read by the SDK |
 
 The proxy forwards GET and HEAD, plus `POST /api/v1/repositories/{id}/recheck`
 and `POST /api/v1/repositories/{id}/rescan` from the UI's own origin. `/api/v1/status` and `/api/v1/openapi.yaml`
 go without a token; everything else needs the session (or the caller's
 own Bearer). The CSP is `'self'` only.
+
+With an endpoint set, `server/telemetry.ts` registers OpenTelemetry's
+SDK (DESIGN-0014 § The UI's BFF): `@hono/otel` makes each request a
+server span named by its route pattern (`GET /api/*`), and the proxy
+sends the span's `traceparent` upstream in place of the caller's, so a
+page's API reads are one trace with the API's spans. Spans carry no
+header, cookie or body, and `url.full` drops the query. The chart sets
+these variables from `boopd.telemetry.tracing`; a name in `ui.extraEnv`
+replaces the chart's. Spans are flushed on SIGTERM, for up to five
+seconds.
 
 ## Registry token
 
