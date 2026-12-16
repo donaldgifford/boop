@@ -514,7 +514,7 @@ depends on what it shows.
       over the report's tuples (OQ4).
 - [x] 3.10 Move activity logging to the context form (`InfoContext`, or
       the activity logger) so log lines carry the trace fields.
-- [ ] 3.11 The content test: a classify pass over the injection
+- [x] 3.11 The content test: a classify pass over the injection
       fixtures with an in-memory exporter; no attribute of any span holds
       notes, a prompt, an answer, an API key, a token or a repository
       name.
