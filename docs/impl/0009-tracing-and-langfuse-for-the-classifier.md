@@ -897,7 +897,7 @@ depends on what it shows.
 - [x] 8.1 A small Langfuse API client in `internal/classify/langfuse`:
       datasets, dataset items, dataset run items and scores, basic auth
       with the public and secret keys (OQ9).
-- [ ] 8.2 `TestGolden_Endpoint`: when `LANGFUSE_BASE_URL` is set,
+- [x] 8.2 `TestGolden_Endpoint`: when `LANGFUSE_BASE_URL` is set,
       upsert `boopd-golden` with an item per case (the case name as ID,
       the classify input, the label as expected output), record each
       call with the recorder, link it as a run item of
