@@ -238,7 +238,7 @@ func (a *Activities) ClassifyUpdate(ctx context.Context, in *workflows.ClassifyU
 	for n := range asked {
 		res.Stop = res.Stop && stopped[n]
 	}
-	a.d.Logger.Info("classify-update", "updates", len(in.Requests), "classified", res.Classified, "failed", res.Failed,
+	a.d.Logger.InfoContext(ctx, "classify-update", "updates", len(in.Requests), "classified", res.Classified, "failed", res.Failed,
 		"budget_spent", res.BudgetSpent, "stop", res.Stop)
 	return res, nil
 }
@@ -321,7 +321,7 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 		// No endpoint answered: the call is given back, and the
 		// classifier is asked nothing more in this batch.
 		stopped[n], status = true, "unavailable"
-		a.d.Logger.Warn("classifier unavailable", "classifier", n, "skipped", usage.Skipped, "error", err)
+		a.d.Logger.WarnContext(ctx, "classifier unavailable", "classifier", n, "skipped", usage.Skipped, "error", err)
 		return false, cl.Store.ReleaseClassification(ctx, n, now)
 	default:
 		row.Status, row.BreakingRisk, row.Confidence = assess.ClassClassified, out.BreakingRisk, out.Confidence
@@ -335,7 +335,7 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 	if _, err := cl.Store.RecordClassification(ctx, row); err != nil {
 		return false, err
 	}
-	a.d.Logger.Info("classified", "classifier", n, "endpoint", usage.Endpoint, "status", row.Status,
+	a.d.Logger.InfoContext(ctx, "classified", "classifier", n, "endpoint", usage.Endpoint, "status", row.Status,
 		"input_tokens", usage.InputTokens, "output_tokens", usage.OutputTokens)
 	return true, nil
 }

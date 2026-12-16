@@ -130,7 +130,7 @@ func (a *Activities) auditDeliveries(ctx context.Context, app string, read []git
 		kind := auditKind(attempts, received)
 		tally(c, kind)
 		if kind == store.KindDeliveryFailed || kind == store.KindDeliveryMissed {
-			a.log.Warn("webhook delivery "+strings.TrimPrefix(string(kind), "delivery."), "app", app, "guid", guid,
+			a.log.WarnContext(ctx, "webhook delivery "+strings.TrimPrefix(string(kind), "delivery."), "app", app, "guid", guid,
 				"event", last.Event, "action", last.Action, "status_code", last.StatusCode, "status", last.Status,
 				"delivered_at", last.DeliveredAt, "installation", last.InstallationID, "repo_id", last.RepositoryID)
 		}

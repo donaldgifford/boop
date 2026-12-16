@@ -300,7 +300,7 @@ func (r *run) execute(ctx context.Context) (*workflows.RunResult, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return r.classify(end)
+	return r.classify(ctx, end)
 }
 
 // mint mints the run's token, scoped to the repository and the shared
@@ -625,10 +625,10 @@ func (r *run) deleteJob(ctx context.Context) {
 }
 
 // classify turns the run's end into the result or an activity error.
-func (r *run) classify(end *runEnd) (*workflows.RunResult, error) {
+func (r *run) classify(ctx context.Context, end *runEnd) (*workflows.RunResult, error) {
 	c := classify(end, r.a.now())
 	if c.Alert {
-		r.log.Warn("run_alert", "reason", c.Reason)
+		r.log.WarnContext(ctx, "run_alert", "reason", c.Reason)
 	}
 	if !c.Failed() {
 		r.res.Outcome = c.Outcome

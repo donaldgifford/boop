@@ -512,7 +512,7 @@ depends on what it shows.
 - [x] 3.9 `RunRenovate`: `boop.run_id` on the activity span, and a span
       event per update with `boop.update.key` from `purl.FromRenovate`
       over the report's tuples (OQ4).
-- [ ] 3.10 Move activity logging to the context form (`InfoContext`, or
+- [x] 3.10 Move activity logging to the context form (`InfoContext`, or
       the activity logger) so log lines carry the trace fields.
 - [ ] 3.11 The content test: a classify pass over the injection
       fixtures with an in-memory exporter; no attribute of any span holds
