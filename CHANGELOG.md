@@ -5,11 +5,110 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Features
+
+- *(config)* Add the telemetry and langfuse blocks
+- *(config)* Apply the OTEL and Langfuse environment over the file
+- *(config)* Read the tracing headers and Langfuse secret key
+- *(config)* Validate the tracing and Langfuse settings
+- *(observability)* Add the tracer provider
+- *(observability)* Count each pipeline's exported spans
+- *(observability)* Add trace_id and span_id to log lines
+- Start the tracer provider in every role
+- *(temporal)* Trace units of work with deterministic span contexts
+- *(workflows)* Add the unit helper and unit state
+- *(workflows)* Give each run, scan, pass and document its own trace
+- *(workflows)* Link the requests that asked for a run or pass
+- *(observability)* Trace ingest, API and import-api requests
+- *(platform)* Trace GitHub calls
+- *(boopd-scan)* Trace classifier calls
+- *(registry)* Trace registry calls
+- *(artifacts)* Trace S3 calls with the AWS SDK's own tracing
+- *(kube)* Trace Kubernetes API calls
+- Put the request's traceparent in workflow signals
+- *(assessrun)* Add a classify span per classifier call
+- *(activities)* Mark RunRenovate's span with the run and its updates
+- *(jobspec)* Trace Renovate Jobs under a sampled run
+- *(jobspec)* Pass the activity's trace to boopd-scan's Job steps
+- *(boopd-scan)* Trace each Job step under the activity's span
+- *(chart)* Add the tracing and Langfuse values
+- *(chart)* Render the telemetry and langfuse blocks
+- *(chart)* Mount the tracing headers and Langfuse key
+- *(chart)* Allow egress to the tracing endpoint and Langfuse
+- *(chart)* Alert when span exports keep failing
+- *(ui)* Start the BFF's tracer provider from OTEL_* variables
+- *(ui)* Trace the BFF's requests with Hono's OpenTelemetry middleware
+- *(ui)* Carry the BFF span's traceparent to the API
+- *(chart)* Pass the tracing values to the UI as OTEL_* variables
+- *(classify)* Add the Langfuse recorder's tracer provider
+- *(classify)* Return a call's request and raw response in Usage
+- *(assessrun)* Record each classifier call as a Langfuse generation
+- *(classify)* Capture a Langfuse generation's input and output
+- *(cmd)* Build the Langfuse recorder in boopd-scan's worker
+- *(classify)* Add a small Langfuse public API client
+- *(assessrun)* Push pull request outcomes to Langfuse as scores
+- *(workflows)* Schedule PushScores after a page's outcomes
+- *(assessrun)* Report the outcomes a page made final
+- *(observability)* Count Langfuse outcome scores
+
+### Bug Fixes
+
+- *(cmd)* Give every role's Temporal client the tracing interceptors
+- *(deps)* Move to Go 1.27.5, x/net v0.64.0 and go-jose v4.1.6
+
+### Refactor
+
+- Log from activities with their context
+- *(chart)* Factor the URL egress rule into boopd.egressForURL
+
 ### Documentation
 
 - *(design)* Add DESIGN-0014 for tracing and Langfuse
 - *(impl)* Add IMPL-0009 for DESIGN-0014
 - *(impl)* Record IMPL-0009's decisions
+- *(config)* Document telemetry and langfuse
+- Record IMPL-0009 Phase 1 and update package docs
+- *(impl)* Regenerate IMPL-0009's table of contents
+- Record IMPL-0009 Phase 2 and update package docs
+- Record IMPL-0009 Phase 3 and update package docs
+- Record IMPL-0009 Phase 4 and document Job tracing
+- Record IMPL-0009 Phase 5 and the tracing chart values
+- Record Phase 8 of IMPL-0009
+- Record Phase 9 of IMPL-0009
+- Add the tracing and Langfuse guide
+- Point the scanning, UI and chart docs at tracing
+- Record Phase 10 of IMPL-0009
+- Check off IMPL-0009's testing plan
+- Approve DESIGN-0014 and amend DESIGN-0011 OQ8
+
+### Testing
+
+- *(config)* Cover telemetry precedence, validation and secrets
+- *(observability)* Cover the tracer provider, export counts and log fields
+- *(workflows)* Replay every history with and without tracing
+- *(workflows)* Record repo and assess histories with tracing on
+- *(workflows)* Trace RepoWorkflow runs against the dev server
+- *(assessrun)* Keep content out of classify spans
+- *(worker)* Trace a delivery from ingest to its run
+- *(e2e)* Check the pinned Renovate exports its spans over OTLP
+- *(chart)* Cover the tracing and Langfuse rendering
+- *(e2e)* Add stub-otlp, an OTLP/HTTP receiver for the tracing e2e
+- *(e2e)* Trace a chart install's run into stub-otlp
+- *(ui)* Trace a proxied /api call and the BFF's sampler
+- *(e2e)* Follow a request from the BFF to the API in stub-otlp
+- *(assessrun)* Export classifier calls to a fake Langfuse
+- *(e2e)* Record an assessment's classifier call in Langfuse
+- *(classify)* Record a golden run as a Langfuse dataset run
+- *(classify)* Run the golden set into a fake Langfuse
+- Cover outcome scores in the workflow, activity and replay
+- *(workflows)* Lock PushScores' record in the assess tests
+
+### Miscellaneous Tasks
+
+- *(deps)* Add the OTLP trace exporters
+- *(ui)* Add OpenTelemetry's JS SDK and record what Bun runs
+- *(just)* Add golden-langfuse
+- Update the docz config for docz 2.7.0
 
 ## [0.20.0] - 2026-12-15
 
