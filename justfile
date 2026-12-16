@@ -18,6 +18,7 @@ binary_name       := "boopd"
 stub_image        := "ghcr.io/donaldgifford/boopd-stub-renovate:dev"
 stub_github_image := "ghcr.io/donaldgifford/boopd-stub-github:dev"
 stub_oidc_image   := "ghcr.io/donaldgifford/boopd-stub-oidc:dev"
+stub_otlp_image   := "ghcr.io/donaldgifford/boopd-stub-otlp:dev"
 # The store e2e's Postgres, pinned like internal/store/storetest's.
 e2e_postgres_image := "postgres:17.12-alpine"
 # The store setup e2e's Postgres and the chart's store.setup.image
@@ -127,11 +128,11 @@ test-renovate:
 # GitHub images, and the boopd image the chart e2e installs
 [group('test')]
 e2e: k3d-up
-    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner
+    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-otlp stub-scanner
     @docker pull --quiet {{ e2e_postgres_image }}
     @docker pull --quiet {{ e2e_setup_image }}
     @# One image per import: a batch import has left stale images in the node.
-    @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} \
+    @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} {{ stub_otlp_image }} \
         {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev \
         ghcr.io/donaldgifford/boopd-scan:dev ghcr.io/donaldgifford/boopd-stub-scanner:dev; do \
         k3d image import "$image" --cluster {{ project_name }}; done

@@ -672,7 +672,7 @@ depends on what it shows.
       mounts and egress in `scan_test.yaml` and the role suites; nothing
       added when both pipelines are off. `just helm-test` runs
       `boopd config validate` on the rendered file.
-- [ ] 5.8 `test/stub-otlp`: a Go stub after `test/stub-github` that
+- [x] 5.8 `test/stub-otlp`: a Go stub after `test/stub-github` that
       accepts OTLP over HTTP (protobuf and JSON) on any path, records
       each request's path, headers and decoded spans, and serves them on
       `GET /records` (OQ6). Bake target `stub-otlp`, added to `just e2e`

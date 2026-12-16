@@ -169,6 +169,7 @@ images/boop-trivy/        # Trivy with its checks bundle baked in, the trivy run
 test/stub-renovate/       # stub Renovate image for e2e (bake target stub-renovate; never pushed)
 test/stub-github/         # test/fakegithub over TLS as an image for the chart e2e (bake target stub-github; never pushed)
 test/stub-oidc/           # the UI's mock OIDC issuer as an image for the store, API and UI e2e (bake target stub-oidc; never pushed)
+test/stub-otlp/           # OTLP/HTTP receiver recording spans for the tracing e2e, GET /records (bake target stub-otlp; never pushed)
 test/stub-scanner/        # replays recorded Syft, Grype and Trivy output for the scan e2e (bake target stub-scanner; never pushed)
 test/e2e/                 # k3d e2e suite, build tag e2e; `just e2e`
 test/fakegithub/          # in-process GitHub (App, mint/revoke, paging, probes, /rate_limit, a scan App, tarballs, push deliveries, Dependabot alerts) for tests
@@ -193,8 +194,8 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 
 - `just check` — lint + test (pre-commit gate)
 - `just e2e` — create the k3d cluster, build and import the boopd,
-  boopd-scan, stub Renovate, stub GitHub, stub OIDC and stub scanner
-  images, run `go test -tags e2e
+  boopd-scan, stub Renovate, stub GitHub, stub OIDC, stub OTLP and stub
+  scanner images, run `go test -tags e2e
   ./test/e2e/...` against it (`just e2e-down` deletes the cluster). The
   chart e2e (`TestChart_*`) helm-installs `charts/boopd` with the stubs
   and a host dev server; CI's "E2E Tests" job does the same and is the
