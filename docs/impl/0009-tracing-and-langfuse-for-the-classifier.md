@@ -677,7 +677,7 @@ depends on what it shows.
       each request's path, headers and decoded spans, and serves them on
       `GET /records` (OQ6). Bake target `stub-otlp`, added to `just e2e`
       and to `ci.yml`'s list.
-- [ ] 5.9 `TestChart_Tracing`: install with tracing pointed at the stub
+- [x] 5.9 `TestChart_Tracing`: install with tracing pointed at the stub
       at 100%, run a repository through the stub Renovate, and assert a
       run's unit root with its `RunRenovate` span and the stub Job's
       `OTEL_*` environment.
