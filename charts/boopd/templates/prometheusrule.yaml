@@ -101,6 +101,15 @@ spec:
             "summary" "A boopd vulnerability database is stale"
             "description" "The {{ $labels.runner }} database is older than the threshold (48h by default): its updates are failing, so matches record findings but resolve none.") }}
         {{- end }}
+        {{- $tracing := (((.Values.boopd.telemetry | default dict).tracing | default dict).enabled) }}
+        {{- $langfuse := and (.Values.security).enabled ((.Values.boopd.assessment | default dict).enabled) ((((.Values.boopd.assessment | default dict).langfuse) | default dict).enabled) }}
+        {{- if or $tracing $langfuse }}
+        {{- $defs = append $defs
+          (dict "key" "traceExportFailing" "alert" "BoopdTraceExportFailing" "for" "15m" "threshold" 0
+            "expr" (printf "sum by (pipeline) (rate(boopd_trace_spans_exported_total{namespace=\"%s\",outcome=~\"failed|dropped\"}[15m])) > %%v" $ns)
+            "summary" "boopd is failing to export spans"
+            "description" "The {{ $labels.pipeline }} pipeline has failed or dropped spans for 15m: its endpoint is unreachable or refusing them. Tracing never blocks work, so only the traces are lost.") }}
+        {{- end }}
         {{- if .Values.sandbox.enabled }}
         {{- if .Values.sandbox.checkRuntimeClass }}
         {{- $defs = append $defs

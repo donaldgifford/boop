@@ -1099,7 +1099,8 @@ prometheusRule:
   # and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied
   # from Hubble's hubble_drop_total (needs the drop metric with
   # labelsContext=source_namespace). With security.enabled:
-  # BoopdVulnDBStale.
+  # BoopdVulnDBStale. With tracing or Langfuse on:
+  # BoopdTraceExportFailing (failed or dropped spans for 15m).
   enabled: false
   # -- Additional labels (e.g., to match Prometheus operator
   # `ruleSelector`).
@@ -1108,7 +1109,8 @@ prometheusRule:
   # `containerRestarting`, `runResourceExhausted`, `runOOMKilled`,
   # `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`,
   # `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled,
-  # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting
+  # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h) and, with
+  # tracing or Langfuse on, `traceExportFailing`, each accepting
   # `enabled`, `for`, `severity`, and `threshold`.
   alerts: {}
 
