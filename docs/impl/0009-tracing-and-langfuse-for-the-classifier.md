@@ -1018,7 +1018,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 10.1 `docs/tracing.md`: enabling each pipeline, the settings and
+- [x] 10.1 `docs/tracing.md`: enabling each pipeline, the settings and
       overrides, what is and is not recorded, Job tracing and its
       conditions, joining a run to its Renovate trace and its
       classification in Tempo, the golden recipe, the metrics and the
