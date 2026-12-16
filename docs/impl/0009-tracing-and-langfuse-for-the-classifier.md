@@ -856,7 +856,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 8.1 A small Langfuse API client in `internal/classify/langfuse`:
+- [x] 8.1 A small Langfuse API client in `internal/classify/langfuse`:
       datasets, dataset items, dataset run items and scores, basic auth
       with the public and secret keys (OQ9).
 - [ ] 8.2 `TestGolden_Endpoint`: when `LANGFUSE_BASE_URL` is set,
