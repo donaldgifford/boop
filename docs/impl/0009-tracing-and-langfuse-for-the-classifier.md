@@ -761,7 +761,7 @@ depends on what it shows.
 - [x] 6.5 The chart renders the UI's `OTEL_*` from
       `boopd.telemetry.tracing` in `templates/ui.yaml`, and `ui.extraEnv`
       can override them; `ui_test.yaml` covers both.
-- [ ] 6.6 `bun test`: a proxied `/api` call carries the BFF span's
+- [x] 6.6 `bun test`: a proxied `/api` call carries the BFF span's
       `traceparent`; with no endpoint, no exporter is built.
 
 <!--docz:tasks:end-->
