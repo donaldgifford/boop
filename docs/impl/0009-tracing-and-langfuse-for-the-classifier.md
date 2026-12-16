@@ -827,7 +827,7 @@ depends on what it shows.
       its content.
 - [x] 7.5 `Classifying` gains the recorder; boopd-scan's worker builds
       it when Langfuse is on and shuts it down after the worker stops.
-- [ ] 7.6 Fake Langfuse (`httptest` decoding OTLP protobuf): the path,
+- [x] 7.6 Fake Langfuse (`httptest` decoding OTLP protobuf): the path,
       the three headers, the root `generation`, the attributes, the
       deterministic trace ID, the link; and with both endpoints refusing
       connections, a pass still records every classification and the
