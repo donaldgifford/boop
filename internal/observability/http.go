@@ -17,10 +17,12 @@ limitations under the License.
 package observability
 
 import (
+	"context"
 	"net/http"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 // HTTPHandler wraps an application handler, never a health or metrics
@@ -44,6 +46,15 @@ func routeName(operation string, r *http.Request) string {
 		return r.Pattern
 	}
 	return operation
+}
+
+// TraceParent is the W3C traceparent of ctx's span, for a signal
+// payload whose workflow links the request (DESIGN-0014 § One trace per
+// unit of work); empty when ctx has no valid span, as with tracing off.
+func TraceParent(ctx context.Context) string {
+	carrier := propagation.MapCarrier{}
+	propagation.TraceContext{}.Inject(ctx, carrier)
+	return carrier.Get("traceparent")
 }
 
 // HTTPTransport wraps an outbound transport in a client span per

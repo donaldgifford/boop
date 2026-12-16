@@ -504,7 +504,7 @@ depends on what it shows.
       instead, OQ3 other).
 - [x] 3.6 Kubernetes: chain an `otelhttp` `WrapTransport` in
       `kube.Instrument`, after the metrics wrapper.
-- [ ] 3.7 ingest and the API put their request span's `traceparent` in
+- [x] 3.7 ingest and the API put their request span's `traceparent` in
       the signal payloads from 2.6.
 - [ ] 3.8 The `classify` span in `ask`: classifier, provider, endpoint,
       model, version, role (`shown`, `shadow`), status, tokens, cost,

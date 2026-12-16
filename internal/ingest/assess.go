@@ -43,8 +43,18 @@ func (h *Handler) notifyAssess(ctx context.Context, rec *Record) {
 	defer cancel()
 	start := time.Now()
 	opts := client.StartWorkflowOptions{ID: workflows.AssessWorkflowID, TaskQueue: workflows.ScanTaskQueue}
-	_, err := h.temporal.SignalWithStartWorkflow(ctx, workflows.AssessWorkflowID, workflows.AssessSignal,
-		&workflows.AssessRequest{RepoIDs: []int64{rec.RepoID}}, opts, workflows.AssessWorkflowName, &workflows.AssessWorkflowInput{})
+	_, err := h.temporal.SignalWithStartWorkflow(
+		ctx,
+		workflows.AssessWorkflowID,
+		workflows.AssessSignal,
+		&workflows.AssessRequest{
+			RepoIDs:     []int64{rec.RepoID},
+			TraceParent: observability.TraceParent(ctx),
+		},
+		opts,
+		workflows.AssessWorkflowName,
+		&workflows.AssessWorkflowInput{},
+	)
 	h.metrics.TemporalCall(actionAssess, time.Since(start))
 	if err != nil {
 		h.log.Warn("ask for an assessment; the next sweep covers it",

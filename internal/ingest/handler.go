@@ -240,6 +240,24 @@ func (h *Handler) run(ctx context.Context, acts []Action, rec *Record) Outcome {
 	return out
 }
 
+// withTraceParent stamps the delivery's traceparent on an Event or
+// Changed payload, so the run it schedules links the delivery
+// (IMPL-0009 3.7); any other argument, or an empty tp, passes as is.
+func withTraceParent(arg any, tp string) any {
+	if tp == "" {
+		return arg
+	}
+	switch v := arg.(type) {
+	case workflows.Event:
+		v.TraceParent = tp
+		return v
+	case workflows.Changed:
+		v.TraceParent = tp
+		return v
+	}
+	return arg
+}
+
 // do runs one action.
 func (h *Handler) do(ctx context.Context, a *Action) ActionRecord {
 	ar := ActionRecord{Kind: a.Kind, WorkflowID: a.WorkflowID, Signal: a.Signal}
@@ -247,7 +265,7 @@ func (h *Handler) do(ctx context.Context, a *Action) ActionRecord {
 	var err error
 	switch a.Kind {
 	case KindSignal:
-		err = h.temporal.SignalWorkflow(ctx, a.WorkflowID, "", a.Signal, a.Arg)
+		err = h.temporal.SignalWorkflow(ctx, a.WorkflowID, "", a.Signal, withTraceParent(a.Arg, observability.TraceParent(ctx)))
 		if notFound := new(serviceerror.NotFound); errors.As(err, &notFound) {
 			ar.NotFound, err = true, nil
 		}
@@ -255,7 +273,8 @@ func (h *Handler) do(ctx context.Context, a *Action) ActionRecord {
 		state := *a.Start
 		state.LastSeen = h.now()
 		opts := client.StartWorkflowOptions{ID: a.WorkflowID, TaskQueue: h.taskQueue}
-		_, err = h.temporal.SignalWithStartWorkflow(ctx, a.WorkflowID, a.Signal, a.Arg, opts, workflows.RepoWorkflowName, &state)
+		arg := withTraceParent(a.Arg, observability.TraceParent(ctx))
+		_, err = h.temporal.SignalWithStartWorkflow(ctx, a.WorkflowID, a.Signal, arg, opts, workflows.RepoWorkflowName, &state)
 	case KindStartDiscovery:
 		tq := h.taskQueue
 		if a.TaskQueue != "" {
