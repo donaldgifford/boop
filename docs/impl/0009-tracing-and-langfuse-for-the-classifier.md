@@ -753,7 +753,7 @@ depends on what it shows.
 - [x] 6.2 `ui/server/telemetry.ts`: a tracer provider from `OTEL_*`
       (no-op without `OTEL_EXPORTER_OTLP_ENDPOINT`), `service.name`
       `boopd-ui`, flushed on shutdown.
-- [ ] 6.3 Server spans with Hono's OpenTelemetry middleware in
+- [x] 6.3 Server spans with Hono's OpenTelemetry middleware in
       `createApp`; route patterns as names; no cookie, header or body
       attributes.
 - [ ] 6.4 The proxy: the injected `upstreamFetch` injects `traceparent`
