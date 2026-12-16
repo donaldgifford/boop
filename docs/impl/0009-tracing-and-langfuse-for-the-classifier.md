@@ -410,6 +410,22 @@ What the code looks like today, from reading it before planning.
   off) pass locally against k3d; CI's E2E Tests job runs both on the
   push.
 
+## Findings (Phase 6)
+
+- 6.1, OQ7: Bun 1.3.14 runs OpenTelemetry's JavaScript SDK as the BFF
+  needs it, so OQ7's fallback is not taken. A spike under Bun built a
+  `TracerProvider` (`@opentelemetry/sdk-trace` 3.1.2) with a
+  `BatchSpanProcessor` and the OTLP/protobuf exporter
+  (`@opentelemetry/exporter-trace-otlp-proto` 0.302.0), set the
+  `AsyncLocalStorageContextManager` (`@opentelemetry/context-async-hooks`)
+  and the W3C propagator: the active span survived `await`s on
+  `Bun.sleep` and `setTimeout`, `propagation.inject` gave a
+  `traceparent`, and the flush posted `application/x-protobuf` to
+  `/v1/traces`. API 1.10.0 throughout.
+- SDK 3.x renamed `sdk-trace-base` to `sdk-trace`, and
+  `BatchSpanProcessor` takes `{exporter}`, not the exporter; passing the
+  exporter alone fails at the first flush.
+
 ## Phase order
 
 ```mermaid
@@ -731,7 +747,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 6.1 Check what Bun runs of OpenTelemetry's JavaScript SDK: the
+- [x] 6.1 Check what Bun runs of OpenTelemetry's JavaScript SDK: the
       trace SDK, the OTLP HTTP exporter, and `AsyncLocalStorage` context;
       record it (OQ7).
 - [ ] 6.2 `ui/server/telemetry.ts`: a tracer provider from `OTEL_*`
