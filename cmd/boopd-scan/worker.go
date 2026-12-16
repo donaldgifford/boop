@@ -33,6 +33,7 @@ import (
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/assess/assessrun"
 	"github.com/donaldgifford/boop/internal/classify"
+	"github.com/donaldgifford/boop/internal/classify/langfuse"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/imports/importrun"
 	"github.com/donaldgifford/boop/internal/kube"
@@ -133,6 +134,13 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	if err != nil {
 		return err
 	}
+	// Deferred after the telemetry's stop, so it runs first: once the
+	// worker has stopped, before the meter provider goes.
+	lf, stopLangfuse, err := startLangfuse(ctx, cfg, mp, log)
+	if err != nil {
+		return err
+	}
+	defer stopLangfuse()
 
 	tcfg, err := temporal.ConfigFromEnv()
 	if err != nil {
@@ -171,7 +179,7 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	if st != nil {
 		rec = st
 	}
-	extra, err := scanExtras(cfg, st, objects, cs, c, log, metrics)
+	extra, err := scanExtras(cfg, st, objects, cs, c, lf, log, metrics)
 	if err != nil {
 		return err
 	}
@@ -198,9 +206,10 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 // activities run the effect pass, and both ask EffectWorkflow for one
 // after a findings set (IMPL-0007 12.4, 12.5). With the assessment
 // capability, AssessWorkflow's activities (IMPL-0007 16.6), with
-// ClassifyUpdate when the file names classifiers (17.6).
+// ClassifyUpdate when the file names classifiers (17.6), recording each
+// call through lf while Langfuse is on (DESIGN-0014 § Pipeline 2).
 func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c temporalClient,
-	log *slog.Logger, metrics *observability.Metrics,
+	lf *langfuse.Recorder, log *slog.Logger, metrics *observability.Metrics,
 ) ([]worker.Registrar, error) {
 	if st == nil {
 		return nil, nil
@@ -245,7 +254,7 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 			return nil, err
 		}
 		if set != nil {
-			d.Classify = &assessrun.Classifying{Set: set, Store: st}
+			d.Classify = &assessrun.Classifying{Set: set, Store: st, Recorder: lf}
 		}
 		extra = append(extra, assessrun.New(d))
 	}

@@ -20,10 +20,13 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/metric"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 
+	"github.com/donaldgifford/boop/internal/classify/langfuse"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/temporal"
@@ -59,6 +62,36 @@ func startTelemetry(
 		stopMetrics()
 	}, nil
 }
+
+// startLangfuse builds pipeline 2's recorder while assessment.langfuse
+// is on and the worker classifies (DESIGN-0014 § Pipeline 2); otherwise
+// it is nil, which records nothing. The worker defers the stop, which
+// runs once the worker has stopped and flushes the last calls.
+func startLangfuse(ctx context.Context, cfg *config.Config, mp metric.MeterProvider, log *slog.Logger) (*langfuse.Recorder, func(), error) {
+	l := &cfg.Assessment.Langfuse
+	if !l.Enabled || !cfg.Capabilities().Assessment || !cfg.Assessment.Classifying() {
+		return nil, func() {}, nil
+	}
+	rec, err := langfuse.New(ctx, &langfuse.Options{
+		URL: l.URL, ProjectID: l.ProjectID, SecretKey: l.SecretKey.Reveal(),
+		Environment: l.Environment, Release: version, CaptureContent: l.CaptureContent,
+		MeterProvider: mp, Logger: log,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	log.Info("langfuse recorder on", "url", l.URL, "capture_content", l.CaptureContent)
+	return rec, func() {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), langfuseFlushTimeout)
+		defer cancel()
+		if err := rec.Shutdown(sctx); err != nil {
+			log.Warn("langfuse recorder shutdown", "error", err)
+		}
+	}, nil
+}
+
+// langfuseFlushTimeout bounds the last export at shutdown.
+const langfuseFlushTimeout = 10 * time.Second
 
 // withTracing is opts with, while tracing is on, the Temporal client's
 // tracing interceptors on the global tracer provider startTelemetry set,

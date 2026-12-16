@@ -825,7 +825,7 @@ depends on what it shows.
       only for a call that was made; a test proves a private package a
       classifier skipped has no trace, and one with `allow_private` has
       its content.
-- [ ] 7.5 `Classifying` gains the recorder; boopd-scan's worker builds
+- [x] 7.5 `Classifying` gains the recorder; boopd-scan's worker builds
       it when Langfuse is on and shuts it down after the worker stops.
 - [ ] 7.6 Fake Langfuse (`httptest` decoding OTLP protobuf): the path,
       the three headers, the root `generation`, the attributes, the
