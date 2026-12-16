@@ -22,6 +22,9 @@ limitations under the License.
 // traces, OpenTelemetry's no-op provider until tracing is turned on;
 // NewBatchProcessor bounds and counts any pipeline's spans; NewLogger's
 // records carry trace_id and span_id inside a recording span.
+// HTTPHandler and HTTPTransport put the server and client spans on the
+// roles' HTTP, named by route; TraceParent hands a request's span to a
+// workflow signal, which the unit of work it asks for links.
 package observability
 
 import (

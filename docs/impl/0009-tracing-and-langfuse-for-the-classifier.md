@@ -28,6 +28,7 @@ created: 2026-12-15
   - [Chart, UI and e2e](#chart-ui-and-e2e)
 - [Findings (Phase 1)](#findings-phase-1)
 - [Findings (Phase 2)](#findings-phase-2)
+- [Findings (Phase 3)](#findings-phase-3)
 - [Phase order](#phase-order)
 - [Implementation Phases](#implementation-phases)
   - [Phase 1: Settings, providers and log correlation](#phase-1-settings-providers-and-log-correlation)
@@ -313,6 +314,35 @@ What the code looks like today, from reading it before planning.
   pointers.
 - Senders do not set `TraceParent` yet: ingest and the API's recheck
   get their request spans in Phase 3.
+
+## Findings (Phase 3)
+
+- `otelaws` v0.72.0 is deprecated upstream ("no longer supported") and
+  fails staticcheck SA1019; S3 is traced with the AWS SDK's own
+  tracing instead (`s3.Options.TracerProvider` set to
+  `smithyoteltracing.Adapt`), OQ3 other, decided with Donald. smithy-go
+  moved from v1.28.11 to v1.31.0 with the adapter.
+- `observability.HTTPHandler` and `HTTPTransport` turn otelhttp's own
+  metrics off (a no-op meter provider), so boopd's Prometheus set is
+  unchanged. Server spans are renamed to `r.Pattern` after the mux
+  routes, so the API's span is the inner route, not `/api/v1/`.
+- The GitHub client's shared `defaultTransport` is the one place
+  traced: production builds every App, installation and token client
+  on it. The Kubernetes spans are named `kube <verb> <resource>` from
+  the metric's classifier.
+- `boop.run_id` is the store's run ID, `<Temporal run ID>:<attempt>`,
+  and `boop.update.key` is `purl.UpdateKey(from, to)`, the two purls
+  joined by ` -> `.
+- The trace test (`TestTrace_DeliveryToRun`) lives in `internal/worker`:
+  depguard keeps the GitHub and Kubernetes clients out of
+  `internal/ingest`, tests included. Its `RunRenovate` is a stub making
+  one GitHub and one Kubernetes call through the traced clients; the
+  real activity's Job, in a cluster, is Phase 5's e2e. contrib's
+  `RunActivity` and `Handle*` spans are server spans too, so tests find
+  the delivery's span by its route name.
+- `just check` passes. The dev-server and Postgres tests
+  (`TestTrace_DeliveryToRun`, `TestClassify_SpanContent`) carry the
+  `integration` tag and pass under `just test-integration`.
 
 ## Phase order
 
