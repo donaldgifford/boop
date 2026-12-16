@@ -668,7 +668,7 @@ depends on what it shows.
       are set). The Langfuse URL on the scan worker's.
 - [x] 5.6 The optional `BoopdTraceExportFailing` rule under
       `prometheusRule.enabled`.
-- [ ] 5.7 helm-unittest: the rendered blocks in `config_test.yaml`; the
+- [x] 5.7 helm-unittest: the rendered blocks in `config_test.yaml`; the
       mounts and egress in `scan_test.yaml` and the role suites; nothing
       added when both pipelines are off. `just helm-test` runs
       `boopd config validate` on the rendered file.

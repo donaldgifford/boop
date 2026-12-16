@@ -184,3 +184,50 @@ tests:
             ports:
               - {port: 443, protocol: TCP}
         documentIndex: 1
+
+  - it: lets the Job classes reach the tracing endpoint while jobs is on
+    values: [values/telemetry.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+        documentIndex: 0
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+        documentIndex: 1
+
+  - it: keeps the Job classes off the tracing endpoint with jobs off
+    values: [values/telemetry.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      boopd.telemetry.tracing.jobs: false
+    documentIndex: 0
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+
+  - it: keeps the Job classes off the tracing endpoint with headers set
+    values: [values/telemetry.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    documentIndex: 0
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]

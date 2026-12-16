@@ -329,3 +329,31 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "ingest.enabled needs an App with a webhook block"
+
+  - it: mounts the tracing headers and reaches the tracing endpoint
+    values: [values/ingest.yaml, values/telemetry.yaml]
+    set:
+      networkPolicies.enabled: true
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-77628e6c8d
+            secret:
+              secretName: boopd-otlp
+              defaultMode: 0440
+              items: [{key: headers, path: headers}]
+        template: templates/ingest.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+        template: templates/networkpolicy.yaml
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-ingest

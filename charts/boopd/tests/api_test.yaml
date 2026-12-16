@@ -156,3 +156,31 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "api.enabled needs boopd.api.auth.issuer and boopd.api.auth.audience"
+
+  - it: mounts the tracing headers and reaches the tracing endpoint
+    values: [values/store-api-ui.yaml, values/telemetry.yaml]
+    set:
+      networkPolicies.enabled: true
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-77628e6c8d
+            secret:
+              secretName: boopd-otlp
+              defaultMode: 0440
+              items: [{key: headers, path: headers}]
+        template: templates/api.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+        template: templates/networkpolicy.yaml
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-boopd-api

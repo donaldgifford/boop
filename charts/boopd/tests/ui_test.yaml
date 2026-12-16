@@ -143,3 +143,18 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: PUBLIC_URL, value: "http://localhost:3300"}
+
+  - it: reaches the tracing endpoint while tracing is on
+    values: [values/store-api-ui.yaml, values/telemetry.yaml]
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicies.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-boopd-ui
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]

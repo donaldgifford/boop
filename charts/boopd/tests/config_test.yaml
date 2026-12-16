@@ -110,3 +110,36 @@ tests:
       - matchRegex:
           path: data["boopd.hcl"]
           pattern: 'token_permissions = \{"checks":"write","contents":"write","issues":"write","metadata":"read","pull_requests":"write","statuses":"write"\}'
+
+  - it: renders no telemetry or langfuse block by default
+    asserts:
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: '(telemetry|langfuse) \{'
+
+  - it: renders the telemetry block from boopd.telemetry.tracing
+    values: [values/telemetry.yaml]
+    set:
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\ntelemetry \{\n  tracing \{\n    enabled  = true\n    endpoint = "http://alloy-external.alloy.svc.cluster.local:4318"\n    protocol = "http/protobuf"\n    sampler = "parentbased_traceidratio"\n    jobs = true\n    sampler_arg = 0.25\n    resource_attributes = \{"deployment.environment":"test"\}\n    headers_secret_ref \{\n      name = "boopd-otlp"\n      key  = "headers"\n    \}\n  \}\n\}'
+      # Langfuse needs the assessment, which needs security.enabled.
+      - notMatchRegex:
+          path: data["boopd.hcl"]
+          pattern: 'langfuse \{'
+
+  - it: renders the langfuse block inside the assessment
+    values: [values/security.yaml, values/classifier.yaml, values/telemetry.yaml]
+    asserts:
+      - matchRegex:
+          path: data["boopd.hcl"]
+          pattern: '\n  langfuse \{\n    enabled = true\n    url     = "https://langfuse.example.com"\n    project_id = "boop"\n    public_key = "pk-lf-test"\n    capture_content = true\n    environment = "test"\n    secret_key_secret_ref \{\n      name = "boopd-langfuse"\n      key  = "secret-key"\n    \}\n  \}\n\}'
+
+  - it: needs an endpoint to trace
+    set:
+      boopd.telemetry.tracing.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: boopd.telemetry.tracing.endpoint is required with tracing.enabled
