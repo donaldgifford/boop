@@ -490,6 +490,29 @@ What the code looks like today, from reading it before planning.
   Renovate's release-notes section in the body, which is what ingest
   keeps for the classifier.
 
+## Findings (Phase 8)
+
+- 8.2: the `langfuse` package imports `classify`, so a test in package
+  `classify` cannot use the recorder. `TestGolden_Endpoint` moved to
+  `golden_endpoint_test.go` in `classify_test`, with `export_test.go`
+  exposing the golden set (`Golden`, `LoadGolden`, `Input`, `Name`).
+  Its behaviour without `LANGFUSE_BASE_URL` is unchanged.
+- 8.2: a case's name, its item ID, is `<package>@<from>..<to>`; the
+  golden set has no name field, and this is unique and stable. A
+  golden call's key has `golden` as the classifier and the run's name
+  as the version, so each run's traces are its own: a key with the
+  real version would give every run of one version the same trace IDs,
+  and the runs would share their traces and scores. Running one commit
+  again reuses its traces, and its scores are updated in place.
+- 8.2: the recorder is flushed before the run items and scores are
+  posted, so each points at a trace Langfuse has been sent. Content is
+  captured: the golden set is synthetic, and its content is what the
+  dataset view compares. The run's commit is `BOOPD_GOLDEN_COMMIT`, or
+  the checkout's short hash.
+- 8.3: `docs/tracing.md` is task 10.1, so the `op run --env-file`
+  example sits in the recipe's comment until then. The recipe checks
+  `BOOPD_GOLDEN_URL` and the four Langfuse variables before it runs.
+
 ## Phase order
 
 ```mermaid

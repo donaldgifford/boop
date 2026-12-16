@@ -204,6 +204,10 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
   `TestUI_Playwright` (store, API and UI installed and seeded; the
   Playwright flows from the host). CI's "UI E2E Tests" job. Needs Bun
   and Playwright's Chromium
+- `just golden-langfuse` — `TestGolden_Endpoint` against a real
+  endpoint, recorded in Langfuse as a run of the `boopd-golden`
+  dataset; every `BOOPD_GOLDEN_*` and `LANGFUSE_*` setting comes
+  from the caller's environment (`op run --env-file`)
 - `just e2e-renovate` — the pinned Renovate in dry run over boopd's
   generated rules and a gate policy's config (no cluster)
 - `just test-scanners` — the real Syft, Grype and boop-trivy images over
