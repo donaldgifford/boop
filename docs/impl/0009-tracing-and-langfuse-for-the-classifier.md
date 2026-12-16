@@ -785,7 +785,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 7.1 `internal/classify/langfuse` (OQ8): a tracer provider of its
+- [x] 7.1 `internal/classify/langfuse` (OQ8): a tracer provider of its
       own, always on, with an `IDGenerator` that takes the trace ID
       from the classification key on the context; `otlptracehttp` to
       `<url>/api/public/otel/v1/traces` with the three headers.
