@@ -332,3 +332,43 @@ func tracingEqual(a, b *config.Tracing) bool {
 		a.ServiceName == b.ServiceName && a.Jobs == b.Jobs && a.Headers.Reveal() == b.Headers.Reveal() &&
 		maps.Equal(a.ResourceAttributes, b.ResourceAttributes) && (a.HeadersSecretRef == nil) == (b.HeadersSecretRef == nil)
 }
+
+// TestConfig_JobTracing (IMPL-0009 4.1, 4.6): a Job traces only with
+// tracing and jobs on, its activity sampled and no headers to hand it.
+func TestConfig_JobTracing(t *testing.T) {
+	t.Parallel()
+	on := config.Tracing{Enabled: true, Jobs: true, Endpoint: "http://otel:4318", Protocol: config.ProtocolHTTPProtobuf}
+	attrs := map[string]string{"boop.run_id": "r:1"}
+	tests := []struct {
+		name    string
+		edit    func(*config.Tracing)
+		sampled bool
+		want    bool
+	}{
+		{name: "on and sampled", edit: func(*config.Tracing) {}, sampled: true, want: true},
+		{name: "unsampled", edit: func(*config.Tracing) {}},
+		{name: "tracing off", edit: func(tr *config.Tracing) { tr.Enabled = false }, sampled: true},
+		{name: "jobs off", edit: func(tr *config.Tracing) { tr.Jobs = false }, sampled: true},
+		{
+			name:    "headers secret ref",
+			edit:    func(tr *config.Tracing) { tr.HeadersSecretRef = &config.SecretRef{Name: "otlp", Key: "headers"} },
+			sampled: true,
+		},
+		{name: "headers", edit: func(tr *config.Tracing) { tr.Headers = config.NewSecret([]byte("a=b")) }, sampled: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := &config.Config{Telemetry: config.Telemetry{Tracing: on}}
+			tt.edit(&cfg.Telemetry.Tracing)
+			got := cfg.JobTracing(tt.sampled, attrs, "tp")
+			if (got != nil) != tt.want {
+				t.Fatalf("JobTracing(%v) = %+v, want set %v", tt.sampled, got, tt.want)
+			}
+			if got != nil && (got.Endpoint != on.Endpoint || got.Protocol != on.Protocol ||
+				got.ResourceAttributes["boop.run_id"] != "r:1" || got.TraceParent != "tp") {
+				t.Errorf("JobTracing = %+v", got)
+			}
+		})
+	}
+}

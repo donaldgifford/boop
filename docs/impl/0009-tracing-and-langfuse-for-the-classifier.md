@@ -572,11 +572,11 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 4.1 `jobspec.BuildInput` gains an optional `Tracing` (endpoint,
+- [x] 4.1 `jobspec.BuildInput` gains an optional `Tracing` (endpoint,
       protocol, resource attributes), set by `RunRenovate` only when
       `telemetry.tracing.jobs` is on, the activity span is sampled, and
       no `headers_secret_ref` is set (DESIGN-0014 OQ14).
-- [ ] 4.2 `BuildEnv` adds `OTEL_EXPORTER_OTLP_ENDPOINT`,
+- [x] 4.2 `BuildEnv` adds `OTEL_EXPORTER_OTLP_ENDPOINT`,
       `OTEL_EXPORTER_OTLP_PROTOCOL` (always explicit),
       `OTEL_TRACES_SAMPLER=always_on`, `OTEL_SERVICE_NAME=renovate` and
       `OTEL_RESOURCE_ATTRIBUTES` (`boop.run_id`, `boop.repo_id`,

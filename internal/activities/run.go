@@ -447,6 +447,12 @@ func (r *run) createJob(ctx context.Context) error {
 		r.log.InfoContext(ctx, "security policy", "policy", p.Name, "mode", p.Mode, "gate", in.PolicyGate,
 			"fallback", p.FallbackReason, "not_enforced", p.NotEnforced, "released", len(p.Released))
 	}
+	// Renovate traces only under a sampled activity span (IMPL-0009 4.1).
+	in.Tracing = r.a.cfg.JobTracing(trace.SpanFromContext(ctx).SpanContext().IsSampled(), map[string]string{
+		"boop.run_id":      runKey(r.runID, r.in.Attempt),
+		"boop.repo_id":     strconv.FormatInt(r.in.RepoID, 10),
+		"boop.workflow_id": r.workflowID,
+	}, "")
 	spec, err := jobspec.BuildJob(in)
 	if err != nil {
 		return err

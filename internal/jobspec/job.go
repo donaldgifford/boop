@@ -238,6 +238,9 @@ type BuildInput struct {
 	// (prConcurrentLimit, and the two alert options off), merged into
 	// force beside the floor's managers. None leaves force as it was.
 	ForceOptions map[string]any
+	// Tracing, when set, has Renovate export its spans over OTLP
+	// (DESIGN-0014 § Renovate and scan Jobs). nil traces nothing.
+	Tracing *Tracing
 }
 
 // Sandbox is where a sandboxed run executes: the config's sandbox block.

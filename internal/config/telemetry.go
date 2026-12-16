@@ -28,6 +28,7 @@ import (
 
 	"github.com/hashicorp/hcl/v2"
 
+	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/observability"
 )
 
@@ -409,6 +410,25 @@ func (t *Tracing) Observability(version string) *observability.TracingConfig {
 		Version:            version,
 		ResourceAttributes: maps.Clone(t.ResourceAttributes),
 		Headers:            t.Headers.Reveal(),
+	}
+}
+
+// JobTracing is the OTLP settings for a Job whose activity span is
+// sampled, or nil: tracing off, jobs off, the activity unsampled, or
+// headers set, since a Job pod holds no credential but its repository
+// token (DESIGN-0014 OQ14). attrs join the Job's spans to its run;
+// traceParent, for boopd-scan's steps, is the activity span's.
+func (c *Config) JobTracing(sampled bool, attrs map[string]string, traceParent string) *jobspec.Tracing {
+	t := &c.Telemetry.Tracing
+	if !t.Enabled || !t.Jobs || !sampled || t.HeadersSecretRef != nil || !t.Headers.IsZero() {
+		return nil
+	}
+	return &jobspec.Tracing{
+		Endpoint:           t.Endpoint,
+		SignalEndpoint:     t.SignalEndpoint,
+		Protocol:           t.Protocol,
+		ResourceAttributes: attrs,
+		TraceParent:        traceParent,
 	}
 }
 
