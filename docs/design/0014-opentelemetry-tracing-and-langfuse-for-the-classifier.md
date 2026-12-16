@@ -1,7 +1,7 @@
 ---
 id: DESIGN-0014
 title: "OpenTelemetry tracing and Langfuse for the classifier"
-status: Draft
+status: Approved
 author: Donald Gifford
 created: 2026-12-15
 ---

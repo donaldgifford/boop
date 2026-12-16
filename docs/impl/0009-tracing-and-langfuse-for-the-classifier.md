@@ -563,8 +563,9 @@ What the code looks like today, from reading it before planning.
   `docs/tracing.md` says so. The chart README's values table already
   carried the tracing and Langfuse keys from Phase 5's comments; the
   template gained a paragraph pointing at the guide.
-- 10.3 to 10.5 are a person's: approving DESIGN-0014 (and the
-  DESIGN-0011 OQ8 note after it), the release PR, and the homelab issue
+- 10.3: Donald approved DESIGN-0014 on 2026-12-16; the amendment note
+  is on DESIGN-0011's OQ8 row and its data model's storage paragraph.
+- 10.4 and 10.5 are a person's: the release PR, and the homelab issue
   and rollout.
 
 ## Phase order
@@ -1051,9 +1052,9 @@ depends on what it shows.
       the egress), `docs/ui.md` (tracing), the chart README via
       `just helm-docs`, and `CLAUDE.md`'s layout and configuration
       contract.
-- [ ] 10.3 DESIGN-0014 to Approved with a person, then the amendment
-      note on DESIGN-0011 OQ8 pointing to it. `deferred - human
-      required`: approving a design is a person's.
+- [x] 10.3 DESIGN-0014 to Approved with a person, then the amendment
+      note on DESIGN-0011 OQ8 pointing to it. Approved by Donald on
+      2026-12-16; DESIGN-0011's OQ8 row and data model carry the note.
 - [ ] 10.4 Release with a `minor` label. `deferred - human required`:
       the PR, its label and the merge are a person's.
 - [ ] 10.5 A homelab issue for the rollout in DESIGN-0014's order:

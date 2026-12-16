@@ -520,7 +520,11 @@ classification), `update.outcome`.
 
 The prompt input is not stored, only its hash. The release notes it was
 cut from are in the delivery payload subset, under that subset's 30-day
-retention.
+retention. Amended 2026-12-16 (DESIGN-0014 § Content capture): with
+Langfuse on and `capture_content` (its default), each classifier call's
+request and response go to the operator's self-hosted Langfuse, under
+Langfuse's own retention. The store still keeps only the hash, and
+nothing goes to Langfuse that the classifier was not sent.
 <!--docz:data-model:end-->
 
 <!--docz:testing:start-->
@@ -584,7 +588,7 @@ Answered 2026-11-30. The body above is written to these decisions.
 | 5 | What must the model beat to be shown? | **a**: the `update_type` baseline on precision for `high` |
 | 6 | Is the assessment written to the PR? | **a**: not in this design |
 | 7 | Does it feed DESIGN-0010? | **a**: no |
-| 8 | Is the prompt input stored? | **a**: its hash only |
+| 8 | Is the prompt input stored? | **a**: its hash only. Amended 2026-12-16 by [DESIGN-0014](0014-opentelemetry-tracing-and-langfuse-for-the-classifier.md#content-capture): the store keeps the hash only, but Langfuse, when on, records the request and response unless `capture_content = false` |
 | 9 | Which models are evaluated first? | **b**, amended: Jev first, then Claude Haiku 5.5. Jev is the default classifier, and the classifier is selectable in `boopd.hcl` |
 | 10 | How is one classifier reached? | Added 2026-11-30: through one or more OpenAI-compatible endpoints (Jev's own provider, OpenCode or another), tried in the order `use` gives; `local` is set per endpoint |
 | 11 | How is Jev reached? | Added 2026-12-08: through TypeSafe's System One API, a `systemone` classifier that asks typed questions and decides the classification in code ([A System One classifier](#a-system-one-classifier)) |

@@ -47,6 +47,6 @@ docz create design "Your Design Title"
 | DESIGN-0011 | Update assessment: computed signals and a classifier model | Approved | 2026-11-29 | Donald Gifford | [0011-update-assessment-computed-signals-and-a-classifier-model.md](0011-update-assessment-computed-signals-and-a-classifier-model.md) |
 | DESIGN-0012 | Image update effects: SBOMs of both images decide what an update fixes | Approved | 2026-11-30 | Donald Gifford | [0012-image-update-effects-sboms-of-both-images-decide-what-an-update.md](0012-image-update-effects-sboms-of-both-images-decide-what-an-update.md) |
 | DESIGN-0013 | boop UI: security, policy and assessment views | Approved | 2026-11-30 | Donald Gifford | [0013-boop-ui-security-policy-and-assessment-views.md](0013-boop-ui-security-policy-and-assessment-views.md) |
-| DESIGN-0014 | OpenTelemetry tracing and Langfuse for the classifier | Draft | 2026-12-15 | Donald Gifford | [0014-opentelemetry-tracing-and-langfuse-for-the-classifier.md](0014-opentelemetry-tracing-and-langfuse-for-the-classifier.md) |
+| DESIGN-0014 | OpenTelemetry tracing and Langfuse for the classifier | Approved | 2026-12-15 | Donald Gifford | [0014-opentelemetry-tracing-and-langfuse-for-the-classifier.md](0014-opentelemetry-tracing-and-langfuse-for-the-classifier.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
