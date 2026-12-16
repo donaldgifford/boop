@@ -657,7 +657,7 @@ depends on what it shows.
       classifier rules render identically (existing tests unchanged).
 - [x] 5.2 Values and `values.schema.json`: `boopd.telemetry.tracing.*`
       and `boopd.assessment.langfuse.*` as in DESIGN-0014 § Chart values.
-- [ ] 5.3 `_config.tpl` renders the `telemetry` block, and the
+- [x] 5.3 `_config.tpl` renders the `telemetry` block, and the
       `langfuse` block inside `assessment`, with `hclAttrs` and
       `hclSecretRef`.
 - [ ] 5.4 Mounts: `headersSecretRef` on every role that traces;
