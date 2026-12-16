@@ -248,6 +248,65 @@ func (q *Queries) InsertClassification(ctx context.Context, arg InsertClassifica
 	return result.RowsAffected(), nil
 }
 
+const leadClassifications = `-- name: LeadClassifications :many
+SELECT s.repo_id, s.number, c.purl_from, c.purl_to, c.classifier, c.prompt_version, c.status, c.breaking_risk
+FROM pr_signals s
+JOIN (SELECT unnest($1::bigint[]) AS repo_id, unnest($2::integer[]) AS number) k
+  ON k.repo_id = s.repo_id AND k.number = s.number
+JOIN update_classifications c
+  ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+WHERE s.classification IS NOT NULL
+ORDER BY s.repo_id, s.number, c.classifier, c.prompt_version
+`
+
+type LeadClassificationsParams struct {
+	RepoIds []int64
+	Numbers []int32
+}
+
+type LeadClassificationsRow struct {
+	RepoID        int64
+	Number        int32
+	PurlFrom      string
+	PurlTo        string
+	Classifier    string
+	PromptVersion string
+	Status        string
+	BreakingRisk  string
+}
+
+// LeadClassifications are the classifications of the lead update of
+// each pull request named, for its outcome's scores (DESIGN-0014 §
+// Outcomes as scores).
+func (q *Queries) LeadClassifications(ctx context.Context, arg LeadClassificationsParams) ([]LeadClassificationsRow, error) {
+	rows, err := q.db.Query(ctx, leadClassifications, arg.RepoIds, arg.Numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LeadClassificationsRow
+	for rows.Next() {
+		var i LeadClassificationsRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Number,
+			&i.PurlFrom,
+			&i.PurlTo,
+			&i.Classifier,
+			&i.PromptVersion,
+			&i.Status,
+			&i.BreakingRisk,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseClassifierBudget = `-- name: ReleaseClassifierBudget :exec
 UPDATE classifier_budget SET used = used - 1 WHERE classifier = $1 AND day = $2 AND used > 0
 `

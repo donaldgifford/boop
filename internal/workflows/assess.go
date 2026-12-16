@@ -195,6 +195,26 @@ type RecordAssessmentInput struct {
 type RecordAssessmentResult struct {
 	Assessed int
 	Outcomes int
+	// Decided are the pull requests whose outcome it made final, while
+	// Langfuse scores are on; otherwise none (IMPL-0009 9.3).
+	Decided []DecidedPR `json:",omitempty"`
+}
+
+// DecidedPR is a pull request and the outcome a pass made final.
+type DecidedPR struct {
+	RepoID  int64
+	Number  int
+	Outcome string
+}
+
+// PushScoresInput is one page's decided pull requests.
+type PushScoresInput struct {
+	Decided []DecidedPR
+}
+
+// PushScoresResult counts the scores pushed.
+type PushScoresResult struct {
+	Scores int
 }
 
 func computeSignalsOptions(ctx workflow.Context) workflow.Context {

@@ -64,6 +64,9 @@ type Deps struct {
 	// Classify is the classifiers and their store; nil classifies
 	// nothing and registers no ClassifyUpdate.
 	Classify *Classifying
+	// Scores pushes outcomes to Langfuse; nil pushes none and registers
+	// no PushScores.
+	Scores *Scoring
 }
 
 // Activities are AssessWorkflow's activities.
@@ -88,6 +91,9 @@ func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.RecordAssessment, activity.RegisterOptions{Name: workflows.RecordAssessmentActivity})
 	if a.d.Classify != nil {
 		r.RegisterActivityWithOptions(a.ClassifyUpdate, activity.RegisterOptions{Name: workflows.ClassifyUpdateActivity})
+	}
+	if a.d.Scores != nil {
+		r.RegisterActivityWithOptions(a.PushScores, activity.RegisterOptions{Name: workflows.PushScoresActivity})
 	}
 }
 

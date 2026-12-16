@@ -202,6 +202,10 @@ const (
 	// clear of internal/activities/classify.go, which classifies run
 	// outcomes.
 	ClassifyUpdateActivity = "ClassifyUpdate"
+	// PushScoresActivity pushes the outcomes a pass made final to
+	// Langfuse as scores on their classifications' traces (DESIGN-0014 §
+	// Outcomes as scores; IMPL-0009 9.1).
+	PushScoresActivity = "PushScores"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,

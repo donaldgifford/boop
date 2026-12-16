@@ -955,7 +955,7 @@ depends on what it shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 9.1 `PushScores` activity (boopd-scan): for a decided pull
+- [x] 9.1 `PushScores` activity (boopd-scan): for a decided pull
       request's lead update, `outcome` and `breaking_risk_correct` for
       each of its classifications, with the IDs DESIGN-0014 derives.
 - [ ] 9.2 `AssessWorkflow` schedules it after `RecordAssessment` when
