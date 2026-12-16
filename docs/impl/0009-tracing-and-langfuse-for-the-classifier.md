@@ -1110,23 +1110,23 @@ depends on what it shows.
 End to end first, as the repository prefers; unit tests where e2e is
 costly.
 
-- [ ] Configuration precedence table tests (Phase 1).
-- [ ] Off is free: no exporter, no goroutine, no interceptor, no Job
+- [x] Configuration precedence table tests (Phase 1).
+- [x] Off is free: no exporter, no goroutine, no interceptor, no Job
       variables (Phases 1, 2, 4).
-- [ ] Replay of every history with and without tracing (Phase 2).
-- [ ] Dev-server unit traces and links (Phase 2); ingest to run with
+- [x] Replay of every history with and without tracing (Phase 2).
+- [x] Dev-server unit traces and links (Phase 2); ingest to run with
       fake GitHub (Phase 3).
-- [ ] The content test over the injection fixtures (Phases 3, 7).
-- [ ] Job environment tables (Phase 4) and the Renovate image check.
-- [ ] helm-unittest for values, rendering, mounts and egress (Phases 5,
+- [x] The content test over the injection fixtures (Phases 3, 7).
+- [x] Job environment tables (Phase 4) and the Renovate image check.
+- [x] helm-unittest for values, rendering, mounts and egress (Phases 5,
       6).
-- [ ] `TestChart_Tracing` and the Langfuse assertion in `TestSecurity`
+- [x] `TestChart_Tracing` and the Langfuse assertion in `TestSecurity`
       against `stub-otlp` (Phases 5, 7).
-- [ ] `bun test` for the BFF (Phase 6).
-- [ ] Fake-Langfuse tests for traces, datasets and scores (Phases 7, 8,
+- [x] `bun test` for the BFF (Phase 6).
+- [x] Fake-Langfuse tests for traces, datasets and scores (Phases 7, 8,
       9).
 - [ ] By hand in the homelab, read back in Tempo and Langfuse (Phase
-      10's issue).
+      10's issue). `deferred - human required`.
 
 <!--docz:testing:end-->
 
