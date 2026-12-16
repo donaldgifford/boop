@@ -502,7 +502,7 @@ depends on what it shows.
 - [x] 3.5 S3: `otelaws` middleware on the AWS config in
       `internal/artifacts` (OQ3; built with the SDK's own tracing
       instead, OQ3 other).
-- [ ] 3.6 Kubernetes: chain an `otelhttp` `WrapTransport` in
+- [x] 3.6 Kubernetes: chain an `otelhttp` `WrapTransport` in
       `kube.Instrument`, after the metrics wrapper.
 - [ ] 3.7 ingest and the API put their request span's `traceparent` in
       the signal payloads from 2.6.

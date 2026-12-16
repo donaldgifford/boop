@@ -21,7 +21,10 @@ import (
 	"strconv"
 	"strings"
 
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"k8s.io/client-go/rest"
+
+	"github.com/donaldgifford/boop/internal/observability"
 )
 
 // RequestRecorder counts API server requests. Phase 6's metrics registry
@@ -32,6 +35,8 @@ type RequestRecorder interface {
 
 // Instrument returns a copy of cfg whose transport reports every request
 // to rec. code is the HTTP status, or "error" when no response arrived.
+// Each request is also a client span (DESIGN-0014), named by verb and
+// resource as the metric is, on the global tracer provider.
 func Instrument(cfg *rest.Config, rec RequestRecorder) *rest.Config {
 	out := rest.CopyConfig(cfg)
 	prev := out.WrapTransport
@@ -39,9 +44,15 @@ func Instrument(cfg *rest.Config, rec RequestRecorder) *rest.Config {
 		if prev != nil {
 			rt = prev(rt)
 		}
-		return &instrumented{base: rt, rec: rec}
+		return observability.HTTPTransport(&instrumented{base: rt, rec: rec}, otelhttp.WithSpanNameFormatter(spanName))
 	}
 	return out
+}
+
+// spanName is "kube <verb> <resource>", say "kube create jobs".
+func spanName(_ string, req *http.Request) string {
+	verb, resource := classify(req)
+	return "kube " + verb + " " + resource
 }
 
 type instrumented struct {
