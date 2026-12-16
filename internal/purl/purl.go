@@ -25,6 +25,11 @@ import (
 	"strings"
 )
 
+// UpdateKey is an update's classification key as one string, the
+// boop.update.key span attribute (DESIGN-0014 § What is instrumented):
+// the from and to purls joined by " -> ". A purl never holds a space.
+func UpdateKey(from, to string) string { return from + " -> " + to }
+
 // FromRenovate returns the purl of packageName at version for a Renovate
 // datasource, in canonical form. version may be empty, for a purl
 // without one. It returns false for a datasource with no purl type, or

@@ -506,7 +506,7 @@ depends on what it shows.
       `kube.Instrument`, after the metrics wrapper.
 - [x] 3.7 ingest and the API put their request span's `traceparent` in
       the signal payloads from 2.6.
-- [ ] 3.8 The `classify` span in `ask`: classifier, provider, endpoint,
+- [x] 3.8 The `classify` span in `ask`: classifier, provider, endpoint,
       model, version, role (`shown`, `shadow`), status, tokens, cost,
       `boop.update.key`; never content.
 - [ ] 3.9 `RunRenovate`: `boop.run_id` on the activity span, and a span

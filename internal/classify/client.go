@@ -87,12 +87,13 @@ func (prompted) build(in *Input, maxBytes int) (*Prompt, error) { return BuildPr
 
 // Client is a Classifier over endpoints tried in order.
 type Client struct {
-	name      string
-	endpoints []Endpoint
-	provider  provider
-	http      *http.Client
-	timeout   time.Duration
-	maxInput  int
+	name         string
+	providerName string
+	endpoints    []Endpoint
+	provider     provider
+	http         *http.Client
+	timeout      time.Duration
+	maxInput     int
 	// allowPrivate sends private packages to every endpoint.
 	allowPrivate bool
 }
@@ -137,7 +138,7 @@ func New(o *Options) (*Client, error) {
 		return nil, fmt.Errorf("classifier %q: no input cap", o.Name)
 	}
 	c := &Client{
-		name: o.Name, endpoints: append([]Endpoint(nil), o.Endpoints...), provider: p,
+		name: o.Name, providerName: o.Provider, endpoints: append([]Endpoint(nil), o.Endpoints...), provider: p,
 		http: o.HTTP, timeout: o.Timeout, maxInput: o.MaxInputBytes, allowPrivate: o.AllowPrivate,
 	}
 	if c.http == nil {
@@ -156,6 +157,9 @@ func NoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 
 // Name implements Classifier.
 func (c *Client) Name() string { return c.name }
+
+// Provider is the classifier's provider: openai, anthropic or systemone.
+func (c *Client) Provider() string { return c.providerName }
 
 // Version implements Classifier: PromptVersion, or QuestionsVersion for
 // a systemone classifier.
