@@ -452,6 +452,44 @@ What the code looks like today, from reading it before planning.
   off, `TestUI_Playwright`'s 32 flows unchanged. CI's runs come with the
   push.
 
+## Findings (Phase 7)
+
+- 7.1: the recorder's provider runs boopd's bounded batch processor
+  under `pipeline="langfuse"`, so its drops and failures are counted
+  beside pipeline 1's. Its ID generator reads the trace ID from the
+  context; a generation is started with `WithNewRoot`, since a parent
+  on the context (the classify span) would otherwise hand down its
+  trace ID and the generator would not be asked. The key is hashed as
+  the four fields each followed by a NUL, so no two keys collide by
+  concatenation.
+- 7.2: `Usage.Request` is the body the provider built, read back
+  through the request's `GetBody`, so it is exact for every provider
+  and holds no header; `Usage.Response` is the raw body as read (capped
+  at the client's response limit). An unavailable call keeps the last
+  endpoint's request and error body.
+- 7.3: a generation is timed by the call (`WithTimestamp` at start and
+  end), so it is created after the call returns and a call that sent
+  nothing is simply not recorded. The pipeline 1 link is added only for
+  a sampled classify span, since an unsampled one is never exported and
+  the link would dangle.
+- 7.4: a private package reaches Langfuse only through a call that was
+  made, and a call is made only by a classifier that may take it (its
+  local endpoints, or `allow_private`); `classify.Set` does not even
+  target a classifier that cannot. The output is the raw response as
+  JSON when it parses, else as a string, with the classification when
+  there is one.
+- 7.5: the recorder is built only when the worker classifies; it is
+  stopped after the worker, ahead of pipeline 1 and the meter provider,
+  with a ten-second bound.
+- 7.6: with both endpoints refusing connections the pass records all
+  three classifications; the OTLP exporter retries until its ten-second
+  timeout, then the generations count as `failed`.
+- 7.7: stub-otlp also answers `POST /v1/chat/completions` with a
+  canned classification, so `TestSecurity` has an in-cluster classifier
+  whose calls Langfuse (stub-otlp again) records. `openPR` now sends
+  Renovate's release-notes section in the body, which is what ingest
+  keeps for the classifier.
+
 ## Phase order
 
 ```mermaid
@@ -832,7 +870,7 @@ depends on what it shows.
       deterministic trace ID, the link; and with both endpoints refusing
       connections, a pass still records every classification and the
       `langfuse` drop count rises.
-- [ ] 7.7 Chart e2e: `TestSecurity` with Langfuse pointed at
+- [x] 7.7 Chart e2e: `TestSecurity` with Langfuse pointed at
       `stub-otlp` asserts a classify trace with the three headers.
 
 <!--docz:tasks:end-->

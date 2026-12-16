@@ -26,6 +26,10 @@ limitations under the License.
 //
 // GET /records returns every request recorded, oldest first;
 // DELETE /records forgets them.
+//
+// It also answers POST /v1/chat/completions as an OpenAI-compatible
+// model with one fixed classification, so the Langfuse e2e (IMPL-0009
+// 7.7) has a classifier to record; those requests are not recorded.
 package main
 
 import (
@@ -116,8 +120,30 @@ func newHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /records", h.list)
 	mux.HandleFunc("DELETE /records", h.reset)
+	mux.HandleFunc("POST /v1/chat/completions", chat)
 	mux.HandleFunc("POST /", h.export)
 	return mux
+}
+
+// classification is the model's one answer, in DESIGN-0011's schema.
+const classification = `{"breaking_risk":"low","confidence":0.9,"breaking_changes":[],"requires_action":[],"notes_quality":"full"}`
+
+// chat answers a chat completions request with classification.
+func chat(w http.ResponseWriter, r *http.Request) {
+	if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxBody)); err != nil {
+		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(map[string]any{
+		"choices": []any{map[string]any{
+			"message":       map[string]any{"role": "assistant", "content": classification},
+			"finish_reason": "stop",
+		}},
+		"usage": map[string]any{"prompt_tokens": 900, "completion_tokens": 40},
+	}); err != nil {
+		slog.Warn("stub-otlp chat", "error", err)
+	}
 }
 
 func (h *handler) list(w http.ResponseWriter, _ *http.Request) {

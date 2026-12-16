@@ -87,11 +87,22 @@ func effectsClosedUnmerged(ctx context.Context, t *testing.T, h *securityHarness
 	h.waitBucket(ctx, t, "fix-not-proposed")
 }
 
-// openPR delivers the bot's pull request number for branch, opened.
+// renovateBody is a Renovate pull request body with a release-notes
+// section, which ingest keeps for the classifier (DESIGN-0011 § Where
+// release notes come from).
+const renovateBody = "This PR contains the following updates:\n\n" +
+	"| Package | Change |\n|---|---|\n| minimist | `1.2.5` -> `1.2.8` |\n\n---\n\n" +
+	"### Release Notes\n\n<details>\n<summary>minimistjs/minimist (minimist)</summary>\n\n" +
+	"### v1.2.8\n\n- Fixes a prototype pollution in setKey.\n\n</details>\n\n---\n\n" +
+	"### Configuration\n\n:date: **Schedule**: At any time.\n"
+
+// openPR delivers the bot's pull request number for branch, opened,
+// with Renovate's release notes in its body.
 func (h *securityHarness) openPR(t *testing.T, number int, branch string) {
 	t.Helper()
 	pr := fakegithub.PullRequest("opened", &h.repo, 1, number, e2eBot, e2eBot)
 	pr["pull_request"].(map[string]any)["head"] = map[string]any{"ref": branch}
+	pr["pull_request"].(map[string]any)["body"] = renovateBody
 	h.deliver(t, http.StatusAccepted, "pull_request", pr)
 }
 

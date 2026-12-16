@@ -12,6 +12,8 @@ import (
 	resourcepb "go.opentelemetry.io/proto/otlp/resource/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"
+
+	"github.com/donaldgifford/boop/internal/classify"
 )
 
 // The stub records a protobuf and a JSON export with their paths,
@@ -101,4 +103,37 @@ func records(t *testing.T, base string) []Record {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// The model answers chat completions with a classification in
+// DESIGN-0011's schema, and records nothing for it.
+func TestStub_Chat(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(newHandler())
+	t.Cleanup(srv.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/v1/chat/completions",
+		bytes.NewReader([]byte(`{"model":"m"}`)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out struct {
+		Choices []struct {
+			Message struct{ Content string } `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || len(out.Choices) != 1 {
+		t.Fatalf("chat answer = %+v, %v", out, err)
+	}
+	if _, err := classify.Parse([]byte(out.Choices[0].Message.Content)); err != nil {
+		t.Errorf("classify.Parse(%s) = %v", out.Choices[0].Message.Content, err)
+	}
+	if got := records(t, srv.URL); len(got) != 0 {
+		t.Errorf("records = %+v, want none", got)
+	}
 }

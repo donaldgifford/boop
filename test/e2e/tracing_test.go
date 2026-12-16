@@ -41,8 +41,9 @@ const stubOTLPImage = "ghcr.io/donaldgifford/boopd-stub-otlp:dev"
 
 // otlpRecord is one export request as stub-otlp recorded it.
 type otlpRecord struct {
-	Path  string     `json:"path"`
-	Spans []otlpSpan `json:"spans"`
+	Path    string            `json:"path"`
+	Headers map[string]string `json:"headers"`
+	Spans   []otlpSpan        `json:"spans"`
 }
 
 type otlpSpan struct {

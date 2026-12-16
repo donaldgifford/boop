@@ -164,12 +164,12 @@ internal/effects/         # pure update effects (DESIGN-0009, DESIGN-0012): fixe
 internal/images/          # pure: the two images of a Renovate image update (DESIGN-0012)
 internal/policy/          # pure security policy (DESIGN-0010): tiers, order, slots, release set and held queue
 internal/assess/          # pure assessment (DESIGN-0011): version distance, diff shape, fleet signals, outcomes; assessrun/ the AssessWorkflow activities (boopd-scan only)
-internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, the systemone (Jev) provider with its truth table, endpoint order, strict parse, public/private; prompts/ the versioned prompt, questions/ the versioned question set
+internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, the systemone (Jev) provider with its truth table, endpoint order, strict parse, public/private; prompts/ the versioned prompt, questions/ the versioned question set; langfuse/ the Langfuse recorder (DESIGN-0014 pipeline 2, boopd-scan only)
 images/boop-trivy/        # Trivy with its checks bundle baked in, the trivy runner's image (bake targets boop-trivy, boop-trivy-release)
 test/stub-renovate/       # stub Renovate image for e2e (bake target stub-renovate; never pushed)
 test/stub-github/         # test/fakegithub over TLS as an image for the chart e2e (bake target stub-github; never pushed)
 test/stub-oidc/           # the UI's mock OIDC issuer as an image for the store, API and UI e2e (bake target stub-oidc; never pushed)
-test/stub-otlp/           # OTLP/HTTP receiver recording spans for the tracing e2e, GET /records (bake target stub-otlp; never pushed)
+test/stub-otlp/           # OTLP/HTTP receiver recording spans for the tracing and Langfuse e2e, GET /records; also a canned OpenAI-compatible model (bake target stub-otlp; never pushed)
 test/stub-scanner/        # replays recorded Syft, Grype and Trivy output for the scan e2e (bake target stub-scanner; never pushed)
 test/e2e/                 # k3d e2e suite, build tag e2e; `just e2e`
 test/fakegithub/          # in-process GitHub (App, mint/revoke, paging, probes, /rate_limit, a scan App, tarballs, push deliveries, Dependabot alerts) for tests
