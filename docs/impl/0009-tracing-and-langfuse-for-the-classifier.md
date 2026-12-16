@@ -750,7 +750,7 @@ depends on what it shows.
 - [x] 6.1 Check what Bun runs of OpenTelemetry's JavaScript SDK: the
       trace SDK, the OTLP HTTP exporter, and `AsyncLocalStorage` context;
       record it (OQ7).
-- [ ] 6.2 `ui/server/telemetry.ts`: a tracer provider from `OTEL_*`
+- [x] 6.2 `ui/server/telemetry.ts`: a tracer provider from `OTEL_*`
       (no-op without `OTEL_EXPORTER_OTLP_ENDPOINT`), `service.name`
       `boopd-ui`, flushed on shutdown.
 - [ ] 6.3 Server spans with Hono's OpenTelemetry middleware in
