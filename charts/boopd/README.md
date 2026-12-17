@@ -49,6 +49,15 @@ Optional monitoring integrations (`serviceMonitor.enabled`,
 `prometheusRule.enabled`) are off by default and require the
 Prometheus Operator CRDs in the cluster.
 
+Tracing (`boopd.telemetry.tracing`) and Langfuse
+(`boopd.assessment.langfuse`) are off by default. Tracing sends every
+role's spans, the UI's and, while `jobs` is on, the Renovate and scan
+Jobs' to an OTLP endpoint; Langfuse records boopd-scan's classifier
+calls. The chart adds the egress rules from their URLs and, with
+`prometheusRule.enabled`, the `BoopdTraceExportFailing` alert.
+[docs/tracing.md](https://github.com/donaldgifford/boop/blob/main/docs/tracing.md)
+covers enabling, what is recorded and rolling back.
+
 ## GitOps installs
 
 The redis subchart generates its password on first install and keeps it
@@ -249,8 +258,8 @@ covers the DSNs, RDS Proxy, rotation and what the Job does not do.
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsGroup":65532,"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. fsGroup makes the 0440 credential files readable by the nonroot worker. |
-| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable`, `containerRestarting`, `runResourceExhausted`, `runOOMKilled`, `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`, `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled, `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting `enabled`, `for`, `severity`, and `threshold`. |
-| prometheusRule.enabled | bool | `false` | Create the PrometheusRule: the generic DeploymentReplicasUnavailable and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space, out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult, BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled: BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied from Hubble's hubble_drop_total (needs the drop metric with labelsContext=source_namespace). With security.enabled: BoopdVulnDBStale. |
+| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable`, `containerRestarting`, `runResourceExhausted`, `runOOMKilled`, `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`, `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled, `vulnDBStale` (BoopdVulnDBStale, a database older than 48h) and, with tracing or Langfuse on, `traceExportFailing`, each accepting `enabled`, `for`, `severity`, and `threshold`. |
+| prometheusRule.enabled | bool | `false` | Create the PrometheusRule: the generic DeploymentReplicasUnavailable and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space, out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult, BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled: BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied from Hubble's hubble_drop_total (needs the drop metric with labelsContext=source_namespace). With security.enabled: BoopdVulnDBStale. With tracing or Langfuse on: BoopdTraceExportFailing (failed or dropped spans for 15m). |
 | prometheusRule.labels | object | `{}` | Additional labels (e.g., to match Prometheus operator `ruleSelector`). |
 | rbac.create | bool | `true` | Create the worker's Role and RoleBinding in the runs namespace: jobs create/get/list/watch/patch/delete, pods get/list/watch, pods/log get, secrets create/get/delete (no list); with sandbox.enabled, events list, and with sandbox.checkRuntimeClass a ClusterRole with get on the sandbox's one RuntimeClass. |
 | readinessProbe.httpGet.path | string | `"/readyz"` |  |

@@ -2,7 +2,7 @@
 # Stub scanner image for e2e tests only (IMPL-0007 task 1.11): replays
 # the recordings in internal/scan/testdata as Syft, Grype or Trivy.
 # Never published.
-FROM golang:1.27.4 AS build
+FROM golang:1.27.5 AS build
 WORKDIR /src
 COPY go.* ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download

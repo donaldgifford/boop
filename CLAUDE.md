@@ -74,7 +74,7 @@ phases with tasks, success criteria and the implementation open questions.
 Check tasks off there as they land. The summary below tracks INV-0001
 § "First steps, in order":
 
-1. Repo, module, tooling — done (Go 1.27.4; `go.mod` and `mise.toml` pin it).
+1. Repo, module, tooling — done (Go 1.27.5; `go.mod` and `mise.toml` pin it).
 2. Investigation in `docs/`, this file — done.
 3. `internal/platform` copied from renovate-operator `0183661` — done.
    Changes: Forgejo client dropped, lint fixes (`%w: %w` wrapping,
@@ -164,11 +164,12 @@ internal/effects/         # pure update effects (DESIGN-0009, DESIGN-0012): fixe
 internal/images/          # pure: the two images of a Renovate image update (DESIGN-0012)
 internal/policy/          # pure security policy (DESIGN-0010): tiers, order, slots, release set and held queue
 internal/assess/          # pure assessment (DESIGN-0011): version distance, diff shape, fleet signals, outcomes; assessrun/ the AssessWorkflow activities (boopd-scan only)
-internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, the systemone (Jev) provider with its truth table, endpoint order, strict parse, public/private; prompts/ the versioned prompt, questions/ the versioned question set
+internal/classify/        # the classifier (DESIGN-0011): openai-compatible and anthropic clients, the systemone (Jev) provider with its truth table, endpoint order, strict parse, public/private; prompts/ the versioned prompt, questions/ the versioned question set; langfuse/ the Langfuse recorder (DESIGN-0014 pipeline 2, boopd-scan only)
 images/boop-trivy/        # Trivy with its checks bundle baked in, the trivy runner's image (bake targets boop-trivy, boop-trivy-release)
 test/stub-renovate/       # stub Renovate image for e2e (bake target stub-renovate; never pushed)
 test/stub-github/         # test/fakegithub over TLS as an image for the chart e2e (bake target stub-github; never pushed)
 test/stub-oidc/           # the UI's mock OIDC issuer as an image for the store, API and UI e2e (bake target stub-oidc; never pushed)
+test/stub-otlp/           # OTLP/HTTP receiver recording spans for the tracing and Langfuse e2e, GET /records; also a canned OpenAI-compatible model (bake target stub-otlp; never pushed)
 test/stub-scanner/        # replays recorded Syft, Grype and Trivy output for the scan e2e (bake target stub-scanner; never pushed)
 test/e2e/                 # k3d e2e suite, build tag e2e; `just e2e`
 test/fakegithub/          # in-process GitHub (App, mint/revoke, paging, probes, /rate_limit, a scan App, tarballs, push deliveries, Dependabot alerts) for tests
@@ -179,6 +180,7 @@ docs/api.md               # the API: IdP clients and mappers, authz file, endpoi
 docs/ui.md                # the UI: enabling, sessions and key rotation, pages, security pages, status page, security
 docs/scanning.md          # enabling boopd-scan: scan App, bucket, roles and DSNs, values, checks, vuln DB, egress, features on top, known issues, rollback
 docs/policy.md            # security policies (DESIGN-0010): modes, tiers, slots, release rules, fallbacks, rollout, metrics
+docs/tracing.md           # tracing and Langfuse (DESIGN-0014): enabling each pipeline, settings, what is recorded, Job tracing, Tempo joins, scores, golden recipe, metrics, rollback
 docs/investigation/       # INV-0001 is the founding document
 ui/                       # boopd-ui (DESIGN-0004): server/ the Bun + Hono BFF (OIDC, sealed session, /api proxy), web/ the React SPA on @donaldgifford/design-system, scripts/ the gates; ui.just recipes
 charts/boopd/             # Helm chart + unittest suites + values.schema.json; charts/redis is the cache subchart; files/ is the store setup script and SQL
@@ -193,8 +195,8 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 
 - `just check` — lint + test (pre-commit gate)
 - `just e2e` — create the k3d cluster, build and import the boopd,
-  boopd-scan, stub Renovate, stub GitHub, stub OIDC and stub scanner
-  images, run `go test -tags e2e
+  boopd-scan, stub Renovate, stub GitHub, stub OIDC, stub OTLP and stub
+  scanner images, run `go test -tags e2e
   ./test/e2e/...` against it (`just e2e-down` deletes the cluster). The
   chart e2e (`TestChart_*`) helm-installs `charts/boopd` with the stubs
   and a host dev server; CI's "E2E Tests" job does the same and is the
@@ -203,6 +205,10 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
   `TestUI_Playwright` (store, API and UI installed and seeded; the
   Playwright flows from the host). CI's "UI E2E Tests" job. Needs Bun
   and Playwright's Chromium
+- `just golden-langfuse` — `TestGolden_Endpoint` against a real
+  endpoint, recorded in Langfuse as a run of the `boopd-golden`
+  dataset; every `BOOPD_GOLDEN_*` and `LANGFUSE_*` setting comes
+  from the caller's environment (`op run --env-file`)
 - `just e2e-renovate` — the pinned Renovate in dry run over boopd's
   generated rules and a gate policy's config (no cluster)
 - `just test-scanners` — the real Syft, Grype and boop-trivy images over
@@ -268,6 +274,18 @@ The chart manages the container environment — the service must honor:
     credential, for SBOM downloads;
   - `security.trivyImage` (boop-trivy) at the chart's version is the
     trivy runner's default image.
+- Tracing and Langfuse ([docs/tracing.md](docs/tracing.md)), both off
+  by default:
+  - `boopd.telemetry.tracing` renders the `telemetry` block every role
+    reads, with `OTEL_*` overrides (`OTEL_SERVICE_NAME` defaults to the
+    role: `boopd`, `boopd-ingest`, `boopd-api`, `boopd-scan`,
+    `boopd-scan-import-api`); the UI gets it as `OTEL_*` variables.
+    `headersSecretRef` is mounted on every role, and while it is set
+    Jobs do not trace. A sampled run's Renovate Job gets `OTEL_*` with
+    `always_on` and `boop.run_id`; scan steps get `TRACEPARENT`;
+  - `boopd.assessment.langfuse` renders the `langfuse` block; only the
+    scan worker mounts its secret key and reaches Langfuse. `LANGFUSE_*`
+    and `BOOPD_LANGFUSE_*` override it.
 - The store setup Job (`store.setup.enabled`, off by default; IMPL-0008)
   is the one pod that does not run boopd: `psql` from the pinned
   `postgres` image runs `files/store-setup.sh` and `store-setup.sql` as

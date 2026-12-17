@@ -141,7 +141,7 @@ func Run(ctx context.Context, o *RunOptions) error {
 	mux := http.NewServeMux()
 	mux.Handle("GET /healthz", health.Handler())
 	mux.Handle("GET /readyz", health.Handler())
-	mux.Handle("POST "+Path, NewHandler(&o.Handler))
+	mux.Handle("POST "+Path, observability.HTTPHandler(NewHandler(&o.Handler), "import-api"))
 
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", o.ListenAddr)
 	if err != nil {

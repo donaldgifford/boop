@@ -45,6 +45,7 @@ type fileSchema struct {
 	Apps            []appBlock         `hcl:"app,block"`
 
 	Assessment            *assessmentBlock      `hcl:"assessment,block"`
+	Telemetry             *telemetryBlock       `hcl:"telemetry,block"`
 	SecurityPolicies      []securityPolicyBlock `hcl:"security_policy,block"`
 	PolicyRules           []policyRuleBlock     `hcl:"policy_rule,block"`
 	DefaultSecurityPolicy *string               `hcl:"default_security_policy,optional"`
@@ -66,6 +67,45 @@ type assessmentBlock struct {
 	MaxPerDayRange     hcl.Range         `hcl:"max_per_day,attr_value_range"`
 	MaxInputBytes      *int              `hcl:"max_input_bytes,optional"`
 	MaxInputBytesRange hcl.Range         `hcl:"max_input_bytes,attr_value_range"`
+	Langfuse           *langfuseBlock    `hcl:"langfuse,block"`
+	DefRange           hcl.Range         `hcl:",def_range"`
+}
+
+// langfuseBlock records classifier calls in Langfuse (DESIGN-0014
+// § boopd.hcl).
+type langfuseBlock struct {
+	Enabled            *bool           `hcl:"enabled,optional"`
+	URL                *string         `hcl:"url,optional"`
+	URLRange           hcl.Range       `hcl:"url,attr_value_range"`
+	ProjectID          *string         `hcl:"project_id,optional"`
+	PublicKey          *string         `hcl:"public_key,optional"`
+	CaptureContent     *bool           `hcl:"capture_content,optional"`
+	Environment        *string         `hcl:"environment,optional"`
+	Scores             *bool           `hcl:"scores,optional"`
+	SecretKeySecretRef *secretRefBlock `hcl:"secret_key_secret_ref,block"`
+	DefRange           hcl.Range       `hcl:",def_range"`
+}
+
+// telemetryBlock is the process telemetry beside metrics (DESIGN-0014).
+type telemetryBlock struct {
+	Tracing  *tracingBlock `hcl:"tracing,block"`
+	DefRange hcl.Range     `hcl:",def_range"`
+}
+
+// tracingBlock is pipeline 1: OpenTelemetry traces to an OTLP endpoint.
+type tracingBlock struct {
+	Enabled            *bool             `hcl:"enabled,optional"`
+	Endpoint           *string           `hcl:"endpoint,optional"`
+	EndpointRange      hcl.Range         `hcl:"endpoint,attr_value_range"`
+	Protocol           *string           `hcl:"protocol,optional"`
+	ProtocolRange      hcl.Range         `hcl:"protocol,attr_value_range"`
+	Sampler            *string           `hcl:"sampler,optional"`
+	SamplerRange       hcl.Range         `hcl:"sampler,attr_value_range"`
+	SamplerArg         *float64          `hcl:"sampler_arg,optional"`
+	SamplerArgRange    hcl.Range         `hcl:"sampler_arg,attr_value_range"`
+	ResourceAttributes map[string]string `hcl:"resource_attributes,optional"`
+	Jobs               *bool             `hcl:"jobs,optional"`
+	HeadersSecretRef   *secretRefBlock   `hcl:"headers_secret_ref,block"`
 	DefRange           hcl.Range         `hcl:",def_range"`
 }
 

@@ -18,6 +18,7 @@ binary_name       := "boopd"
 stub_image        := "ghcr.io/donaldgifford/boopd-stub-renovate:dev"
 stub_github_image := "ghcr.io/donaldgifford/boopd-stub-github:dev"
 stub_oidc_image   := "ghcr.io/donaldgifford/boopd-stub-oidc:dev"
+stub_otlp_image   := "ghcr.io/donaldgifford/boopd-stub-otlp:dev"
 # The store e2e's Postgres, pinned like internal/store/storetest's.
 e2e_postgres_image := "postgres:17.12-alpine"
 # The store setup e2e's Postgres and the chart's store.setup.image
@@ -127,25 +128,26 @@ test-renovate:
 # GitHub images, and the boopd image the chart e2e installs
 [group('test')]
 e2e: k3d-up
-    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-scanner
+    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-otlp stub-scanner
     @docker pull --quiet {{ e2e_postgres_image }}
     @docker pull --quiet {{ e2e_setup_image }}
     @# One image per import: a batch import has left stale images in the node.
-    @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} \
+    @for image in {{ stub_image }} {{ stub_github_image }} {{ stub_oidc_image }} {{ stub_otlp_image }} \
         {{ e2e_postgres_image }} {{ e2e_setup_image }} ghcr.io/donaldgifford/boopd:dev \
         ghcr.io/donaldgifford/boopd-scan:dev ghcr.io/donaldgifford/boopd-stub-scanner:dev; do \
         k3d image import "$image" --cluster {{ project_name }}; done
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" \
         go test -v -count=1 -timeout 15m -tags e2e ./test/e2e/...
 
-# TestUI_Playwright (IMPL-0005 14.3) after `just e2e` has imported the
-# rest; needs Bun and Playwright's Chromium (`bunx playwright install chromium`).
+# TestUI_Playwright (IMPL-0005 14.3) and TestUI_Tracing (IMPL-0009) after
+# `just e2e` has imported the rest; needs Bun and Playwright's Chromium
+# (`bunx playwright install chromium`).
 # Run the UI's Playwright flows against the k3d stack with boopd-ui
 [group('test')]
 e2e-ui: k3d-up ui-docker-build
     @k3d image import ghcr.io/donaldgifford/boopd-ui:dev --cluster {{ project_name }}
     @KUBECONFIG="$(k3d kubeconfig write {{ project_name }})" BOOPD_E2E_UI=1 \
-        go test -v -count=1 -timeout 25m -tags e2e -run TestUI_Playwright ./test/e2e/...
+        go test -v -count=1 -timeout 25m -tags e2e -run 'TestUI_Playwright|TestUI_Tracing' ./test/e2e/...
 
 # TestRenovate_GeneratedRuleDryRun (IMPL-0007 13.7) and
 # TestRenovate_PolicyGateDryRun (15.11): the chart's pinned Renovate, in
@@ -160,7 +162,7 @@ e2e-renovate:
     set -euo pipefail
     image="$(sed -n 's/^    image: \(ghcr.io\/renovatebot\/renovate:.*\)$/\1/p' charts/boopd/values.yaml)"
     docker image inspect "$image" >/dev/null 2>&1 || docker pull --quiet "$image"
-    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate)DryRun' ./test/e2e/...
+    BOOPD_E2E_RENOVATE=1 go test -v -count=1 -timeout 15m -tags e2e -run 'TestRenovate_(GeneratedRule|PolicyGate|Tracing)DryRun' ./test/e2e/...
 
 # The real scanner images over the fixture trees (build tag `scanners`,
 # IMPL-0007 21.5): the runners examples/boopd.hcl pins and boop-trivy,
@@ -172,6 +174,29 @@ e2e-renovate:
 test-scanners:
     @docker buildx bake --load boop-trivy
     @go test -v -count=1 -timeout 20m -tags scanners -run TestRealScanners ./internal/scan/
+
+# The golden set against a real endpoint, recorded in Langfuse as a run
+# of the boopd-golden dataset (IMPL-0009 8.3, DESIGN-0014). Everything
+# comes from the caller's environment, never a file: BOOPD_GOLDEN_URL,
+# _PROVIDER, _MODEL, _KEY_FILE (and _COMMIT to name the run's commit),
+# LANGFUSE_BASE_URL, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and
+# BOOPD_LANGFUSE_PROJECT_ID. With the keys in 1Password, an env file of
+# op:// references keeps them out of the shell:
+#
+#   op run --env-file=golden.env -- just golden-langfuse
+#
+# Run the golden set against an endpoint, recorded in Langfuse
+[group('test')]
+golden-langfuse:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for v in BOOPD_GOLDEN_URL LANGFUSE_BASE_URL LANGFUSE_PUBLIC_KEY LANGFUSE_SECRET_KEY BOOPD_LANGFUSE_PROJECT_ID; do
+      if [[ -z "${!v:-}" ]]; then
+        echo "golden-langfuse: set ${v}" >&2
+        exit 1
+      fi
+    done
+    go test -count=1 -v -timeout 30m -run '^TestGolden_Endpoint$' ./internal/classify/
 
 # Delete the k3d cluster the e2e suite runs in
 [group('test')]

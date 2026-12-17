@@ -59,7 +59,7 @@ func applyImportOptions(ctx workflow.Context) workflow.Context {
 func ImportPushWorkflow(ctx workflow.Context, in *ImportPushInput) error {
 	log := workflow.GetLogger(ctx)
 	ch := workflow.GetSignalChannel(ctx, ImportReceivedSignal)
-	pending := append([]string(nil), in.Pending...)
+	pending, unit := append([]string(nil), in.Pending...), in.Unit
 	drain := func() {
 		var id string
 		for ch.ReceiveAsync(&id) {
@@ -79,13 +79,16 @@ func ImportPushWorkflow(ctx workflow.Context, in *ImportPushInput) error {
 			continue
 		}
 		if applied >= ImportPushContinueAfter {
-			return workflow.NewContinueAsNewError(ctx, ImportPushWorkflowName, &ImportPushInput{Source: in.Source, Pending: pending})
+			return workflow.NewContinueAsNewError(ctx, ImportPushWorkflowName,
+				&ImportPushInput{Source: in.Source, Pending: pending, Unit: unit})
 		}
 		id := pending[0]
 		pending = pending[1:]
 		var res ApplyImportResult
-		err := workflow.ExecuteActivity(applyImportOptions(ctx), ApplyImportActivity, &ApplyImportInput{Source: in.Source, ID: id}).
-			Get(ctx, &res)
+		dctx, doc := startUnit(ctx, UnitImportDocument, &unit, nil)
+		err := workflow.ExecuteActivity(applyImportOptions(dctx), ApplyImportActivity, &ApplyImportInput{Source: in.Source, ID: id}).
+			Get(dctx, &res)
+		doc.End(ctx, err)
 		if err != nil {
 			log.Warn("apply failed; the source's Schedule retries it", "source", in.Source, "import", id, "error", err)
 		} else {

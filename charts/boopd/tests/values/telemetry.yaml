@@ -1,0 +1,20 @@
+---
+# Tracing and Langfuse (DESIGN-0014, IMPL-0009 Phase 5), layered on
+# values/security.yaml and values/classifier.yaml, for the chart suites
+# and `just helm-config-validate`. Endpoints are placeholders.
+boopd:
+  telemetry:
+    tracing:
+      enabled: true
+      endpoint: http://alloy-external.alloy.svc.cluster.local:4318
+      samplerArg: "0.25"
+      resourceAttributes:
+        deployment.environment: test
+  assessment:
+    langfuse:
+      enabled: true
+      url: https://langfuse.example.com
+      projectId: boop
+      publicKey: pk-lf-test
+      secretKeySecretRef: {name: boopd-langfuse, key: secret-key}
+      environment: test

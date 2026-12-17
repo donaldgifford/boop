@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,6 +56,9 @@ type assessEnv struct {
 	env      *testsuite.TestWorkflowEnvironment
 	computed []ComputeSignalsInput
 	recorded []RecordAssessmentInput
+	// decide is the pull requests RecordAssessment reports decided, as
+	// it does while Langfuse scores are on; nil reports none.
+	decide func(*RecordAssessmentInput) []DecidedPR
 }
 
 func newAssessEnv(t *testing.T, compute func(*ComputeSignalsInput) (*ComputeSignalsResult, error)) *assessEnv {
@@ -70,7 +74,11 @@ func newAssessEnv(t *testing.T, compute func(*ComputeSignalsInput) (*ComputeSign
 	}, activity.RegisterOptions{Name: ComputeSignalsActivity})
 	e.env.RegisterActivityWithOptions(func(_ context.Context, in *RecordAssessmentInput) (*RecordAssessmentResult, error) {
 		e.recorded = append(e.recorded, *in)
-		return &RecordAssessmentResult{Assessed: len(in.Assessed)}, nil
+		res := &RecordAssessmentResult{Assessed: len(in.Assessed)}
+		if e.decide != nil {
+			res.Decided = e.decide(in)
+		}
+		return res, nil
 	}, activity.RegisterOptions{Name: RecordAssessmentActivity})
 	return e
 }
@@ -336,5 +344,97 @@ func TestAssessWorkflow_ClassifyUnavailable(t *testing.T) {
 		if !c.All {
 			t.Errorf("a follow-up pass %+v with nothing recorded", c)
 		}
+	}
+}
+
+// pushEnv is newAssessEnv with PushScores, which records its inputs and
+// fails while fail is set. The pass runs its pages' pushes concurrently,
+// so the record is locked; pushed returns a copy of it.
+func pushEnv(t *testing.T, decide func(*RecordAssessmentInput) []DecidedPR, fail bool) (e *assessEnv, pushed func() []PushScoresInput) {
+	t.Helper()
+	e = newAssessEnv(t, pagedCompute)
+	e.decide = decide
+	var (
+		mu  sync.Mutex
+		ins []PushScoresInput
+	)
+	e.env.RegisterActivityWithOptions(func(_ context.Context, in *PushScoresInput) (*PushScoresResult, error) {
+		mu.Lock()
+		ins = append(ins, *in)
+		mu.Unlock()
+		if fail {
+			return nil, errors.New("langfuse down")
+		}
+		return &PushScoresResult{Scores: 2 * len(in.Decided)}, nil
+	}, activity.RegisterOptions{Name: PushScoresActivity})
+	return e, func() []PushScoresInput {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(ins)
+	}
+}
+
+// decideFirst reports each page's first pull request decided clean.
+func decideFirst(in *RecordAssessmentInput) []DecidedPR {
+	pa := in.Assessed[0]
+	return []DecidedPR{{RepoID: pa.RepoID, Number: pa.Number, Outcome: assess.OutcomeClean}}
+}
+
+// With scores on, each page whose RecordAssessment reports decided pull
+// requests gets a PushScores for them (IMPL-0009 9.2, 9.5); the first
+// sweep's two pages make two.
+func TestAssessWorkflow_PushesScores(t *testing.T) {
+	t.Parallel()
+	e, pushed := pushEnv(t, decideFirst, false)
+	e.env.RegisterDelayedCallback(e.env.CancelWorkflow, time.Hour)
+	e.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if err := e.env.GetWorkflowError(); !isCanceled(err) {
+		t.Fatalf("workflow error = %v", err)
+	}
+	pushes := pushed()
+	if len(pushes) != len(e.recorded) || len(pushes) != 2 {
+		t.Fatalf("%d pushes for %d recorded pages, want one each", len(pushes), len(e.recorded))
+	}
+	want := DecidedPR{RepoID: 10, Number: 1, Outcome: assess.OutcomeClean}
+	for _, in := range pushes {
+		if len(in.Decided) != 1 || in.Decided[0] != want {
+			t.Errorf("pushed %+v, want %+v", in.Decided, want)
+		}
+	}
+}
+
+// With scores off, RecordAssessment reports nothing decided and no
+// PushScores is scheduled.
+func TestAssessWorkflow_NoScoresWhenOff(t *testing.T) {
+	t.Parallel()
+	e, pushed := pushEnv(t, nil, false)
+	e.env.RegisterDelayedCallback(e.env.CancelWorkflow, time.Hour)
+	e.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if err := e.env.GetWorkflowError(); !isCanceled(err) {
+		t.Fatalf("workflow error = %v", err)
+	}
+	if n := len(pushed()); len(e.recorded) == 0 || n != 0 {
+		t.Errorf("%d pushes over %d recorded pages, want none", n, len(e.recorded))
+	}
+}
+
+// A failing PushScores is logged at the end of the pass and nothing
+// else: the pass goes on to its next sweep.
+func TestAssessWorkflow_ScoresFail(t *testing.T) {
+	t.Parallel()
+	e, pushed := pushEnv(t, decideFirst, true)
+	e.env.RegisterDelayedCallback(e.env.CancelWorkflow, AssessSweepEvery+time.Hour)
+	e.env.ExecuteWorkflow(AssessWorkflowName, &AssessWorkflowInput{})
+	if err := e.env.GetWorkflowError(); !isCanceled(err) {
+		t.Fatalf("workflow error = %v", err)
+	}
+	sweeps := 0
+	for i := range e.computed {
+		if e.computed[i].All && e.computed[i].AfterRepo == 0 {
+			sweeps++
+		}
+	}
+	if n := len(pushed()); sweeps != 2 || n < 2 {
+		t.Errorf("%d sweeps and %d pushes, want the second sweep despite the failures", sweeps, n)
 	}
 }

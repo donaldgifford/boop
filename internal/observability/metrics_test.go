@@ -71,6 +71,7 @@ func TestMetrics_Names(t *testing.T) {
 	m.VulnDBAge("grype", time.Hour)
 	m.MatchFinished("grype", time.Minute, 3)
 	m.Finding("grype", "vulnerability", "high")
+	m.LangfuseScore(observability.ExportOK)
 
 	got := collect(t, reader)
 	names := make([]string, 0, len(got))
@@ -93,6 +94,7 @@ func TestMetrics_Names(t *testing.T) {
 		"boopd_ingest_deliveries_total",
 		"boopd_ingest_temporal_seconds",
 		"boopd_kube_requests_total",
+		"boopd_langfuse_scores_total",
 		"boopd_match_duration_seconds",
 		"boopd_run_duration_seconds",
 		"boopd_run_overhead_seconds",

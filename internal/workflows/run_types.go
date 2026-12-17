@@ -247,6 +247,9 @@ type Event struct {
 	// DeliveryID is the X-GitHub-Delivery that caused it, for the
 	// decision log.
 	DeliveryID string
+	// TraceParent is the sending request's W3C traceparent, which the
+	// run links; empty with tracing off.
+	TraceParent string `json:",omitempty"`
 }
 
 // Event reasons ingest sends.
@@ -278,6 +281,9 @@ type Changed struct {
 	InstallationID int64
 	// DeliveryID is the X-GitHub-Delivery that caused it.
 	DeliveryID string
+	// TraceParent is the sending request's W3C traceparent, which the
+	// run links; empty with tracing off.
+	TraceParent string `json:",omitempty"`
 }
 
 // Changed reasons ingest sends.
@@ -336,6 +342,10 @@ type RepoState struct {
 	// OwnApproval is where the repository's config sets
 	// dependencyDashboardApproval, from discovery's probe or CheckRepo.
 	OwnApproval string `json:",omitempty"`
+	// Unit numbers the runs, each its own trace (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
+	// Links are the requests the next run links (IMPL-0009 2.6).
+	Links TraceLinks `json:",omitzero"`
 }
 
 // RepoView is RepoWorkflow's state Query answer: the state plus what the

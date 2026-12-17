@@ -14,11 +14,17 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-// Package observability holds boopd's logs, metrics and health
+// Package observability holds boopd's logs, metrics, traces and health
 // endpoints (DESIGN-0001 § Observability). Metrics is the boopd metric
 // set over an OpenTelemetry meter; instruments carry their full
 // Prometheus names, so the exporter must add no unit or counter
-// suffixes.
+// suffixes. NewTracerProvider is pipeline 1 of DESIGN-0014: OTLP
+// traces, OpenTelemetry's no-op provider until tracing is turned on;
+// NewBatchProcessor bounds and counts any pipeline's spans; NewLogger's
+// records carry trace_id and span_id inside a recording span.
+// HTTPHandler and HTTPTransport put the server and client spans on the
+// roles' HTTP, named by route; TraceParent hands a request's span to a
+// workflow signal, which the unit of work it asks for links.
 package observability
 
 import (
@@ -73,6 +79,8 @@ const (
 	VulnDBAgeSeconds    = "boopd_vulndb_age_seconds"
 	MatchDurationSecs   = "boopd_match_duration_seconds"
 	FindingsTotal       = "boopd_findings_total"
+	// The Langfuse outcome scores' (DESIGN-0014 § Metrics).
+	LangfuseScoresTotal = "boopd_langfuse_scores_total"
 	// The security policy's (DESIGN-0010 § Metrics).
 	PolicyReleasesTotal    = "boopd_policy_releases_total"
 	PolicyHeldUpdates      = "boopd_policy_held_updates"
@@ -140,6 +148,7 @@ type Metrics struct {
 	vulnDBAge   metric.Float64Gauge
 	matchTime   metric.Float64Histogram
 	findings    metric.Int64Counter
+	lfScores    metric.Int64Counter
 
 	policyReleases    metric.Int64Counter
 	policyHeld        metric.Int64Histogram
@@ -298,7 +307,14 @@ func (m *Metrics) scanInstruments(
 		metric.WithDescription("Age of each match runner's vulnerability database at its last check, by runner."))
 	m.matchTime = hist(MatchDurationSecs, "Match Job creation to its end, by runner.")
 	m.findings = counter(FindingsTotal, "Findings each source reported, by source, kind and severity.")
+	m.lfScores = counter(LangfuseScoresTotal, "Outcome scores pushed to Langfuse, by outcome (ok, failed).")
 	return errors.Join(err1, err2, err3)
+}
+
+// LangfuseScore implements assessrun.ScoreMetrics: one outcome score
+// pushed (ExportOK) or not (ExportFailed).
+func (m *Metrics) LangfuseScore(outcome string) {
+	m.lfScores.Add(context.Background(), 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 }
 
 // MatchFinished implements scanrun.Metrics.

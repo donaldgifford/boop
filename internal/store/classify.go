@@ -171,6 +171,44 @@ func (s *Store) FleetOwners(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
+// LeadClassification is one classification of a pull request's lead
+// update.
+type LeadClassification struct {
+	PR                                          PRRef
+	PurlFrom, PurlTo, Classifier, PromptVersion string
+	// Status is assess.ClassClassified or assess.ClassFailed.
+	Status       string
+	BreakingRisk string
+}
+
+// LeadClassifications are the classifications of each named pull
+// request's lead update, every classifier's and prompt version's, for
+// the outcome scores (DESIGN-0014 § Outcomes as scores). A pull request
+// with no classification pointer has none.
+func (s *Store) LeadClassifications(ctx context.Context, prs []PRRef) ([]LeadClassification, error) {
+	if len(prs) == 0 {
+		return nil, nil
+	}
+	p := db.LeadClassificationsParams{RepoIds: make([]int64, len(prs)), Numbers: make([]int32, len(prs))}
+	for i, pr := range prs {
+		p.RepoIds[i], p.Numbers[i] = pr.RepoID, i32(pr.Number)
+	}
+	rows, err := db.New(s.pool).LeadClassifications(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("read lead classifications: %w", err)
+	}
+	out := make([]LeadClassification, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		out = append(out, LeadClassification{
+			PR:       PRRef{RepoID: r.RepoID, Number: int(r.Number)},
+			PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: r.Classifier, PromptVersion: r.PromptVersion,
+			Status: r.Status, BreakingRisk: r.BreakingRisk,
+		})
+	}
+	return out, nil
+}
+
 // EvalSamples are the decided pull requests with a classification of
 // their lead update, for GET /assessments/eval (DESIGN-0011 § Measuring
 // it). The eval is fleet-wide and an operator's.

@@ -96,6 +96,7 @@ spec:
             - name: UI_LINKS
               value: {{ toJson . | quote }}
             {{- end }}
+            {{- include "boopd.ui.tracingEnv" . | nindent 12 }}
             {{- with $u.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

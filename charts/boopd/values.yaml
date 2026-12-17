@@ -246,7 +246,11 @@ boopd:
   # endpoints only); `shadow` run and are stored, not shown;
   # `publicRegistries`, `maxPerDay` and `maxInputBytes` as in
   # docs/config.md. With nothing in use, shown or shadow, no classifier
-  # runs. Only the scan worker mounts the keys.
+  # runs. Only the scan worker mounts the keys. `langfuse` records every
+  # classifier call in a Langfuse project (DESIGN-0014 § Pipeline 2):
+  # `url`, `projectId`, `publicKey` and `secretKeySecretRef` ({name,
+  # key}, mounted in the scan worker only), `captureContent` (the call's
+  # input and output) and `environment`.
   assessment:
     enabled: false
     classifiers: {}
@@ -256,6 +260,31 @@ boopd:
     publicRegistries: null
     maxPerDay: null
     maxInputBytes: null
+    langfuse:
+      enabled: false
+      url: ""
+      projectId: ""
+      publicKey: ""
+      secretKeySecretRef: {}
+      captureContent: true
+      environment: ""
+  # OpenTelemetry traces from every role to an OTLP endpoint (DESIGN-0014
+  # § Pipeline 1), rendered into the `telemetry` block and passed to the
+  # UI as OTEL_* variables. `endpoint` is required when enabled; the
+  # roles, the UI and, while `jobs` is on with no `headersSecretRef`, the
+  # Renovate and scan Jobs get an egress rule to it. `samplerArg` is the
+  # ratio for the ratio samplers; `headersSecretRef` ({name, key}) holds
+  # `key=value` headers for an endpoint that wants a token.
+  telemetry:
+    tracing:
+      enabled: false
+      endpoint: ""
+      protocol: http/protobuf
+      sampler: parentbased_traceidratio
+      samplerArg: "0.1"
+      resourceAttributes: {}
+      jobs: true
+      headersSecretRef: {}
   # The API's token verification (DESIGN-0004 § The API), rendered into
   # the `api` block when api.enabled: `auth.issuer` and `auth.audience`
   # (both required), `auth.nameClaim`, `auth.groupsClaim`, and
@@ -1070,7 +1099,8 @@ prometheusRule:
   # and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied
   # from Hubble's hubble_drop_total (needs the drop metric with
   # labelsContext=source_namespace). With security.enabled:
-  # BoopdVulnDBStale.
+  # BoopdVulnDBStale. With tracing or Langfuse on:
+  # BoopdTraceExportFailing (failed or dropped spans for 15m).
   enabled: false
   # -- Additional labels (e.g., to match Prometheus operator
   # `ruleSelector`).
@@ -1079,7 +1109,8 @@ prometheusRule:
   # `containerRestarting`, `runResourceExhausted`, `runOOMKilled`,
   # `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`,
   # `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled,
-  # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h), each accepting
+  # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h) and, with
+  # tracing or Langfuse on, `traceExportFailing`, each accepting
   # `enabled`, `for`, `severity`, and `threshold`.
   alerts: {}
 

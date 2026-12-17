@@ -110,7 +110,7 @@ func (a *Activities) reconcilePRs(
 		pr, err := api.GetPullRequest(ctx, ref.RepoID, ref.Number)
 		if errors.Is(err, platform.ErrNotFound) {
 			// The repository or PR is gone; offboarding removes it.
-			a.log.Info("pull request gone", "installation", in.InstallationID, "repo_id", ref.RepoID, "number", ref.Number)
+			a.log.InfoContext(ctx, "pull request gone", "installation", in.InstallationID, "repo_id", ref.RepoID, "number", ref.Number)
 			continue
 		}
 		if err != nil {

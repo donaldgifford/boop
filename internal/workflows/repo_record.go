@@ -148,8 +148,9 @@ func (r *repo) noteState(ctx workflow.Context, kind, summary string, until time.
 }
 
 // noteRecheck records who asked for a recheck; its key becomes the next
-// run's cause.
+// run's cause, and its traceparent one of the next run's links.
 func (r *repo) noteRecheck(ctx workflow.Context, rc *Recheck) {
+	r.s.Links.Add(rc.TraceParent)
 	e := RecordedEvent{Kind: KindActionRecheck, Summary: "recheck requested", Recheck: &RecordRecheck{RequestID: rc.RequestID}}
 	if rc.Actor != "" {
 		e.Actor = &RecordActor{Login: rc.Actor, Type: ActorOIDC}

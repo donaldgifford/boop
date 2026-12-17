@@ -24,10 +24,13 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -36,6 +39,7 @@ import (
 	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/kube"
 	"github.com/donaldgifford/boop/internal/platform"
+	"github.com/donaldgifford/boop/internal/purl"
 	"github.com/donaldgifford/boop/internal/renovate"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
@@ -116,9 +120,40 @@ func (a *Activities) RunRenovate(ctx context.Context, in *workflows.RunInput) (*
 
 	a.metrics.RunStarted(in.Profile)
 	defer a.metrics.RunEnded(in.Profile)
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("boop.run_id", runKey(r.runID, in.Attempt)))
 	res, err := r.execute(ctx)
+	addUpdateEvents(span, r.res.Tuples)
 	r.complete(ctx, err)
 	return res, err
+}
+
+// runKey is the run's ID as the store keys it, <run id>:<attempt>
+// (RepoWorkflow's recordRun), and as boop.run_id joins the activity's
+// span, the Renovate Job's trace and the store's run (DESIGN-0014).
+func runKey(runID string, attempt int) string { return runID + ":" + strconv.Itoa(attempt) }
+
+// addUpdateEvents adds a span event per update the run proposed, with
+// its boop.update.key (DESIGN-0014, IMPL-0009 OQ4): the same purls the
+// store computes, so the key finds the update's classify spans. An
+// update without a purl on either side has no event.
+func addUpdateEvents(span trace.Span, tuples []workflows.UpdateTuple) {
+	if !span.IsRecording() {
+		return
+	}
+	for i := range tuples {
+		t := &tuples[i]
+		from, okFrom := purl.FromRenovate(t.Datasource, t.PackageName, t.CurrentVersion)
+		to, okTo := purl.FromRenovate(t.Datasource, t.PackageName, t.NewVersion)
+		if !okFrom || !okTo {
+			continue
+		}
+		span.AddEvent("update", trace.WithAttributes(
+			attribute.String("boop.update.key", purl.UpdateKey(from, to)),
+			attribute.String("boop.update.type", t.UpdateType),
+			attribute.String("boop.update.manager", t.Manager),
+		))
+	}
 }
 
 // run is one RunRenovate execution.
@@ -265,7 +300,7 @@ func (r *run) execute(ctx context.Context) (*workflows.RunResult, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	return r.classify(end)
+	return r.classify(ctx, end)
 }
 
 // mint mints the run's token, scoped to the repository and the shared
@@ -412,6 +447,12 @@ func (r *run) createJob(ctx context.Context) error {
 		r.log.InfoContext(ctx, "security policy", "policy", p.Name, "mode", p.Mode, "gate", in.PolicyGate,
 			"fallback", p.FallbackReason, "not_enforced", p.NotEnforced, "released", len(p.Released))
 	}
+	// Renovate traces only under a sampled activity span (IMPL-0009 4.1).
+	in.Tracing = r.a.cfg.JobTracing(trace.SpanFromContext(ctx).SpanContext().IsSampled(), map[string]string{
+		"boop.run_id":      runKey(r.runID, r.in.Attempt),
+		"boop.repo_id":     strconv.FormatInt(r.in.RepoID, 10),
+		"boop.workflow_id": r.workflowID,
+	}, "")
 	spec, err := jobspec.BuildJob(in)
 	if err != nil {
 		return err
@@ -590,10 +631,10 @@ func (r *run) deleteJob(ctx context.Context) {
 }
 
 // classify turns the run's end into the result or an activity error.
-func (r *run) classify(end *runEnd) (*workflows.RunResult, error) {
+func (r *run) classify(ctx context.Context, end *runEnd) (*workflows.RunResult, error) {
 	c := classify(end, r.a.now())
 	if c.Alert {
-		r.log.Warn("run_alert", "reason", c.Reason)
+		r.log.WarnContext(ctx, "run_alert", "reason", c.Reason)
 	}
 	if !c.Failed() {
 		r.res.Outcome = c.Outcome

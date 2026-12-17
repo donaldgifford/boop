@@ -103,13 +103,15 @@ func TestSecurity(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Minute)
 	defer cancel()
-	h := installSecurity(ctx, t)
+	h := installSecurity(ctx, t, langfuseOn)
 
 	t.Run("Scan_FindingOfEachKind", func(t *testing.T) { scanFindingOfEachKind(ctx, t, h) })
 	t.Run("Scan_SecretNowhere", func(t *testing.T) { scanSecretNowhere(ctx, t, h) })
 	api := h.apiClient(ctx, t)
 	t.Run("Effects_FixedByOpenPR", func(t *testing.T) { effectsFixedByOpenPR(ctx, t, h, api) })
 	t.Run("Annotation_And_PolicyPlan", func(t *testing.T) { annotationAndPolicyPlan(ctx, t, h, api) })
+	// Before the pull request closes: only an open one is classified.
+	t.Run("Assessment_LangfuseTrace", func(t *testing.T) { assessmentLangfuseTrace(ctx, t, h) })
 	t.Run("Effects_ClosedUnmerged", func(t *testing.T) { effectsClosedUnmerged(ctx, t, h) })
 	t.Run("Import_PushedSARIF", func(t *testing.T) { importPushedSARIF(ctx, t, h) })
 }

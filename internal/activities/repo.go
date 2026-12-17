@@ -36,7 +36,7 @@ func (a *Activities) CheckRepo(ctx context.Context, in *workflows.CheckRepoInput
 	gone := &workflows.CheckRepoResult{State: workflows.RepoGone}
 	api, err := a.installation(ctx, in.InstallationID)
 	if errors.Is(err, platform.ErrInstallationGone) {
-		a.log.Info("installation gone", "installation", in.InstallationID, "repo_id", in.RepoID, "error", err)
+		a.log.InfoContext(ctx, "installation gone", "installation", in.InstallationID, "repo_id", in.RepoID, "error", err)
 		return gone, nil
 	}
 	if err != nil {
@@ -54,7 +54,7 @@ func (a *Activities) CheckRepo(ctx context.Context, in *workflows.CheckRepoInput
 		}
 	}
 	if errors.Is(err, platform.ErrInstallationGone) {
-		a.log.Info("installation gone", "installation", in.InstallationID, "repo_id", in.RepoID, "error", err)
+		a.log.InfoContext(ctx, "installation gone", "installation", in.InstallationID, "repo_id", in.RepoID, "error", err)
 		return gone, nil
 	}
 	if err != nil {
@@ -71,11 +71,11 @@ func (a *Activities) CheckRepo(ctx context.Context, in *workflows.CheckRepoInput
 		out.Extends = check.Config.Extends
 		out.OwnApproval = check.Config.OwnApproval
 		if out.OwnApproval != "" {
-			a.log.Info("repository config sets dependencyDashboardApproval; a gate policy is not enforced",
+			a.log.InfoContext(ctx, "repository config sets dependencyDashboardApproval; a gate policy is not enforced",
 				"repo_id", in.RepoID, "path", check.Config.Path, "where", out.OwnApproval)
 		}
 		if check.Config.ParseErr != nil {
-			a.log.Warn("config file does not parse; onboarded without its extends",
+			a.log.WarnContext(ctx, "config file does not parse; onboarded without its extends",
 				"repo_id", in.RepoID, "path", check.Config.Path, "error", check.Config.ParseErr)
 		}
 	default:

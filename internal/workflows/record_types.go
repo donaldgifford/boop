@@ -49,6 +49,9 @@ const (
 type Recheck struct {
 	Actor     string
 	RequestID string
+	// TraceParent is the API request's W3C traceparent, which the run
+	// links; empty with tracing off.
+	TraceParent string `json:",omitempty"`
 }
 
 // ActorOIDC is the type of an actor the API authenticated.

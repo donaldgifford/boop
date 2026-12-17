@@ -55,6 +55,7 @@ import (
 
 	"github.com/donaldgifford/boop/internal/effects"
 	"github.com/donaldgifford/boop/internal/images"
+	"github.com/donaldgifford/boop/internal/observability"
 )
 
 // DefaultRetryAfter is how long a registry is backed off after a 429
@@ -129,6 +130,9 @@ func newClient(o *Options, p *dialPolicy) *Client {
 		}
 		c.public, c.privateRT = p.transport(nil), p.transport(c.private)
 	}
+	// Both are traced (DESIGN-0014); the pull credentials are headers,
+	// which the spans never record.
+	c.public, c.privateRT = observability.HTTPTransport(c.public), observability.HTTPTransport(c.privateRT)
 	return c
 }
 

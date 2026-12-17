@@ -1085,6 +1085,48 @@
               ],
               "minimum": 4096,
               "maximum": 262144
+            },
+            "langfuse": {
+              "type": "object",
+              "description": "Every classifier call recorded in a Langfuse project (DESIGN-0014 \u00a7 Pipeline 2).",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "The Langfuse base URL; required when enabled."
+                },
+                "projectId": {
+                  "type": "string"
+                },
+                "publicKey": {
+                  "type": "string"
+                },
+                "secretKeySecretRef": {
+                  "type": "object",
+                  "description": "The project's secret key, {name, key}; mounted in the scan worker only.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "captureContent": {
+                  "type": "boolean",
+                  "description": "Records each call's input and output."
+                },
+                "environment": {
+                  "type": "string"
+                }
+              }
             }
           }
         },
@@ -1186,6 +1228,79 @@
                   "perHour": {
                     "type": "integer",
                     "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        "telemetry": {
+          "type": "object",
+          "description": "OpenTelemetry traces (DESIGN-0014 \u00a7 Pipeline 1), rendered into the telemetry block.",
+          "additionalProperties": false,
+          "properties": {
+            "tracing": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "endpoint": {
+                  "type": "string",
+                  "description": "The OTLP endpoint, an http or https URL; required when enabled."
+                },
+                "protocol": {
+                  "type": "string",
+                  "enum": [
+                    "http/protobuf",
+                    "grpc"
+                  ]
+                },
+                "sampler": {
+                  "type": "string",
+                  "enum": [
+                    "always_on",
+                    "always_off",
+                    "traceidratio",
+                    "parentbased_always_on",
+                    "parentbased_always_off",
+                    "parentbased_traceidratio"
+                  ]
+                },
+                "samplerArg": {
+                  "type": [
+                    "string",
+                    "number"
+                  ],
+                  "pattern": "^(0(\\.[0-9]+)?|1(\\.0+)?)$",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "The ratio, 0 to 1, for the ratio samplers."
+                },
+                "resourceAttributes": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "jobs": {
+                  "type": "boolean",
+                  "description": "Renovate and scan Jobs trace when their run is sampled."
+                },
+                "headersSecretRef": {
+                  "type": "object",
+                  "description": "OTLP headers (key=value, comma separated), {name, key}; Jobs do not trace while it is set.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "key": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 }
               }

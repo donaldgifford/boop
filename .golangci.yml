@@ -114,6 +114,8 @@ linters:
             - "!**/internal/workflows/replay_record_test.go"
             # The audit metric test needs the client's metric handler types.
             - "!**/internal/workflows/deliveries_metrics_test.go"
+            # The tracing tests drive RepoWorkflow on a dev server with a traced client.
+            - "!**/internal/workflows/tracing_integration_test.go"
           deny:
             - pkg: github.com/donaldgifford/boop/internal/activities
               desc: workflows call activities by name, not by import

@@ -1,3 +1,4 @@
+import { context, propagation, type TextMapSetter } from "@opentelemetry/api";
 import type { Context, Hono } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 import * as client from "openid-client";
@@ -24,7 +25,8 @@ const refreshSkewSeconds = 60;
 
 // Hop-by-hop headers never cross the proxy (RFC 9110 § 7.6.1). Nor do
 // Cookie (the session is the BFF's), Host and Authorization, which is set
-// from one place below.
+// from one place below, nor the caller's trace context: the API's parent
+// is the BFF's span, injected below.
 const dropRequest = new Set([
   "connection",
   "keep-alive",
@@ -39,6 +41,9 @@ const dropRequest = new Set([
   "cookie",
   "authorization",
   "content-length",
+  "traceparent",
+  "tracestate",
+  "baggage",
 ]);
 
 const dropResponse = new Set([
@@ -57,6 +62,12 @@ const dropResponse = new Set([
 
 // UpstreamFetch is the part of fetch the proxy and health probe use.
 export type UpstreamFetch = (url: URL, init: RequestInit) => Promise<Response>;
+
+const headerSetter: TextMapSetter<Headers> = {
+  set: (carrier, key, value) => {
+    carrier.set(key, value);
+  },
+};
 
 export interface ProxyDeps {
   config: Config;
@@ -108,6 +119,8 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
     if (auth.kind === "bearer") {
       headers.set("authorization", auth.header);
     }
+    // traceparent from the BFF's server span; a no-op with tracing off.
+    propagation.inject(context.active(), headers, headerSetter);
 
     let upstream: Response;
     try {

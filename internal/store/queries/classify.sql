@@ -64,3 +64,16 @@ JOIN update_classifications c
   ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
 WHERE s.classification IS NOT NULL
 ORDER BY c.classifier, c.endpoint, c.prompt_version;
+
+-- name: LeadClassifications :many
+-- LeadClassifications are the classifications of the lead update of
+-- each pull request named, for its outcome's scores (DESIGN-0014 §
+-- Outcomes as scores).
+SELECT s.repo_id, s.number, c.purl_from, c.purl_to, c.classifier, c.prompt_version, c.status, c.breaking_risk
+FROM pr_signals s
+JOIN (SELECT unnest(@repo_ids::bigint[]) AS repo_id, unnest(@numbers::integer[]) AS number) k
+  ON k.repo_id = s.repo_id AND k.number = s.number
+JOIN update_classifications c
+  ON c.purl_from = s.classification->>'purl_from' AND c.purl_to = s.classification->>'purl_to'
+WHERE s.classification IS NOT NULL
+ORDER BY s.repo_id, s.number, c.classifier, c.prompt_version;

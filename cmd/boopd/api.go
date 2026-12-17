@@ -79,15 +79,11 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 		return err
 	}
 
-	mp, metricsHandler, err := observability.NewMeterProvider()
+	mp, metricsHandler, stopTelemetry, err := startTelemetry(ctx, cfg, "boopd-api", log)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
-			log.Warn("meter provider shutdown", "error", err)
-		}
-	}()
+	defer stopTelemetry()
 	metrics, err := observability.NewMetrics(mp)
 	if err != nil {
 		return err
@@ -114,7 +110,11 @@ func runAPIRole(ctx context.Context, path string, stdout, stderr io.Writer, list
 	if err != nil {
 		return err
 	}
-	c, err := temporal.Dial(ctx, &tcfg, temporal.DialOptions{Logger: log, MeterProvider: mp, Lazy: true})
+	dopts, err := withTracing(cfg, temporal.DialOptions{Logger: log, MeterProvider: mp, Lazy: true})
+	if err != nil {
+		return err
+	}
+	c, err := temporal.Dial(ctx, &tcfg, dopts)
 	if err != nil {
 		return err
 	}

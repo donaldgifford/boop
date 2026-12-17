@@ -292,6 +292,19 @@ target "stub-oidc" {
   output     = ["type=docker"]
 }
 
+// The OTLP receiver for the tracing e2e (IMPL-0009 5.8): records the
+// spans boopd and the Jobs export. Like the other stubs, never pushed.
+variable "STUB_OTLP_IMAGE" {
+  default = "ghcr.io/donaldgifford/boopd-stub-otlp:dev"
+}
+
+target "stub-otlp" {
+  context    = "."
+  dockerfile = "test/stub-otlp/Dockerfile"
+  tags       = ["${STUB_OTLP_IMAGE}"]
+  output     = ["type=docker"]
+}
+
 // The stub scanner for the scan e2e (IMPL-0007 1.11): replays recorded
 // Syft, Grype and Trivy output. Like the other stubs, never pushed.
 variable "STUB_SCANNER_IMAGE" {

@@ -70,6 +70,16 @@ func main() {
 // roles are the subcommands that take their own flags.
 var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"worker": runWorker,
+	// The database Job's.
+	"tools": runTools,
+	// The importer from a shell, and the push API (DESIGN-0008).
+	"import":     runImport,
+	"import-api": runImportAPI,
+}
+
+// steps are the scan, match and image Jobs' steps, each a span under
+// the activity's when the Job is traced (IMPL-0009 4.5).
+var steps = map[string]step{
 	"fetch":  runFetch,
 	"upload": runUpload,
 	// The image Job's (DESIGN-0012).
@@ -79,11 +89,6 @@ var roles = map[string]func(args []string, stdout, stderr io.Writer) int{
 	"match-fetch":  runMatchFetch,
 	"match":        runMatch,
 	"match-upload": runMatchUpload,
-	// The database Job's.
-	"tools": runTools,
-	// The importer from a shell, and the push API (DESIGN-0008).
-	"import":     runImport,
-	"import-api": runImportAPI,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -92,6 +97,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if role, ok := roles[args[0]]; ok {
 		return role(args[1:], stdout, stderr)
+	}
+	if s, ok := steps[args[0]]; ok {
+		return runStep(args[0], s, args[1:], stdout, stderr, os.Getenv)
 	}
 	return write(stderr, exitUsage, "%s", usage)
 }

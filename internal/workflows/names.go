@@ -68,6 +68,11 @@ limitations under the License.
 // (RecordAssessment; IMPL-0007 Phase 16); with a classifier it asks for
 // the updates' classifications after each pass (ClassifyUpdate; Phase
 // 17).
+// With tracing on, each run, scan, assess or effect pass and pushed
+// document is its own trace (unit.go, DESIGN-0014 § One trace per unit
+// of work): startUnit numbers it from the workflow's UnitState and
+// links the requests in its TraceLinks, which Event, Changed, Recheck
+// and AssessRequest carry as TraceParent (IMPL-0009 Phase 2).
 // The package moves to donaldgifford/x in Phase 0 (ADR-0007).
 package workflows
 
@@ -197,6 +202,10 @@ const (
 	// clear of internal/activities/classify.go, which classifies run
 	// outcomes.
 	ClassifyUpdateActivity = "ClassifyUpdate"
+	// PushScoresActivity pushes the outcomes a pass made final to
+	// Langfuse as scores on their classifications' traces (DESIGN-0014 §
+	// Outcomes as scores; IMPL-0009 9.1).
+	PushScoresActivity = "PushScores"
 )
 
 // Signal names accepted by RepoWorkflow (DESIGN-0001 § RepoWorkflow,

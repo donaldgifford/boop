@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import { Hono } from "hono";
+import { httpInstrumentationMiddleware } from "@hono/otel";
+import { type Context, Hono } from "hono";
 
 import { mountAuth } from "./auth";
 import { type Config, publicConfig } from "./config";
@@ -28,6 +29,9 @@ export function createApp({ config, log = jsonLogger, upstreamFetch, staticDir =
   const oidc = new Oidc(config);
   const session = sessionCookie(config.sessionKeys);
 
+  // Server spans, named by route pattern. No headers are captured, and
+  // url.full drops the query, which carries the sign-in callback's code.
+  app.use(httpInstrumentationMiddleware({ captureActiveRequests: false, getUrlFull: urlWithoutQuery }));
   app.use(securityHeaders);
   mountHealth(app, { config, oidc, log, fetch: upstreamFetch ?? fetch });
   app.get("/ui/config", (c) => c.json(publicConfig(config)));
@@ -35,4 +39,9 @@ export function createApp({ config, log = jsonLogger, upstreamFetch, staticDir =
   mountProxy(app, { config, oidc, session, log, ...(upstreamFetch ? { fetch: upstreamFetch } : {}) });
   mountStatic(app, { dir: staticDir, session });
   return app;
+}
+
+function urlWithoutQuery(c: Context): string {
+  const url = new URL(c.req.url);
+  return `${url.origin}${url.pathname}`;
 }

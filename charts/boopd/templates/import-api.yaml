@@ -3,7 +3,7 @@
 {{- $tv := dict "Values" (include "boopd.importApi.temporalValues" . | fromJson) "Chart" .Chart -}}
 {{- $role := "import-api" -}}
 {{- $name := include "boopd.role.fullname" (list . $role) -}}
-{{- $artifacts := include "boopd.artifactsSecrets" . -}}
+{{- $artifacts := include "boopd.withTracingSecrets" (list . (include "boopd.artifactsSecrets" .)) -}}
 # The push API, boopd-scan import-api (DESIGN-0008 § The push API):
 # POST /api/v1/imports, separate from the read API. The boopd_import DSN,
 # the object store and Temporal; no App key, no ServiceAccount token, no

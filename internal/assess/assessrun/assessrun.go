@@ -64,6 +64,9 @@ type Deps struct {
 	// Classify is the classifiers and their store; nil classifies
 	// nothing and registers no ClassifyUpdate.
 	Classify *Classifying
+	// Scores pushes outcomes to Langfuse; nil pushes none and registers
+	// no PushScores.
+	Scores *Scoring
 }
 
 // Activities are AssessWorkflow's activities.
@@ -88,6 +91,9 @@ func (a *Activities) Register(r activities.Registry) {
 	r.RegisterActivityWithOptions(a.RecordAssessment, activity.RegisterOptions{Name: workflows.RecordAssessmentActivity})
 	if a.d.Classify != nil {
 		r.RegisterActivityWithOptions(a.ClassifyUpdate, activity.RegisterOptions{Name: workflows.ClassifyUpdateActivity})
+	}
+	if a.d.Scores != nil {
+		r.RegisterActivityWithOptions(a.PushScores, activity.RegisterOptions{Name: workflows.PushScoresActivity})
 	}
 }
 
@@ -167,6 +173,7 @@ func (x *assessed) changed() *workflows.PRAssessment {
 	}
 	if x.outcome != nil && !sameOutcome(x.outcome, c.Outcome) {
 		pa.Outcome = x.outcome
+		pa.Decided = x.outcome.Final && (c.Outcome == nil || !c.Outcome.Final || c.Outcome.Outcome != x.outcome.Outcome)
 	}
 	if pa.Signals == nil && pa.Outcome == nil {
 		return nil
@@ -385,6 +392,12 @@ func (a *Activities) RecordAssessment(ctx context.Context, in *workflows.RecordA
 				Data:    &store.UpdateOutcome{V: 1, Number: pa.Number, Outcome: *pa.Outcome, RecordedAt: at},
 			})
 			res.Outcomes++
+			if pa.Decided && a.d.Scores != nil {
+				// Only a newly final outcome, or a final one that names
+				// another outcome: new evidence on a final outcome is
+				// not pushed again.
+				res.Decided = append(res.Decided, workflows.DecidedPR{RepoID: pa.RepoID, Number: pa.Number, Outcome: pa.Outcome.Outcome})
+			}
 		}
 	}
 	if err := a.d.Store.Append(ctx, events...); err != nil {

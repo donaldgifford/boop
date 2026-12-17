@@ -305,7 +305,7 @@ func TestClassify_Pass(t *testing.T) {
 
 	// Merged, 1#1 is an eval sample for both classifiers.
 	s.pr(t, 1, 1, lodash.Branch, store.PRStateMerged, t0, t0.Add(time.Hour))
-	pass(t, a, workflows.AssessRequest{All: true}, 100)
+	pass(t, a, &workflows.AssessRequest{All: true}, 100)
 	samples, err := s.scan.EvalSamples(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -516,7 +516,7 @@ func TestClassify_SpendCap(t *testing.T) {
 		t.Errorf("TypeSafe was asked %d times, want 1", got)
 	}
 	// The next pass points the unasked update at the spent budget.
-	pass(t, a, workflows.AssessRequest{All: true}, 100)
+	pass(t, a, &workflows.AssessRequest{All: true}, 100)
 	if n := countSkipped(t, s); n != 1 {
 		t.Errorf("%d pull requests skipped (budget), want 1", n)
 	}

@@ -227,6 +227,12 @@ spec:
     {{- range $rule := include "boopd.scan.classifierEgress" $ | fromJsonArray }}
     - {{- toYaml $rule | nindent 6 }}
     {{- end }}
+    {{- range $rule := include "boopd.tracingEgress" $ | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
+    {{- range $rule := include "boopd.scan.langfuseEgress" $ | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

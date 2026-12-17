@@ -127,7 +127,7 @@ func evalRow(classifier, endpoint, prompt string, ss []EvalSample) EvalRow {
 		b := bucketOf(s.Confidence)
 		r.Calibration[b].Count++
 		sums[b] += s.Confidence
-		if (s.Risk == riskHigh || s.Risk == riskMedium) == notClean {
+		if correct, _ := RiskCorrect(s.Risk, s.Outcome); correct {
 			right[b]++
 		}
 	}
@@ -146,6 +146,17 @@ func evalRow(classifier, endpoint, prompt string, ss []EvalSample) EvalRow {
 		}
 	}
 	return r
+}
+
+// RiskCorrect is the eval's rule for one classification and its pull
+// request's outcome: a high or medium breaking_risk predicts an outcome
+// that is not clean, a low one a clean one. An unknown risk predicts
+// nothing, and ok is false.
+func RiskCorrect(risk, outcome string) (correct, ok bool) {
+	if risk == riskUnknown {
+		return false, false
+	}
+	return (risk == riskHigh || risk == riskMedium) == (outcome != OutcomeClean), true
 }
 
 func bucketOf(confidence float64) int {

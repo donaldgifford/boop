@@ -23,10 +23,15 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/boop/internal/assess"
 	"github.com/donaldgifford/boop/internal/classify"
+	"github.com/donaldgifford/boop/internal/classify/langfuse"
 	"github.com/donaldgifford/boop/internal/purl"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
@@ -45,10 +50,13 @@ type ClassifyStore interface {
 	RecordClassification(ctx context.Context, c *store.NewClassification) (bool, error)
 }
 
-// Classifying is the configured classifiers and their store.
+// Classifying is the configured classifiers and their store, and the
+// Langfuse recorder when assessment.langfuse is on; a nil Recorder
+// records nothing.
 type Classifying struct {
-	Set   *classify.Set
-	Store ClassifyStore
+	Set      *classify.Set
+	Store    ClassifyStore
+	Recorder *langfuse.Recorder
 }
 
 // classify decides the classification pointer of each open pull request
@@ -234,7 +242,7 @@ func (a *Activities) ClassifyUpdate(ctx context.Context, in *workflows.ClassifyU
 	for n := range asked {
 		res.Stop = res.Stop && stopped[n]
 	}
-	a.d.Logger.Info("classify-update", "updates", len(in.Requests), "classified", res.Classified, "failed", res.Failed,
+	a.d.Logger.InfoContext(ctx, "classify-update", "updates", len(in.Requests), "classified", res.Classified, "failed", res.Failed,
 		"budget_spent", res.BudgetSpent, "stop", res.Stop)
 	return res, nil
 }
@@ -298,13 +306,29 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 		stopped[n], res.BudgetSpent = true, true
 		return true, nil
 	}
-	out, usage, err := c.Classify(ctx, in)
+	sctx, span := startClassifySpan(ctx, n, c, cl.Set.Shadow(n), r)
+	start := time.Now()
+	out, usage, err := c.Classify(sctx, in)
+	end := time.Now()
+	status := ""
+	defer func() {
+		cost := cl.Set.Cost(n, &usage)
+		if recorded(status, err) {
+			cl.Recorder.Record(sctx, &langfuse.Call{
+				Key:     langfuse.Key{PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: n, Version: c.Version()},
+				Package: in.Package, Provider: providerOf(c), Shadow: cl.Set.Shadow(n), UpdateType: r.UpdateType, Public: r.Public,
+				Status: status, Err: err, Output: out, Usage: &usage, CostMicros: cost, Start: start, End: end,
+			})
+		}
+		endClassifySpan(span, &usage, status, cost, err)
+	}()
 	row := &store.NewClassification{
 		PurlFrom: r.PurlFrom, PurlTo: r.PurlTo, Classifier: n, PromptVersion: c.Version(),
 		InputSHA256: usage.InputSHA256, Endpoint: usage.Endpoint, Usage: usage, CreatedAt: a.d.Now().UTC(),
 	}
 	switch {
 	case ctx.Err() != nil:
+		status = "cancelled"
 		return false, errors.Join(ctx.Err(), cl.Store.ReleaseClassification(context.WithoutCancel(ctx), n, now))
 	case errors.Is(err, classify.ErrOffSchema):
 		row.Status, row.Error = assess.ClassFailed, err.Error()
@@ -312,21 +336,88 @@ func (a *Activities) ask(ctx context.Context, n string, c classify.Classifier, r
 	case err != nil:
 		// No endpoint answered: the call is given back, and the
 		// classifier is asked nothing more in this batch.
-		stopped[n] = true
-		a.d.Logger.Warn("classifier unavailable", "classifier", n, "skipped", usage.Skipped, "error", err)
+		stopped[n], status = true, "unavailable"
+		a.d.Logger.WarnContext(ctx, "classifier unavailable", "classifier", n, "skipped", usage.Skipped, "error", err)
 		return false, cl.Store.ReleaseClassification(ctx, n, now)
 	default:
 		row.Status, row.BreakingRisk, row.Confidence = assess.ClassClassified, out.BreakingRisk, out.Confidence
 		row.BreakingChanges, row.RequiresAction, row.NotesQuality = out.BreakingChanges, out.RequiresAction, out.NotesQuality
 		res.Classified++
 	}
+	status = row.Status
 	if err := cl.Store.AddClassificationSpend(ctx, n, now, cl.Set.Cost(n, &usage)); err != nil {
 		return false, err
 	}
 	if _, err := cl.Store.RecordClassification(ctx, row); err != nil {
 		return false, err
 	}
-	a.d.Logger.Info("classified", "classifier", n, "endpoint", usage.Endpoint, "status", row.Status,
+	a.d.Logger.InfoContext(ctx, "classified", "classifier", n, "endpoint", usage.Endpoint, "status", row.Status,
 		"input_tokens", usage.InputTokens, "output_tokens", usage.OutputTokens)
 	return true, nil
+}
+
+// tracerName is the instrumentation scope of the classify spans.
+const tracerName = "github.com/donaldgifford/boop/internal/assess/assessrun"
+
+// startClassifySpan starts the classify span for one call to classifier
+// n about r (DESIGN-0014 § What is instrumented). Its attributes are
+// metadata only: never release notes, a prompt, an answer or a key.
+func startClassifySpan(
+	ctx context.Context, n string, c classify.Classifier, shadow bool, r *workflows.ClassifyRequest,
+) (context.Context, trace.Span) {
+	role := "shown"
+	if shadow {
+		role = "shadow"
+	}
+	attrs := []attribute.KeyValue{
+		attribute.String("boop.classifier", n),
+		attribute.String("boop.classifier.version", c.Version()),
+		attribute.String("boop.classifier.role", role),
+		attribute.String("boop.update.key", purl.UpdateKey(r.PurlFrom, r.PurlTo)),
+	}
+	if p := providerOf(c); p != "" {
+		attrs = append(attrs, attribute.String("boop.classifier.provider", p))
+	}
+	return otel.Tracer(tracerName).Start(ctx, "classify", trace.WithAttributes(attrs...))
+}
+
+// providerOf is c's provider, when it names one.
+func providerOf(c classify.Classifier) string {
+	if p, ok := c.(interface{ Provider() string }); ok {
+		return p.Provider()
+	}
+	return ""
+}
+
+// recorded reports whether a call that ended with status and err goes to
+// Langfuse: classified, failed or unavailable, but not a call that sent
+// nothing (ErrNoEndpoint) or was cancelled.
+func recorded(status string, err error) bool {
+	if errors.Is(err, classify.ErrNoEndpoint) {
+		return false
+	}
+	switch status {
+	case langfuse.StatusClassified, langfuse.StatusFailed, langfuse.StatusUnavailable:
+		return true
+	}
+	return false
+}
+
+// endClassifySpan records the call's outcome on span and ends it: the
+// endpoint and model that answered, the tokens, the cost in
+// micro-dollars and the status. err is the call's error; its message
+// names the endpoint and the failure, never the content.
+func endClassifySpan(span trace.Span, u *classify.Usage, status string, costMicros int64, err error) {
+	span.SetAttributes(
+		attribute.String("boop.classifier.endpoint", u.Endpoint),
+		attribute.String("boop.classifier.model", u.Model),
+		attribute.String("boop.classifier.status", status),
+		attribute.Int("boop.classifier.input_tokens", u.InputTokens),
+		attribute.Int("boop.classifier.output_tokens", u.OutputTokens),
+		attribute.Int64("boop.classifier.cost_micros", costMicros),
+	)
+	if err != nil {
+		span.SetStatus(codes.Error, status)
+	}
+	span.End()
 }

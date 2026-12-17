@@ -40,7 +40,7 @@ func (a *Activities) MaintainStore(ctx context.Context, in *workflows.MaintainSt
 		return nil, fmt.Errorf("store maintenance %s: %w", in.Rule, err)
 	}
 	out.Removed = n
-	a.log.Info("store maintenance rule", "rule", in.Rule, "removed", n)
+	a.log.InfoContext(ctx, "store maintenance rule", "rule", in.Rule, "removed", n)
 	return out, nil
 }
 

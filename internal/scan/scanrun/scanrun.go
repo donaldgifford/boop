@@ -55,6 +55,7 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/boop/internal/activities"
@@ -62,6 +63,7 @@ import (
 	"github.com/donaldgifford/boop/internal/findings"
 	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/kube"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/scan"
 	"github.com/donaldgifford/boop/internal/store"
 	"github.com/donaldgifford/boop/internal/workflows"
@@ -306,7 +308,7 @@ func (a *Activities) RunScan(ctx context.Context, in *workflows.RunScanInput) (*
 		Namespace: a.d.Runner.Namespace(), Image: a.d.Image, APIURL: api,
 		RepoID: in.RepoID, Slug: in.Slug, CommitSHA: sha, InstallationID: in.InstallationID,
 		MaxTarball: a.d.Config.Scans.MaxTarball, TokenSecret: jobspec.ScanJobName(in.RepoID, in.Attempt),
-		Artifacts: scanArtifacts(a.d.Config), Attempt: in.Attempt,
+		Artifacts: scanArtifacts(a.d.Config), Tracing: a.jobTracing(ctx), Attempt: in.Attempt,
 	}
 	if activity.IsActivity(ctx) {
 		info := activity.GetInfo(ctx)
@@ -444,6 +446,19 @@ func readReport(res *workflows.ScanRunResult, msg string) {
 	for _, o := range rep.Objects {
 		res.Objects = append(res.Objects, workflows.ScanObject{Runner: o.Runner, Key: o.Key, SHA256: o.SHA256, Size: o.Size})
 	}
+}
+
+// jobTracing is a scan, match or image Job's OTLP settings: its steps
+// start their spans under the activity's, given by TRACEPARENT, and
+// carry its workflow ID. nil unless Job tracing is on and the activity
+// sampled (IMPL-0009 4.4).
+func (a *Activities) jobTracing(ctx context.Context) *jobspec.Tracing {
+	var attrs map[string]string
+	if activity.IsActivity(ctx) {
+		attrs = map[string]string{"boop.workflow_id": activity.GetInfo(ctx).WorkflowExecution.ID}
+	}
+	sampled := trace.SpanContextFromContext(ctx).IsSampled()
+	return a.d.Config.JobTracing(sampled, attrs, observability.TraceParent(ctx))
 }
 
 // scanArtifacts is the upload container's object store, from

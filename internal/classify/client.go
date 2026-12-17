@@ -87,12 +87,13 @@ func (prompted) build(in *Input, maxBytes int) (*Prompt, error) { return BuildPr
 
 // Client is a Classifier over endpoints tried in order.
 type Client struct {
-	name      string
-	endpoints []Endpoint
-	provider  provider
-	http      *http.Client
-	timeout   time.Duration
-	maxInput  int
+	name         string
+	providerName string
+	endpoints    []Endpoint
+	provider     provider
+	http         *http.Client
+	timeout      time.Duration
+	maxInput     int
 	// allowPrivate sends private packages to every endpoint.
 	allowPrivate bool
 }
@@ -137,11 +138,11 @@ func New(o *Options) (*Client, error) {
 		return nil, fmt.Errorf("classifier %q: no input cap", o.Name)
 	}
 	c := &Client{
-		name: o.Name, endpoints: append([]Endpoint(nil), o.Endpoints...), provider: p,
+		name: o.Name, providerName: o.Provider, endpoints: append([]Endpoint(nil), o.Endpoints...), provider: p,
 		http: o.HTTP, timeout: o.Timeout, maxInput: o.MaxInputBytes, allowPrivate: o.AllowPrivate,
 	}
 	if c.http == nil {
-		c.http = &http.Client{CheckRedirect: noRedirect}
+		c.http = &http.Client{CheckRedirect: NoRedirect}
 	}
 	if c.timeout <= 0 {
 		c.timeout = DefaultTimeout
@@ -149,12 +150,16 @@ func New(o *Options) (*Client, error) {
 	return c, nil
 }
 
-// noRedirect refuses redirects, so a key is never sent where the
-// configuration did not name.
-func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+// NoRedirect refuses redirects, so a key is never sent where the
+// configuration did not name. A client passed in Options.HTTP sets it
+// as its CheckRedirect.
+func NoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 // Name implements Classifier.
 func (c *Client) Name() string { return c.name }
+
+// Provider is the classifier's provider: openai, anthropic or systemone.
+func (c *Client) Provider() string { return c.providerName }
 
 // Version implements Classifier: PromptVersion, or QuestionsVersion for
 // a systemone classifier.
@@ -201,7 +206,7 @@ func (c *Client) Classify(ctx context.Context, in *Input) (Output, Usage, error)
 			continue
 		}
 		tried = true
-		text, inTok, outTok, err := c.call(ctx, ep, p)
+		text, inTok, outTok, err := c.call(ctx, ep, p, &u)
 		if ctx.Err() != nil {
 			return Output{}, u, ctx.Err()
 		}
@@ -245,14 +250,16 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("endpoint %s answered %d", e.Endpoint, e.Status)
 }
 
-// call sends p to ep and returns the model's answer.
-func (c *Client) call(ctx context.Context, ep *Endpoint, p *Prompt) (string, int, int, error) {
+// call sends p to ep and returns the model's answer. u keeps the
+// request's body and the raw response.
+func (c *Client) call(ctx context.Context, ep *Endpoint, p *Prompt, u *Usage) (string, int, int, error) {
 	cctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	req, err := c.provider.request(cctx, ep, p)
 	if err != nil {
 		return "", 0, 0, err
 	}
+	u.Request, u.Response = requestBody(req), nil
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// A connection failure or a timeout; the endpoint's address may
@@ -261,6 +268,7 @@ func (c *Client) call(ctx context.Context, ep *Endpoint, p *Prompt) (string, int
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	u.Response = body
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		return "", 0, 0, retry("status %d", resp.StatusCode)
@@ -272,6 +280,23 @@ func (c *Client) call(ctx context.Context, ep *Endpoint, p *Prompt) (string, int
 		return "", 0, 0, offSchema("response is over %d bytes", maxResponseBytes)
 	}
 	return c.provider.answer(p, body)
+}
+
+// requestBody is a copy of req's body, which postJSON makes replayable.
+func requestBody(req *http.Request) []byte {
+	if req.GetBody == nil {
+		return nil
+	}
+	rc, err := req.GetBody()
+	if err != nil {
+		return nil
+	}
+	defer rc.Close()
+	b, err := io.ReadAll(rc)
+	if err != nil {
+		return nil
+	}
+	return b
 }
 
 // postJSON is a POST of v to url.

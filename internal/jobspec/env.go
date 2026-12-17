@@ -151,7 +151,7 @@ func BuildEnv(in *BuildInput) ([]corev1.EnvVar, error) {
 		corev1.EnvVar{Name: envHome, Value: homeDir},
 		corev1.EnvVar{Name: envTmpDir, Value: tmpDir},
 	)
-	return out, nil
+	return append(out, in.Tracing.Env(RenovateServiceName)...), nil
 }
 
 // endpointFor returns the RENOVATE_ENDPOINT value, or "" when the endpoint

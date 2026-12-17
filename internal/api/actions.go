@@ -27,6 +27,7 @@ import (
 	"go.temporal.io/sdk/converter"
 
 	"github.com/donaldgifford/boop/internal/api/gen"
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/workflows"
 )
 
@@ -194,7 +195,9 @@ func (s *server) signalAction(ctx context.Context, id int64, sent *rechecks, wor
 	}
 	sctx, cancel := context.WithTimeout(ctx, recheckTimeout)
 	defer cancel()
-	err = s.opts.Temporal.SignalWorkflow(sctx, workflowID, "", signal, workflows.Recheck{Actor: actor, RequestID: requestID})
+	err = s.opts.Temporal.SignalWorkflow(sctx, workflowID, "", signal, workflows.Recheck{
+		Actor: actor, RequestID: requestID, TraceParent: observability.TraceParent(sctx),
+	})
 	if notFound := new(serviceerror.NotFound); errors.As(err, &notFound) {
 		return nil, typedError(http.StatusConflict, problemWorkflowMissing, "the repository has no running workflow")
 	}

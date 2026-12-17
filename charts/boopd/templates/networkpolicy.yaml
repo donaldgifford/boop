@@ -42,6 +42,9 @@ spec:
     {{- with $np }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+    {{- range $rule := include "boopd.jobTracingEgress" $ | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
 {{- end }}
 {{- if .Values.ingest.enabled }}
 {{- $np := .Values.ingest.networkPolicy }}
@@ -89,6 +92,9 @@ spec:
     {{- with .Values.store.networkPolicy.rw }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+    {{- end }}
+    {{- range $rule := include "boopd.tracingEgress" . | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
     {{- end }}
 {{- end }}
 {{- if .Values.api.enabled }}
@@ -138,6 +144,9 @@ spec:
     {{- with $np.idp }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+    {{- range $rule := include "boopd.tracingEgress" . | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
 {{- end }}
 {{- if .Values.importApi.enabled }}
 {{- $np := .Values.importApi.networkPolicy }}
@@ -184,6 +193,9 @@ spec:
     {{- with $np.https }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+    {{- range $rule := include "boopd.tracingEgress" . | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
+    {{- end }}
 {{- end }}
 {{- if .Values.ui.enabled }}
 {{- $np := .Values.ui.networkPolicy }}
@@ -223,6 +235,9 @@ spec:
         - {port: {{ .Values.config.port }}, protocol: TCP}
     {{- with $np.idp }}
     {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- range $rule := include "boopd.tracingEgress" . | fromJsonArray }}
+    - {{- toYaml $rule | nindent 6 }}
     {{- end }}
 {{- end }}
 {{- if .Values.store.enabled }}

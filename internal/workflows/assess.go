@@ -56,17 +56,28 @@ const (
 	// heartbeats after each update.
 	ClassifyUpdateStartToClose = 30 * time.Minute
 	ClassifyUpdateHeartbeat    = 5 * time.Minute
+	// PushScoresStartToClose bounds one page's scores: a post per score,
+	// each up to the Langfuse client's ten-second timeout.
+	PushScoresStartToClose = 10 * time.Minute
 )
 
 // assessClassifyChange is the GetVersion change ID of the classification
 // stage at the end of a pass (IMPL-0007 17.6).
 const assessClassifyChange = "assess-classify"
 
+// assessScoresChange is the GetVersion change ID of the PushScores a
+// page schedules for the outcomes it made final (IMPL-0009 9.2).
+const assessScoresChange = "assess-scores"
+
 // AssessRequest asks AssessWorkflow for a pass over the pull requests of
 // some repositories, or of every one.
 type AssessRequest struct {
 	RepoIDs []int64 `json:",omitempty"`
 	All     bool    `json:",omitempty"`
+	// TraceParent is the sender's W3C traceparent; empty with tracing
+	// off. Merge folds it into Links, which the pass links.
+	TraceParent string     `json:",omitempty"`
+	Links       TraceLinks `json:",omitzero"`
 }
 
 // Empty reports a request for nothing.
@@ -74,6 +85,10 @@ func (r *AssessRequest) Empty() bool { return !r.All && len(r.RepoIDs) == 0 }
 
 // Merge adds o to r: a request for every repository absorbs the rest.
 func (r *AssessRequest) Merge(o *AssessRequest) {
+	r.Links.Add(r.TraceParent)
+	r.Links.Add(o.TraceParent)
+	r.Links.Merge(&o.Links)
+	r.TraceParent = ""
 	r.All = r.All || o.All
 	if r.All {
 		r.RepoIDs = nil
@@ -91,6 +106,8 @@ type AssessWorkflowInput struct {
 	// LastSweep is when the last pass over every pull request ran; zero
 	// makes the first pass one.
 	LastSweep time.Time
+	// Unit numbers the passes, each its own trace (IMPL-0009 2.5).
+	Unit UnitState `json:",omitzero"`
 }
 
 // ComputeSignalsInput is one page of a pass: the pull requests after
@@ -112,6 +129,9 @@ type PRAssessment struct {
 	Signals *assess.Signals `json:",omitempty"`
 	Digest  string          `json:",omitempty"`
 	Outcome *assess.Outcome `json:",omitempty"`
+	// Decided is an Outcome that is final where the recorded one was
+	// not, or that names another outcome: one to score (IMPL-0009 9.3).
+	Decided bool `json:",omitempty"`
 	// Classification is the pointer recorded with Signals: the lead
 	// update's shown classification, or why there is none.
 	Classification *assess.ClassificationRef `json:",omitempty"`
@@ -185,6 +205,26 @@ type RecordAssessmentInput struct {
 type RecordAssessmentResult struct {
 	Assessed int
 	Outcomes int
+	// Decided are the pull requests whose outcome it made final, while
+	// Langfuse scores are on; otherwise none (IMPL-0009 9.3).
+	Decided []DecidedPR `json:",omitempty"`
+}
+
+// DecidedPR is a pull request and the outcome a pass made final.
+type DecidedPR struct {
+	RepoID  int64
+	Number  int
+	Outcome string
+}
+
+// PushScoresInput is one page's decided pull requests.
+type PushScoresInput struct {
+	Decided []DecidedPR
+}
+
+// PushScoresResult counts the scores pushed.
+type PushScoresResult struct {
+	Scores int
 }
 
 func computeSignalsOptions(ctx workflow.Context) workflow.Context {
@@ -200,6 +240,14 @@ func classifyUpdateOptions(ctx workflow.Context) workflow.Context {
 		StartToCloseTimeout: ClassifyUpdateStartToClose,
 		HeartbeatTimeout:    ClassifyUpdateHeartbeat,
 		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 2},
+		Priority:            TaskPriority(PriorityLow, 0),
+	})
+}
+
+func pushScoresOptions(ctx workflow.Context) workflow.Context {
+	return workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: PushScoresStartToClose,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: 3},
 		Priority:            TaskPriority(PriorityLow, 0),
 	})
 }
@@ -232,9 +280,14 @@ func recordAssessmentOptions(ctx workflow.Context) workflow.Context {
 // first, then those in the most repositories, and stops when the budget
 // or the endpoints give out. The repositories whose classifications
 // moved get a pass of their own next, which records the pointers.
+//
+// With Langfuse scores on (IMPL-0009 Phase 9), RecordAssessment reports
+// the pull requests whose outcome a page made final, and the pass
+// schedules PushScores for them. Nothing waits on it but the end of the
+// pass, which logs what it pushed.
 func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 	ch := workflow.GetSignalChannel(ctx, AssessSignal)
-	pending, lastSweep := in.Pending, in.LastSweep
+	pending, lastSweep, unit := in.Pending, in.LastSweep, in.Unit
 	drain := func() {
 		var r AssessRequest
 		for ch.ReceiveAsync(&r) {
@@ -244,7 +297,8 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 	for passes := 0; ; passes++ {
 		drain()
 		if passes >= AssessContinueAfter {
-			return workflow.NewContinueAsNewError(ctx, AssessWorkflowName, &AssessWorkflowInput{Pending: pending, LastSweep: lastSweep})
+			return workflow.NewContinueAsNewError(ctx, AssessWorkflowName,
+				&AssessWorkflowInput{Pending: pending, LastSweep: lastSweep, Unit: unit})
 		}
 		if wait := AssessSweepEvery - workflow.Now(ctx).Sub(lastSweep); pending.Empty() && wait > 0 {
 			waitForAssess(ctx, ch, &pending, wait)
@@ -261,7 +315,10 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 		if req.All {
 			lastSweep = workflow.Now(ctx)
 		}
-		if again := assessPass(ctx, &req); len(again) > 0 {
+		pctx, pass := startUnit(ctx, UnitAssessPass, &unit, &req.Links)
+		again := assessPass(pctx, &req)
+		pass.End(ctx, nil)
+		if len(again) > 0 {
 			pending.Merge(&AssessRequest{RepoIDs: again})
 		}
 	}
@@ -272,6 +329,8 @@ func AssessWorkflow(ctx workflow.Context, in *AssessWorkflowInput) error {
 // repositories to pass over again for the classifications' pointers.
 func assessPass(ctx workflow.Context, req *AssessRequest) []int64 {
 	log := workflow.GetLogger(ctx)
+	var scores scorePushes
+	defer scores.wait(ctx)
 	in := ComputeSignalsInput{AssessRequest: *req, Limit: AssessPage}
 	examined, assessed, outcomes := 0, 0, 0
 	var classify []ClassifyRequest
@@ -292,6 +351,7 @@ func assessPass(ctx workflow.Context, req *AssessRequest) []int64 {
 				return nil
 			}
 			assessed, outcomes = assessed+rec.Assessed, outcomes+rec.Outcomes
+			scores.push(ctx, rec.Decided)
 		}
 		if !page.More {
 			break
@@ -341,6 +401,38 @@ func classifyPass(ctx workflow.Context, reqs []ClassifyRequest) []int64 {
 	again = slices.Compact(again)
 	log.Info("assess-classify", "updates", len(reqs), "classified", classified, "failed", failed, "repositories", len(again))
 	return again
+}
+
+// scorePushes are the PushScores a pass scheduled.
+type scorePushes []workflow.Future
+
+// push schedules PushScores for decided, behind assessScoresChange; a
+// history from before it has no decided pull requests to push.
+func (p *scorePushes) push(ctx workflow.Context, decided []DecidedPR) {
+	if len(decided) == 0 || workflow.GetVersion(ctx, assessScoresChange, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return
+	}
+	*p = append(*p, workflow.ExecuteActivity(pushScoresOptions(ctx), PushScoresActivity, &PushScoresInput{Decided: decided}))
+}
+
+// wait waits for the pushes and logs them; a failed one is logged, not
+// retried past its policy: the next decided outcome is pushed anyway.
+func (p *scorePushes) wait(ctx workflow.Context) {
+	if len(*p) == 0 {
+		return
+	}
+	log := workflow.GetLogger(ctx)
+	pushed, failed := 0, 0
+	for _, f := range *p {
+		var res PushScoresResult
+		if err := f.Get(ctx, &res); err != nil {
+			failed++
+			log.Warn("push scores failed", "error", err)
+			continue
+		}
+		pushed += res.Scores
+	}
+	log.Info("assess-scores", "pages", len(*p), "scores", pushed, "failed", failed)
 }
 
 // holdClassify adds a page's requests to held: one request per update,

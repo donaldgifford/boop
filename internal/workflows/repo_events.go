@@ -48,6 +48,7 @@ func (r *repo) applyEvent(ctx workflow.Context, e *Event) {
 	if r.s.EventPriority == 0 || prio < r.s.EventPriority {
 		r.s.EventPriority = prio
 	}
+	r.s.Links.Add(e.TraceParent)
 	workflow.GetLogger(ctx).Info("run-scheduled", "repo_id", r.s.RepoID, "reason", e.Reason,
 		"priority", int(prio), "at", r.s.EventDue, "cause", e.DeliveryID)
 	r.noteScheduled(ctx, r.s.EventDue, r.s.EventPriority, e.Reason)
@@ -100,7 +101,7 @@ func (r *repo) handleChanged(ctx workflow.Context, c *Changed) (end bool) {
 	if c.DefaultBranch != "" {
 		r.s.DefaultBranch = c.DefaultBranch
 	}
-	ev := &Event{Reason: EventReasonChanged, Priority: PriorityNormal, DeliveryID: c.DeliveryID}
+	ev := &Event{Reason: EventReasonChanged, Priority: PriorityNormal, DeliveryID: c.DeliveryID, TraceParent: c.TraceParent}
 	res, err := r.check(ctx)
 	if err != nil {
 		log.Warn("CheckRepo failed on changed; scheduling a run", "repo_id", r.s.RepoID, "reason", c.Reason, "error", err)

@@ -272,6 +272,78 @@ as a dict of Secret name -> list of keys. Each is mounted at
 {{- with include "boopd.redisPasswordRef" . | fromJson -}}
 {{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
 {{- end -}}
+{{- include "boopd.withTracingSecrets" (list . (toJson $out)) -}}
+{{- end }}
+
+{{/*
+The tracing headers Secret (boopd.telemetry.tracing.headersSecretRef)
+while tracing is on, as configSecrets: every role that traces mounts it
+(the worker, ingest, the API, the scan worker and import-api).
+*/}}
+{{- define "boopd.tracingSecrets" -}}
+{{- $out := dict -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- if $t.enabled -}}
+{{- with ($t.headersSecretRef | default dict) -}}
+{{- if .name -}}
+{{- $_ := set $out .name (list .key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
+
+{{/*
+The UI's tracing environment (DESIGN-0014 § The UI's BFF): the BFF is
+configured by environment, so boopd.telemetry.tracing reaches it as
+OTEL_* variables while tracing is on. A name ui.extraEnv sets is left to
+it. The BFF exports http/protobuf only and stays off with grpc.
+*/}}
+{{- define "boopd.ui.tracingEnv" -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- if $t.enabled -}}
+{{- $extra := dict -}}
+{{- range .Values.ui.extraEnv -}}
+{{- $_ := set $extra .name true -}}
+{{- end -}}
+{{- $attrs := list (printf "service.version=%s" (.Values.ui.image.tag | default (include "boopd.appVersion" .))) -}}
+{{- range $k, $v := ($t.resourceAttributes | default dict) -}}
+{{- $attrs = append $attrs (printf "%s=%s" $k $v) -}}
+{{- end -}}
+{{- $env := list
+  (dict "name" "OTEL_EXPORTER_OTLP_ENDPOINT" "value" (required "boopd.telemetry.tracing.endpoint is required while tracing is on" $t.endpoint))
+  (dict "name" "OTEL_EXPORTER_OTLP_PROTOCOL" "value" ($t.protocol | default "http/protobuf"))
+  (dict "name" "OTEL_TRACES_SAMPLER" "value" ($t.sampler | default "parentbased_traceidratio"))
+  (dict "name" "OTEL_TRACES_SAMPLER_ARG" "value" (toString ($t.samplerArg | default "0.1" | float64)))
+  (dict "name" "OTEL_SERVICE_NAME" "value" "boopd-ui")
+  (dict "name" "OTEL_RESOURCE_ATTRIBUTES" "value" (join "," $attrs))
+-}}
+{{- with ($t.headersSecretRef | default dict) -}}
+{{- if .name -}}
+{{- $env = append $env (dict "name" "OTEL_EXPORTER_OTLP_HEADERS" "valueFrom" (dict "secretKeyRef" (dict "name" .name "key" .key))) -}}
+{{- end -}}
+{{- end -}}
+{{- $out := list -}}
+{{- range $env -}}
+{{- if not (hasKey $extra .name) -}}
+{{- $out = append $out . -}}
+{{- end -}}
+{{- end -}}
+{{- with $out -}}
+{{- toYaml . -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+A role's Secrets with the tracing headers Secret added: (list <root>
+<json dict>), as configSecrets.
+*/}}
+{{- define "boopd.withTracingSecrets" -}}
+{{- $out := index . 1 | fromJson -}}
+{{- range $name, $keys := include "boopd.tracingSecrets" (index . 0) | fromJson -}}
+{{- $_ := set $out $name (concat (get $out $name | default list) $keys | uniq) -}}
+{{- end -}}
 {{- toJson $out -}}
 {{- end }}
 
@@ -434,7 +506,7 @@ Ingest's credential volumes and mounts: the webhook Secrets and
 Temporal's, never an App key. Takes the root context.
 */}}
 {{- define "boopd.ingest.credentialVolumes" -}}
-{{- range $name, $keys := include "boopd.webhookSecrets" . | fromJson }}
+{{- range $name, $keys := include "boopd.withTracingSecrets" (list . (include "boopd.webhookSecrets" .)) | fromJson }}
 - name: {{ include "boopd.secretVolumeName" $name }}
   secret:
     secretName: {{ $name }}
@@ -450,7 +522,7 @@ Temporal's, never an App key. Takes the root context.
 
 {{- define "boopd.ingest.credentialMounts" -}}
 {{- $dir := .Values.boopd.secretsDir -}}
-{{- range $name, $_ := include "boopd.webhookSecrets" . | fromJson }}
+{{- range $name, $_ := include "boopd.withTracingSecrets" (list . (include "boopd.webhookSecrets" .)) | fromJson }}
 - name: {{ include "boopd.secretVolumeName" $name }}
   mountPath: {{ printf "%s/%s" $dir $name }}
   readOnly: true
@@ -1109,7 +1181,26 @@ image Job's own Secret). Never a renovate App's key.
 {{- range $ref := include "boopd.scan.classifierKeys" . | fromJsonArray -}}
 {{- $_ := set $out $ref.name (append (get $out $ref.name | default list) $ref.key | uniq) -}}
 {{- end -}}
-{{- toJson $out -}}
+{{- with include "boopd.scan.langfuseKey" . | fromJson -}}
+{{- $_ := set $out .name (append (get $out .name | default list) .key | uniq) -}}
+{{- end -}}
+{{- include "boopd.withTracingSecrets" (list . (toJson $out)) -}}
+{{- end }}
+
+{{/*
+The Langfuse secret key's ref while Langfuse is on (security.enabled,
+boopd.assessment.enabled and its langfuse.enabled), as JSON {name, key},
+else {}; only the scan worker mounts it (DESIGN-0014 § Pipeline 2).
+*/}}
+{{- define "boopd.scan.langfuseKey" -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- $l := $a.langfuse | default dict -}}
+{{- $ref := $l.secretKeySecretRef | default dict -}}
+{{- if and .Values.security.enabled $a.enabled $l.enabled $ref.name -}}
+{{- toJson (dict "name" $ref.name "key" $ref.key) -}}
+{{- else -}}
+{}
+{{- end -}}
 {{- end }}
 
 {{/*
@@ -1162,15 +1253,13 @@ The classifiers' endpoint URLs, with assessment on, as a JSON list of
 {{- end }}
 
 {{/*
-The scan worker's egress rules to the classifier endpoints, a JSON list
-of NetworkPolicy egress rules, one per distinct host and port: a
+The NetworkPolicy egress rule to one URL, as JSON: a
 `<service>.<namespace>.svc` host by its namespace, an IP address by
-itself, any other host at the public addresses only.
+itself, any other host at the public addresses only; the URL's port, or
+the scheme's (80 for http, else 443).
 */}}
-{{- define "boopd.scan.classifierEgress" -}}
-{{- $out := list -}}
-{{- range $e := include "boopd.scan.classifierEndpoints" . | fromJsonArray -}}
-{{- $u := urlParse $e.url -}}
+{{- define "boopd.egressForURL" -}}
+{{- $u := urlParse . -}}
 {{- $host := $u.hostname | default (first (splitList ":" $u.host)) -}}
 {{- $port := 443 -}}
 {{- if eq $u.scheme "http" }}{{ $port = 80 }}{{ end -}}
@@ -1185,7 +1274,61 @@ itself, any other host at the public addresses only.
 {{- else -}}
 {{- $to = list (dict "ipBlock" (dict "cidr" "0.0.0.0/0" "except" (list "10.0.0.0/8" "100.64.0.0/10" "127.0.0.0/8" "169.254.0.0/16" "172.16.0.0/12" "192.168.0.0/16"))) -}}
 {{- end -}}
-{{- $out = append $out (dict "to" $to "ports" (list (dict "port" $port "protocol" "TCP"))) -}}
+{{- toJson (dict "to" $to "ports" (list (dict "port" $port "protocol" "TCP"))) -}}
+{{- end }}
+
+{{/*
+The egress rule to the tracing endpoint while tracing is on, as a JSON
+list of NetworkPolicy egress rules (boopd.egressForURL); empty when off.
+Every role that traces, and the UI, gets it.
+*/}}
+{{- define "boopd.tracingEgress" -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- if and $t.enabled $t.endpoint -}}
+{{- toJson (list (include "boopd.egressForURL" $t.endpoint | fromJson)) -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end }}
+
+{{/*
+The Jobs' egress rule to the tracing endpoint: boopd.tracingEgress while
+tracing.jobs is on and no headersSecretRef is set, since a Job is
+handed no headers (DESIGN-0014 OQ14); empty otherwise.
+*/}}
+{{- define "boopd.jobTracingEgress" -}}
+{{- $t := ((.Values.boopd.telemetry | default dict).tracing | default dict) -}}
+{{- $jobs := ternary true $t.jobs (kindIs "invalid" $t.jobs) -}}
+{{- if and $jobs (not (($t.headersSecretRef | default dict).name)) -}}
+{{- include "boopd.tracingEgress" . -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end }}
+
+{{/*
+The scan worker's egress rule to Langfuse while it is on, as a JSON
+list (boopd.egressForURL); empty otherwise.
+*/}}
+{{- define "boopd.scan.langfuseEgress" -}}
+{{- $a := .Values.boopd.assessment | default dict -}}
+{{- $l := $a.langfuse | default dict -}}
+{{- if and .Values.security.enabled $a.enabled $l.enabled $l.url -}}
+{{- toJson (list (include "boopd.egressForURL" $l.url | fromJson)) -}}
+{{- else -}}
+[]
+{{- end -}}
+{{- end }}
+
+{{/*
+The scan worker's egress rules to the classifier endpoints, a JSON list
+of NetworkPolicy egress rules (boopd.egressForURL), one per distinct
+host and port.
+*/}}
+{{- define "boopd.scan.classifierEgress" -}}
+{{- $out := list -}}
+{{- range $e := include "boopd.scan.classifierEndpoints" . | fromJsonArray -}}
+{{- $out = append $out (include "boopd.egressForURL" $e.url | fromJson) -}}
 {{- end -}}
 {{- toJson ($out | uniq) -}}
 {{- end }}

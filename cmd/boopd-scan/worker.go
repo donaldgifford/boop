@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -32,6 +33,7 @@ import (
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/assess/assessrun"
 	"github.com/donaldgifford/boop/internal/classify"
+	"github.com/donaldgifford/boop/internal/classify/langfuse"
 	"github.com/donaldgifford/boop/internal/config"
 	"github.com/donaldgifford/boop/internal/imports/importrun"
 	"github.com/donaldgifford/boop/internal/kube"
@@ -104,6 +106,11 @@ func loadScanConfig(path string, stderr io.Writer) (*config.Config, error) {
 		if err := cfg.ReadClassifierSecrets(); err != nil {
 			return nil, err
 		}
+		// The Langfuse key; only the classifier's recorder sends it
+		// (DESIGN-0014 § Pipeline 2).
+		if err := cfg.ReadLangfuseSecret(); err != nil {
+			return nil, err
+		}
 	}
 	return cfg, nil
 }
@@ -118,25 +125,32 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 		return err
 	}
 
-	mp, metricsHandler, err := observability.NewMeterProvider(temporal.MetricViews()...)
+	mp, metricsHandler, stopTelemetry, err := startTelemetry(ctx, cfg, "boopd-scan", log, temporal.MetricViews()...)
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
-			log.Warn("meter provider shutdown", "error", err)
-		}
-	}()
+	defer stopTelemetry()
 	metrics, err := observability.NewMetrics(mp)
 	if err != nil {
 		return err
 	}
+	// Deferred after the telemetry's stop, so it runs first: once the
+	// worker has stopped, before the meter provider goes.
+	lf, stopLangfuse, err := startLangfuse(ctx, cfg, mp, log)
+	if err != nil {
+		return err
+	}
+	defer stopLangfuse()
 
 	tcfg, err := temporal.ConfigFromEnv()
 	if err != nil {
 		return err
 	}
-	c, err := temporal.Dial(ctx, &tcfg, temporal.DialOptions{Logger: log, MeterProvider: mp})
+	dopts, err := withTracing(cfg, temporal.DialOptions{Logger: log, MeterProvider: mp})
+	if err != nil {
+		return err
+	}
+	c, err := temporal.Dial(ctx, &tcfg, dopts)
 	if err != nil {
 		return err
 	}
@@ -165,7 +179,7 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 	if st != nil {
 		rec = st
 	}
-	extra, err := scanExtras(cfg, st, objects, cs, c, log, metrics)
+	extra, err := scanExtras(cfg, st, objects, cs, c, lf, log, metrics)
 	if err != nil {
 		return err
 	}
@@ -192,9 +206,11 @@ func runScanWorker(ctx context.Context, path string, stdout, stderr io.Writer) e
 // activities run the effect pass, and both ask EffectWorkflow for one
 // after a findings set (IMPL-0007 12.4, 12.5). With the assessment
 // capability, AssessWorkflow's activities (IMPL-0007 16.6), with
-// ClassifyUpdate when the file names classifiers (17.6).
+// ClassifyUpdate when the file names classifiers (17.6), recording each
+// call through lf while Langfuse is on (DESIGN-0014 § Pipeline 2), and
+// PushScores while its scores are on too.
 func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, cs kubernetes.Interface, c temporalClient,
-	log *slog.Logger, metrics *observability.Metrics,
+	lf *langfuse.Recorder, log *slog.Logger, metrics *observability.Metrics,
 ) ([]worker.Registrar, error) {
 	if st == nil {
 		return nil, nil
@@ -232,12 +248,22 @@ func scanExtras(cfg *config.Config, st *store.Store, objects *artifacts.Client, 
 		// AssessWorkflow reads the store only (IMPL-0007 16.6), and
 		// with classifiers asks them about release notes (17.6).
 		d := &assessrun.Deps{Store: st, Logger: log}
-		set, err := classify.FromConfig(&cfg.Assessment, nil)
+		// Traced, and refusing redirects as classify's own client does.
+		hc := &http.Client{Transport: observability.HTTPTransport(nil), CheckRedirect: classify.NoRedirect}
+		set, err := classify.FromConfig(&cfg.Assessment, hc)
 		if err != nil {
 			return nil, err
 		}
 		if set != nil {
-			d.Classify = &assessrun.Classifying{Set: set, Store: st}
+			d.Classify = &assessrun.Classifying{Set: set, Store: st, Recorder: lf}
+		}
+		if l := &cfg.Assessment.Langfuse; lf != nil && l.Scores {
+			// Outcomes as scores on the recorded traces (DESIGN-0014 §
+			// Outcomes as scores): the public API takes both keys.
+			d.Scores = &assessrun.Scoring{
+				Store: st, Client: langfuse.NewClient(l.URL, l.PublicKey, l.SecretKey.Reveal(), nil), Environment: l.Environment,
+				Metrics: metrics,
+			}
 		}
 		extra = append(extra, assessrun.New(d))
 	}

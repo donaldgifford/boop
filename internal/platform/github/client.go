@@ -50,6 +50,7 @@ import (
 	gogithub "github.com/google/go-github/v62/github"
 	"golang.org/x/time/rate"
 
+	"github.com/donaldgifford/boop/internal/observability"
 	"github.com/donaldgifford/boop/internal/platform"
 )
 
@@ -71,8 +72,10 @@ const (
 // like http.DefaultTransport, but owned by this package. httptest's
 // Server.Close calls http.DefaultTransport.CloseIdleConnections, which
 // breaks a parallel test's connection as it is reused, and a POST (the
-// GraphQL probe) is not retried.
-var defaultTransport = newDefaultTransport()
+// GraphQL probe) is not retried. It is traced (DESIGN-0014), so App,
+// installation and token clients all are; tokens travel in the
+// Authorization header, which the spans never record.
+var defaultTransport = observability.HTTPTransport(newDefaultTransport())
 
 func newDefaultTransport() http.RoundTripper {
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {

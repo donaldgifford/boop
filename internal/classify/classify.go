@@ -147,6 +147,12 @@ type Usage struct {
 	// (DESIGN-0011 OQ8: the hash is stored, never the input).
 	InputBytes  int    `json:"input_bytes,omitempty"`
 	InputSHA256 string `json:"-"`
+	// Request is the body sent to the last endpoint tried, and Response
+	// that endpoint's raw answer, for the Langfuse recorder's content
+	// capture (DESIGN-0014 § Content capture). Like InputSHA256 they are
+	// never stored; no request header, so no key, is in either.
+	Request  []byte `json:"-"`
+	Response []byte `json:"-"`
 	// Skipped are the endpoints tried before the one that answered, or
 	// all of them when none did, each with why it was passed over.
 	Skipped []SkippedEndpoint `json:"skipped,omitempty"`

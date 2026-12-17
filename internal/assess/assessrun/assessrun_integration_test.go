@@ -218,9 +218,9 @@ func (s *seeded) seed(t *testing.T) {
 
 // pass runs one AssessWorkflow pass as the workflow does: pages of
 // ComputeSignals, each recorded; it returns how many it recorded.
-func pass(t *testing.T, a *assessrun.Activities, req workflows.AssessRequest, limit int) int {
+func pass(t *testing.T, a *assessrun.Activities, req *workflows.AssessRequest, limit int) int {
 	t.Helper()
-	in := &workflows.ComputeSignalsInput{AssessRequest: req, Limit: limit}
+	in := &workflows.ComputeSignalsInput{AssessRequest: *req, Limit: limit}
 	n := 0
 	for {
 		page, err := a.ComputeSignals(t.Context(), in)
@@ -291,10 +291,10 @@ func TestAssess_SeededStore(t *testing.T) {
 
 	// Small pages, so the pass pages. The second pass sees the first's
 	// signals of the merged pull requests in the fleet counts.
-	if n := pass(t, a, workflows.AssessRequest{All: true}, 2); n == 0 {
+	if n := pass(t, a, &workflows.AssessRequest{All: true}, 2); n == 0 {
 		t.Fatal("the first pass recorded nothing")
 	}
-	pass(t, a, workflows.AssessRequest{All: true}, 2)
+	pass(t, a, &workflows.AssessRequest{All: true}, 2)
 
 	if n := s.count(t, `SELECT count(*) FROM pull_requests pr WHERE pr.state = 'open'
 		AND NOT EXISTS (SELECT 1 FROM pr_signals s WHERE s.repo_id = pr.repo_id AND s.number = pr.number)`); n != 0 {
@@ -352,10 +352,10 @@ func TestAssess_SeededStore(t *testing.T) {
 
 	// Nothing changed: nothing is recorded.
 	before := s.state(t)
-	if n := pass(t, a, workflows.AssessRequest{All: true}, 100); n != 0 {
+	if n := pass(t, a, &workflows.AssessRequest{All: true}, 100); n != 0 {
 		t.Errorf("a pass over an unchanged store recorded %d events", n)
 	}
-	if n := pass(t, a, workflows.AssessRequest{RepoIDs: []int64{1}}, 100); n != 0 {
+	if n := pass(t, a, &workflows.AssessRequest{RepoIDs: []int64{1}}, 100); n != 0 {
 		t.Errorf("a pass over r1 recorded %d events", n)
 	}
 
@@ -381,20 +381,20 @@ func TestAssess_ProvisionalThenReverted(t *testing.T) {
 		clock = clock.Add(time.Second)
 		return clock
 	}})
-	pass(t, a, workflows.AssessRequest{RepoIDs: []int64{9}}, 100)
+	pass(t, a, &workflows.AssessRequest{RepoIDs: []int64{9}}, 100)
 	if got, final, _ := s.outcome(t, 9, 1); got != assess.OutcomeClean || final {
 		t.Fatalf("inside the window: %s final %v, want clean, provisional", got, final)
 	}
 
 	s.run(t, 9, "run-9b", merged.Add(3*day), "4.17.19")
 	clock = merged.Add(4 * day)
-	pass(t, a, workflows.AssessRequest{All: true}, 100)
+	pass(t, a, &workflows.AssessRequest{All: true}, 100)
 	if got, final, _ := s.outcome(t, 9, 1); got != assess.OutcomeReverted || !final {
 		t.Errorf("after a re-pin: %s final %v, want reverted, final", got, final)
 	}
 	// Final: no later pass looks at it again.
 	clock = merged.Add(30 * day)
-	if n := pass(t, a, workflows.AssessRequest{All: true}, 100); n != 0 {
+	if n := pass(t, a, &workflows.AssessRequest{All: true}, 100); n != 0 {
 		t.Errorf("a pass after the final outcome recorded %d events", n)
 	}
 }

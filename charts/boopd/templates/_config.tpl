@@ -310,8 +310,46 @@ assessment {
 {{- end }}
   }
 {{- end }}
+{{- with .langfuse }}
+{{- if .enabled }}
+
+  langfuse {
+    enabled = true
+    url     = {{ include "boopd.hclValue" (required "boopd.assessment.langfuse.url is required with langfuse.enabled" .url) }}
+{{- include "boopd.hclAttrs" (list . (list "projectId:project_id" "publicKey:public_key" "captureContent:capture_content" "environment:environment") 4) }}
+{{- with .secretKeySecretRef }}
+{{- if .name }}
+{{- include "boopd.hclSecretRef" (list "secret_key_secret_ref" . 4) }}
+{{- end }}
+{{- end }}
+  }
+{{- end }}
+{{- end }}
 }
 {{- end }}
+{{- end }}
+{{- end }}
+{{- with ((.Values.boopd.telemetry | default dict).tracing) }}
+{{- if .enabled }}
+
+telemetry {
+  tracing {
+    enabled  = true
+    endpoint = {{ include "boopd.hclValue" (required "boopd.telemetry.tracing.endpoint is required with tracing.enabled" .endpoint) }}
+{{- include "boopd.hclAttrs" (list . (list "protocol:protocol" "sampler:sampler" "jobs:jobs") 4) }}
+{{- if not (or (kindIs "invalid" .samplerArg) (eq (toString .samplerArg) "")) }}
+    sampler_arg = {{ .samplerArg | float64 }}
+{{- end }}
+{{- with .resourceAttributes }}
+    resource_attributes = {{ include "boopd.hclValue" . }}
+{{- end }}
+{{- with .headersSecretRef }}
+{{- if .name }}
+{{- include "boopd.hclSecretRef" (list "headers_secret_ref" . 4) }}
+{{- end }}
+{{- end }}
+  }
+}
 {{- end }}
 {{- end }}
 {{- with .Values.sandbox }}

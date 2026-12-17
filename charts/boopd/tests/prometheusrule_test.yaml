@@ -210,3 +210,27 @@ tests:
       - matchRegex:
           path: spec.groups[0].rules[7].expr
           pattern: 'max by \(runner\) \(boopd_vulndb_age_seconds\{namespace="NAMESPACE"\}\) > 172800$'
+
+  - it: adds BoopdTraceExportFailing with tracing on
+    values: [values/telemetry.yaml]
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - contains:
+          path: spec.groups[0].rules
+          content:
+            alert: BoopdTraceExportFailing
+            expr: sum by (pipeline) (rate(boopd_trace_spans_exported_total{namespace="NAMESPACE",outcome=~"failed|dropped"}[15m])) > 0
+            for: 15m
+            labels: {severity: warning}
+            annotations:
+              summary: boopd is failing to export spans
+              description: "The {{ $labels.pipeline }} pipeline has failed or dropped spans for 15m: its endpoint is unreachable or refusing them. Tracing never blocks work, so only the traces are lost."
+
+  - it: leaves BoopdTraceExportFailing out with tracing and Langfuse off
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - notMatchRegex:
+          path: spec.groups[0].rules[*].alert
+          pattern: BoopdTraceExportFailing

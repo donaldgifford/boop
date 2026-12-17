@@ -634,3 +634,87 @@ tests:
     template: templates/config.yaml
     asserts:
       - failedTemplate: {}
+
+  - it: mounts the Langfuse key on the scan worker only, the tracing headers on both workers
+    values: [values/security.yaml, values/classifier.yaml, values/telemetry.yaml]
+    set:
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-b9aab43c6a
+            secret:
+              secretName: boopd-langfuse
+              defaultMode: 0440
+              items: [{key: secret-key, path: secret-key}]
+        template: templates/scan-worker.yaml
+        documentIndex: 1
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-77628e6c8d
+            secret:
+              secretName: boopd-otlp
+              defaultMode: 0440
+              items: [{key: headers, path: headers}]
+        template: templates/scan-worker.yaml
+        documentIndex: 1
+      - notMatchRegex:
+          path: spec.template.spec.volumes[*].secret.secretName
+          pattern: boopd-langfuse
+        template: templates/deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: secret-77628e6c8d
+            secret:
+              secretName: boopd-otlp
+              defaultMode: 0440
+              items: [{key: headers, path: headers}]
+        template: templates/deployment.yaml
+
+  - it: lets the scan worker reach the tracing endpoint and Langfuse
+    values: [values/security.yaml, values/classifier.yaml, values/telemetry.yaml]
+    template: templates/scan-worker.yaml
+    documentIndex: 5
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+      # DNS, Temporal, two classifier hosts, the endpoint and Langfuse.
+      - lengthEqual:
+          path: spec.egress
+          count: 6
+
+  - it: lets the scan Jobs, not the database Job, reach the tracing endpoint
+    values: [values/security.yaml, values/telemetry.yaml]
+    template: templates/scan-resources.yaml
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+        documentIndex: 1
+      - notContains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]
+        documentIndex: 2
+
+  - it: keeps the scan Jobs off the tracing endpoint while headers are set
+    values: [values/security.yaml, values/telemetry.yaml]
+    template: templates/scan-resources.yaml
+    set:
+      boopd.telemetry.tracing.headersSecretRef: {name: boopd-otlp, key: headers}
+    documentIndex: 1
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: alloy}}}]
+            ports: [{port: 4318, protocol: TCP}]

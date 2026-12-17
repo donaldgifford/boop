@@ -221,7 +221,7 @@ func (a *Activities) PullSource(ctx context.Context, in *workflows.PullSourceInp
 		res.Documents++
 		if out.Outcome == store.ImportRejectedOutcome {
 			res.Rejected++
-			a.d.Logger.Warn("import rejected", "source", cs.Name, "import", out.ID, "reason", out.Reason)
+			a.d.Logger.WarnContext(ctx, "import rejected", "source", cs.Name, "import", out.ID, "reason", out.Reason)
 			continue
 		}
 		res.Applied++
@@ -235,7 +235,7 @@ func (a *Activities) PullSource(ctx context.Context, in *workflows.PullSourceInp
 	if len(docs) == 0 && next != "" {
 		res.Cursor = next
 	}
-	a.d.Logger.Info("source pulled", "source", cs.Name, "documents", res.Documents, "applied", res.Applied,
+	a.d.Logger.InfoContext(ctx, "source pulled", "source", cs.Name, "documents", res.Documents, "applied", res.Applied,
 		"rejected", res.Rejected)
 	return res, nil
 }
@@ -321,7 +321,7 @@ func (a *Activities) ApplyPendingImports(ctx context.Context, in *workflows.Appl
 		}
 	}
 	if len(ids) > 0 {
-		a.d.Logger.Info("pending pushes applied", "source", cs.Name, "applied", res.Applied, "rejected", res.Rejected)
+		a.d.Logger.InfoContext(ctx, "pending pushes applied", "source", cs.Name, "applied", res.Applied, "rejected", res.Rejected)
 	}
 	return res, nil
 }
@@ -357,7 +357,7 @@ func (a *Activities) applyReceived(ctx context.Context, cs *config.Source, id st
 		return "", false, err
 	}
 	if out.Outcome == store.ImportRejectedOutcome {
-		a.d.Logger.Warn("push rejected", "source", cs.Name, "import", id, "reason", out.Reason)
+		a.d.Logger.WarnContext(ctx, "push rejected", "source", cs.Name, "import", id, "reason", out.Reason)
 	} else if out.RepoID != 0 {
 		a.notifyEffects(ctx, &workflows.EffectRequest{RepoIDs: []int64{out.RepoID}})
 	}

@@ -22,7 +22,10 @@ limitations under the License.
 // attributes and blocks are errors), resolves profile inheritance,
 // applies the defaults and runs every validation rule, returning every
 // diagnostic rather than the first, each with its file, line and column.
-// Secret-backed values are not read by Load; ReadSecrets does that at
+// The telemetry settings alone take the environment over the file: the
+// OTEL_*, LANGFUSE_* and BOOPD_LANGFUSE_* variables are applied after
+// the build and before validation (DESIGN-0014 § Settings and
+// precedence). Secret-backed values are not read by Load; ReadSecrets does that at
 // worker start, so `boopd config validate` runs without secrets mounted.
 //
 // A Config is read-only once built. It never travels as a workflow
@@ -160,6 +163,8 @@ type Config struct {
 	DefaultPolicy string
 	// Assessment is the assessment block (DESIGN-0011): off by default.
 	Assessment Assessment
+	// Telemetry is the telemetry block (DESIGN-0014): off by default.
+	Telemetry Telemetry
 }
 
 // Security is the security block (ADR-0010): off by default, behind the
@@ -491,8 +496,8 @@ type options struct {
 	getenv func(string) string
 }
 
-// WithGetenv sets the lookup behind the env() function; os.Getenv by
-// default.
+// WithGetenv sets the lookup behind the env() function and the
+// environment applied over the telemetry settings; os.Getenv by default.
 func WithGetenv(getenv func(string) string) Option {
 	return func(o *options) { o.getenv = getenv }
 }
@@ -535,6 +540,7 @@ func Parse(filename string, src []byte, opts ...Option) (*Config, hclkit.Diagnos
 
 	b := &builder{ctx: ctx, filename: filename}
 	cfg := b.build(&raw)
+	b.applyTelemetryEnv(cfg, o.getenv)
 	b.validate(cfg, &raw)
 	all := append(slices.Clone(diags.Diagnostics), b.diags...)
 	if all.HasErrors() {
@@ -599,6 +605,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 	}
 	b.policies(cfg, raw)
 	cfg.Assessment = b.buildAssessment(raw.Assessment)
+	cfg.Telemetry = buildTelemetry(raw.Telemetry)
 	return cfg
 }
 
