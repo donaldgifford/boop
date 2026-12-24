@@ -13,6 +13,10 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 - *(impl)* Record why the estate budget is not a meter
 
+### Testing
+
+- *(ui)* Load the API client under a document in the preload
+
 ## [0.21.0] - 2026-12-17
 
 ### Features
