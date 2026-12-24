@@ -248,6 +248,12 @@ Later the same day, after the mockup:
 - **Two prop gaps are filed there,** not patched here: `Meter` reads a
   high percentage as good (design-system issue 29), and `Timeline` takes
   its time as a string (issue 30). The mockup works around both.
+  *Amended 2026-12-24:* issue 29 is no longer wanted. The estate page
+  keeps the budget as numbers, not a meter: the reading is from the
+  installation's latest run, GitHub's window resets hourly, and the
+  store keeps neither the limit nor the reset time, so a meter could
+  show a spent budget long after it refilled. The live view is the
+  worker's `boopd_budget_limit` and `boopd_budget_remaining` metrics.
 - **Vite's dev server needs the package's CommonJS dependencies named**
   in `optimizeDeps.include`, because the package ships source
   (`ui/web/vite.config.ts`).
@@ -623,7 +629,7 @@ because it is outward-facing. Workarounds stay in `ui/` until then.
 | Pull requests | `FilterChip` has no removable variant (an `onRemove` with its own × button and label). | `RemovableChip` puts a × in `value` and makes the whole chip the remove button. |
 | Waiting | `ListRow`'s subtitle is a truncated `div` under a row-wide stretched button, so a link inside needs `relative z-10`. | The repository link carries `relative z-10`. |
 | Package (`$purl`), Repository tabs | `DataTable` has no title or caption slot for a headed table inside a card. | A separate header card above each `ListCard`. |
-| Estate (installations) | `Meter` treats a high percentage as good; for budget spend, high is bad. | `BudgetCell` shows remaining and used as numbers. |
+| Estate (installations) | `Meter` treats a high percentage as good; for budget spend, high is bad. | None needed: `BudgetCell` shows remaining and used as numbers, and stays that way (decided 2026-12-24; issue 29 withdrawn). |
 | Repositories, Events | No debounced search input. | `Input` with `onChange` straight into the URL. |
 | Repositories (state) | `SegmentedControl` overflows with seven options on a narrow screen; there is no select fallback. | It wraps. |
 
@@ -1477,7 +1483,8 @@ Problems found:
 - **Design-system changes** (in its repository), done in 0.4.0:
   RFC-0001's entry rule amended so a component an app is building
   against counts, and the release that carries Phase 12.7's components.
-  Open there: issues 29 (`Meter` direction) and 30 (`Timeline` time).
+  Open there: issue 30 (`Timeline` time). Issue 29 (`Meter` direction)
+  was withdrawn on 2026-12-24; boop does not need it.
 - **Copy source for Go code:** repo-guardian v2 @ `a72faf9`, read-only
   (Phase 9.4). Nothing depends on it after the copy.
 - **Example for the UI:** repo-guardian `ui/` at `cc97e3f` or later, read
