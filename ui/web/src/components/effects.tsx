@@ -1,7 +1,7 @@
 // What an update fixes and introduces (DESIGN-0009, DESIGN-0013 § Pull
 // requests list): boop's rows over the proposed SeverityCounts.
 import { Badge } from "@donaldgifford/design-system/components/badge";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { IconAlertTriangle, IconBox } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
@@ -79,6 +79,42 @@ function addCounts(all: readonly (Counts | undefined)[]): Counts | undefined {
   return { critical: sum("critical"), high: sum("high"), medium: sum("medium"), low: sum("low"), unknown: sum("unknown"), total: sum("total") };
 }
 
+// EffectCountsProps are SeverityCounts' with boop's two extras, which the
+// design system does not take (design-system issue 39).
+export interface EffectCountsProps {
+  counts: SeverityTally;
+  // image marks the counts as an image's (DESIGN-0012): an icon before
+  // them.
+  image?: boolean | undefined;
+  // remains is what the update would leave in place, after the counts.
+  remains?: SeverityTally | undefined;
+  // empty is shown when nothing is counted and nothing remains.
+  empty?: string | undefined;
+}
+
+// EffectCounts is SeverityCounts with the image mark and the "remains"
+// figure. A screen reader hears it all as one phrase, so the parts,
+// which carry their own words, are hidden from it.
+export function EffectCounts({ counts, image = false, remains, empty }: EffectCountsProps) {
+  const { long } = tally(counts);
+  const rest = remains ? tally(remains).long : "";
+  if ((!image && rest === "") || (long === "" && rest === "")) return <SeverityCounts counts={counts} empty={empty} />;
+  return (
+    <span data-slot="effect-counts" className="inline-flex items-center gap-1.5 font-mono text-xs">
+      <span className="sr-only">{`${image ? "image: " : ""}${long || "none"}${rest ? `; remains ${rest}` : ""}`}</span>
+      <span aria-hidden="true" className="inline-flex items-center gap-1.5">
+        {image ? <IconBox data-slot="effect-counts-image" className="size-3.5 text-muted-foreground" /> : null}
+        <SeverityCounts counts={counts} />
+        {rest ? (
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+            remains <SeverityCounts counts={remains ?? {}} />
+          </span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
+
 // FixesProps is an effect as the API gives it: the counts, and whether
 // they are all there is to know.
 export interface FixesProps {
@@ -104,12 +140,12 @@ export interface FixesProps {
 export function Fixes({ fixes, unknown, reason, image, remains, empty }: FixesProps) {
   const counts = severityTally(fixes);
   const rest = remains && remains.total > 0 ? severityTally(remains) : undefined;
-  if (!unknown) return <SeverityCounts counts={counts} image={image} remains={rest} empty={empty} />;
+  if (!unknown) return <EffectCounts counts={counts} image={image} remains={rest} empty={empty} />;
   const why = `Unknown: ${reason ?? "not matched yet"}`;
   const some = tally(counts).long !== "" || rest !== undefined;
   return (
     <span className="inline-flex items-center gap-1.5">
-      {some ? <SeverityCounts counts={counts} image={image} remains={rest} /> : null}
+      {some ? <EffectCounts counts={counts} image={image} remains={rest} /> : null}
       <span title={why} className="cursor-help font-mono text-xs text-muted-foreground">
         <span aria-hidden="true">{some ? "+?" : "?"}</span>
         <span className="sr-only">{why}</span>

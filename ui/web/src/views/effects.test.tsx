@@ -533,7 +533,7 @@ describe("image effects (19.8)", () => {
     expect(e).toMatchObject({ unknown: false, image: true });
     expect(e.remains?.total).toBe(15);
     const { container } = render(<Fixes {...e} />);
-    expect(container.querySelector("[data-slot=severity-counts-image]")).toBeTruthy();
+    expect(container.querySelector("[data-slot=effect-counts-image]")).toBeTruthy();
     expect(container.textContent).toContain("image: 2 critical, 3 high; remains 5 high, 10 medium");
     // A package-only pull request has no image mark and no remains.
     expect(prEffect(d.fixingPull)).toMatchObject({ image: false, remains: undefined });
@@ -550,7 +550,7 @@ describe("image effects (19.8)", () => {
     const { findByRole, getByText, container } = mount("/pulls", (c) => c.setQueryData(pullsKey, d.page([d.imagePull, d.unknownImagePull])), images);
     expect(await findByRole("columnheader", { name: "Fixes" })).toBeTruthy();
     expect(getByText("image: 2 critical, 3 high; remains 5 high, 10 medium")).toBeTruthy();
-    expect(container.querySelectorAll("tbody [data-slot=severity-counts-image]")).toHaveLength(1);
+    expect(container.querySelectorAll("tbody [data-slot=effect-counts-image]")).toHaveLength(1);
     expect(getByText("Unknown: an image update: the registry answered 429 and is asked again later")).toBeTruthy();
   });
 
