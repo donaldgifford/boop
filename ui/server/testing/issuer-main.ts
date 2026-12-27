@@ -13,7 +13,7 @@
 //	ISSUER_GROUPS         the default user's groups, comma-separated
 import { readFileSync } from "node:fs";
 
-import { type MockUser, startMockIssuer } from "./mock-issuer";
+import { type MockUser, startMockIssuer } from "@donaldgifford/ui-server/testing";
 
 const env = (k: string) => process.env[k] ?? "";
 const publicURL = env("ISSUER_PUBLIC_URL");
@@ -31,7 +31,7 @@ const issuer = await startMockIssuer({
   clientId: env("ISSUER_CLIENT_ID") || "boopd-ui",
   clientSecret: env("ISSUER_CLIENT_SECRET") || "client-secret",
   ...(env("ISSUER_API_AUDIENCE") ? { apiAudience: env("ISSUER_API_AUDIENCE") } : {}),
-  ...(env("ISSUER_GROUPS") ? { groups: env("ISSUER_GROUPS").split(",") } : {}),
+  ...(env("ISSUER_GROUPS") ? { user: { groups: env("ISSUER_GROUPS").split(",") } } : {}),
   ...(env("ISSUER_USERS") ? { users: JSON.parse(env("ISSUER_USERS")) as Record<string, MockUser> } : {}),
   ...(cert && key ? { tls: { cert: readFileSync(cert, "utf8"), key: readFileSync(key, "utf8") } } : {}),
 });

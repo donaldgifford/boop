@@ -1,16 +1,15 @@
 import { fileURLToPath } from "node:url";
 
-import { httpInstrumentationMiddleware } from "@hono/otel";
-import { type Context, Hono } from "hono";
+import { mountHealth, upstreamCheck } from "@donaldgifford/ui-server/health";
+import { jsonLogger, type Logger } from "@donaldgifford/ui-server/log";
+import { createSignIn } from "@donaldgifford/ui-server/oidc";
+import { mountProxy, type UpstreamFetch } from "@donaldgifford/ui-server/proxy";
+import { mountStatic, securityHeaders } from "@donaldgifford/ui-server/static";
+import { injectTraceContext, tracing } from "@donaldgifford/ui-server/telemetry";
+import { Hono } from "hono";
 
-import { mountAuth } from "./auth";
 import { type Config, publicConfig } from "./config";
-import { mountHealth } from "./health";
-import { jsonLogger, type Logger } from "./log";
-import { Oidc } from "./oidc";
-import { mountProxy, type UpstreamFetch } from "./proxy";
-import { sessionCookie } from "./session";
-import { mountStatic, securityHeaders } from "./static";
+import { publicReads, writes } from "./operations";
 
 export interface AppDeps {
   config: Config;
@@ -23,25 +22,31 @@ export interface AppDeps {
 
 const defaultStaticDir = fileURLToPath(new URL("../dist", import.meta.url));
 
-// createApp builds the BFF; main.ts binds it to a port.
+// createApp builds the BFF; main.ts binds it to a port. The order matters:
+// tracing sees every request, and the static files are the catch-all.
 export function createApp({ config, log = jsonLogger, upstreamFetch, staticDir = defaultStaticDir }: AppDeps): Hono {
   const app = new Hono();
-  const oidc = new Oidc(config);
-  const session = sessionCookie(config.sessionKeys);
+  const stub = upstreamFetch ? { fetch: upstreamFetch } : {};
+  // Changing the cookie names signs everyone out.
+  const signIn = createSignIn({ config, log, cookies: { session: "boop_session", login: "boop_login" } });
 
-  // Server spans, named by route pattern. No headers are captured, and
-  // url.full drops the query, which carries the sign-in callback's code.
-  app.use(httpInstrumentationMiddleware({ captureActiveRequests: false, getUrlFull: urlWithoutQuery }));
-  app.use(securityHeaders);
-  mountHealth(app, { config, oidc, log, fetch: upstreamFetch ?? fetch });
+  app.use(tracing());
+  app.use(securityHeaders());
+  mountHealth(app, { log, checks: { issuer: signIn.ready, upstream: upstreamCheck(config.apiUpstream, { log, ...stub }) } });
   app.get("/ui/config", (c) => c.json(publicConfig(config)));
-  mountAuth(app, { config, oidc, session, log });
-  mountProxy(app, { config, oidc, session, log, ...(upstreamFetch ? { fetch: upstreamFetch } : {}) });
-  mountStatic(app, { dir: staticDir, session });
+  signIn.mount(app);
+  mountProxy(app, {
+    log,
+    upstream: config.apiUpstream,
+    origins: [config.publicUrl.origin],
+    token: signIn.token,
+    writes,
+    publicReads,
+    // Scripts read the API through the UI with their own token.
+    callerBearer: true,
+    propagate: injectTraceContext,
+    ...stub,
+  });
+  mountStatic(app, { dir: staticDir, signIn, publicPaths: ["/status"] });
   return app;
-}
-
-function urlWithoutQuery(c: Context): string {
-  const url = new URL(c.req.url);
-  return `${url.origin}${url.pathname}`;
 }

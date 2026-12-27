@@ -5,12 +5,12 @@
 //
 //   ISSUER_PORT (9400)  the issuer, at http://127.0.0.1:<port>
 //   API_PORT    (9401)  the stub API
-import { startMockIssuer } from "./mock-issuer";
+import { startMockIssuer } from "@donaldgifford/ui-server/testing";
 
 const issuerPort = Number(process.env.ISSUER_PORT ?? 9400);
 const apiPort = Number(process.env.API_PORT ?? 9401);
 
-const issuer = await startMockIssuer({ port: issuerPort });
+const issuer = await startMockIssuer({ port: issuerPort, clientId: "boopd-ui" });
 
 const me = { subject: "user-1", name: "Grace Hopper", groups: ["platform"], all_owners: true, owners: ["acme-web"], operator: true };
 

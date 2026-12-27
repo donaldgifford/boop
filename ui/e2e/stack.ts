@@ -22,7 +22,7 @@ export const stack = {
   pull: process.env.BOOP_E2E_PULL ?? "",
 };
 
-// Who signs in: the mock issuer's users (server/testing/mock-issuer.ts),
+// Who signs in: the mock issuer's users (server/testing/issuer-main.ts),
 // picked by its mock_user cookie. The operator's group sees every owner
 // and may recheck; the viewer's sees one owner.
 export type Who = "operator" | "viewer";

@@ -19,8 +19,8 @@ the shell.
 
 ```text
 ui/
-  server/               the BFF: OIDC code + PKCE, sealed session, /api proxy, static, health
-    testing/            mock OIDC issuer, a cookie-keeping Browser, the local dev stack
+  server/               the BFF, on @donaldgifford/ui-server: boop's configuration and write list
+    testing/            the mock OIDC issuer as a process, the local dev stack
   web/                  React + Vite SPA
     src/api/            generated types (schema.gen.ts), the openapi-fetch client, queries
     src/shell/          the frame from the package's parts, nav, breadcrumbs, palette, errors
@@ -55,7 +55,16 @@ cd ui && OIDC_ISSUER=http://127.0.0.1:9400 OIDC_CLIENT_ID=boopd-ui \
   bun run dev:server
 ```
 
-## The BFF's environment
+## The BFF
+
+Sign-in, the session, the `/api` proxy, static files, health checks and
+tracing come from `@donaldgifford/ui-server`, which has their tests.
+boop keeps its configuration (`server/config.ts`), the operations the
+proxy forwards (`server/operations.ts`, held to `api/openapi.yaml` by a
+test) and `/ui/config`. The cookie names and the key label must stay as
+they are: changing one signs everyone out.
+
+Environment:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -78,27 +87,27 @@ cd ui && OIDC_ISSUER=http://127.0.0.1:9400 OIDC_CLIENT_ID=boopd-ui \
 The proxy forwards GET and HEAD, plus `POST /api/v1/repositories/{id}/recheck`
 and `POST /api/v1/repositories/{id}/rescan` from the UI's own origin. `/api/v1/status` and `/api/v1/openapi.yaml`
 go without a token; everything else needs the session (or the caller's
-own Bearer). The CSP is `'self'` only.
+own Bearer). Any other write is a 403, and what the proxy refuses is an
+RFC 9457 problem. The CSP is `'self'` only.
 
-With an endpoint set, `server/telemetry.ts` registers OpenTelemetry's
-SDK (DESIGN-0014 § The UI's BFF): `@hono/otel` makes each request a
+With an endpoint set, the BFF registers OpenTelemetry's SDK (DESIGN-0014 § The UI's BFF): `@hono/otel` makes each request a
 server span named by its route pattern (`GET /api/*`), and the proxy
 sends the span's `traceparent` upstream in place of the caller's, so a
 page's API reads are one trace with the API's spans. Spans carry no
-header, cookie or body, and `url.full` drops the query. The chart sets
+header, cookie, body, path or query: `url.full` is the origin only. The chart sets
 these variables from `boopd.telemetry.tracing`; a name in `ui.extraEnv`
 replaces the chart's. Spans are flushed on SIGTERM, for up to five
 seconds.
 
 ## Registry token
 
-The design system is published to GitHub Packages, which asks for a
-token even to read a public package. `.npmrc` maps the `@donaldgifford`
+The design system and `ui-server` are published to GitHub Packages,
+which asks for a token even to read a public package. `.npmrc` maps the `@donaldgifford`
 scope there and holds only the reference `${NPM_TOKEN}`. `just
 ui-install` and `just ui-docker-build` use `NPM_TOKEN` when it is set,
 else `gh auth token`, which needs the `read:packages` scope (`gh auth
-refresh -s read:packages`). The image build takes it as a build secret,
-so no layer holds it; Renovate reads it from the runner's `NPM_TOKEN`
+refresh -s read:packages`). The builds of `boopd-ui` and the e2e
+stub issuer take it as a build secret, so no layer holds it; Renovate reads it from the runner's `NPM_TOKEN`
 secret (`renovate.json5`).
 
 ## Components from the mockup
