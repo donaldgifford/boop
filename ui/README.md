@@ -90,12 +90,13 @@ go without a token; everything else needs the session (or the caller's
 own Bearer). Any other write is a 403, and what the proxy refuses is an
 RFC 9457 problem. The CSP is `'self'` only.
 
-With an endpoint set, the BFF registers OpenTelemetry's SDK (DESIGN-0014 § The UI's BFF): `@hono/otel` makes each request a
-server span named by its route pattern (`GET /api/*`), and the proxy
-sends the span's `traceparent` upstream in place of the caller's, so a
-page's API reads are one trace with the API's spans. Spans carry no
-header, cookie, body, path or query: `url.full` is the origin only. The chart sets
-these variables from `boopd.telemetry.tracing`; a name in `ui.extraEnv`
+With an endpoint set, the BFF registers OpenTelemetry's SDK (DESIGN-0014
+§ The UI's BFF): `@hono/otel` makes each request a server span named by
+its route pattern (`GET /api/*`), and the proxy sends the span's
+`traceparent` upstream in place of the caller's, so a page's API reads
+are one trace with the API's spans. Spans carry no header, cookie, body,
+path or query: `url.full` is the origin only. The chart sets these
+variables from `boopd.telemetry.tracing`; a name in `ui.extraEnv`
 replaces the chart's. Spans are flushed on SIGTERM, for up to five
 seconds.
 
