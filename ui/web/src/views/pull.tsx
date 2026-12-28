@@ -16,9 +16,8 @@ import { useCapabilities, usePullRequest, useRepositorySecurity } from "../api/q
 import { AssessmentSummary, ClassificationCard, distanceText, fleetText, OutcomeCard, SignalList } from "../components/assessment";
 import { KevBadge, SeverityBadge, StateBadge } from "../components/badges";
 import { CapabilityOff } from "../components/capability";
-import { Fixes, imageReason, Introduces, prEffect, severityTally } from "../components/effects";
+import { EffectCounts, Fixes, imageReason, Introduces, prEffect, severityTally } from "../components/effects";
 import { ImageCard } from "../components/images";
-import { SeverityCounts } from "../components/proposed/SeverityCounts";
 import { EventTimeline } from "../components/events";
 import { parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { ReleaseInfo } from "../components/policy";
@@ -402,7 +401,7 @@ function ImageEffectCard({ effect: e }: { effect: ImageEffect }) {
             { label: "Fixes", value: <Fixes fixes={e.fixes} unknown={unknown} reason={unknown ? imageUnknown(e) : undefined} image empty="nothing known" /> },
             ...(unknown ? [] : [{ label: "Fixes in the base image", value: <span className="font-mono text-xs">{count(e.fixes_base)}</span> }]),
             { label: "Introduces", value: e.introduces.total > 0 ? <Introduces introduces={e.introduces} /> : <span className="text-muted-foreground">{unknown ? "not known" : "nothing known"}</span> },
-            { label: "Remains", value: unknown ? <span className="text-muted-foreground">not known</span> : <SeverityCounts counts={severityTally(e.remains)} image empty="nothing known" /> },
+            { label: "Remains", value: unknown ? <span className="text-muted-foreground">not known</span> : <EffectCounts counts={severityTally(e.remains)} image empty="nothing known" /> },
             ...(e.db_version ? [{ label: "Database", value: <span className="font-mono text-xs">{clip(e.db_version, 60)}</span> }] : []),
           ]}
         />

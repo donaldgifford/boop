@@ -5,13 +5,17 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
-### Features
+### Refactor
 
-- *(ui)* Run the BFF on @donaldgifford/ui-server
+- *(ui)* Split EffectCounts out of SeverityCounts
 
 ### Documentation
 
-- *(ui)* Wrap the tracing paragraph
+- *(impl)* Record why the estate budget is not a meter
+
+### Testing
+
+- *(ui)* Load the API client under a document in the preload
 
 ## [0.21.0] - 2026-12-17
 

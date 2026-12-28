@@ -13,7 +13,7 @@ import type { Schemas } from "../api/client";
 import { imageSbomPath, isDigest, useImage } from "../api/queries";
 import { count } from "../lib/format";
 import { ImageStateBadge } from "./badges";
-import { severityTally } from "./effects";
+import { EffectCounts, severityTally } from "./effects";
 import { SeverityCounts } from "./proposed/SeverityCounts";
 import { clip } from "./untrusted";
 
@@ -108,7 +108,7 @@ export function ImageDetails({ image, title }: { image: Schemas["ImageDetail"]; 
           { label: "Scanned", value: <Time iso={image.scanned_at} /> },
           {
             label: "Vulnerabilities",
-            value: image.counts ? <SeverityCounts counts={severityTally(image.counts)} image empty="none known" /> : <span className="text-muted-foreground">not matched yet</span>,
+            value: image.counts ? <EffectCounts counts={severityTally(image.counts)} image empty="none known" /> : <span className="text-muted-foreground">not matched yet</span>,
           },
           ...(image.counts ? [{ label: "In the base image", value: <SeverityCounts counts={severityTally(image.base_counts)} empty="none" /> }] : []),
           { label: "Database", value: <span className="font-mono text-xs">{image.db_version ? clip(image.db_version, 60) : "—"}</span> },
