@@ -174,9 +174,14 @@ func StartUnit(
 	return workflow.WithValue(ctx, workflowSpanKey{}, span), u
 }
 
-// End emits the unit's root span, once, when it is sampled: never while
-// the workflow replays, since the original execution emitted it. err
-// is the unit's failure, nil when it succeeded.
+// End emits the unit's root span when it is sampled: never while the
+// workflow replays, since the original execution emitted it. That is at
+// least once, not exactly once. A worker answers a query for a workflow
+// it has not cached by running the history again, and the SDK does not
+// always count the newest workflow task in it as replay; a retried
+// workflow task runs again too. The repeat has the same trace and span
+// IDs, so it is the same span reported twice, though its end can be a
+// workflow task apart. err is the unit's failure, nil when it succeeded.
 func (u *Unit) End(ctx workflow.Context, err error) {
 	if u == nil || !u.sampled || workflow.IsReplaying(ctx) {
 		return

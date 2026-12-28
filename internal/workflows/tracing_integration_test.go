@@ -58,15 +58,28 @@ func TestTracing_RepoRuns(t *testing.T) {
 
 	spans := exp.GetSpans()
 	byID := make(map[trace.SpanID]*tracetest.SpanStub, len(spans))
+	// A unit's root is emitted at least once (temporal.Unit.End): the
+	// queries waitState polls with can make the worker report it again,
+	// under the same IDs. So roots are counted by span context.
 	var roots []*tracetest.SpanStub
+	seen := make(map[trace.TraceID]trace.SpanID)
 	for i := range spans {
 		s := &spans[i]
 		byID[s.SpanContext.SpanID()] = s
-		if s.Name == workflows.UnitRun {
+		if s.Name != workflows.UnitRun {
+			continue
+		}
+		tid, sid := s.SpanContext.TraceID(), s.SpanContext.SpanID()
+		first, repeat := seen[tid]
+		if repeat && first != sid {
+			t.Errorf("trace %s has two run roots, %s and %s", tid, first, sid)
+		}
+		if !repeat {
+			seen[tid] = sid
 			roots = append(roots, s)
 		}
 	}
-	if len(roots) != 2 || roots[0].SpanContext.TraceID() == roots[1].SpanContext.TraceID() {
+	if len(roots) != 2 {
 		t.Fatalf("run roots = %d, want 2 in distinct traces", len(roots))
 	}
 	for i, root := range roots {
