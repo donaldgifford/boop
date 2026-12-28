@@ -335,7 +335,10 @@ A helper in `internal/workflows`, `startUnit(ctx, kind, seq, links)`:
   execution.
 - **Emits the unit's root span when the unit ends**, outside replay, as
   the interceptor emits its own spans, with the start time kept in
-  workflow state.
+  workflow state. *Amended 2026-12-28:* that is at least once. A query
+  for a workflow the worker has not cached runs the history again, and
+  the SDK can run its newest workflow task as live, so the root is
+  reported twice with the same trace and span IDs.
 - **Links the requests that asked for the unit.** ingest and the API put
   their request span's `traceparent` in the signal payload
   (`RepoWorkflow`'s `event`, `changed` and `recheck`; `AssessWorkflow`'s
