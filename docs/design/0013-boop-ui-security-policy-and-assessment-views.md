@@ -445,7 +445,9 @@ imported finding titles, and a model's statements.
 
 - **Rescan.** `actionPaths` gains
   `^/api/v1/repositories/[1-9][0-9]*/rescan$`. The Origin check and the
-  405 for every other method are unchanged.
+  405 for every other method are unchanged. (Amended 2026-12-27: the
+  proxy is `@donaldgifford/ui-server`'s. The list is `writes` in
+  `ui/server/operations.ts`, and an unlisted write is a 403.)
 - **SBOM download.** DESIGN-0006 has the API redirect to a short-lived
   object URL. The browser would then fetch from the object store's
   host, which in the homelab is inside the cluster and not reachable
@@ -549,7 +551,7 @@ the BFF already holds, and the query cache.
   from them and no link.
 - **Badge maps**: every enum value and an unknown one.
 - **Proxy**: rescan POST is forwarded from the UI's origin and refused
-  from another; every other POST is still a 405.
+  from another; every other POST is still a 405 (403 since 2026-12-27).
 - **Playwright**: the seeded store gains findings, effects, a policy
   plan and an assessment. Flows: from the pull requests list to the
   advisory a pull request fixes; from a finding to its fixing pull
@@ -630,6 +632,6 @@ Answered 2026-11-30. The body above is written to these decisions.
 - [`ui/web/src/router.tsx`](../../ui/web/src/router.tsx) (routes)
 - [`ui/web/src/shell/nav.ts`](../../ui/web/src/shell/nav.ts) (`NAV`)
 - [`ui/web/src/components/badges.tsx`](../../ui/web/src/components/badges.tsx) (badge maps)
-- [`ui/server/proxy.ts`](../../ui/server/proxy.ts) (`actionPaths`)
+- [`ui/server/operations.ts`](../../ui/server/operations.ts) (`writes`)
 <!-- markdownlint-restore -->
 <!--docz:references:end-->

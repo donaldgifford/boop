@@ -247,14 +247,14 @@ the page then works only for signed-in users.
   HEAD. The only POSTs it forwards are
   `/api/v1/repositories/{id}/recheck` and
   `/api/v1/repositories/{id}/rescan`, and only from the UI's own
-  `Origin`, which refuses cross-site requests. The API still checks the
-  operator group.
+  `Origin`, which refuses cross-site requests. Any other write is a 403.
+  The API still checks the operator group.
 - **Tokens stay server-side.** They live in the sealed cookie, which
   only the BFF can open, and never reach the page's JavaScript.
 - **Traces carry no session.** With `boopd.telemetry.tracing` on, the
   chart passes it to the BFF as `OTEL_*` variables and the BFF traces
   its requests and its `/api` calls (`ui/README.md`). No span holds a
-  header, a cookie, a body or a query string, and a caller's own
+  header, a cookie, a body, a path or a query string, and a caller's own
   `traceparent` is not forwarded to the API. The BFF exports
   `http/protobuf` only; under `grpc` it serves untraced.
 - **Authorization is the API's.** The UI hides **Recheck** and

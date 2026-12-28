@@ -19,6 +19,7 @@
     "visual": "playwright test --project visual"
   },
   "dependencies": {
+    "@donaldgifford/ui-server": "0.1.0-next.0",
     "@hono/otel": "^1.4.1",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/context-async-hooks": "^3.1.2",
@@ -29,10 +30,8 @@
     "@tabler/icons-react": "^3.49.0",
     "@tanstack/react-query": "^5.103.2",
     "@tanstack/react-router": "^1.170.39",
-    "hono": "^4.13.9",
-    "jose": "^6.2.12",
+    "hono": "^4.13.26",
     "openapi-fetch": "^0.17.0",
-    "openid-client": "^6.8.8",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

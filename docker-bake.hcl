@@ -207,8 +207,8 @@ target "boop-trivy-release" {
 
 // boopd-ui (IMPL-0005 11.7). The design system installs from GitHub
 // Packages, so the build needs NPM_TOKEN: it is read from the caller's
-// environment as a build secret and mounted into the build stage's
-// install only (ui/Dockerfile). `just ui-docker-build` passes it.
+// environment as a build secret and mounted into the two installs only
+// (ui/Dockerfile). `just ui-docker-build` passes it.
 target "_ui" {
   context    = "ui"
   dockerfile = "Dockerfile"
@@ -280,7 +280,8 @@ target "stub-github" {
 }
 
 // The mock OIDC issuer for the store, API and UI e2e (IMPL-0005 14.1).
-// Like the other stubs, built locally and in CI, never pushed.
+// Like the other stubs, built locally and in CI, never pushed. It runs
+// @donaldgifford/ui-server's mock issuer, so it needs NPM_TOKEN as _ui does.
 variable "STUB_OIDC_IMAGE" {
   default = "ghcr.io/donaldgifford/boopd-stub-oidc:dev"
 }
@@ -288,6 +289,7 @@ variable "STUB_OIDC_IMAGE" {
 target "stub-oidc" {
   context    = "."
   dockerfile = "test/stub-oidc/Dockerfile"
+  secret     = ["id=NPM_TOKEN,env=NPM_TOKEN"]
   tags       = ["${STUB_OIDC_IMAGE}"]
   output     = ["type=docker"]
 }
