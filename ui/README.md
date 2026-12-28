@@ -26,7 +26,6 @@ ui/
     src/shell/          the frame from the package's parts, nav, breadcrumbs, palette, errors
     src/views/          pages
     src/components/     boop's own: badges, page controls, ListCard, chips, capability gates, untrusted text, update effects and buckets, update rows, waiting sections, run columns, events
-    src/components/proposed/  SeverityCounts, SlotMeter, ModelOutput: drafted here for the design system
     testing/            per-file DOM, the shell and app harnesses, sample payloads (data.ts)
   scripts/              gates: check-api, check-dist, check-tokens
   e2e/                  Playwright flows, axe and screenshots against a deployed stack (BOOP_UI_URL, BOOP_ISSUER_URL)
@@ -118,9 +117,8 @@ rows, filter bar, inline states, stacked bars over time, the app
 switcher) and the status page parts are in the package since 0.4.0. boop
 keeps no local copy. A generic component the package lacks is drafted
 here, seen working, and moved there (design-system RFC-0001).
-`SeverityCounts`, `SlotMeter` and `ModelOutput` (DESIGN-0013) are the
-current drafts, in `web/src/components/proposed/`; each is deleted when
-a release carries it and boop's pin moves.
+`SeverityCounts`, `SlotMeter` and `ModelOutput` (DESIGN-0013) took that
+route and are in the package since 0.7.0.
 
 ## Gaps in the design system
 

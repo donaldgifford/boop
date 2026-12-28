@@ -2395,7 +2395,8 @@ The tasks marked (human) are done by a person on the homelab.
 - **Scanner images**, pinned by digest: Syft, Grype, Trivy.
 - **`@donaldgifford/design-system`**: issues for `SeverityCounts`,
   `SlotMeter` and `ModelOutput`, opened from the mocks of task 18.1. A
-  release is consumed when it exists.
+  release is consumed when it exists. *Done 2026-12-28:* boop's pin is
+  0.7.0, which carries all three; the copies in `proposed/` are deleted.
 - **Homelab:** a Garage bucket, two CNPG roles, the `boop-scan` App,
   an in-cluster registry for the image e2e, and a model endpoint.
 - **Waiting periods** between milestones (Phase 22) apply to turning

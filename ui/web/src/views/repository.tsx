@@ -7,6 +7,7 @@ import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-
 import { List, ListRow } from "@donaldgifford/design-system/blocks/list-row";
 import { LoadMore } from "@donaldgifford/design-system/blocks/load-more";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
+import { SeverityCounts, tally } from "@donaldgifford/design-system/blocks/severity-counts";
 import { StatStrip } from "@donaldgifford/design-system/blocks/stat-strip";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
@@ -47,7 +48,6 @@ import { ListCard } from "../components/ListCard";
 import { PolicyCard } from "../components/policy";
 import { Endpoint, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { repositoryRunColumns } from "../components/runs";
-import { SeverityCounts, tally } from "../components/proposed/SeverityCounts";
 import { oneOf, text } from "../components/search";
 import { clip } from "../components/untrusted";
 import { dashboardURL, WaitingSections } from "../components/waiting";

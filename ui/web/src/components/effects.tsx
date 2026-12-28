@@ -1,11 +1,11 @@
 // What an update fixes and introduces (DESIGN-0009, DESIGN-0013 § Pull
-// requests list): boop's rows over the proposed SeverityCounts.
+// requests list): boop's rows over the package's SeverityCounts.
+import { SeverityCounts, type SeverityTally, tally } from "@donaldgifford/design-system/blocks/severity-counts";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { IconAlertTriangle, IconBox } from "@tabler/icons-react";
 import { Link } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
-import { SeverityCounts, type SeverityTally, tally } from "./proposed/SeverityCounts";
 
 type Counts = Schemas["EffectCounts"];
 type Update = Schemas["Update"];

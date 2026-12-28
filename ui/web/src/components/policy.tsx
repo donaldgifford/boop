@@ -4,6 +4,7 @@
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
 import { List, ListRow } from "@donaldgifford/design-system/blocks/list-row";
+import { SlotMeter } from "@donaldgifford/design-system/blocks/slot-meter";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
@@ -12,7 +13,6 @@ import { Link } from "@tanstack/react-router";
 import type { Schemas } from "../api/client";
 import { useRepositoryPolicy } from "../api/queries";
 import { PolicyModeBadge, TierBadge } from "./badges";
-import { SlotMeter } from "./proposed/SlotMeter";
 import { clip } from "./untrusted";
 
 type Words = Readonly<Record<string, string>>;
@@ -176,7 +176,7 @@ function PolicyBody({ rp }: { rp: Schemas["RepositoryPolicy"] }) {
       ) : null}
       {gate ? (
         <div className="flex flex-wrap items-center gap-3 text-xs">
-          <SlotMeter {...slotFigures(plan)} label="Pull request slots" />
+          <SlotMeter {...slotFigures(plan)} reservedLabel="reserved for routine" label="Pull request slots" />
           <span className="text-muted-foreground">
             {plural(plan.open, "open pull request", "open pull requests")}, {plan.open_security} security; {plural(plan.free, "slot", "slots")} free
           </span>

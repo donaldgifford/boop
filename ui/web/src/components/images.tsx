@@ -3,6 +3,7 @@
 import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { SeverityCounts } from "@donaldgifford/design-system/blocks/severity-counts";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Button } from "@donaldgifford/design-system/components/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
@@ -14,7 +15,6 @@ import { imageSbomPath, isDigest, useImage } from "../api/queries";
 import { count } from "../lib/format";
 import { ImageStateBadge } from "./badges";
 import { EffectCounts, severityTally } from "./effects";
-import { SeverityCounts } from "./proposed/SeverityCounts";
 import { clip } from "./untrusted";
 
 // bytes is a size in binary units, one decimal past a KiB.

@@ -2,6 +2,7 @@ import { DataTable, dataTableColumns } from "@donaldgifford/design-system/blocks
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
+import { SlotMeter } from "@donaldgifford/design-system/blocks/slot-meter";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Card, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
@@ -14,7 +15,6 @@ import { RequireCapability } from "../components/capability";
 import { ListCard } from "../components/ListCard";
 import { PageControls, type ScopeSearch } from "../components/PageControls";
 import { FALLBACK_REASONS, NOT_ENFORCED, words } from "../components/policy";
-import { SlotMeter } from "../components/proposed/SlotMeter";
 import { count } from "../lib/format";
 import { age } from "./sources";
 

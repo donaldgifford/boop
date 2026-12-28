@@ -297,6 +297,9 @@ of `SeverityCounts`. They are boop's own ideas (DESIGN-0012), so they
 moved to `EffectCounts` in `ui/`, and design-system issue 39 is for the
 counts alone, with `tally` and `SEVERITIES` exported.
 
+*Done 2026-12-28:* design-system 0.7.0 carries all three, boop's pin is
+there and the local copies are deleted.
+
 ### Pull requests list
 
 | Addition | Detail |
