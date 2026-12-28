@@ -33,12 +33,6 @@ describe("SeverityCounts", () => {
     expect(tone("low")).toBe("text-muted-foreground");
   });
 
-  test("an image mark and a remains figure", () => {
-    const { container, getByText } = render(<SeverityCounts counts={{ high: 3 }} image remains={{ medium: 2 }} />);
-    expect(container.querySelector('[data-slot="severity-counts-image"]')).toBeTruthy();
-    expect(getByText("image: 3 high; remains 2 medium")).toBeTruthy();
-  });
-
   test("nothing counted is nothing, or the empty text", () => {
     expect(render(<SeverityCounts counts={{}} />).container.textContent).toBe("");
     cleanup();

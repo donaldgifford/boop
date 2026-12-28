@@ -281,7 +281,8 @@ letter, in mono: `2C 1H 4M`.
 
 | Component | What it is | Where it lives |
 | --- | --- | --- |
-| `SeverityCounts` | counts by severity in one line, with an optional image mark and a "remains" figure | design system |
+| `SeverityCounts` | counts by severity in one line | design system |
+| `EffectCounts` | `SeverityCounts` with an optional image mark and a "remains" figure | `ui/` |
 | `SlotMeter` | filled and free slots, overflow and the reserved routine slot | design system |
 | `ModelOutput` | a framed block for model text, with the model and prompt version in its header | design system |
 | `SeverityBadge`, `BucketBadge`, `TierBadge` | the maps above on `Badge` | `ui/`, like `StateBadge` |
@@ -291,11 +292,16 @@ The three package components ship in a design-system release first and
 boop's pin moves to it in its own pull request, as INV-0005 OQ7 set
 out. Everything else is composition.
 
+*Amended 2026-12-24:* the image mark and the "remains" figure were props
+of `SeverityCounts`. They are boop's own ideas (DESIGN-0012), so they
+moved to `EffectCounts` in `ui/`, and design-system issue 39 is for the
+counts alone, with `tally` and `SEVERITIES` exported.
+
 ### Pull requests list
 
 | Addition | Detail |
 | --- | --- |
-| Column **Fixes** | `SeverityCounts` of what the pull request fixes; an image mark for an image effect; empty when it fixes nothing; `?` with the reason on hover for `unknown` |
+| Column **Fixes** | `EffectCounts` of what the pull request fixes; an image mark for an image effect; empty when it fixes nothing; `?` with the reason on hover for `unknown` |
 | Column **Introduces** | a warning mark when the update would introduce a finding |
 | Column **Tier** | `TierBadge`, with `released_by` in the tooltip (`policy`, `tick`, `renovate-alert`) |
 | Column **Assessment** | three short parts: size (`+12 −4, 2 files`), fleet (`merged 11, reverted 0`) and risk; a conflict mark when signals and the model disagree |
