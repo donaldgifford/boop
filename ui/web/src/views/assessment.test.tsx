@@ -1,6 +1,7 @@
 // The DOM must exist before the overlays and user-event load: keep this first.
 import { withDOM } from "../../testing/dom";
 
+import { stripBidi } from "@donaldgifford/design-system/blocks/model-output";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import type { QueryClient } from "@tanstack/react-query";
 import { cleanup, render, within } from "@testing-library/react";
@@ -9,7 +10,6 @@ import type { Middleware } from "openapi-fetch";
 
 import { api } from "../api/client";
 import { type Capabilities, keys } from "../api/queries";
-import { stripBidi } from "../components/proposed/ModelOutput";
 import { ClassificationSummary, CONFLICT_MARK, confidenceText, distanceText, fleetText, isRisk, sizeText } from "../components/assessment";
 import { navFor } from "../shell/nav";
 import { AppHarness, appRouter, seededClient, ShellHarness, shellRouter, testMe } from "../../testing/app";

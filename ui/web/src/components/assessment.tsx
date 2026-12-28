@@ -7,6 +7,7 @@
 // (§ Text that boopd did not write).
 import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
+import { ModelOutput } from "@donaldgifford/design-system/blocks/model-output";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@donaldgifford/design-system/components/card";
@@ -16,7 +17,6 @@ import type { ReactNode } from "react";
 import type { Schemas } from "../api/client";
 import { count } from "../lib/format";
 import { CiBadge, OutcomeBadge, RiskBadge, StateBadge } from "./badges";
-import { ModelOutput } from "./proposed/ModelOutput";
 import { clip } from "./untrusted";
 
 type Compact = Schemas["AssessmentCompact"];

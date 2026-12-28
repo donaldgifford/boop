@@ -6,6 +6,7 @@ import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
 import { Kpi } from "@donaldgifford/design-system/blocks/kpi";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
+import { tally } from "@donaldgifford/design-system/blocks/severity-counts";
 import type { StackSegment } from "@donaldgifford/design-system/blocks/stacked-bars";
 import { StackedBarsOverTime, type StackTimePoint, stackTimeTable } from "@donaldgifford/design-system/blocks/stacked-bars-over-time";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -19,7 +20,6 @@ import type { Schemas } from "../api/client";
 import { useCapabilities, useEstate, useEstateSeries, useInstallations } from "../api/queries";
 import { bucketLabel } from "../components/effects";
 import { PageControls, useScope } from "../components/PageControls";
-import { tally } from "../components/proposed/SeverityCounts";
 import { count, daysSince, rangeDays } from "../lib/format";
 import type { FindingsSearch } from "./findings";
 
