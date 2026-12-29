@@ -128,7 +128,7 @@ test-renovate:
 # GitHub images, and the boopd image the chart e2e installs
 [group('test')]
 e2e: k3d-up
-    @NPM_TOKEN="${NPM_TOKEN:-$(gh auth token)}" docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-otlp stub-scanner
+    @docker buildx bake --load boopd boopd-scan stub-renovate stub-github stub-oidc stub-otlp stub-scanner
     @docker pull --quiet {{ e2e_postgres_image }}
     @docker pull --quiet {{ e2e_setup_image }}
     @# One image per import: a batch import has left stale images in the node.

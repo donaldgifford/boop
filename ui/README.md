@@ -99,16 +99,11 @@ variables from `boopd.telemetry.tracing`; a name in `ui.extraEnv`
 replaces the chart's. Spans are flushed on SIGTERM, for up to five
 seconds.
 
-## Registry token
+## Registry
 
-The design system and `ui-server` are published to GitHub Packages,
-which asks for a token even to read a public package. `.npmrc` maps the `@donaldgifford`
-scope there and holds only the reference `${NPM_TOKEN}`. `just
-ui-install` and `just ui-docker-build` use `NPM_TOKEN` when it is set,
-else `gh auth token`, which needs the `read:packages` scope (`gh auth
-refresh -s read:packages`). The builds of `boopd-ui` and the e2e
-stub issuer take it as a build secret, so no layer holds it; Renovate reads it from the runner's `NPM_TOKEN`
-secret (`renovate.json5`).
+The design system and `ui-server` are published to npmjs.org, which
+serves public packages without a token. No install path, image build or
+Renovate run needs a registry credential.
 
 ## Components from the mockup
 

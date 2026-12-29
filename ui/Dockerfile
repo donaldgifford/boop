@@ -7,24 +7,16 @@
 # build platform only.
 FROM --platform=$BUILDPLATFORM oven/bun:1.3.14 AS build
 WORKDIR /src
-# @donaldgifford/design-system installs from GitHub Packages, which wants
-# a token. It arrives as a build secret (bake: id=NPM_TOKEN) and exists in
-# this RUN's environment only: never in a layer, an ARG or .npmrc, which
-# holds the ${NPM_TOKEN} reference and nothing else.
-COPY package.json bun.lock .npmrc ./
-RUN --mount=type=secret,id=NPM_TOKEN,required=true \
-    NPM_TOKEN="$(cat /run/secrets/NPM_TOKEN)" bun install --frozen-lockfile
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run build
 
-# The BFF's runtime dependencies, for the target platform. One of them,
-# @donaldgifford/ui-server, comes from GitHub Packages too, so this install
-# takes the same build secret.
+# The BFF's runtime dependencies, for the target platform.
 FROM oven/bun:1.3.14 AS deps
 WORKDIR /src
-COPY package.json bun.lock .npmrc ./
-RUN --mount=type=secret,id=NPM_TOKEN,required=true \
-    NPM_TOKEN="$(cat /run/secrets/NPM_TOKEN)" bun install --frozen-lockfile --production
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
 
 FROM oven/bun:1.3.14-distroless
 WORKDIR /app
