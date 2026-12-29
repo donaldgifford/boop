@@ -9,6 +9,10 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 - *(workflows)* Count run roots by span context
 
+### Miscellaneous Tasks
+
+- *(ui)* Install the design system and ui-server from npmjs.org
+
 ## [0.22.1] - 2026-12-28
 
 ### Miscellaneous Tasks

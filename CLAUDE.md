@@ -217,9 +217,9 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 - `just lint-api` / `just lint-sql` — vacuum over `api/openapi.yaml`,
   sqlc vet, and fail on `internal/api/gen` / `internal/store/db` drift
 - `just ui-install`, `ui-lint`, `ui-test`, `ui-build` — the UI's gates
-  (`NPM_TOKEN`, else `gh auth token` with `read:packages`, installs the
-  design system and `@donaldgifford/ui-server`, which has the BFF's
-  sign-in, session and proxy: fix those there)
+  (the install brings the design system and `@donaldgifford/ui-server`
+  from npmjs.org; `ui-server` has the BFF's sign-in, session and proxy:
+  fix those there)
 - `just build` — binary into `build/bin/boopd`
 - `just docker-build` — host-native image via bake
 - `just helm-test` — chart lint (helm + ct) and helm-unittest suites

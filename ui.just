@@ -1,15 +1,9 @@
 # UI recipes (boopd-ui). Imported by the root justfile.
-#
-# @donaldgifford/design-system installs from GitHub Packages, which wants a
-# token even for a public package. NPM_TOKEN is used when set, else the gh
-# CLI's token, which needs the read:packages scope
-# (`gh auth refresh -s read:packages`).
 
-# Install the UI's dependencies. The token is read in the shell, so just
-# never prints it.
+# Install the UI's dependencies
 [group('ui')]
 ui-install:
-    @cd ui && NPM_TOKEN="${NPM_TOKEN:-$(gh auth token)}" bun install --frozen-lockfile
+    cd ui && bun install --frozen-lockfile
 
 # Typecheck and lint the UI, and run the API-drift and colour-token gates
 [group('ui')]
@@ -52,11 +46,10 @@ generate-ui-api:
 ui-check-api:
     cd ui && bun run check:api
 
-# Build the boopd-ui image into the local Docker daemon (bake ui-dev). The
-# registry token is passed as a build secret and never lands in a layer.
+# Build the boopd-ui image into the local Docker daemon (bake ui-dev)
 [group('ui')]
 ui-docker-build:
-    @NPM_TOKEN="${NPM_TOKEN:-$(gh auth token)}" docker buildx bake ui-dev
+    docker buildx bake ui-dev
 
 # Run the mock OIDC issuer (9400) and a stub API (9401) for a local BFF
 [group('ui')]

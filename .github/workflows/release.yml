@@ -289,9 +289,7 @@ jobs:
       registry-password: ${{ secrets.GITHUB_TOKEN }}
 
   # boopd-ui (IMPL-0005 15.2): the image job's shape for bake's
-  # ui-release target. The design system installs from GitHub Packages,
-  # so the build reads NPM_TOKEN as a bake secret (docker-bake.hcl _ui):
-  # it reaches the install step only, never a layer.
+  # ui-release target.
   image-ui:
     name: Publish UI image
     runs-on: ubuntu-latest
@@ -352,7 +350,6 @@ jobs:
         env:
           VERSION: ${{ env.TAG }}
           COMMIT: ${{ env.COMMIT_SHA }}
-          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           targets: ui-release
           source: .
