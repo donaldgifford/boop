@@ -1,6 +1,7 @@
 import { DataTable, dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
@@ -14,7 +15,6 @@ import { useCapabilities, useDependencies, useFindings, useImagesOf, usePackages
 import { BucketBadge, KevBadge, SeverityBadge, UpdateTypeBadge } from "../components/badges";
 import { FixedBy } from "../components/effects";
 import { ImageCard, shortDigest } from "../components/images";
-import { ListCard } from "../components/ListCard";
 import { PageControls, type ScopeSearch } from "../components/PageControls";
 import { clip } from "../components/untrusted";
 
@@ -51,6 +51,7 @@ export function PackagesView() {
         columns={columns}
         label="Packages with pending updates"
         noun="packages"
+        empty={<InlineEmpty>No packages match these filters.</InlineEmpty>}
         getRowId={(p) => p.purl}
         onRowClick={(p) => void navigate({ to: "/packages/$purl", params: { purl: p.purl } })}
       />

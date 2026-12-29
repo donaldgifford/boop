@@ -2,7 +2,8 @@ import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table
 import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { FilterBar } from "@donaldgifford/design-system/blocks/filter-bar";
-import { InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -17,7 +18,6 @@ import { type ImportFilters, useImport, useImports } from "../api/queries";
 import { ImportOutcomeBadge } from "../components/badges";
 import { RequireCapability } from "../components/capability";
 import { RemovableChip } from "../components/chips";
-import { ListCard } from "../components/ListCard";
 import { parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { ALL, allOr, oneOf, text, useSearchPatch } from "../components/search";
 import { clip, TITLE_CAP, UntrustedText } from "../components/untrusted";
@@ -109,6 +109,7 @@ function Imports() {
           columns={columns}
           label="Imports, newest first"
           noun="imports"
+          empty={<InlineEmpty>No imports match these filters.</InlineEmpty>}
           getRowId={(i) => i.id}
           onRowClick={(i) => patch({ open: i.id })}
           selectedId={selected}

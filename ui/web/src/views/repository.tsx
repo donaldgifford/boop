@@ -3,6 +3,7 @@ import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { List, ListRow } from "@donaldgifford/design-system/blocks/list-row";
 import { LoadMore } from "@donaldgifford/design-system/blocks/load-more";
@@ -44,7 +45,6 @@ import { BucketBadge, KevBadge, SeverityBadge, StateBadge, stateVariant } from "
 import { CapabilityOff } from "../components/capability";
 import { bucketLabel, BUCKETS, FixedBy, severityTally } from "../components/effects";
 import { EventTimeline } from "../components/events";
-import { ListCard } from "../components/ListCard";
 import { PolicyCard } from "../components/policy";
 import { Endpoint, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { repositoryRunColumns } from "../components/runs";

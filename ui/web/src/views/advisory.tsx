@@ -2,6 +2,7 @@ import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table
 import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { StatStrip } from "@donaldgifford/design-system/blocks/stat-strip";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -12,7 +13,6 @@ import type { Schemas } from "../api/client";
 import { useAdvisory, useCapabilitiesQuery } from "../api/queries";
 import { FindingStateBadge, KevBadge, SeverityBadge } from "../components/badges";
 import { CapabilityOff } from "../components/capability";
-import { ListCard } from "../components/ListCard";
 import { clip, ExternalLinks, UntrustedText } from "../components/untrusted";
 
 type Affected = Schemas["AffectedRepository"];

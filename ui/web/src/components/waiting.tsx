@@ -1,5 +1,6 @@
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import type { ListState } from "@donaldgifford/design-system/blocks/list-card";
 import { Dot, type DotTone, List, ListRow } from "@donaldgifford/design-system/blocks/list-row";
 import { LoadMore } from "@donaldgifford/design-system/blocks/load-more";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -11,7 +12,6 @@ import type { Schemas } from "../api/client";
 import { daysSince } from "../lib/format";
 import { Fixes, Introduces, itemEffect } from "./effects";
 import { HeldPosition } from "./policy";
-import type { ListState } from "./ListCard";
 
 type Item = Schemas["DashboardItem"];
 

@@ -625,7 +625,7 @@ because it is outward-facing. Workarounds stay in `ui/` until then.
 
 | Page | Gap | Workaround in `ui/` |
 | --- | --- | --- |
-| Repository, Pull requests (timeline) | `Timeline` items take `when` as a preformatted string, not an ISO time rendered with `Time` and the zone provider. | `lib/when.ts` formats it. |
+| Repository, Pull requests (timeline) | `Timeline` items take `when` as a preformatted string, not an ISO time rendered with `Time` and the zone provider. | None since 0.7.0 (2026-12-29): the rows use `Time`. `lib/when.ts` stays for times inside summaries. |
 | Pull requests | `FilterChip` has no removable variant (an `onRemove` with its own × button and label). | `RemovableChip` puts a × in `value` and makes the whole chip the remove button. |
 | Waiting | `ListRow`'s subtitle is a truncated `div` under a row-wide stretched button, so a link inside needs `relative z-10`. | The repository link carries `relative z-10`. |
 | Package (`$purl`), Repository tabs | `DataTable` has no title or caption slot for a headed table inside a card. | A separate header card above each `ListCard`. |
@@ -648,7 +648,8 @@ because it is outward-facing. Workarounds stay in `ui/` until then.
 
 boop's own components stay in `ui/`: `UpdateRow`/`UpdateSummary`,
 `WaitingSections`, `ListCard`, the run and pull request columns, and
-`eventItem`.
+`eventItem`. *Amended 2026-12-29:* `ListCard` comes from the package
+since 0.7.0.
 
 ## Findings (Phase 13)
 
@@ -1483,8 +1484,8 @@ Problems found:
 - **Design-system changes** (in its repository), done in 0.4.0:
   RFC-0001's entry rule amended so a component an app is building
   against counts, and the release that carries Phase 12.7's components.
-  Open there: issue 30 (`Timeline` time). Issue 29 (`Meter` direction)
-  was withdrawn on 2026-12-24; boop does not need it.
+  Issue 30 (`Timeline` time) shipped in 0.7.0. Issue 29 (`Meter`
+  direction) was withdrawn on 2026-12-24; boop does not need it.
 - **Copy source for Go code:** repo-guardian v2 @ `a72faf9`, read-only
   (Phase 9.4). Nothing depends on it after the copy.
 - **Example for the UI:** repo-guardian `ui/` at `cc97e3f` or later, read
