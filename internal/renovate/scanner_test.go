@@ -352,6 +352,42 @@ func TestScanner_Renovate44ForcedFloor(t *testing.T) {
 	}
 }
 
+// IMPL-0010 1.2: a real run whose every update is outside its schedule.
+// The report lists each held branch, never created, with the result
+// not-scheduled, and the run still finishes done: the signal
+// RepoWorkflow's schedule cadence rests on.
+func TestScanner_Renovate44NotScheduled(t *testing.T) {
+	t.Parallel()
+	got := scan(t, "renovate-44-not-scheduled.log")
+	if got.ReportMissing {
+		t.Fatal("Result().ReportMissing = true, want the report parsed")
+	}
+	if got.Finished == nil || got.Finished.Result != "done" {
+		t.Fatalf("Finished = %+v, want result done", got.Finished)
+	}
+	if got.RenovateVersion != "44.149.2" {
+		t.Errorf("RenovateVersion = %q, want the chart's pinned 44.149.2", got.RenovateVersion)
+	}
+	if got.Progress != (renovate.Progress{}) {
+		t.Errorf("Progress = %+v, want none: nothing is created outside the schedule", got.Progress)
+	}
+	results := make(map[string]string)
+	for _, tu := range got.Tuples {
+		results[tu.BranchName] = tu.BranchResult
+		if tu.PRNumber != 0 {
+			t.Errorf("%s has pull request %d, want none", tu.BranchName, tu.PRNumber)
+		}
+	}
+	want := map[string]string{
+		"renovate-fixture/node-packages-(non-major)": "not-scheduled",
+		"renovate-fixture/typescript-7.x":            "not-scheduled",
+		"renovate-fixture/hono-5.x":                  "not-scheduled",
+	}
+	if !maps.Equal(results, want) {
+		t.Errorf("branch results = %v, want %v", results, want)
+	}
+}
+
 // TestScanner_Renovate44ImageDigests pins the nine docker upgrades of
 // INV-0006's fixture (IMPL-0007 14.1): the values as written, so
 // debian keeps its -slim, and the digests exactly where the file pins
