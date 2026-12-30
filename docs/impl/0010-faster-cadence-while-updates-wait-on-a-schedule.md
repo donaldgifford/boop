@@ -432,7 +432,7 @@ admitted in time.
 - [x] 5.4 Amend DESIGN-0001: OQ4 gets a dated note pointing here, and the
       convergence table's `NextDue = start + cadence` rows say which
       cadence.
-- [ ] 5.5 `docs/config.md` cross-links; `CHANGELOG.md` last, as
+- [x] 5.5 `docs/config.md` cross-links; `CHANGELOG.md` last, as
       `chore: update changelog`.
 
 <!--docz:tasks:end-->
@@ -511,7 +511,7 @@ database update.
     `TestCheckVulnDB`. The e2e is `TestSecurity/VulnDB_FailedUpdate`:
     the stub's `db stub-fail-update` leaves a marker on the volume,
     after which `db update` fails with Grype's full-volume error.
-- [ ] 6.4 Record the homelab's 15Gi result under Findings (a person's
+- [ ] 6.4 _(deferred - human required: the homelab deploy and its result are a person's)_ Record the homelab's 15Gi result under Findings (a person's
       deploy, started 2026-12-30).
 
 <!--docz:tasks:end-->
@@ -575,22 +575,22 @@ healthy traces look broken.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] 8.1 Pull request from `fix/scheduled-updates-never-open`, labelled
+- [x] 8.1 Pull request from `fix/scheduled-updates-never-open`, labelled
       per OQ6.
-- [ ] 8.2 Put the upgrade note in the pull request's Release impact: the
+- [x] 8.2 Put the upgrade note in the pull request's Release impact: the
       new default resizes the existing `boopd-scan-grype-db` claim. If
       its StorageClass does not have `allowVolumeExpansion: true`,
       Kubernetes rejects the change and the upgrade fails. Those installs
       should set `boopd.runners.grype.db.volumeSize: 5Gi` before
       upgrading, or recreate the volume; it only holds the downloaded
       database. Staying on 5Gi leaves updates failing.
-- [ ] 8.3 After the release (a person's): upgrade the homelab, leave
+- [ ] 8.3 _(deferred - human required: a homelab upgrade after the release)_ After the release (a person's): upgrade the homelab, leave
       `schedule_cadence` at its default, set `cadence` back to `24h`, and
       drop the 15Gi override now that it is the default.
-- [ ] 8.4 After the next Monday window (a person's): the issue's check.
+- [ ] 8.4 _(deferred - human required: needs the Monday window on the homelab)_ After the next Monday window (a person's): the issue's check.
       A scheduled update in `nix-config` opened on its own, and
       `boopd_repos_schedule_stale` did not move.
-- [ ] 8.5 Record the run counts for one week before and after under
+- [ ] 8.5 _(deferred - human required: needs a week of homelab run counts)_ Record the run counts for one week before and after under
       Findings, and close issue #80.
 
 <!--docz:tasks:end-->
