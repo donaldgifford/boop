@@ -119,7 +119,7 @@ func startWorker(
 		Renovate:       config.Renovate{Image: env.StubImage, ConfigPaths: platform.DefaultConfigPaths},
 		Runs:           config.Runs{Namespace: env.Namespace, PendingTimeout: time.Minute},
 		Profiles:       profiles(),
-		Order:          []string{"default", "hang", "no-report", "slow", "unschedulable"},
+		Order:          []string{"default", "hang", "no-report", "scheduled", "slow", "unschedulable"},
 		DefaultProfile: profile,
 		UnknownProfile: profile,
 		Apps: []*config.App{{
@@ -201,14 +201,16 @@ func (h *workerHarness) triggerDiscovery(ctx context.Context, t *testing.T) {
 // TestWorker_DiscoveryRunRecheck: the schedule fires, a RepoWorkflow
 // starts for the repository with the file and none for the one without,
 // the first run goes from lease to run_complete with the log forwarded
-// and the budget reported, the next due time is set, and a recheck runs
-// again at once.
+// and the budget reported, the next due time is set a cadence away (and
+// not a schedule cadence: nothing is held by a schedule), and a recheck
+// runs again at once.
 func TestWorker_DiscoveryRunRecheck(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
 	defer cancel()
 	cadence := 10 * time.Minute
-	h := startWorker(t, "default", cadence, activities.RunTimings{Heartbeat: time.Second})
+	h := startWorker(t, "default", cadence, activities.RunTimings{Heartbeat: time.Second},
+		func(cfg *config.Config, _ *fakegithub.Server) { cfg.Apps[0].ScheduleCadence = time.Minute })
 
 	h.triggerDiscovery(ctx, t)
 	eventually(t, 2*time.Minute, "the first run_complete", func() bool { return len(h.log.lines("run_complete")) == 1 })
@@ -222,8 +224,8 @@ func TestWorker_DiscoveryRunRecheck(t *testing.T) {
 		s, ok = h.repoState(ctx, t, h.repoID)
 		return ok && s.LastRun != nil
 	})
-	if s.LastRun.Outcome != workflows.OutcomeSucceeded || s.Profile != "default" {
-		t.Errorf("last run %+v profile %q, want Succeeded on default", s.LastRun, s.Profile)
+	if s.LastRun.Outcome != workflows.OutcomeSucceeded || s.Profile != "default" || !s.HeldSince.IsZero() {
+		t.Errorf("last run %+v profile %q held since %v, want Succeeded on default, nothing held", s.LastRun, s.Profile, s.HeldSince)
 	}
 	if !slices.Equal(s.Extends, []string{"config:recommended"}) {
 		t.Errorf("state extends = %q, want config:recommended parsed from renovate.json5", s.Extends)
@@ -274,6 +276,43 @@ func TestWorker_DiscoveryRunRecheck(t *testing.T) {
 	eventually(t, 2*time.Minute, "the recheck run", func() bool { return len(h.log.lines("run_complete")) == 2 })
 	if jobs, err := h.env.Clientset.BatchV1().Jobs(h.env.Namespace).List(ctx, metav1.ListOptions{}); err != nil || len(jobs.Items) != 0 {
 		t.Errorf("jobs left after the runs: %v (err %v)", len(jobs.Items), err)
+	}
+}
+
+// TestWorker_ScheduleCadence is issue #80 end to end (IMPL-0010 5.2): a
+// run whose updates are all held by a Renovate schedule is followed by
+// the next one a schedule cadence later, not a cadence later, with no
+// recheck asked for.
+func TestWorker_ScheduleCadence(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	cadence, scheduleCadence := 30*time.Minute, 20*time.Second
+	h := startWorker(t, "scheduled", cadence, activities.RunTimings{Heartbeat: time.Second},
+		func(cfg *config.Config, _ *fakegithub.Server) { cfg.Apps[0].ScheduleCadence = scheduleCadence })
+
+	h.triggerDiscovery(ctx, t)
+	eventually(t, 2*time.Minute, "the first run_complete", func() bool { return len(h.log.lines("run_complete")) >= 1 })
+	var s workflows.RepoState
+	eventually(t, 30*time.Second, "the held state after the run", func() bool {
+		var ok bool
+		s, ok = h.repoState(ctx, t, h.repoID)
+		return ok && s.LastRun != nil && !s.HeldSince.IsZero()
+	})
+	if s.LastRun.Outcome != workflows.OutcomeSucceeded || s.HeldStale {
+		t.Errorf("last run %+v stale %v, want Succeeded and not stale", s.LastRun, s.HeldStale)
+	}
+	if wait := time.Until(s.NextDue); wait > scheduleCadence {
+		t.Errorf("next due in %v, want within the schedule cadence (%v)", wait, scheduleCadence)
+	}
+	// Far inside the 30 minute cadence, and nothing asked for it.
+	eventually(t, 3*time.Minute, "the second run, a schedule cadence later", func() bool {
+		return len(h.log.lines("run_complete")) >= 2
+	})
+	for _, rc := range h.log.lines("run_complete")[:2] {
+		if rc["outcome"] != "Succeeded" {
+			t.Errorf("run_complete = %v, want Succeeded", rc)
+		}
 	}
 }
 
