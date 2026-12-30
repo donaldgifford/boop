@@ -48,6 +48,11 @@ limitations under the License.
 //	STUB_FIXTURES   directory of the recordings; default /fixtures
 //	STUB_EXIT_CODE  exit code after writing; default 0
 //
+// `db stub-fail-update` is the stub's own: it leaves a marker in
+// GRYPE_DB_CACHE_DIR, after which every `db update` there fails as
+// Grype does on a full volume, while `db status` still answers
+// (IMPL-0010 6.3).
+//
 // It is never published.
 package main
 
@@ -125,7 +130,7 @@ func run(args []string, fixtures string, stdout io.Writer) error {
 	case args[0] == "fs":
 		src, out, dir, err = trivy(args[1:], fixtures)
 	case args[0] == "db":
-		src, err = grypeDB(args[1:], fixtures)
+		src, err = grypeDB(args[1:], fixtures, os.Getenv("GRYPE_DB_CACHE_DIR"))
 	case strings.HasPrefix(args[0], "sbom:"):
 		src, out, err = grype(args, fixtures)
 	case strings.HasPrefix(args[0], "purl:"):
@@ -408,14 +413,27 @@ func matchKey(m any) (purl, id string) {
 		field[string](field[map[string]any](m, "vulnerability"), "id")
 }
 
-// grypeDB handles `db update` (nothing to do) and `db status`, which
-// prints to stdout.
-func grypeDB(args []string, fixtures string) (string, error) {
+// failUpdateMarker in the database directory makes `db update` fail.
+const failUpdateMarker = "stub-fail-update"
+
+// grypeDB handles `db update` (nothing to do, or a failure once
+// `db stub-fail-update` left its marker in cache) and `db status`,
+// which prints to stdout.
+func grypeDB(args []string, fixtures, cache string) (string, error) {
 	if len(args) == 0 {
 		return "", errors.New("grype db: no subcommand")
 	}
+	marker := filepath.Join(cache, failUpdateMarker)
 	switch args[0] {
-	case "update", "check":
+	case "stub-fail-update":
+		return "", os.WriteFile(marker, nil, 0o600) //nolint:gosec // G703: a test stub writes where it is pointed.
+	case "update":
+		if _, err := os.Stat(marker); err == nil { //nolint:gosec // G703: as above.
+			return "", fmt.Errorf("unable to update vulnerability database: write %s: no space left on device",
+				filepath.Join(cache, "grype-db-download", "vulnerability.db"))
+		}
+		return "", nil
+	case "check":
 		return "", nil
 	case "status":
 		return filepath.Join(fixtures, "grype", "db-status.json"), nil

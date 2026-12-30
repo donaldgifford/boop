@@ -31,10 +31,14 @@ import (
 // One pod:
 //
 //  1. tools (init, boopd-scan): copies boopd-scan to /tools.
-//  2. update (init, the match runner's image): updates the database on
-//     its volume, read-write. A failed update fails the Job.
+//  2. update (init, the match runner's image under "boopd-scan exec
+//     --report"): updates the database on its volume, read-write. The
+//     wrapper exits 0 and leaves the update's exit code and the end of
+//     its standard error in the termination message, so a failed
+//     update keeps its reason and status still runs.
 //  3. status (the runner's image under "boopd-scan exec --stdout"):
-//     prints the database's status into the termination message.
+//     prints the database's status into the termination message, the
+//     one already on the volume when the update failed.
 //
 // It holds no credential. It is the only scan-side pod with egress
 // beyond the object store: LabelScanEgress ScanEgressVulnDB, which the
@@ -61,6 +65,7 @@ const (
 	flagDest     = "--dest"
 	flagTools    = "--tools"
 	flagExitFile = "--exit-file"
+	flagReport   = "--report"
 	flagDir      = "--dir"
 	// subExec is the runners' wrapper subcommand.
 	subExec = "exec"
@@ -143,18 +148,21 @@ func vulnDBPod(in *VulnDBInput) corev1.PodSpec {
 		ScanToolsDir + "/boopd-scan", subExec, flagExitFile, scanTmpDir + "/status.exit",
 		"--stdout", corev1.TerminationMessagePathDefault, "--",
 	}, in.Runner.Command...)
+	update := append([]string{
+		ScanToolsDir + "/boopd-scan", subExec, flagExitFile, scanTmpDir + "/update.exit",
+		flagReport, corev1.TerminationMessagePathDefault, "--",
+	}, in.Runner.Command...)
 	pod := scanPodBase()
-	pod.InitContainers = []corev1.Container{
-		{
-			Name: VulnDBToolsContainer, Image: in.Image, Args: []string{"tools", flagDest, ScanToolsDir},
-			SecurityContext: restricted(), VolumeMounts: []corev1.VolumeMount{tools, tmp},
-		},
-		{
-			Name: VulnDBUpdateContainer, Image: in.Runner.Image, Command: in.Runner.Command, Args: in.Update,
-			Env: env, SecurityContext: restricted(), VolumeMounts: []corev1.VolumeMount{db, tmp},
-		},
-	}
+	pod.InitContainers = []corev1.Container{{
+		Name: VulnDBToolsContainer, Image: in.Image, Args: []string{"tools", flagDest, ScanToolsDir},
+		SecurityContext: restricted(), VolumeMounts: []corev1.VolumeMount{tools, tmp},
+	}}
 	tools.ReadOnly = true
+	pod.InitContainers = append(pod.InitContainers, corev1.Container{
+		Name: VulnDBUpdateContainer, Image: in.Runner.Image, Command: update, Args: in.Update,
+		Env: env, SecurityContext: restricted(), TerminationMessagePolicy: corev1.TerminationMessageReadFile,
+		VolumeMounts: []corev1.VolumeMount{db, tools, tmp},
+	})
 	pod.Containers = []corev1.Container{{
 		Name: VulnDBStatusContainer, Image: in.Runner.Image, Command: status, Args: in.Status,
 		Env: env, SecurityContext: restricted(), TerminationMessagePolicy: corev1.TerminationMessageReadFile,

@@ -25,6 +25,7 @@ import (
 	"testing"
 
 	"github.com/donaldgifford/boop/internal/jobspec"
+	"github.com/donaldgifford/boop/internal/scan"
 )
 
 func TestRun_VersionAndUsage(t *testing.T) {
@@ -73,6 +74,38 @@ func TestRun_Exec(t *testing.T) {
 		}
 		if b, err := os.ReadFile(file); err != nil || string(b) != tt.want {
 			t.Errorf("%s: exit file = %q, %v; want %q", name, b, err, tt.want)
+		}
+	}
+}
+
+// exec --report leaves the runner's exit code and the end of its
+// standard error in the report file, a termination message, and still
+// exits 0 (IMPL-0010 6.2).
+func TestRun_ExecReport(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for name, tt := range map[string]struct {
+		script string
+		want   scan.ExecReport
+	}{
+		"fails":    {"echo downloading >&2; echo no space left on device >&2; exit 3", scan.ExecReport{Code: 3, Stderr: "downloading\nno space left on device"}},
+		"succeeds": {"echo downloading >&2", scan.ExecReport{}},
+	} {
+		exit, report := filepath.Join(dir, name+".exit"), filepath.Join(dir, name+".report")
+		var out, errOut bytes.Buffer
+		argv := []string{"exec", "--exit-file", exit, "--report", report, "--", "sh", "-c", tt.script}
+		if code := run(argv, &out, &errOut); code != exitOK {
+			t.Errorf("%s: exec = %d (%s), want 0", name, code, errOut.String())
+		}
+		b, err := os.ReadFile(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := scan.ParseExecReport(string(b)); err != nil || got != tt.want {
+			t.Errorf("%s: report = %+v, %v; want %+v", name, got, err, tt.want)
+		}
+		if !strings.Contains(errOut.String(), "downloading") {
+			t.Errorf("%s: standard error was not passed through: %q", name, errOut.String())
 		}
 	}
 }

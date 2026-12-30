@@ -35,6 +35,19 @@ trivy fs --quiet --scanners misconfig,secret,license \
 `grype/db-status.json` is `grype db status -o json` for the database
 the matches used, recorded by `record.sh` after the loop.
 
+`grype/db-status-old.json` is the same command from grype v0.122.1 on
+2026-12-30 over a database built on 2026-12-06, with the update Job's
+environment (age validation on). Grype calls a database older than five
+days invalid: it logs the error, exits 1, and still prints the status
+with `built`, `"valid": false` and an `error` (IMPL-0010 6.3). Recorded
+by hand from the local `boop-grype-db` volume, mounted read-only:
+
+```sh
+docker run --rm --entrypoint /grype -v boop-grype-db:/cache:ro \
+  -e GRYPE_DB_CACHE_DIR=/cache -e GRYPE_CHECK_FOR_APP_UPDATE=false \
+  ghcr.io/anchore/grype:v0.122.1 db status -o json
+```
+
 The images, pinned in `record.sh`:
 
 - `ghcr.io/anchore/syft:v1.57.2`

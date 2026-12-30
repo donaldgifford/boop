@@ -1250,7 +1250,7 @@ runner "grype" {
   db {
     check_every = "1h"
     max_age     = "48h"
-    volume_size = "5Gi"
+    volume_size = "15Gi"
   }
 }
 ```
@@ -1261,7 +1261,7 @@ runner "grype" {
 | `phase` | string | the runner's | `tree` or `match`; it must be the runner's own. |
 | `format` | string | `cyclonedx-json` for syft | The SBOM format a tree runner writes. |
 | `scanners` | list of strings | `misconfig`, `secret`, `license` for trivy | For trivy: which of its scanners run. It runs offline, so use `boop-trivy` (Trivy with its checks bundle baked in); a secret's matched text is stripped before upload and never stored. |
-| `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`5Gi`, its volume). Not allowed on a tree runner. |
+| `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`15Gi`, its volume). Not allowed on a tree runner. |
 
 ## source
 

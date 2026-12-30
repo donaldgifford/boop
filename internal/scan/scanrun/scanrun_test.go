@@ -23,6 +23,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -400,17 +401,54 @@ func TestRecordScan_FailureHandling(t *testing.T) {
 	})
 }
 
+// dbCheck is one CheckVulnDB run: how the update container ended, the
+// recorded status the status container prints (none for no database),
+// and what the activity recorded.
+type dbCheck struct {
+	update *corev1.ContainerStatus
+	status string
+	maxAge time.Duration
+	now    time.Time
+	ages   *ageMetrics
+}
+
+// ageMetrics records the database ages CheckVulnDB reports, the one
+// metric it calls.
+type ageMetrics struct {
+	scanrun.Metrics
+
+	mu   sync.Mutex
+	ages []time.Duration
+}
+
+func (m *ageMetrics) VulnDBAge(_ string, age time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.ages = append(m.ages, age)
+}
+
+// updated is the update container as "boopd-scan exec --report" leaves
+// it: exit 0, with the runner's own code and error in the message.
+func updated(code int, stderr string) *corev1.ContainerStatus {
+	return done("update", 0, scan.ExecReport{Code: code, Stderr: stderr}.String())
+}
+
 // checkVulnDB runs CheckVulnDB against a pod whose update container
-// exits update and whose status container prints the recorded status.
-func checkVulnDB(t *testing.T, update int32, maxAge time.Duration, now time.Time) (*workflows.VulnDB, error) {
+// ended as c says and whose status container prints the named status.
+func checkVulnDB(t *testing.T, c *dbCheck) (*workflows.VulnDB, error) {
 	t.Helper()
-	status, err := os.ReadFile("../testdata/grype/db-status.json")
-	if err != nil {
-		t.Fatal(err)
+	var status []byte
+	if c.status != "" {
+		var err error
+		if status, err = os.ReadFile("../testdata/grype/" + c.status); err != nil {
+			t.Fatal(err)
+		}
 	}
+	maxAge, now := c.maxAge, c.now
+	c.ages = &ageMetrics{}
 	cs := fake.NewClientset()
 	kubelet(t, cs, corev1.PodSucceeded,
-		[]*corev1.ContainerStatus{done("tools", 0, ""), done("update", update, "")}, done("status", 0, string(status)))
+		[]*corev1.ContainerStatus{done("tools", 0, ""), c.update}, done("status", 0, string(status)))
 	cfg := &config.Config{
 		Runners: []*config.Runner{{
 			Name: "grype", Image: "ghcr.io/anchore/grype:v0.122.1@sha256:00", Phase: config.PhaseMatch,
@@ -420,38 +458,84 @@ func checkVulnDB(t *testing.T, update int32, maxAge time.Duration, now time.Time
 	}
 	a := scanrun.New(&scanrun.Deps{
 		Config: cfg, Image: "ghcr.io/donaldgifford/boopd-scan:dev", Now: func() time.Time { return now },
-		Runner: kube.NewRunner(cs, ns, kube.WithPollInterval(20*time.Millisecond), kube.WithDeleteTimeout(time.Second)),
+		Runner:  kube.NewRunner(cs, ns, kube.WithPollInterval(20*time.Millisecond), kube.WithDeleteTimeout(time.Second)),
+		Metrics: c.ages,
 	})
 	return a.CheckVulnDB(t.Context(), &workflows.CheckVulnDBInput{Runner: "grype", Pass: "p1"})
 }
 
-// CheckVulnDB reports the database's build time, stale past max_age; a
-// failed update is ErrDBUpdate (IMPL-0007 7.3).
+// CheckVulnDB reports the database's build time, stale past max_age. A
+// failed update keeps the runner's own error: with a database already
+// on the volume it is reported stale with its age recorded, with none
+// it is ErrDBUpdate (IMPL-0007 7.3, IMPL-0010 6.2).
 func TestCheckVulnDB(t *testing.T) {
 	t.Parallel()
+	const noSpace = "write /db/grype-db-download/vulnerability.db: no space left on device"
 	built := time.Date(2026, 12, 5, 6, 20, 24, 0, time.UTC)
 	t.Run("fresh", func(t *testing.T) {
 		t.Parallel()
-		db, err := checkVulnDB(t, 0, 48*time.Hour, built.Add(time.Hour))
+		c := &dbCheck{update: updated(0, ""), status: "db-status.json", maxAge: 48 * time.Hour, now: built.Add(time.Hour)}
+		db, err := checkVulnDB(t, c)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if db.Version() != "2026-12-05T06:20:24Z" || db.Stale || db.Schema != "v6.1.10" {
+		if db.Version() != "2026-12-05T06:20:24Z" || db.Stale || db.UpdateFailed || db.Schema != "v6.1.10" {
 			t.Errorf("db = %+v", db)
 		}
 	})
 	t.Run("stale", func(t *testing.T) {
 		t.Parallel()
-		db, err := checkVulnDB(t, 0, 48*time.Hour, built.Add(72*time.Hour))
-		if err != nil || !db.Stale {
+		c := &dbCheck{update: updated(0, ""), status: "db-status.json", maxAge: 48 * time.Hour, now: built.Add(72 * time.Hour)}
+		db, err := checkVulnDB(t, c)
+		if err != nil || !db.Stale || db.UpdateFailed {
 			t.Errorf("db = %+v, %v; want stale", db, err)
 		}
 	})
-	t.Run("update failed", func(t *testing.T) {
+	// The database Grype itself calls invalid for its age, after an
+	// update that ran out of space: what the homelab saw.
+	t.Run("update failed over an old database", func(t *testing.T) {
 		t.Parallel()
-		db, err := checkVulnDB(t, 1, 48*time.Hour, built.Add(time.Hour))
-		if err != nil || !db.Stale || !db.UpdateFailed || db.Version() != "2026-12-05T06:20:24Z" {
+		old := time.Date(2026, 12, 6, 6, 20, 4, 0, time.UTC)
+		c := &dbCheck{update: updated(1, noSpace), status: "db-status-old.json", maxAge: 48 * time.Hour, now: old.Add(24 * 24 * time.Hour)}
+		db, err := checkVulnDB(t, c)
+		if err != nil || !db.Stale || !db.UpdateFailed || db.Version() != "2026-12-06T06:20:04Z" {
 			t.Errorf("db = %+v, %v; want the last database, stale", db, err)
+		}
+		if !slices.Equal(c.ages.ages, []time.Duration{24 * 24 * time.Hour}) {
+			t.Errorf("recorded ages = %v, want the old database's 24 days", c.ages.ages)
+		}
+	})
+	t.Run("update failed with no database", func(t *testing.T) {
+		t.Parallel()
+		c := &dbCheck{update: updated(1, noSpace), maxAge: 48 * time.Hour, now: built}
+		_, err := checkVulnDB(t, c)
+		if !errors.Is(err, scanrun.ErrDBUpdate) || !strings.Contains(err.Error(), "exit 1: "+noSpace) {
+			t.Errorf("err = %v, want ErrDBUpdate with the runner's error", err)
+		}
+		if len(c.ages.ages) != 0 {
+			t.Errorf("recorded ages = %v, want none", c.ages.ages)
+		}
+	})
+	// A container that did not end through the wrapper failed too.
+	t.Run("update killed", func(t *testing.T) {
+		t.Parallel()
+		killed := done("update", 137, "")
+		killed.State.Terminated.Reason = "OOMKilled"
+		db, err := checkVulnDB(t, &dbCheck{update: killed, status: "db-status.json", maxAge: 48 * time.Hour, now: built.Add(time.Hour)})
+		if err != nil || !db.Stale || !db.UpdateFailed {
+			t.Errorf("db = %+v, %v; want the last database, stale", db, err)
+		}
+		_, err = checkVulnDB(t, &dbCheck{update: killed, maxAge: 48 * time.Hour, now: built})
+		if !errors.Is(err, scanrun.ErrDBUpdate) || !strings.Contains(err.Error(), "container exit 137 OOMKilled") {
+			t.Errorf("err = %v, want ErrDBUpdate naming the kill", err)
+		}
+	})
+	t.Run("update left no report", func(t *testing.T) {
+		t.Parallel()
+		c := &dbCheck{update: done("update", 0, ""), status: "db-status.json", maxAge: 48 * time.Hour, now: built.Add(time.Hour)}
+		db, err := checkVulnDB(t, c)
+		if err != nil || !db.UpdateFailed {
+			t.Errorf("db = %+v, %v; want a failed update", db, err)
 		}
 	})
 }

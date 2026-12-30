@@ -65,7 +65,7 @@ const (
 	DefaultRunnerFormat       = "cyclonedx-json"
 	DefaultRunnerDBCheckEvery = time.Hour
 	DefaultRunnerDBMaxAge     = 48 * time.Hour
-	DefaultRunnerDBVolumeSize = "5Gi"
+	DefaultRunnerDBVolumeSize = "15Gi"
 )
 
 // DefaultScanPermissions is what a scan App's token asks for when the

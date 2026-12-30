@@ -430,7 +430,7 @@ runner "grype" {
   db {
     check_every = "1h"
     max_age     = "48h"
-    volume_size = "5Gi"
+    volume_size = "15Gi"
   }
 }
 

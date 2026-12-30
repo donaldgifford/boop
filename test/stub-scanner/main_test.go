@@ -274,3 +274,22 @@ func TestRun_GrypePurls(t *testing.T) {
 		t.Errorf("descriptor name = %q, want grype", doc.Descriptor.Name)
 	}
 }
+
+// After `db stub-fail-update`, `db update` fails with Grype's full
+// volume error and `db status` still answers.
+func TestGrypeDB_FailUpdate(t *testing.T) {
+	t.Parallel()
+	cache := t.TempDir()
+	if _, err := grypeDB([]string{"update"}, "fixtures", cache); err != nil {
+		t.Fatalf("update before the marker = %v", err)
+	}
+	if _, err := grypeDB([]string{"stub-fail-update"}, "fixtures", cache); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := grypeDB([]string{"update"}, "fixtures", cache); err == nil || !strings.Contains(err.Error(), "no space left on device") {
+		t.Errorf("update after the marker = %v, want no space left on device", err)
+	}
+	if src, err := grypeDB([]string{"status", "-o", "json"}, "fixtures", cache); err != nil || !strings.HasSuffix(src, "db-status.json") {
+		t.Errorf("status after the marker = %q, %v", src, err)
+	}
+}

@@ -209,7 +209,7 @@ boopd:
       db:
         checkEvery: 1h
         maxAge: 48h
-        volumeSize: 5Gi
+        volumeSize: 15Gi
   # Import sources (DESIGN-0008), `source` blocks keyed by name, rendered
   # with security.enabled: `adapter`, `mode`, `every`, `staleAfter`,
   # `endpoint`, `app` (a scan App, for `github-dependabot`), `writers`

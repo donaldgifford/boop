@@ -182,7 +182,7 @@ tests:
         documentIndex: 0
       - equal:
           path: spec.resources.requests.storage
-          value: 5Gi
+          value: 15Gi
         documentIndex: 0
       - equal:
           path: spec.storageClassName
