@@ -68,7 +68,10 @@ const (
 	DefaultLogLevel       = "info"
 	DefaultPendingTimeout = 10 * time.Minute
 	DefaultCadence        = 24 * time.Hour
-	DefaultDiscoveryEvery = 6 * time.Hour
+	// DefaultScheduleCadence is how often a repository runs while an
+	// update of its waits on a Renovate schedule (IMPL-0010 OQ1).
+	DefaultScheduleCadence = 2 * time.Hour
+	DefaultDiscoveryEvery  = 6 * time.Hour
 )
 
 // Store retention defaults (DESIGN-0004 § Retention).
@@ -423,9 +426,14 @@ type App struct {
 	// installation.
 	Installations []int64
 	// Cadence is how often each repository runs.
-	Cadence   time.Duration
-	Discovery Discovery
-	Budget    Budget
+	Cadence time.Duration
+	// ScheduleCadence is how often a repository runs while its last run
+	// reported an update held by a Renovate schedule, so a schedule
+	// window is met; never above Cadence, and zero turns it off
+	// (IMPL-0010).
+	ScheduleCadence time.Duration
+	Discovery       Discovery
+	Budget          Budget
 	// Webhook is set when the App delivers webhooks to ingest.
 	Webhook *Webhook
 	// PrivateKey is the App's PEM key, read from PrivateKeySecretRef by
@@ -658,6 +666,7 @@ func (b *builder) app(a *appBlock) *App {
 		Installations: b.intList(a.Installations),
 		Cadence:       b.duration(a.Cadence, DefaultCadence),
 	}
+	out.ScheduleCadence = b.scheduleCadence(a.ScheduleCadence, out.Cadence)
 	b.appRole(a, out)
 	d := a.Discovery
 	if d == nil {
@@ -786,6 +795,22 @@ func (b *builder) duration(expr hcl.Expression, def time.Duration) time.Duration
 	b.diags = append(b.diags, diags...)
 	if !diags.HasErrors() && d <= 0 {
 		b.errorf(expr.Range(), "Invalid duration", "The duration must be positive; omit the attribute for the default.")
+	}
+	return d
+}
+
+// scheduleCadence evaluates an App's schedule_cadence: the default, or
+// the cadence when that is shorter, when absent; "0s" turns it off; a
+// value above the cadence is an error, since it would run a repository
+// with held updates less often than one with none.
+func (b *builder) scheduleCadence(expr hcl.Expression, cadence time.Duration) time.Duration {
+	if isNull(expr, b.ctx) {
+		return min(DefaultScheduleCadence, cadence)
+	}
+	d := b.durationAtLeast(expr, 0, 0, "schedule_cadence")
+	if d > cadence && cadence > 0 {
+		b.errorf(expr.Range(), "Invalid schedule_cadence",
+			"schedule_cadence %v is above cadence %v; it must be at most the cadence, or \"0s\" to turn it off.", d, cadence)
 	}
 	return d
 }

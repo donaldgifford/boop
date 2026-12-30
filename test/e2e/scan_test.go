@@ -29,9 +29,11 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/tools/remotecommand"
+	"k8s.io/utils/ptr"
 
 	"github.com/donaldgifford/boop/internal/artifacts"
 	"github.com/donaldgifford/boop/internal/artifacts/artifactstest"
+	"github.com/donaldgifford/boop/internal/jobspec"
 	"github.com/donaldgifford/boop/internal/workflows"
 	"github.com/donaldgifford/boop/test/fakegithub"
 )
@@ -88,6 +90,8 @@ type securityHarness struct {
 	objects *s3.Client
 	// jobs records every Job created in the namespace.
 	jobs *jobRecorder
+	// scanner is the stub scanner's image, every runner's.
+	scanner string
 }
 
 // TestSecurity runs IMPL-0007 Phase 21's scenarios in order against one
@@ -114,6 +118,98 @@ func TestSecurity(t *testing.T) {
 	t.Run("Assessment_LangfuseTrace", func(t *testing.T) { assessmentLangfuseTrace(ctx, t, h) })
 	t.Run("Effects_ClosedUnmerged", func(t *testing.T) { effectsClosedUnmerged(ctx, t, h) })
 	t.Run("Import_PushedSARIF", func(t *testing.T) { importPushedSARIF(ctx, t, h) })
+	// Last: it leaves the database's updates failing.
+	t.Run("VulnDB_FailedUpdate", func(t *testing.T) { vulnDBFailedUpdate(ctx, t, h) })
+}
+
+// vulnDBFailedUpdate (IMPL-0010 6.3): once the database's updates fail
+// as Grype's do on a full volume, the next match pass still reads the
+// database already there, says why the update failed, and finishes.
+func vulnDBFailedUpdate(ctx context.Context, t *testing.T, h *securityHarness) {
+	t.Helper()
+	cs, ns := h.env.Clientset, h.env.Namespace
+	// The stub's marker, left on the database volume by a pod of its own.
+	job := &batchv1.Job{
+		ObjectMeta: metav1.ObjectMeta{Name: "stub-fail-db-update", Namespace: ns},
+		Spec: batchv1.JobSpec{
+			BackoffLimit: ptr.To[int32](0),
+			Template: corev1.PodTemplateSpec{Spec: corev1.PodSpec{
+				RestartPolicy:                corev1.RestartPolicyNever,
+				AutomountServiceAccountToken: ptr.To(false),
+				SecurityContext: &corev1.PodSecurityContext{
+					RunAsNonRoot: ptr.To(true), RunAsUser: ptr.To(jobspec.ScanUID), RunAsGroup: ptr.To(jobspec.ScanUID),
+					FSGroup:        ptr.To(jobspec.ScanUID),
+					SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
+				},
+				Containers: []corev1.Container{{
+					Name: "mark", Image: h.scanner, Command: []string{"/grype", "db", "stub-fail-update"},
+					Env: []corev1.EnvVar{{Name: "GRYPE_DB_CACHE_DIR", Value: jobspec.MatchDBDir}},
+					SecurityContext: &corev1.SecurityContext{
+						AllowPrivilegeEscalation: ptr.To(false), ReadOnlyRootFilesystem: ptr.To(true),
+						Capabilities: &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
+					},
+					VolumeMounts: []corev1.VolumeMount{{Name: "db", MountPath: jobspec.MatchDBDir}},
+				}},
+				Volumes: []corev1.Volume{{Name: "db", VolumeSource: corev1.VolumeSource{
+					PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: jobspec.VulnDBClaim("grype")},
+				}}},
+			}},
+		},
+	}
+	if _, err := cs.BatchV1().Jobs(ns).Create(ctx, job, metav1.CreateOptions{}); err != nil {
+		t.Fatalf("create the marker Job: %v", err)
+	}
+	eventually(t, 2*time.Minute, "the marker on the database volume", func() bool {
+		j, err := cs.BatchV1().Jobs(ns).Get(ctx, job.Name, metav1.GetOptions{})
+		return err == nil && j.Status.Succeeded == 1
+	})
+
+	scanLogs := func() string {
+		pods, err := cs.CoreV1().Pods(ns).List(ctx, metav1.ListOptions{LabelSelector: "app.kubernetes.io/name=boopd-scan"})
+		if err != nil || len(pods.Items) == 0 {
+			return ""
+		}
+		raw, err := cs.CoreV1().Pods(ns).GetLogs(pods.Items[0].Name, &corev1.PodLogOptions{}).DoRaw(ctx)
+		if err != nil {
+			return ""
+		}
+		return string(raw)
+	}
+	const warning = "vulnerability database update failed; matching against the last one"
+	if recs := records(scanLogs(), warning); len(recs) != 0 {
+		t.Fatalf("an update failed before the marker: %v", recs)
+	}
+	id := workflows.MatchRunnerScheduleID("grype")
+	h.triggerSchedule(ctx, t, id)
+	var failed map[string]any
+	eventually(t, 3*time.Minute, "the failed update's warning", func() bool {
+		recs := records(scanLogs(), warning)
+		if len(recs) == 0 {
+			return false
+		}
+		failed = recs[0]
+		return true
+	})
+	if reason, _ := failed["error"].(string); !strings.Contains(reason, "exit 2") || !strings.Contains(reason, "no space left on device") {
+		t.Errorf("the warning's error = %q, want the stub's exit code and its error", failed["error"])
+	}
+	if built, _ := failed["built"].(string); built == "" {
+		t.Errorf("the warning names no database: %v", failed)
+	}
+	// The pass went on with the old database and ended well.
+	eventually(t, 3*time.Minute, "the match pass to finish", func() bool {
+		desc, err := h.srv.Client.ScheduleClient().GetHandle(ctx, id).Describe(ctx)
+		if err != nil || len(desc.Info.RecentActions) == 0 {
+			return false
+		}
+		last := desc.Info.RecentActions[len(desc.Info.RecentActions)-1].StartWorkflowResult
+		if last == nil {
+			return false
+		}
+		wctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return h.srv.Client.GetWorkflow(wctx, last.WorkflowID, last.FirstExecutionRunID).Get(wctx, nil) == nil
+	})
 }
 
 // installSecurity installs the store harness with security on: Garage,
@@ -135,6 +231,7 @@ func installSecurity(ctx context.Context, t *testing.T, opts ...chartOption) *se
 		// The chart's bind Job binds grype's volume on k3d's
 		// WaitForFirstConsumer class, so helm --wait does not hang.
 		stub := stubImageDigest(ctx, t, stubScannerImage)
+		sh.scanner = stub
 		// The tree is served before the scan worker starts: its
 		// discovery may scan at once, and a commit is scanned once.
 		repos := baseRepos(h.repoID)

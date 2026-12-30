@@ -82,7 +82,7 @@ func TestScans_Defaults(t *testing.T) {
 		t.Errorf("syft = %+v", syft)
 	}
 	if grype := cfg.Runners[1]; grype.Phase != config.PhaseMatch || grype.DB == nil ||
-		*grype.DB != (config.RunnerDB{CheckEvery: time.Hour, MaxAge: 48 * time.Hour, VolumeSize: "5Gi"}) {
+		*grype.DB != (config.RunnerDB{CheckEvery: time.Hour, MaxAge: 48 * time.Hour, VolumeSize: "15Gi"}) {
 		t.Errorf("grype = %+v", grype)
 	}
 

@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
+## [unreleased]
+
+### Features
+
+- *(workflows)* Run more often while updates wait on a schedule
+
+### Bug Fixes
+
+- *(kube)* Leave the expected 404 after a Job delete out of errors
+- *(scan)* Keep matching and the reason when the Grype update fails
+
+### Documentation
+
+- *(impl)* Add IMPL-0010 for schedule-aware cadence
+- *(impl)* Mark IMPL-0010's homelab tasks as deferred to a person
+
+### Testing
+
+- *(renovate)* Pin the report of a run held by a schedule
+- *(e2e)* Cover the schedule cadence in k3d
+
 ## [0.22.2] - 2026-12-30
 
 ### Refactor

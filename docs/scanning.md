@@ -360,7 +360,7 @@ operators, **Rescan**.
 ## The vulnerability database
 
 Grype's database lives on a volume, `boopd-scan-grype-db`, sized by
-`boopd.runners.grype.db.volumeSize` (5Gi) in the class
+`boopd.runners.grype.db.volumeSize` (15Gi) in the class
 `security.vulnDB.storageClassName`. On the `match/grype` Schedule,
 every `check_every` (1h), a database Job updates it, the only pod with
 the database host in its egress, and a match Job re-matches every
@@ -370,6 +370,28 @@ current SBOM when it changed. Match Jobs mount it read-only.
   a stale or failed database never resolves a finding.
   `/api/v1/scanners` shows the age, and with `prometheusRule.enabled`
   `BoopdVulnDBStale` fires.
+- **The volume's size.** Grype unpacks a new database beside the one in
+  use and deletes the old one afterwards, so the volume must hold two
+  copies and the download. On 2026-12-30 that was 3.9 GiB a copy and a
+  244 MB download: over 8 GiB for an update, where a first install
+  needs half. The 15Gi default leaves room for the database to grow.
+- **A failed update.** The database Job's `update` step fails without
+  failing the Job: the status of the database already on the volume is
+  still read, the pass matches against it as stale, and its age is
+  still recorded, so `BoopdVulnDBStale` fires once it passes `max_age`.
+  The scan worker logs `vulnerability database update failed; matching
+  against the last one` with Grype's own error, say `no space left on
+  device`. With no database on the volume at all, the check fails with
+  that error in the Temporal failure.
+- **Upgrading from a 5Gi volume.** Releases before this default made
+  the claim at 5Gi, which a first install fits and an update does not.
+  The upgrade asks for 15Gi on the same claim, which needs a storage
+  class with `allowVolumeExpansion: true`; on one without it the
+  upgrade is refused. There, either set
+  `boopd.runners.grype.db.volumeSize: 5Gi` to keep the old size (and
+  the failing updates), or delete the `boopd-scan-grype-db` claim so
+  the chart makes a new one: the next check downloads the database
+  again.
 - **The bind Job.** On a storage class with `volumeBindingMode:
   WaitForFirstConsumer`, such as k3d's `local-path`, a claim is not
   bound until a pod mounts it, and `helm upgrade --wait` waits for

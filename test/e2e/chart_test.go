@@ -180,6 +180,7 @@ func installChart(ctx context.Context, t *testing.T, opts ...chartOption) *chart
 				"endpoint":            fmt.Sprintf("https://stub-github.%s.svc:8443/", env.Namespace),
 				"appId":               1,
 				"cadence":             "10m",
+				"scheduleCadence":     "5m",
 				"privateKeySecretRef": map[string]any{"name": "e2e-app", "key": "private-key.pem"},
 				"discovery":           map[string]any{"every": "1h", "probe": "graphql"},
 				"budget":              map[string]any{"maxConcurrentRuns": 2},

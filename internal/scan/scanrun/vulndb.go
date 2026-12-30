@@ -63,8 +63,9 @@ func (a *Activities) dbRunner(name string) (*config.Runner, scan.DBRunner, error
 // CheckVulnDB runs the database Job (DESIGN-0007 § Matching step 1):
 // it updates the runner's database on its volume and reads its build
 // time. After a failed update it reports the database already there as
-// stale, so the pass matches against it but resolves nothing; with no
-// database to read it fails with ErrDBUpdate.
+// stale, so the pass matches against it but resolves nothing, and still
+// records its age; with no database to read it fails with ErrDBUpdate.
+// Either way the runner's own error is in the failure or the warning.
 func (a *Activities) CheckVulnDB(ctx context.Context, in *workflows.CheckVulnDBInput) (*workflows.VulnDB, error) {
 	rc, db, err := a.dbRunner(in.Runner)
 	if err != nil {
@@ -89,18 +90,19 @@ func (a *Activities) CheckVulnDB(ctx context.Context, in *workflows.CheckVulnDBI
 		return nil, err
 	}
 	update, _ := exits.Container(jobspec.VulnDBUpdateContainer)
-	failed := !update.Terminated || update.Code != 0
+	failure := updateFailure(&update)
+	failed := failure != ""
 	status, _ := exits.Container(jobspec.VulnDBStatusContainer)
 	st, err := db.ParseDBStatus(strings.NewReader(status.Message))
 	if err != nil {
 		if failed {
-			return nil, fmt.Errorf("%w: exit %d: %s", ErrDBUpdate, update.Code, update.Message)
+			return nil, fmt.Errorf("%w: %s", ErrDBUpdate, failure)
 		}
 		return nil, err
 	}
 	if failed {
 		a.d.Logger.WarnContext(ctx, "vulnerability database update failed; matching against the last one",
-			"runner", rc.Name, "exit", update.Code, "built", st.Built)
+			"runner", rc.Name, "error", failure, "built", st.Built)
 	}
 	out := &workflows.VulnDB{Runner: rc.Name, Built: st.Built, Schema: st.Schema, Stale: !st.Valid || failed, UpdateFailed: failed}
 	if rc.DB != nil && rc.DB.MaxAge > 0 && a.d.Now().Sub(st.Built) > rc.DB.MaxAge {
@@ -108,6 +110,27 @@ func (a *Activities) CheckVulnDB(ctx context.Context, in *workflows.CheckVulnDBI
 	}
 	a.d.Metrics.VulnDBAge(rc.Name, a.d.Now().Sub(st.Built))
 	return out, nil
+}
+
+// updateFailure is why the update failed, or empty when it worked. The
+// update runs under "boopd-scan exec --report", which exits 0 and
+// reports the runner's own exit code and error; a container that did
+// not end that way, say one killed for memory, failed too.
+func updateFailure(update *kube.ContainerExit) string {
+	if !update.Terminated {
+		return "the update did not run"
+	}
+	rep, err := scan.ParseExecReport(update.Message)
+	switch {
+	case update.Code != 0:
+		return strings.TrimSpace(fmt.Sprintf("container exit %d %s: %s", update.Code, update.Reason, update.Message))
+	case err != nil:
+		return "the update left no report"
+	case rep.Code != 0:
+		return fmt.Sprintf("exit %d: %s", rep.Code, rep.Stderr)
+	default:
+		return ""
+	}
 }
 
 // runPlain runs a Job that needs no token Secret to its end and deletes

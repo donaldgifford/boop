@@ -136,6 +136,11 @@ boopd:
   #   boop-bot:
   #     appId: 123456
   #     privateKeySecretRef: {name: boop-bot-app, key: private-key.pem}
+  #     # How often each repository runs, and how often while a run
+  #     # reports an update held by a Renovate schedule (docs/config.md
+  #     # § Renovate schedules).
+  #     cadence: 24h
+  #     scheduleCadence: 2h
   #     discovery: {every: 6h, probe: graphql}
   #     budget: {reserveFraction: 0.10, maxConcurrentRuns: 10}
   #     # Webhooks to `boopd ingest`; the Secret is mounted in the ingest
@@ -204,7 +209,7 @@ boopd:
       db:
         checkEvery: 1h
         maxAge: 48h
-        volumeSize: 5Gi
+        volumeSize: 15Gi
   # Import sources (DESIGN-0008), `source` blocks keyed by name, rendered
   # with security.enabled: `adapter`, `mode`, `every`, `staleAfter`,
   # `endpoint`, `app` (a scan App, for `github-dependabot`), `writers`
@@ -1094,7 +1099,9 @@ prometheusRule:
   # -- Create the PrometheusRule: the generic DeploymentReplicasUnavailable
   # and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space,
   # out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult,
-  # BoopdReposStalled and BoopdBudgetLow. With sandbox.enabled:
+  # BoopdReposStalled, BoopdBudgetLow and BoopdScheduleStale (updates
+  # held by a Renovate schedule for over eight days). With
+  # sandbox.enabled:
   # BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox
   # and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied
   # from Hubble's hubble_drop_total (needs the drop metric with
@@ -1107,7 +1114,8 @@ prometheusRule:
   labels: {}
   # -- Per-alert overrides: keys `replicasUnavailable`,
   # `containerRestarting`, `runResourceExhausted`, `runOOMKilled`,
-  # `onboardingResult`, `reposStalled`, `budgetLow`, `sandboxNotReady`,
+  # `onboardingResult`, `reposStalled`, `budgetLow`, `scheduleStale`,
+  # `sandboxNotReady`,
   # `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled,
   # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h) and, with
   # tracing or Langfuse on, `traceExportFailing`, each accepting

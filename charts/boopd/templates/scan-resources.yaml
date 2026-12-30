@@ -19,7 +19,7 @@ spec:
   {{- end }}
   resources:
     requests:
-      storage: {{ $r.db.volumeSize | default "5Gi" | quote }}
+      storage: {{ $r.db.volumeSize | default "15Gi" | quote }}
 {{- end }}
 {{- end }}
 {{- if .Values.security.networkPolicy.enabled }}

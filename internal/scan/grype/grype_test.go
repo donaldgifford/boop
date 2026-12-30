@@ -189,6 +189,17 @@ func TestParseDBStatus(t *testing.T) {
 	if st.Built.Format(time.RFC3339) != "2026-12-05T06:20:24Z" || st.Schema != "v6.1.10" || !st.Valid {
 		t.Errorf("status = %+v", st)
 	}
+	// A database older than five days, which grype v0.122.1 itself
+	// calls invalid, exiting 1: the status still names its build.
+	old, err := os.Open(filepath.Join("..", "testdata", "grype", "db-status-old.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	st, err = r.ParseDBStatus(old)
+	if err != nil || st.Built.Format(time.RFC3339) != "2026-12-06T06:20:04Z" || st.Valid {
+		t.Errorf("old status = %+v, %v; want its build time and invalid", st, err)
+	}
 	if _, err := r.ParseDBStatus(strings.NewReader(`{"valid":false}`)); !errors.Is(err, grype.ErrNoDB) {
 		t.Errorf("no build time = %v, want ErrNoDB", err)
 	}

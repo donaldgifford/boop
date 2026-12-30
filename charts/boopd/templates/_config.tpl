@@ -410,7 +410,7 @@ profile_rule {
 {{- range $name, $a := $c.apps }}
 
 app {{ include "boopd.hclValue" $name }} {
-{{- include "boopd.hclAttrs" (list $a (list "role:role" "endpoint:endpoint" "appId:app_id" "installations:installations" "cadence:cadence" "permissions:permissions") 2) }}
+{{- include "boopd.hclAttrs" (list $a (list "role:role" "endpoint:endpoint" "appId:app_id" "installations:installations" "cadence:cadence" "scheduleCadence:schedule_cadence" "permissions:permissions") 2) }}
 {{ include "boopd.hclSecretRef" (list "private_key_secret_ref" (required (printf "boopd.apps.%s.privateKeySecretRef is required" $name) $a.privateKeySecretRef) 2) }}
 {{- with $a.discovery }}
 

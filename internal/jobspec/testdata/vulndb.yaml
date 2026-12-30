@@ -89,6 +89,13 @@ spec:
         - db
         - update
         command:
+        - /tools/boopd-scan
+        - exec
+        - --exit-file
+        - /tmp/update.exit
+        - --report
+        - /dev/termination-log
+        - --
         - /grype
         env:
         - name: HOME
@@ -106,9 +113,13 @@ spec:
             drop:
             - ALL
           readOnlyRootFilesystem: true
+        terminationMessagePolicy: File
         volumeMounts:
         - mountPath: /db
           name: db
+        - mountPath: /tools
+          name: tools
+          readOnly: true
         - mountPath: /tmp
           name: tmp
       restartPolicy: Never

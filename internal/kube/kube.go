@@ -337,8 +337,10 @@ func deadlineExceeded(job *batchv1.Job) bool {
 
 // Delete deletes the Job with foreground propagation and waits, bounded,
 // until it is gone; its pod and Secret are deleted first through their
-// owner references. A Job that is already gone is not an error.
+// owner references. A Job that is already gone is not an error, nor is
+// the 404 that ends the wait an error in the trace.
 func (r *Runner) Delete(ctx context.Context, name string) error {
+	ctx = expectNotFound(ctx)
 	jobs := r.cs.BatchV1().Jobs(r.namespace)
 	err := jobs.Delete(ctx, name, metav1.DeleteOptions{PropagationPolicy: ptr.To(metav1.DeletePropagationForeground)})
 	if apierrors.IsNotFound(err) {

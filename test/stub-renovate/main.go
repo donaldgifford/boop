@@ -19,13 +19,15 @@ limitations under the License.
 // line, as Renovate would with LOG_FORMAT=json, and is configured by
 // environment variables:
 //
-//	STUB_FIXTURE       embedded fixture name (live, dryrun, security, images) or a file
-//	                   path; default live. security is the security e2e's run
+//	STUB_FIXTURE       embedded fixture name (live, dryrun, security, images,
+//	                   scheduled) or a file path; default live. security is the security e2e's run
 //	                   (IMPL-0007 21.2): minimist 1.2.5 to 1.2.6 with a pull
 //	                   request, and a pending actions/checkout major. images
 //	                   is the image e2e's (IMPL-0007 14.12): a pending
 //	                   Dockerfile update of team/app from 1 to 2 on the
-//	                   registry STUB_REGISTRY names
+//	                   registry STUB_REGISTRY names. scheduled is the
+//	                   schedule e2e's (IMPL-0010 5.1): three updates held
+//	                   by a schedule, cut from a real Renovate 44 run
 //	STUB_REGISTRY      replaces the images fixture's registry host,
 //	                   registry.stub.invalid
 //	STUB_DELAY         pause between lines, a Go duration; default 0

@@ -131,6 +131,13 @@ spec:
             "description" "Hubble saw policy-denied flows from {{ $labels.source_namespace }}: a run tried to reach a host its egress allowlist lacks. A dependency may be phoning home, or the profile's egressAllow is missing a registry.") }}
         {{- end }}
         {{- end }}
+        {{- /* Last, so the alerts above keep their order. */}}
+        {{- $defs = append $defs
+          (dict "key" "scheduleStale" "alert" "BoopdScheduleStale" "for" "0m" "threshold" 0
+            "expr" (printf "sum(increase(boopd_repos_schedule_stale{namespace=\"%s\"}[6h])) > %%v" $ns)
+            "summary" "boopd repositories are not meeting their Renovate schedule"
+            "description" "A repository's updates have been held by its Renovate schedule for more than eight days. Check the schedule's window against the App's schedule_cadence (docs/config.md, Renovate schedules); a monthly schedule does this by design.")
+        }}
         {{- range $defs }}
         {{- $o := get $alerts .key | default dict }}
         {{- $on := true }}{{- if hasKey $o "enabled" }}{{- $on = $o.enabled }}{{- end }}

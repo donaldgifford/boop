@@ -377,6 +377,10 @@ const (
 	MetricDiscoveryMissed    = "boopd_discovery_missed"
 	MetricReposStalled       = "boopd_repos_stalled"
 	MetricReposIncomplete    = "boopd_repos_incomplete"
+	// MetricReposScheduleStale counts repositories whose updates have
+	// been held by a Renovate schedule for longer than
+	// ScheduleStaleAfter, once per streak (IMPL-0010).
+	MetricReposScheduleStale = "boopd_repos_schedule_stale"
 	MetricCapacityLeases     = "boopd_capacity_leases"
 	MetricCapacityLimit      = "boopd_capacity_limit"
 	MetricCapacityDenied     = "boopd_capacity_denied_total"

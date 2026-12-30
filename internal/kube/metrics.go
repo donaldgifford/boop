@@ -17,11 +17,17 @@ limitations under the License.
 package kube
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/embedded"
 	"k8s.io/client-go/rest"
 
 	"github.com/donaldgifford/boop/internal/observability"
@@ -36,7 +42,8 @@ type RequestRecorder interface {
 // Instrument returns a copy of cfg whose transport reports every request
 // to rec. code is the HTTP status, or "error" when no response arrived.
 // Each request is also a client span (DESIGN-0014), named by verb and
-// resource as the metric is, on the global tracer provider.
+// resource as the metric is, on the global tracer provider. A 404 the
+// caller asked for with expectNotFound is not that span's error.
 func Instrument(cfg *rest.Config, rec RequestRecorder) *rest.Config {
 	out := rest.CopyConfig(cfg)
 	prev := out.WrapTransport
@@ -44,9 +51,69 @@ func Instrument(cfg *rest.Config, rec RequestRecorder) *rest.Config {
 		if prev != nil {
 			rt = prev(rt)
 		}
-		return observability.HTTPTransport(&instrumented{base: rt, rec: rec}, otelhttp.WithSpanNameFormatter(spanName))
+		return observability.HTTPTransport(&instrumented{base: rt, rec: rec},
+			otelhttp.WithSpanNameFormatter(spanName), otelhttp.WithTracerProvider(expectingProvider{}))
 	}
 	return out
+}
+
+type expectNotFoundKey struct{}
+
+// expectNotFound marks ctx's requests as ones a 404 answers correctly,
+// as the poll after a delete is: their spans keep the status code and
+// leave the status unset. Any other failure is still the span's error.
+func expectNotFound(ctx context.Context) context.Context {
+	return context.WithValue(ctx, expectNotFoundKey{}, true)
+}
+
+// expectingProvider is the global tracer provider, read at each span's
+// start, whose spans honour expectNotFound. otelhttp sets a client
+// span's status itself and has no option for it, so the span is
+// wrapped.
+type expectingProvider struct{ embedded.TracerProvider }
+
+func (expectingProvider) Tracer(name string, opts ...trace.TracerOption) trace.Tracer {
+	return expectingTracer{name: name, opts: opts}
+}
+
+type expectingTracer struct {
+	embedded.Tracer
+
+	name string
+	opts []trace.TracerOption
+}
+
+func (t expectingTracer) Start(
+	ctx context.Context, name string, opts ...trace.SpanStartOption,
+) (context.Context, trace.Span) {
+	ctx, span := otel.GetTracerProvider().Tracer(t.name, t.opts...).Start(ctx, name, opts...)
+	if ctx.Value(expectNotFoundKey{}) == nil {
+		return ctx, span
+	}
+	return ctx, &expectingSpan{Span: span}
+}
+
+// expectingSpan drops the error status that follows a 404 response.
+type expectingSpan struct {
+	trace.Span
+
+	notFound bool
+}
+
+func (s *expectingSpan) SetAttributes(kv ...attribute.KeyValue) {
+	for _, a := range kv {
+		if a.Key == "http.response.status_code" {
+			s.notFound = a.Value.AsInt64() == http.StatusNotFound
+		}
+	}
+	s.Span.SetAttributes(kv...)
+}
+
+func (s *expectingSpan) SetStatus(code codes.Code, description string) {
+	if s.notFound && code == codes.Error {
+		return
+	}
+	s.Span.SetStatus(code, description)
 }
 
 // spanName is "kube <verb> <resource>", say "kube create jobs".

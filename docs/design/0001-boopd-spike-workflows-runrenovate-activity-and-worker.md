@@ -909,6 +909,14 @@ fails to parse, `Tuples` are reconstructed from the branch and PR events,
 attempt per cadence, with no reruns, until one succeeds. The constants are
 OQ10.
 
+**Amended 2026-12-30 ([IMPL-0010](../impl/0010-faster-cadence-while-updates-wait-on-a-schedule.md)).** `cadence` in every row above
+is the App's `schedule_cadence` (2 h by default) while the repository's
+last report held an update back for a Renovate `schedule` (a branch result
+of `not-scheduled` or `update-not-scheduled`), and the App's `cadence`
+otherwise. A `Succeeded` run with a report sets or clears that state; other
+outcomes leave it as it was. Eight days of it without a clear counts
+`boopd_repos_schedule_stale` once and logs `event=schedule-stale`.
+
 **How progress is measured differs from INV-0001.** INV-0001 Observation 10
 measures progress from Renovate's report. That report does not exist for a
 stopped run (§ RunRenovate step 7), so the activity counts the branch and PR
@@ -1018,7 +1026,9 @@ same version.
     line, both by the kubelet's clock: the container status `startedAt`
     and the log line timestamp, not when the worker saw `Running`);
   - `boopd_run_pending_timeouts_total`;
-  - `boopd_repos_stalled`, `boopd_repos_incomplete`;
+  - `boopd_repos_stalled`, `boopd_repos_incomplete`,
+    `boopd_repos_schedule_stale` (IMPL-0010: updates held by a Renovate
+    schedule for over eight days);
   - `boopd_discovery_missed` (absence timer fired but `CheckRepo` found the
     repository);
   - `boopd_discovery_probe_cost{installation,resource}` (spend of one pass,
@@ -1301,6 +1311,13 @@ can see, so this is the fleet's dominant cost.
   decide.** Puts cadence in the repository's hands. Each pass still costs a
   pod start and a lease even when Renovate does nothing.
 - **other:**
+
+**Amended 2026-12-30 ([IMPL-0010](../impl/0010-faster-cadence-while-updates-wait-on-a-schedule.md)).** A daily run at a fixed time
+of day never met a repository's own Renovate `schedule` window unless the
+two happened to overlap (boop#80). Decision **a** stands, with one
+addition taken from **c**: while a run reports updates held by a schedule,
+the repository runs every `schedule_cadence` (2 h by default) instead,
+and returns to `cadence` when nothing is held.
 
 ### OQ5: How are GitHub's secondary limits handled?
 

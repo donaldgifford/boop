@@ -116,6 +116,41 @@ func TestRun_SecurityFixture(t *testing.T) {
 	}
 }
 
+// TestRun_ScheduledFixture: the schedule e2e's run reports every
+// branch as held by its schedule and still finishes.
+func TestRun_ScheduledFixture(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	if err := run(&config{fixture: "scheduled", hangAfter: -1, slug: "o/r"}, &out); err != nil {
+		t.Fatalf("run() = %v", err)
+	}
+	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
+	var rep struct {
+		Report struct {
+			Repositories map[string]struct {
+				Branches []struct {
+					Result string `json:"result"`
+				} `json:"branches"`
+			} `json:"repositories"`
+		} `json:"report"`
+	}
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &rep); err != nil {
+		t.Fatalf("report line: %v", err)
+	}
+	branches := rep.Report.Repositories["o/r"].Branches
+	if len(branches) != 3 {
+		t.Fatalf("branches = %d, want 3", len(branches))
+	}
+	for _, b := range branches {
+		if b.Result != "not-scheduled" {
+			t.Errorf("branch result = %q, want not-scheduled", b.Result)
+		}
+	}
+	if !strings.Contains(out.String(), `"msg":"Repository finished"`) {
+		t.Error("the fixture has no Repository finished line")
+	}
+}
+
 // TestRun_ImagesFixture: the image e2e's run reports one pending
 // Dockerfile update on the registry STUB_REGISTRY names.
 func TestRun_ImagesFixture(t *testing.T) {

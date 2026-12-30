@@ -25,6 +25,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+
+	"github.com/donaldgifford/boop/internal/scan"
 )
 
 // exitNotRun is recorded when the runner could not be started.
@@ -37,11 +39,17 @@ const exitNotRun = 127
 // It runs the runner, records its exit code in the exit file and exits
 // 0, so one failed runner loses only its own output; upload reads the
 // codes. The wrapper's own failure to record is its exit code.
+//
+// With --report it also writes the code and the end of the runner's
+// standard error to that file, a termination message (scan.ExecReport):
+// the database Job's update runs this way, so its failure keeps its
+// reason and the containers after it still run.
 func runExec(ctx context.Context, args []string, _, stderr io.Writer) int {
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	exitFile := fs.String("exit-file", "", "where to record the runner's exit code")
 	stdoutFile := fs.String("stdout", "", "a file the runner's standard output goes to instead")
+	report := fs.String("report", "", "a file the exit code and the end of standard error are also written to")
 	if err := fs.Parse(args); err != nil || *exitFile == "" || fs.NArg() == 0 {
 		return exitUsage
 	}
@@ -61,11 +69,35 @@ func runExec(ctx context.Context, args []string, _, stderr io.Writer) int {
 			}
 		}()
 	}
-	code := runOneTo(ctx, argv[0], argv[1:], out, stderr)
+	tail := &tailWriter{max: scan.ExecReportTail}
+	code := runOneTo(ctx, argv[0], argv[1:], out, io.MultiWriter(stderr, tail))
 	if err := os.WriteFile(filepath.Clean(*exitFile), []byte(strconv.Itoa(code)+"\n"), 0o600); err != nil {
 		return write(stderr, exitInvalid, "boopd-scan exec: %v\n", err)
 	}
+	if *report != "" {
+		rep := scan.ExecReport{Code: code}
+		if code != 0 {
+			rep.Stderr = string(tail.buf)
+		}
+		if err := os.WriteFile(filepath.Clean(*report), []byte(rep.String()), 0o600); err != nil {
+			return write(stderr, exitInvalid, "boopd-scan exec: %v\n", err)
+		}
+	}
 	return exitOK
+}
+
+// tailWriter keeps the last max bytes written to it.
+type tailWriter struct {
+	max int
+	buf []byte
+}
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	if over := len(w.buf) - w.max; over > 0 {
+		w.buf = append(w.buf[:0], w.buf[over:]...)
+	}
+	return len(p), nil
 }
 
 // copySelf copies this binary to dir/boopd-scan, executable, for the

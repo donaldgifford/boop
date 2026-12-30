@@ -120,3 +120,33 @@ command above, the image from `charts/boopd/values.yaml` and
 `RENOVATE_DRY_RUN=full` only. Its nine `docker` upgrades are tabulated
 in INV-0006 § Observation 2. No test reads it yet; IMPL-0007 Phase 14
 adds the golden test with the parser change.
+
+## Held by a schedule
+
+`renovate-44-not-scheduled.log` is real output of Renovate 44.149.2,
+the chart's pinned image, recorded on 2026-12-30 (IMPL-0010 1.2): a dry
+run on the GitHub platform with a schedule forced to an hour twelve
+hours away, so every update is held.
+
+```sh
+TOKEN="$(gh auth token)"; REPO=<owner>/<repository>
+HOUR=$(( ($(date -u +%-H) + 12) % 24 ))
+docker run --rm \
+  -e RENOVATE_PLATFORM=github -e RENOVATE_TOKEN="$TOKEN" \
+  -e RENOVATE_REPOSITORIES="$REPO" \
+  -e RENOVATE_ONBOARDING=false -e RENOVATE_REQUIRE_CONFIG=required \
+  -e RENOVATE_DRY_RUN=full -e RENOVATE_REPORT_TYPE=logging \
+  -e RENOVATE_FORCE="{\"schedule\":[\"* $HOUR * * *\"],\"timezone\":\"UTC\",\"dependencyDashboard\":false,\"branchPrefix\":\"renovate-fixture/\",\"branchPrefixOld\":\"renovate-fixture/\",\"enabledManagers\":[\"npm\"]}" \
+  -e LOG_FORMAT=json -e LOG_LEVEL=info \
+  <the image in charts/boopd/values.yaml> > dev/renovate-44-not-scheduled.log
+```
+
+The repository's name is replaced with `boop-bot/scratch`. The report
+lists the three held branches, none of them created, with the result
+`not-scheduled`, and the run finishes `done`.
+
+It has to be the GitHub platform: on the local platform Renovate never
+processes branches, so the report's `branches` is empty whatever the
+schedule. `update-not-scheduled` (an existing branch whose update is
+held) needs a branch of the run's own prefix on the repository, so it
+is not recorded here.

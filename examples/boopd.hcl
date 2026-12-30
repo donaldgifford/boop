@@ -149,6 +149,9 @@ app "boop-bot" {
   app_id        = 123456
   installations = [] # optional allowlist; empty means every installation
   cadence       = "24h"
+  # While a run reports an update held by a Renovate schedule, the
+  # repository runs this often instead, so the schedule's window is met.
+  schedule_cadence = "2h"
 
   private_key_secret_ref {
     name = "boop-bot-app"
@@ -427,7 +430,7 @@ runner "grype" {
   db {
     check_every = "1h"
     max_age     = "48h"
-    volume_size = "5Gi"
+    volume_size = "15Gi"
   }
 }
 

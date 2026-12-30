@@ -76,6 +76,7 @@ renders the golden example (examples/boopd.hcl as values):
         endpoint = "https://api.github.com"
         app_id = 123456
         cadence = "24h"
+        schedule_cadence = "2h"
 
         private_key_secret_ref {
           name = "boop-bot-app"

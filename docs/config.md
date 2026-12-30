@@ -398,12 +398,39 @@ The label names the App in logs, metrics and the discovery Schedule
 | `app_id` | number | required | The GitHub App's id. |
 | `installations` | list of numbers | every installation | An allowlist of installation ids. An empty list means every installation. |
 | `cadence` | duration | `24h` | How often each repository runs. |
+| `schedule_cadence` | duration | `2h`, or `cadence` when that is shorter | How often a repository runs while its last run reported an update held by a Renovate `schedule`, so the schedule's window is met; see [Renovate schedules](#renovate-schedules). At most `cadence`; `"0s"` turns it off. |
 | `private_key_secret_ref` | block | required | The Secret holding the App's PEM private key. |
 | `discovery` | block | defaults | How repositories are found. |
 | `budget` | block | defaults | How runs are admitted against the installation's rate limits. |
 | `webhook` | block | none | The App delivers webhooks to `boopd ingest` (DESIGN-0003). Without it, ingest rejects the App's deliveries and no delivery audit runs for it. |
 | `role` | string | `renovate` | `renovate`: the `boopd` worker runs Renovate with it. `scan`: a read-only App `boopd-scan` discovers and scans with (DESIGN-0007 § The scan App); it needs `security` on and a `scans` block. Each binary reads only its own role's keys. Any number of Apps of either role. |
 | `permissions` | map of strings | `{contents = "read", metadata = "read"}` | For `role = "scan"` only: what its installation tokens ask for. Every value must be `read`; a scan App never asks for write access. Add `vulnerability_alerts = "read"` (GitHub's name for "Dependabot alerts: read") for a `github-dependabot` source. |
+
+### Renovate schedules
+
+A repository's Renovate `schedule` only opens a branch when a run
+happens inside its window, and boopd decides when runs happen:
+
+- With nothing held, a repository runs once per `cadence`, at the same
+  time each day with the default `24h`. A window that does not contain
+  that time would never be met.
+- When a run's report lists an update held by its schedule (branch
+  result `not-scheduled` or `update-not-scheduled`), the next run is due
+  after `schedule_cadence` instead. It stays there until a run holds
+  nothing, then goes back to `cadence`.
+
+So a window at least as long as `schedule_cadence` is always met, and a
+shorter one may be missed. Renovate's own granularity is one hour. With
+the default `2h`, a repository that is holding something runs twelve
+times a day; those runs are admitted against the installation's budget
+like any other, and write nothing while the window is closed.
+
+boopd does not read the schedule, so it cannot run at a window's start.
+A repository whose updates have been held for more than eight days is
+counted in `boopd_repos_schedule_stale` and logged as a
+`repository_event` with `event=schedule-stale`, once: its window is not
+being met. A monthly schedule does this by design. The chart's
+`BoopdScheduleStale` alert fires on the counter.
 
 ### private_key_secret_ref
 
@@ -1223,7 +1250,7 @@ runner "grype" {
   db {
     check_every = "1h"
     max_age     = "48h"
-    volume_size = "5Gi"
+    volume_size = "15Gi"
   }
 }
 ```
@@ -1234,7 +1261,7 @@ runner "grype" {
 | `phase` | string | the runner's | `tree` or `match`; it must be the runner's own. |
 | `format` | string | `cyclonedx-json` for syft | The SBOM format a tree runner writes. |
 | `scanners` | list of strings | `misconfig`, `secret`, `license` for trivy | For trivy: which of its scanners run. It runs offline, so use `boop-trivy` (Trivy with its checks bundle baked in); a secret's matched text is stripped before upload and never stored. |
-| `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`5Gi`, its volume). Not allowed on a tree runner. |
+| `db` | block | defaults | A match runner's vulnerability database: `check_every` (`1h`, how often a new build is looked for), `max_age` (`48h`, the age past which matching stops and alerts) and `volume_size` (`15Gi`, its volume). Not allowed on a tree runner. |
 
 ## source
 
@@ -1405,7 +1432,7 @@ labelled blocks become maps keyed by label:
 | `source "<name>"` | `boopd.sources.<name>`, rendered with `security.enabled`: `adapter`, `mode`, `every`, `staleAfter`, `endpoint`, `app`, `writers` (a list of `issuer`, `audience`, `claim`, `owners`, `formats`), `limits` (`maxDocument`, `maxComponents`, `maxFindings`, `perHour`). A null value leaves a source out. Top-level `importApi.enabled` runs the push API, `boopd-scan import-api` ([api.md](api.md#the-push-api)) |
 | `api` | rendered when top-level `api.enabled`: `auth` from `boopd.api.auth` (`issuer`, `audience`, `nameClaim`, `groupsClaim`), `status_public` from `boopd.api.statusPublic`; `authz_file` is always `/etc/boopd/authz.yaml`, mounted from `api.authz` |
 | `sandbox` | top-level `sandbox.*`, rendered when `sandbox.enabled`: `runtimeClass`, `serviceAccount.name`, `nodeSelector`, `tolerations` (the `toleration` blocks), `egressAllow`, `floorMode`, `floorAdd`, `tokenPermissions`, `pendingTimeout`, `checkRuntimeClass` |
-| `app "<name>"` | `boopd.apps.<name>`: `role` (a `scan` App's key is mounted in the scan worker only, a `renovate` App's in the worker only), `endpoint`, `appId`, `installations`, `cadence`, `permissions`, `privateKeySecretRef`, `discovery`, `budget`, `webhook` (`bot`, `secretRef`) |
+| `app "<name>"` | `boopd.apps.<name>`: `role` (a `scan` App's key is mounted in the scan worker only, a `renovate` App's in the worker only), `endpoint`, `appId`, `installations`, `cadence`, `scheduleCadence`, `permissions`, `privateKeySecretRef`, `discovery`, `budget`, `webhook` (`bot`, `secretRef`) |
 
 What the chart adds:
 
