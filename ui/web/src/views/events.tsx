@@ -1,4 +1,6 @@
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
+import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -8,7 +10,6 @@ import { Link, useSearch } from "@tanstack/react-router";
 
 import type { Schemas } from "../api/client";
 import { useEvents } from "../api/queries";
-import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { ALL, allOr, oneOf, text, useSearchPatch } from "../components/search";
 
@@ -61,7 +62,7 @@ export function EventsView() {
         <Input aria-label="Kind" placeholder="kind, e.g. run.finished" className="w-56" defaultValue={search.kind ?? ""} onChange={(e) => patch({ kind: text(e.target.value) })} />
         <Input aria-label="Actor" placeholder="actor login" className="w-40" defaultValue={search.actor ?? ""} onChange={(e) => patch({ actor: text(e.target.value) })} />
       </div>
-      <ListCard list={list} columns={columns} label="Events, newest first" noun="events" getRowId={(e) => String(e.id)} />
+      <ListCard list={list} columns={columns} label="Events, newest first" noun="events" empty={<InlineEmpty>No events match these filters.</InlineEmpty>} getRowId={(e) => String(e.id)} />
     </>
   );
 }

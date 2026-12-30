@@ -1,6 +1,7 @@
 import { DataTable, dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SlotMeter } from "@donaldgifford/design-system/blocks/slot-meter";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -12,7 +13,6 @@ import type { Schemas } from "../api/client";
 import { usePolicies } from "../api/queries";
 import { PolicyModeBadge, TierBadge } from "../components/badges";
 import { RequireCapability } from "../components/capability";
-import { ListCard } from "../components/ListCard";
 import { PageControls, type ScopeSearch } from "../components/PageControls";
 import { FALLBACK_REASONS, NOT_ENFORCED, words } from "../components/policy";
 import { count } from "../lib/format";

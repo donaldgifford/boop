@@ -5,6 +5,10 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Refactor
+
+- *(ui)* Use the package's ListCard and Timeline times
+
 ### Testing
 
 - *(workflows)* Count run roots by span context

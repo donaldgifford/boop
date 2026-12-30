@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { localizeTimes, when } from "./when";
+import { localizeTimes } from "./when";
 
-describe("when", () => {
+describe("localizeTimes", () => {
   test("UTC is labelled; local is the browser's zone, unlabelled", () => {
-    expect(when("2026-11-24T10:41:02Z", "utc")).toBe("2026-11-24 10:41 UTC");
-    expect(when("2026-11-24T10:41:02Z", "local")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(localizeTimes("2026-11-24T10:41:02Z", "utc")).toBe("2026-11-24 10:41 UTC");
+    expect(localizeTimes("2026-11-24T10:41:02Z", "local")).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
 
   test("a summary's UTC times follow the zone", () => {

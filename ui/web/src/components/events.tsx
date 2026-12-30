@@ -1,9 +1,9 @@
-import { useTimeZone } from "@donaldgifford/design-system/blocks/time";
+import { Time, useTimeZone } from "@donaldgifford/design-system/blocks/time";
 import { Timeline, type TimelineItem } from "@donaldgifford/design-system/blocks/timeline";
 import type { Zone } from "@donaldgifford/design-system/lib/time";
 
 import type { Schemas } from "../api/client";
-import { localizeTimes, when } from "../lib/when";
+import { localizeTimes } from "../lib/when";
 
 type Tone = TimelineItem["tone"];
 
@@ -17,7 +17,8 @@ function toneOf(kind: string): Tone {
 
 // eventItem is an event as a Timeline row: who (the actor, else the
 // source), what (the kind), the summary, and the cause when the event
-// has one. Its times, the summary's included, are in zone.
+// has one. Its times, the summary's included, are in zone; UTC is
+// labelled, so a shared screenshot is unambiguous.
 export function eventItem(e: Schemas["Event"], zone: Zone): TimelineItem {
   return {
     id: String(e.id),
@@ -25,7 +26,12 @@ export function eventItem(e: Schemas["Event"], zone: Zone): TimelineItem {
     verb: e.kind,
     object: localizeTimes(e.summary, zone),
     detail: e.cause_key ? <span className="font-mono text-label text-muted-foreground">caused by {e.cause_key}</span> : undefined,
-    when: when(e.occurred_at, zone),
+    when: (
+      <>
+        <Time iso={e.occurred_at} />
+        {zone === "utc" ? " UTC" : null}
+      </>
+    ),
     tone: toneOf(e.kind),
     tags: [{ label: e.source, variant: "outline" }],
   };

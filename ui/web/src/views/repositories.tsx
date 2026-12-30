@@ -1,4 +1,6 @@
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
+import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -8,7 +10,6 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Schemas } from "../api/client";
 import { useRepositories } from "../api/queries";
 import { StateBadge } from "../components/badges";
-import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { ALL, allOr, flag, oneOf, text, useSearchPatch } from "../components/search";
 
@@ -77,6 +78,7 @@ export function RepositoriesView() {
         columns={columns}
         label="Repositories"
         noun="repositories"
+        empty={<InlineEmpty>No repositories match these filters.</InlineEmpty>}
         getRowId={(r) => String(r.id)}
         onRowClick={(r) => void navigate({ to: "/repositories/$id", params: { id: String(r.id) } })}
       />

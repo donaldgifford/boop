@@ -1,9 +1,10 @@
+import { InlineEmpty } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { useRuns } from "../api/queries";
-import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { runColumns } from "../components/runs";
 import { ALL, allOr, oneOf, useSearchPatch } from "../components/search";
@@ -47,6 +48,7 @@ export function RunsView() {
         columns={runColumns}
         label="Runs, newest first"
         noun="runs"
+        empty={<InlineEmpty>No runs match these filters.</InlineEmpty>}
         getRowId={(r) => r.id}
         onRowClick={(r) => void navigate({ to: "/repositories/$id", params: { id: String(r.repo_id) }, search: { tab: "runs" } })}
       />

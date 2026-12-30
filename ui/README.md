@@ -25,7 +25,7 @@ ui/
     src/api/            generated types (schema.gen.ts), the openapi-fetch client, queries
     src/shell/          the frame from the package's parts, nav, breadcrumbs, palette, errors
     src/views/          pages
-    src/components/     boop's own: badges, page controls, ListCard, chips, capability gates, untrusted text, update effects and buckets, update rows, waiting sections, run columns, events
+    src/components/     boop's own: badges, page controls, chips, capability gates, untrusted text, update effects and buckets, update rows, waiting sections, run columns, events
     testing/            per-file DOM, the shell and app harnesses, sample payloads (data.ts)
   scripts/              gates: check-api, check-dist, check-tokens
   e2e/                  Playwright flows, axe and screenshots against a deployed stack (BOOP_UI_URL, BOOP_ISSUER_URL)

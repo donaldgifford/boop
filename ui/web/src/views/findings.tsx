@@ -3,6 +3,7 @@ import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { FilterBar } from "@donaldgifford/design-system/blocks/filter-bar";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -18,7 +19,6 @@ import { BucketBadge, FindingStateBadge, KevBadge, SeverityBadge, SourceBadge, S
 import { BUCKETS, FixedBy } from "../components/effects";
 import { RequireCapability } from "../components/capability";
 import { AddFilter, type Preset, RemovableChip } from "../components/chips";
-import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { flag, oneOf, text, useSearchPatch } from "../components/search";
 import { clip, TITLE_CAP, UntrustedText } from "../components/untrusted";
@@ -209,6 +209,7 @@ function Findings() {
           columns={effects ? effectColumns : columns}
           label="Findings, most severe first"
           noun="findings"
+          empty={<InlineEmpty>No findings match these filters.</InlineEmpty>}
           getRowId={(f) => String(f.id)}
           onRowClick={(f) => patch({ open: String(f.id) })}
           selectedId={selected === undefined ? undefined : String(selected)}

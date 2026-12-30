@@ -1,6 +1,7 @@
 import { dataTableColumns } from "@donaldgifford/design-system/blocks/data-table";
 import { EmptyState } from "@donaldgifford/design-system/blocks/empty-state";
-import { InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -11,7 +12,6 @@ import { useSearch } from "@tanstack/react-router";
 import type { Schemas } from "../api/client";
 import { useDeliveries, useMe } from "../api/queries";
 import { StateBadge } from "../components/badges";
-import { ListCard } from "../components/ListCard";
 import { ALL, allOr, flag, oneOf, useSearchPatch } from "../components/search";
 
 const OUTCOMES = ["routed", "ignored", "own", "rejected", "failed"] as const;
@@ -78,7 +78,7 @@ export function DeliveriesView() {
               onValueChange={(v) => patch({ missed: v === "true" ? true : undefined })}
             />
           </div>
-          <ListCard list={list} columns={columns} label="Deliveries, newest first" noun="deliveries" getRowId={(d) => `${d.delivery_id}:${d.attempt}`} />
+          <ListCard list={list} columns={columns} label="Deliveries, newest first" noun="deliveries" empty={<InlineEmpty>No deliveries match these filters.</InlineEmpty>} getRowId={(d) => `${d.delivery_id}:${d.attempt}`} />
         </>
       )}
     </>

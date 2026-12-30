@@ -3,6 +3,7 @@ import { DetailsGrid } from "@donaldgifford/design-system/blocks/details-grid";
 import { ErrorState } from "@donaldgifford/design-system/blocks/error-state";
 import { FilterBar } from "@donaldgifford/design-system/blocks/filter-bar";
 import { InlineEmpty, InlineLoading } from "@donaldgifford/design-system/blocks/inline-state";
+import { ListCard } from "@donaldgifford/design-system/blocks/list-card";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
 import { SegmentedControl } from "@donaldgifford/design-system/blocks/segmented-control";
 import { Time } from "@donaldgifford/design-system/blocks/time";
@@ -22,7 +23,6 @@ import { StateBadge } from "../components/badges";
 import { AddFilter, type Preset, RemovableChip } from "../components/chips";
 import { Fixes, Introduces, prEffect } from "../components/effects";
 import { EventTimeline } from "../components/events";
-import { ListCard } from "../components/ListCard";
 import { PageControls, parseScopeSearch, type ScopeSearch } from "../components/PageControls";
 import { ReleaseInfo, TierCell } from "../components/policy";
 import { UpdateRow, UpdateSummary } from "../components/updates";
@@ -297,6 +297,7 @@ export function PullsView() {
           columns={columns}
           label={`Pull requests, ${order}`}
           noun="pull requests"
+          empty={<InlineEmpty>No pull requests match these filters.</InlineEmpty>}
           getRowId={prId}
           onRowClick={(row) => patch({ open: prId(row) })}
           selectedId={search.open}
