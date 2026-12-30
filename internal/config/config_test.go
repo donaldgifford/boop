@@ -30,7 +30,7 @@ func TestLoad_Example(t *testing.T) {
 		t.Fatalf("apps = %d, want boop-bot and the scan App", len(cfg.Apps))
 	}
 	app := cfg.Apps[0]
-	if app.Name != "boop-bot" || app.AppID != 123456 || app.Cadence != 24*time.Hour ||
+	if app.Name != "boop-bot" || app.AppID != 123456 || app.Cadence != 24*time.Hour || app.ScheduleCadence != 2*time.Hour ||
 		app.Discovery.Every != 6*time.Hour || app.Discovery.Probe != config.ProbeGraphQL {
 		t.Errorf("app = %+v, want the example's boop-bot", app)
 	}

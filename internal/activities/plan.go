@@ -56,10 +56,11 @@ func (a *Activities) PlanRun(ctx context.Context, in *workflows.PlanRunInput) (*
 		cadence = config.DefaultCadence
 	}
 	plan := &workflows.RunPlan{
-		Cadence:     cadence,
-		Settle:      a.cfg.Ingest.Settle,
-		MinInterval: a.cfg.Ingest.MinInterval,
-		Record:      a.cfg.Store.Enabled,
+		Cadence:         cadence,
+		ScheduleCadence: min(app.ScheduleCadence, cadence),
+		Settle:          a.cfg.Ingest.Settle,
+		MinInterval:     a.cfg.Ingest.MinInterval,
+		Record:          a.cfg.Store.Enabled,
 	}
 	managers, truncated := in.Managers, false
 	if res.HasFloor() && in.RepoID > 0 && in.DefaultBranch != "" {

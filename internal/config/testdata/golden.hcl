@@ -110,6 +110,7 @@ app "boop-bot" {
   app_id        = 123456
   installations = [] # optional allowlist; empty means every installation
   cadence       = "24h"
+  schedule_cadence = "2h"
 
   private_key_secret_ref {
     name = "boop-bot-app"

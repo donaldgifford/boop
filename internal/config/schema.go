@@ -408,6 +408,7 @@ type appBlock struct {
 	PrivateKeySecretRef secretRefBlock    `hcl:"private_key_secret_ref,block"`
 	Installations       hcl.Expression    `hcl:"installations,optional"`
 	Cadence             hcl.Expression    `hcl:"cadence,optional"`
+	ScheduleCadence     hcl.Expression    `hcl:"schedule_cadence,optional"`
 	Discovery           *discoveryBlock   `hcl:"discovery,block"`
 	Budget              *budgetBlock      `hcl:"budget,block"`
 	Webhook             *webhookBlock     `hcl:"webhook,block"`

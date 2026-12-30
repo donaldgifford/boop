@@ -71,12 +71,21 @@ const (
 	// policy decision and passes it to the run. Earlier executions replay
 	// as they ran; the change adds no command to their sequence.
 	policyChange = "security-policy"
+
+	// scheduleChange gates the schedule cadence and the stale signal
+	// (IMPL-0010): an execution from before it keeps the one cadence,
+	// and its history gains no command.
+	scheduleChange = "schedule-cadence"
 )
 
 // repo is RepoWorkflow's state within one execution.
 type repo struct {
 	s       RepoState
 	cadence time.Duration
+	// scheduleCadence is the last plan's ScheduleCadence, and scheduleV
+	// scheduleChange's version for this execution.
+	scheduleCadence time.Duration
+	scheduleV       workflow.Version
 
 	discovered workflow.ReceiveChannel
 	recheck    workflow.ReceiveChannel
@@ -167,6 +176,7 @@ func RepoWorkflow(ctx workflow.Context, in *RepoState) error {
 	r.backfillV = workflow.GetVersion(ctx, storeBackfillChange, workflow.DefaultVersion, 1)
 	r.annotateV = workflow.GetVersion(ctx, annotateChange, workflow.DefaultVersion, 1)
 	r.policyV = workflow.GetVersion(ctx, policyChange, workflow.DefaultVersion, 1)
+	r.scheduleV = workflow.GetVersion(ctx, scheduleChange, workflow.DefaultVersion, 1)
 	if err := r.plan(ctx, PriorityNormal, false); err != nil {
 		return err
 	}
@@ -281,6 +291,7 @@ func (r *repo) plan(ctx workflow.Context, p Priority, forRun bool) error {
 		return fmt.Errorf("plan run: %w", err)
 	}
 	r.s.Profile, r.cadence = plan.Profile, plan.Cadence
+	r.scheduleCadence = plan.ScheduleCadence
 	r.settle, r.minInterval = plan.Settle, plan.MinInterval
 	r.sandboxed = plan.Sandboxed
 	r.floorManagers, r.wouldSandbox = plan.FloorManagers, plan.FloorRaised && !plan.Sandboxed
@@ -499,7 +510,7 @@ func (r *repo) runOnce(ctx workflow.Context, prio Priority) (end bool, err error
 				return true, nil
 			}
 			if !rerun {
-				r.noteScheduled(ctx, r.s.NextDue, PriorityNormal, "")
+				r.noteScheduled(ctx, r.s.NextDue, PriorityNormal, r.dueReason())
 				return false, nil
 			}
 		case a.needsSandbox && r.sandboxV >= 1:
@@ -535,6 +546,57 @@ func (r *repo) waitForSandbox(ctx workflow.Context, reason string, start time.Ti
 	r.needsSandbox = true
 	r.s.NextDue = start.Add(r.cadence)
 	r.s.ConsecutiveReruns = 0
+}
+
+// held reports whether the next run is due on the schedule cadence:
+// the last successful run held an update for its schedule, and the App
+// has a schedule cadence shorter than its cadence.
+func (r *repo) held() bool {
+	return r.scheduleV >= 1 && !r.s.HeldSince.IsZero() && r.scheduleCadence > 0 && r.scheduleCadence < r.cadence
+}
+
+// nextCadence is the time from a run's start to the next: the schedule
+// cadence while an update is held by a Renovate schedule, so a schedule
+// window is met, and the cadence otherwise (IMPL-0010).
+func (r *repo) nextCadence() time.Duration {
+	if r.held() {
+		return r.scheduleCadence
+	}
+	return r.cadence
+}
+
+// dueReason is the recorded reason of the run nextCadence scheduled.
+func (r *repo) dueReason() string {
+	if r.held() {
+		return DueReasonSchedule
+	}
+	return ""
+}
+
+// noteHeld keeps HeldSince after a successful run: set from the first
+// run that reports an update held by a schedule, cleared by one that
+// reports none. A run with no parsed report says nothing either way.
+// A streak older than ScheduleStaleAfter is counted and logged once:
+// its window is never met, whatever the reason.
+func (r *repo) noteHeld(ctx workflow.Context, a *attempt, start time.Time) {
+	if r.scheduleV < 1 || a.result == nil || a.result.ReportMissing {
+		return
+	}
+	if !ScheduleHeld(a.result.Tuples) {
+		r.s.HeldSince, r.s.HeldStale = time.Time{}, false
+		return
+	}
+	if r.s.HeldSince.IsZero() {
+		r.s.HeldSince = start
+	}
+	if r.s.HeldStale || start.Sub(r.s.HeldSince) <= ScheduleStaleAfter {
+		return
+	}
+	r.s.HeldStale = true
+	workflow.GetMetricsHandler(ctx).Counter(MetricReposScheduleStale).Inc(1)
+	workflow.GetLogger(ctx).Warn("repository_event",
+		"event", EventScheduleStale, "repo_id", r.s.RepoID, "slug", r.s.Slug,
+		"held_since", r.s.HeldSince.UTC().Format(time.RFC3339), "schedule_cadence", r.scheduleCadence.String())
 }
 
 // backoff is min(5 min × 2^n, limit).
@@ -758,13 +820,14 @@ func (r *repo) decide(ctx workflow.Context, a *attempt, start time.Time) (rerun,
 		r.s.LastRun.RepositoryResult = a.result.RepositoryResult
 	}
 	cadence := func() {
-		r.s.NextDue = start.Add(r.cadence)
+		r.s.NextDue = start.Add(r.nextCadence())
 		r.s.ConsecutiveReruns = 0
 	}
 	metrics := workflow.GetMetricsHandler(ctx)
 	switch a.outcome {
 	case OutcomeSucceeded:
 		r.s.StallCount = 0
+		r.noteHeld(ctx, a, start)
 		cadence()
 	case OutcomeTimedOut:
 		progressed := a.progress.BranchesChanged+a.progress.PRsChanged > 0

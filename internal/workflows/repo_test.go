@@ -87,15 +87,20 @@ type rwProbe struct {
 
 	recordedRuns []RecordRunInput
 	recorded     []RecordedEvent
+
+	// counts sums the workflow's counters, keyed as countingHandler does.
+	counts map[string]int64
 }
 
 func newRW(t *testing.T, script ...runReply) *rwProbe {
 	t.Helper()
 	var suite testsuite.WorkflowTestSuite
 	suite.SetLogger(log.NewStructuredLogger(slog.New(slog.DiscardHandler)))
+	counts := make(map[string]int64)
+	suite.SetMetricsHandler(&countingHandler{counts: counts})
 	env := suite.NewTestWorkflowEnvironment()
 	env.RegisterWorkflowWithOptions(RepoWorkflow, workflow.RegisterOptions{Name: RepoWorkflowName})
-	p := &rwProbe{t: t, env: env, script: script}
+	p := &rwProbe{t: t, env: env, script: script, counts: counts}
 
 	env.RegisterActivityWithOptions(func(_ context.Context, in *PlanRunInput) (*RunPlan, error) {
 		p.mu.Lock()

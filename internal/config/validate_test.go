@@ -99,6 +99,20 @@ func TestValidation(t *testing.T) {
 		{name: "probe enum", old: `probe         = "graphql"`, new: `probe = "soap"`, summary: "Invalid value", at: `"soap"`},
 		{name: "bad duration", old: `pending_timeout = "10m"`, new: `pending_timeout = "ten"`, summary: "Invalid duration", at: `"ten"`},
 		{name: "zero duration", old: `cadence       = "24h"`, new: `cadence = "0s"`, summary: "Invalid duration", at: `"0s"`},
+		{
+			name:    "schedule_cadence above cadence",
+			old:     `schedule_cadence = "2h"`,
+			new:     `schedule_cadence = "48h"`,
+			summary: "Invalid schedule_cadence",
+			at:      `"48h"`,
+		},
+		{
+			name:    "negative schedule_cadence",
+			old:     `schedule_cadence = "2h"`,
+			new:     `schedule_cadence = "-1h"`,
+			summary: "Invalid duration",
+			at:      `"-1h"`,
+		},
 		{name: "unknown default_profile", old: `default_profile = "baseline"`, new: `default_profile = "base"`, summary: "", at: `"base"`},
 		{name: "unknown unknown_profile", old: `unknown_profile = "strict"`, new: `unknown_profile = "strictest"`, summary: "", at: `"strictest"`},
 		{name: "unknown rule profile", old: `profile  = "node"`, new: `profile  = "nodejs"`, summary: "", at: `"nodejs"`},
@@ -394,6 +408,7 @@ app "a" {
 		{"max_concurrent", cfg.Runs.MaxConcurrent, 0},
 		{"endpoint", app.Endpoint, config.DefaultEndpoint},
 		{"cadence", app.Cadence, config.DefaultCadence},
+		{"schedule_cadence", app.ScheduleCadence, config.DefaultScheduleCadence},
 		{"discovery.every", app.Discovery.Every, config.DefaultDiscoveryEvery},
 		{"discovery.probe", app.Discovery.Probe, config.ProbeGraphQL},
 		{"skip_forks", app.Discovery.SkipForks, true},
@@ -410,6 +425,55 @@ app "a" {
 	}
 	if !slices.Equal(cfg.Renovate.ConfigPaths, platform.DefaultConfigPaths) {
 		t.Errorf("default config_paths = %q, want %q", cfg.Renovate.ConfigPaths, platform.DefaultConfigPaths)
+	}
+}
+
+// TestScheduleCadence: absent, it is the default or the cadence when
+// that is shorter; "0s" turns it off; a value up to the cadence stands
+// (IMPL-0010 2.1).
+func TestScheduleCadence(t *testing.T) {
+	t.Parallel()
+	const src = `
+renovate {
+  image = "ghcr.io/renovatebot/renovate:44@sha256:0f5b1a9e4c3d2b1a0f9e8d7c6b5a4938271605f4e3d2c1b0a9f8e7d6c5b4a392"
+}
+runs {
+  namespace = "boopd"
+}
+profile "baseline" {}
+order           = ["baseline"]
+default_profile = "baseline"
+unknown_profile = "baseline"
+app "a" {
+  app_id = 1
+  %s
+  private_key_secret_ref {
+    name = "a"
+    key  = "k"
+  }
+}
+`
+	tests := []struct {
+		name, attrs string
+		want        time.Duration
+	}{
+		{"absent", ``, config.DefaultScheduleCadence},
+		{"absent under a short cadence", `cadence = "1h"`, time.Hour},
+		{"off", `schedule_cadence = "0s"`, 0},
+		{"set", `schedule_cadence = "30m"`, 30 * time.Minute},
+		{"equal to the cadence", "cadence = \"6h\"\n  schedule_cadence = \"6h\"", 6 * time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, diags := config.Parse("min.hcl", fmt.Appendf(nil, src, tt.attrs))
+			if diags.HasErrors() {
+				t.Fatal(diags.Error())
+			}
+			if got := cfg.Apps[0].ScheduleCadence; got != tt.want {
+				t.Errorf("ScheduleCadence = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

@@ -323,6 +323,14 @@ type RepoState struct {
 	StallCount        int
 	ConsecutiveReruns int
 	Iterations        int
+	// HeldSince is the start of the first run, in the current streak of
+	// successful runs, whose report had an update held by a Renovate
+	// schedule; zero when the last such run held nothing. While set,
+	// the next run is due after the schedule cadence (IMPL-0010).
+	HeldSince time.Time `json:",omitzero"`
+	// HeldStale is set once HeldSince is older than ScheduleStaleAfter,
+	// so the stale signal fires once per streak.
+	HeldStale bool `json:",omitempty"`
 	// EventDue is when a pending webhook event's run is due; zero when
 	// none is pending. The run happens at min(NextDue, EventDue).
 	EventDue time.Time
@@ -468,6 +476,10 @@ type PlanRunInput struct {
 type RunPlan struct {
 	Profile string
 	Cadence time.Duration
+	// ScheduleCadence is the cadence while the last run reported an
+	// update held by a Renovate schedule; zero is off, and so is a plan
+	// from a worker before IMPL-0010.
+	ScheduleCadence time.Duration
 	// Settle delays a run an event asks for, gathering a burst into one.
 	Settle time.Duration
 	// MinInterval is the least time from the last run's start to a run a
