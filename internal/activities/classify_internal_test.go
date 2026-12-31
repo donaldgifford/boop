@@ -198,6 +198,33 @@ func TestClassify(t *testing.T) {
 			runEnd{Scan: finished("done"), Exit: kube.Exit{Code: 1}, Exited: true},
 			classification{Outcome: workflows.OutcomeSucceeded, Reason: "done"},
 		},
+		// The failing request, when the log named one (IMPL-0011).
+		{
+			"external-host-error names its request",
+			runEnd{Scan: func() *renovate.Result {
+				s := finished("external-host-error")
+				s.HostError = &renovate.HostError{Method: "PATCH", Host: "api.github.com", Path: "/repos/o/r/pulls/7", Code: "ECONNRESET"}
+				return s
+			}(), Exit: kube.Exit{Code: 7}, Exited: true},
+			classification{
+				ErrType: workflows.ErrTypeInfrastructure,
+				Reason:  "external-host-error: PATCH api.github.com/repos/o/r/pulls/7 (ECONNRESET)",
+			},
+		},
+		{
+			"external-host-error with no request stays as it was",
+			runEnd{Scan: finished("external-host-error"), Exit: kube.Exit{Code: 7}, Exited: true},
+			classification{ErrType: workflows.ErrTypeInfrastructure, Reason: "external-host-error"},
+		},
+		{
+			"another infrastructure result does not borrow a host error",
+			runEnd{Scan: func() *renovate.Result {
+				s := finished("temporary-error")
+				s.HostError = &renovate.HostError{Method: "GET", Host: "registry.npmjs.org", Path: "/left-pad"}
+				return s
+			}(), Exit: kube.Exit{Code: 6}, Exited: true},
+			classification{ErrType: workflows.ErrTypeInfrastructure, Reason: "temporary-error"},
+		},
 		{
 			"stopped without a finished line",
 			runEnd{Scan: &renovate.Result{}},

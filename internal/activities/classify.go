@@ -51,6 +51,10 @@ var (
 // resultRateLimited is Renovate's primary-limit repository result.
 const resultRateLimited = "rate-limit-exceeded"
 
+// resultExternalHost is Renovate's result for a repository it abandoned
+// on a failed request to an external host.
+const resultExternalHost = "external-host-error"
+
 // defaultRetryAfter is the installation's back-off when a limit carried
 // no retry-after (DESIGN-0001 OQ5).
 const defaultRetryAfter = time.Minute
@@ -124,8 +128,13 @@ func classify(end *runEnd, now time.Time) classification {
 	case scan.SecondaryLimit:
 		return classification{ErrType: workflows.ErrTypeRateLimited, Reason: result + " after a secondary rate limit", RetryAt: retryAt()}
 	case slices.Contains(infraResults, result):
+		reason := result
+		// Which request: the result alone does not say (issue #92).
+		if result == resultExternalHost && scan.HostError != nil {
+			reason += ": " + scan.HostError.String()
+		}
 		return classification{
-			ErrType: workflows.ErrTypeInfrastructure, Reason: result,
+			ErrType: workflows.ErrTypeInfrastructure, Reason: reason,
 			Alert: result == "disk-space" || result == "out-of-memory",
 		}
 	default:

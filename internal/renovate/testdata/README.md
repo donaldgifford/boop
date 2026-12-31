@@ -150,3 +150,19 @@ processes branches, so the report's `branches` is empty whatever the
 schedule. `update-not-scheduled` (an existing branch whose update is
 held) needs a branch of the run's own prefix on the repository, so it
 is not recorded here.
+
+## A failed GitHub request
+
+`renovate-44-host-error.log` is the two lines Renovate 44.149.2 logged
+when a pull request update failed in a real run on 2026-12-31
+(IMPL-0011, issue #92): `Host error`, then `External host error causing abort -
+skipping`. They were cut from boopd's forwarded run log, with the
+repository replaced by `boop-bot/scratch`, the pull request number by 7
+and the hostname by `renovate`. Renovate had already masked the
+`authorization` header. The request is at `err.options.method` and
+`err.options.url`, the failure at `err.code` and `err.message`. The same
+object is repeated in the report under the repository's `problems`.
+
+The third line is that run's `Printing report` line with the same
+replacements, cut down: the repository's `problems` are as logged,
+`branches` was already empty, and `packageFiles` (490 kB) is emptied.

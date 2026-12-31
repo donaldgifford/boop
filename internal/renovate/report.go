@@ -38,6 +38,16 @@ type reportProblem struct {
 	Level   int    `json:"level"`
 	Msg     string `json:"msg"`
 	Message string `json:"message"`
+	// Err is the failed request of a "Host error" problem.
+	Err json.RawMessage `json:"err"`
+}
+
+// hostError is the request a "Host error" problem failed on, or nil.
+func (p *reportProblem) hostError() *HostError {
+	if p.Msg != msgHostError {
+		return nil
+	}
+	return parseHostError(p.Err)
 }
 
 type reportBranch struct {
@@ -171,8 +181,24 @@ func (rep *repositoryReport) managers() []string {
 
 func (rep *repositoryReport) problemList() []Problem {
 	out := make([]Problem, 0, len(rep.Problems))
-	for _, p := range rep.Problems {
-		out = append(out, Problem{Level: p.Level, Message: firstNonEmpty(p.Msg, p.Message)})
+	for i := range rep.Problems {
+		p := &rep.Problems[i]
+		msg := firstNonEmpty(p.Msg, p.Message)
+		// Say which request, so the stored problem is of use by itself.
+		if he := p.hostError(); he != nil {
+			msg += ": " + he.String()
+		}
+		out = append(out, Problem{Level: p.Level, Message: msg})
 	}
 	return out
+}
+
+// hostError is the last "Host error" problem's request, or nil.
+func (rep *repositoryReport) hostError() *HostError {
+	for i := len(rep.Problems) - 1; i >= 0; i-- {
+		if he := rep.Problems[i].hostError(); he != nil {
+			return he
+		}
+	}
+	return nil
 }

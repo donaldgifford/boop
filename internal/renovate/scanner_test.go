@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -436,5 +437,59 @@ func TestScanner_Renovate44ImageDigests(t *testing.T) {
 		if g != want[i] {
 			t.Errorf("tuple %d =\n %+v\nwant\n %+v", i, g, want[i])
 		}
+	}
+}
+
+// The lines of a real Renovate 44 run that failed on one GitHub request
+// (issue #92): the scanner keeps the request's method, host, path and
+// code, from the log line and again from the report, and nothing that
+// could hold a credential.
+func TestScanner_Renovate44HostError(t *testing.T) {
+	t.Parallel()
+	got := scan(t, "renovate-44-host-error.log")
+	want := renovate.HostError{Method: "PATCH", Host: "api.github.com", Path: "/repos/boop-bot/scratch/pulls/7", Code: "ECONNRESET"}
+	if got.HostError == nil || *got.HostError != want {
+		t.Fatalf("HostError = %+v, want %+v", got.HostError, want)
+	}
+	if s := got.HostError.String(); s != "PATCH api.github.com/repos/boop-bot/scratch/pulls/7 (ECONNRESET)" {
+		t.Errorf("String() = %q", s)
+	}
+	if len(got.Problems) != 1 || got.Problems[0].Message != "Host error: "+got.HostError.String() {
+		t.Errorf("Problems = %+v, want the report's host error with its request", got.Problems)
+	}
+}
+
+func TestScanner_HostErrorEdges(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		line string
+		want *renovate.HostError
+	}{
+		"no err": {`{"msg":"Host error","repository":"boop-bot/scratch"}`, nil},
+		"err with no request": {
+			`{"msg":"Host error","repository":"boop-bot/scratch","err":{"message":"boom"}}`, nil,
+		},
+		"query string and credentials dropped, message for a missing code": {
+			`{"msg":"Host error","repository":"boop-bot/scratch","err":{"message":"timeout",` +
+				`"options":{"method":"GET","url":"https://user:secret@example.com/a/b?token=secret","headers":{"authorization":"Bearer secret"}}}}`,
+			&renovate.HostError{Method: "GET", Host: "example.com", Path: "/a/b", Code: "timeout"},
+		},
+		"another repository's line": {
+			`{"msg":"Host error","repository":"someone/else","err":{"code":"E","options":{"method":"GET","url":"https://example.com/x"}}}`, nil,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := renovate.NewScanner(slug)
+			s.Feed(tt.line)
+			got := s.Result().HostError
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Errorf("HostError = %+v, want %+v", got, tt.want)
+			}
+			if got != nil && strings.Contains(got.String(), "secret") {
+				t.Errorf("HostError keeps a credential: %s", got)
+			}
+		})
 	}
 }
