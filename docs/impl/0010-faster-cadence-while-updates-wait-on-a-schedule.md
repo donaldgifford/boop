@@ -207,9 +207,12 @@ own log says
 - **The stale alert cannot fire.** `boopd_vulndb_age_seconds` is recorded
   only when `CheckVulnDB` succeeds, so failed updates do not advance the
   age `BoopdVulnDBStale` relies on.
-- **In progress (2026-12-30):** the homelab is being deployed with the
-  volume at 15Gi, to check that an update over an existing database
-  succeeds at that size. Record the result here.
+- **The homelab at 15Gi (2026-12-30, on 0.23.0):** the
+  `boopd-scan-grype-db` claim is 15Gi on `iscsi-ssd-r740a`, and neither
+  scan worker's log has a failed-update warning since the upgrade. Not
+  yet read: the database's version after an hourly check, which is what
+  proves an update ran over the existing database. Read it under
+  **System → Sources** and record it here.
 
 ### What it costs
 
@@ -511,7 +514,7 @@ database update.
     `TestCheckVulnDB`. The e2e is `TestSecurity/VulnDB_FailedUpdate`:
     the stub's `db stub-fail-update` leaves a marker on the volume,
     after which `db update` fails with Grype's full-volume error.
-- [ ] 6.4 _(deferred - human required: the homelab deploy and its result are a person's)_ Record the homelab's 15Gi result under Findings (a person's
+- [ ] 6.4 _(deferred - human required: the database version after an update is still to be read)_ Record the homelab's 15Gi result under Findings (a person's
       deploy, started 2026-12-30).
 
 <!--docz:tasks:end-->
@@ -584,9 +587,12 @@ healthy traces look broken.
       should set `boopd.runners.grype.db.volumeSize: 5Gi` before
       upgrading, or recreate the volume; it only holds the downloaded
       database. Staying on 5Gi leaves updates failing.
-- [ ] 8.3 _(deferred - human required: a homelab upgrade after the release)_ After the release (a person's): upgrade the homelab, leave
+- [x] 8.3 After the release (a person's): upgrade the homelab, leave
       `schedule_cadence` at its default, set `cadence` back to `24h`, and
       drop the 15Gi override now that it is the default.
+  - **Done 2026-12-30:** the worker, API, ingest, scan worker and UI
+    run 0.23.0; both Apps have `cadence = "24h"` and no
+    `schedule_cadence`, so the 2h default applies.
 - [ ] 8.4 _(deferred - human required: needs the Monday window on the homelab)_ After the next Monday window (a person's): the issue's check.
       A scheduled update in `nix-config` opened on its own, and
       `boopd_repos_schedule_stale` did not move.
