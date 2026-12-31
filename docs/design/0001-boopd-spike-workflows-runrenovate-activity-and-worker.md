@@ -917,6 +917,21 @@ otherwise. A `Succeeded` run with a report sets or clears that state; other
 outcomes leave it as it was. Eight days of it without a clear counts
 `boopd_repos_schedule_stale` once and logs `event=schedule-stale`.
 
+**Amended 2026-12-31 ([IMPL-0011](../impl/0011-stop-retrying-a-run-that-already-wrote.md)).** The two infrastructure
+rows apply to a run that changed nothing. An infrastructure error from a
+run that had already changed a branch or a pull request (`Progress`
+above zero, a pending pod aside) is not retried, because every retry
+would push again (boop#92):
+
+| Outcome | Next step | `StallCount` | `ConsecutiveReruns` |
+| ------- | --------- | ------------ | ------------------- |
+| infrastructure error, `Progress > 0` | release lease; record the run as `Failed` with Renovate's result; `NextDue = start + cadence`, never `schedule_cadence`; log `event=write-failed` | unchanged | 0 |
+
+`WriteFailures` counts such runs in a row and resets on `Succeeded`.
+From the second, each counts `boopd_repos_write_failed`. For
+`external-host-error` the reason names the failed request: its method,
+host, path and error code.
+
 **How progress is measured differs from INV-0001.** INV-0001 Observation 10
 measures progress from Renovate's report. That report does not exist for a
 stopped run (§ RunRenovate step 7), so the activity counts the branch and PR
@@ -1028,7 +1043,9 @@ same version.
   - `boopd_run_pending_timeouts_total`;
   - `boopd_repos_stalled`, `boopd_repos_incomplete`,
     `boopd_repos_schedule_stale` (IMPL-0010: updates held by a Renovate
-    schedule for over eight days);
+    schedule for over eight days), `boopd_repos_write_failed`
+    (IMPL-0011: runs that changed a branch or a pull request and then
+    failed, from the second in a row);
   - `boopd_discovery_missed` (absence timer fired but `CheckRepo` found the
     repository);
   - `boopd_discovery_probe_cost{installation,resource}` (spend of one pass,

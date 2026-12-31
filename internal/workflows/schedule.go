@@ -28,6 +28,16 @@ const ScheduleStaleAfter = 8 * 24 * time.Hour
 // ScheduleStaleAfter.
 const EventScheduleStale = "schedule-stale"
 
+// EventWriteFailed is the repository_event of a run that changed a
+// branch or a pull request and then ended in an infrastructure error
+// (IMPL-0011).
+const EventWriteFailed = "write-failed"
+
+// WriteFailedAlertAfter is how many such runs in a row are counted: one
+// is usually a blip the next cadence clears, two is a repository that
+// pushes and fails every time.
+const WriteFailedAlertAfter = 2
+
 // DueReasonSchedule is the recorded reason of a run scheduled on the
 // schedule cadence; the cadence's own is empty.
 const DueReasonSchedule = "schedule"

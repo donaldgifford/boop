@@ -1099,8 +1099,10 @@ prometheusRule:
   # -- Create the PrometheusRule: the generic DeploymentReplicasUnavailable
   # and ContainerRestarting, plus BoopdRunResourceExhausted (disk-space,
   # out-of-memory), BoopdRunOOMKilled, BoopdOnboardingResult,
-  # BoopdReposStalled, BoopdBudgetLow and BoopdScheduleStale (updates
-  # held by a Renovate schedule for over eight days). With
+  # BoopdReposStalled, BoopdBudgetLow, BoopdScheduleStale (updates
+  # held by a Renovate schedule for over eight days) and
+  # BoopdRepoWriteFailed (runs that push and then fail, twice in a
+  # row). With
   # sandbox.enabled:
   # BoopdSandboxNotReady (with checkRuntimeClass), BoopdRunsNeedSandbox
   # and, with networkPolicies.provider cilium, BoopdSandboxEgressDenied
@@ -1115,6 +1117,7 @@ prometheusRule:
   # -- Per-alert overrides: keys `replicasUnavailable`,
   # `containerRestarting`, `runResourceExhausted`, `runOOMKilled`,
   # `onboardingResult`, `reposStalled`, `budgetLow`, `scheduleStale`,
+  # `repoWriteFailed`,
   # `sandboxNotReady`,
   # `runsNeedSandbox`, `sandboxEgressDenied` and, with security.enabled,
   # `vulnDBStale` (BoopdVulnDBStale, a database older than 48h) and, with

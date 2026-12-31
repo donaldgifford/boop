@@ -381,9 +381,12 @@ const (
 	// been held by a Renovate schedule for longer than
 	// ScheduleStaleAfter, once per streak (IMPL-0010).
 	MetricReposScheduleStale = "boopd_repos_schedule_stale"
-	MetricCapacityLeases     = "boopd_capacity_leases"
-	MetricCapacityLimit      = "boopd_capacity_limit"
-	MetricCapacityDenied     = "boopd_capacity_denied_total"
+	// MetricReposWriteFailed counts, from the second in a row, the runs
+	// of a repository that wrote and then failed (IMPL-0011).
+	MetricReposWriteFailed = "boopd_repos_write_failed"
+	MetricCapacityLeases   = "boopd_capacity_leases"
+	MetricCapacityLimit    = "boopd_capacity_limit"
+	MetricCapacityDenied   = "boopd_capacity_denied_total"
 	// MetricRepoEventRuns counts runs a webhook event scheduled, by the
 	// event's reason (DESIGN-0003).
 	MetricRepoEventRuns = "boopd_repo_event_runs_total"

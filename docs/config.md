@@ -432,6 +432,28 @@ counted in `boopd_repos_schedule_stale` and logged as a
 being met. A monthly schedule does this by design. The chart's
 `BoopdScheduleStale` alert fires on the counter.
 
+### A run that fails after it pushed
+
+Nothing to configure. A run that ends in an infrastructure error, such
+as Renovate's `external-host-error`, is run again after a back-off when
+it changed nothing. When it had already changed a branch or a pull
+request it is not: every retry would push again. That run is recorded
+as failed, and the repository's next run is a whole `cadence` later,
+whatever `schedule_cadence` says.
+
+- For `external-host-error` the run's reason names the failed request,
+  say `external-host-error: PATCH
+  api.github.com/repos/o/r/pulls/7 (ECONNRESET)`. The worker also logs
+  a `repository_event` with `event=write-failed`.
+- From the second such run in a row the repository is counted in
+  `boopd_repos_write_failed`, and the chart's `BoopdRepoWriteFailed`
+  alert fires.
+- If a rebase was asked for on the Dependency Dashboard, its checkbox
+  stays ticked until a run finishes, so each run rebases and pushes
+  again. Untick it to stop that.
+- A workflow already running when boopd is upgraded keeps the old
+  behaviour until it next continues as new.
+
 ### private_key_secret_ref
 
 `name` (a DNS subdomain) and `key`, both required. Only the worker mounts
