@@ -151,6 +151,24 @@ func TestRun_ScheduledFixture(t *testing.T) {
 	}
 }
 
+// TestRun_HostErrorFixture: the write-failed e2e's run updates a branch,
+// logs the failed request and finishes with external-host-error.
+func TestRun_HostErrorFixture(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	if err := run(&config{fixture: "hosterror", hangAfter: -1, slug: "o/r"}, &out); err != nil {
+		t.Fatalf("run() = %v", err)
+	}
+	for _, want := range []string{
+		`"msg":"Branch updated"`, `"msg":"Host error"`, `"url":"https://api.github.com/repos/o/r/pulls/7"`,
+		`"msg":"Repository finished"`, `"result":"external-host-error"`, `"msg":"Printing report"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the fixture's output lacks %s", want)
+		}
+	}
+}
+
 // TestRun_ImagesFixture: the image e2e's run reports one pending
 // Dockerfile update on the registry STUB_REGISTRY names.
 func TestRun_ImagesFixture(t *testing.T) {

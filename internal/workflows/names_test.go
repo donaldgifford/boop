@@ -97,6 +97,7 @@ func TestMetricNames(t *testing.T) {
 		MetricReposStalled:       "boopd_repos_stalled",
 		MetricReposIncomplete:    "boopd_repos_incomplete",
 		MetricReposScheduleStale: "boopd_repos_schedule_stale",
+		MetricReposWriteFailed:   "boopd_repos_write_failed",
 		MetricCapacityLeases:     "boopd_capacity_leases",
 		MetricCapacityLimit:      "boopd_capacity_limit",
 		MetricCapacityDenied:     "boopd_capacity_denied_total",

@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
+## [unreleased]
+
+### Bug Fixes
+
+- *(renovate)* Name the request an external-host-error failed on
+- *(workflows)* Do not retry a run that pushed and then failed
+
+### Documentation
+
+- *(impl)* Add IMPL-0011 for runs that fail after they pushed
+
+### Testing
+
+- *(e2e)* Cover a run that pushes and then fails in k3d
+
 ## [0.23.0] - 2026-12-30
 
 ### Features

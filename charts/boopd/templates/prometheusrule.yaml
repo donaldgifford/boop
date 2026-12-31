@@ -138,6 +138,12 @@ spec:
             "summary" "boopd repositories are not meeting their Renovate schedule"
             "description" "A repository's updates have been held by its Renovate schedule for more than eight days. Check the schedule's window against the App's schedule_cadence (docs/config.md, Renovate schedules); a monthly schedule does this by design.")
         }}
+        {{- $defs = append $defs
+          (dict "key" "repoWriteFailed" "alert" "BoopdRepoWriteFailed" "for" "0m" "threshold" 0
+            "expr" (printf "sum(increase(boopd_repos_write_failed{namespace=\"%s\"}[6h])) > %%v" $ns)
+            "summary" "boopd runs keep failing after they push"
+            "description" "A repository's runs changed a branch or a pull request and then failed, two cadences in a row. boopd does not retry such a run, so it pushes once a cadence until it is fixed. The run's reason and the worker's event=write-failed line name the failing request. For a rebase asked for on the Dependency Dashboard, untick its checkbox.")
+        }}
         {{- range $defs }}
         {{- $o := get $alerts .key | default dict }}
         {{- $on := true }}{{- if hasKey $o "enabled" }}{{- $on = $o.enabled }}{{- end }}

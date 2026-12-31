@@ -83,6 +83,8 @@ func profiles() map[string]*config.Profile {
 		"no-report": stub("no-report", map[string]any{"STUB_DROP_REPORT": "true"}),
 		// Every update held by a Renovate schedule (IMPL-0010).
 		"scheduled": stub("scheduled", map[string]any{"STUB_FIXTURE": "scheduled"}),
+		// A branch pushed, then a failed GitHub request (IMPL-0011).
+		"host-error": stub("host-error", map[string]any{"STUB_FIXTURE": "hosterror"}),
 		// About 25 s a run (12 lines), so runs overlap unless capped.
 		"slow": stub("slow", map[string]any{"STUB_DELAY": "2s"}),
 		"unschedulable": {Name: "unschedulable", Pod: jobspec.PodOverlay{

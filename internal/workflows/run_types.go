@@ -161,6 +161,30 @@ type RunResult struct {
 	// UnsafeExecutions are the allowedUnsafeExecutions a sandboxed run
 	// was granted.
 	UnsafeExecutions []string
+	// HostError is the request Renovate gave up on, when its log named
+	// one: what an external-host-error result failed on (IMPL-0011).
+	HostError *HostError `json:",omitempty"`
+}
+
+// HostError is one failed request to an external host: its method,
+// host, path and error code, and nothing that could hold a credential.
+type HostError struct {
+	Method string
+	Host   string
+	Path   string
+	Code   string
+}
+
+// String is "PATCH api.github.com/repos/o/r/pulls/7 (ECONNRESET)".
+func (e *HostError) String() string {
+	s := e.Host + e.Path
+	if e.Method != "" {
+		s = e.Method + " " + s
+	}
+	if e.Code != "" {
+		s += " (" + e.Code + ")"
+	}
+	return s
 }
 
 // UpdateTuple is one row per upgrade in the report's
@@ -331,6 +355,10 @@ type RepoState struct {
 	// HeldStale is set once HeldSince is older than ScheduleStaleAfter,
 	// so the stale signal fires once per streak.
 	HeldStale bool `json:",omitempty"`
+	// WriteFailures counts the runs in a row that changed a branch or a
+	// pull request and then ended in an infrastructure error; a
+	// Succeeded run clears it (IMPL-0011).
+	WriteFailures int `json:",omitempty"`
 	// EventDue is when a pending webhook event's run is due; zero when
 	// none is pending. The run happens at min(NextDue, EventDue).
 	EventDue time.Time

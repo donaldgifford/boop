@@ -567,6 +567,9 @@ func (r *run) fillResult(end *runEnd) {
 	res.Managers = s.Managers
 	res.Progress = workflows.Progress{BranchesChanged: s.Progress.BranchesChanged, PRsChanged: s.Progress.PRsChanged}
 	res.ReportMissing = s.ReportMissing
+	if s.HostError != nil {
+		res.HostError = (*workflows.HostError)(s.HostError)
+	}
 	res.Tuples = make([]workflows.UpdateTuple, len(s.Tuples))
 	for i := range s.Tuples {
 		res.Tuples[i] = workflows.UpdateTuple(s.Tuples[i])

@@ -76,6 +76,11 @@ const (
 	// (IMPL-0010): an execution from before it keeps the one cadence,
 	// and its history gains no command.
 	scheduleChange = "schedule-cadence"
+
+	// writeFailedChange gates the rule for a run that wrote and then
+	// failed (IMPL-0011): an execution from before it retries such a
+	// run as any infrastructure error, and its history gains no command.
+	writeFailedChange = "write-failed-no-retry"
 )
 
 // repo is RepoWorkflow's state within one execution.
@@ -86,6 +91,8 @@ type repo struct {
 	// scheduleChange's version for this execution.
 	scheduleCadence time.Duration
 	scheduleV       workflow.Version
+	// writeFailedV is writeFailedChange's version for this execution.
+	writeFailedV workflow.Version
 
 	discovered workflow.ReceiveChannel
 	recheck    workflow.ReceiveChannel
@@ -177,6 +184,7 @@ func RepoWorkflow(ctx workflow.Context, in *RepoState) error {
 	r.annotateV = workflow.GetVersion(ctx, annotateChange, workflow.DefaultVersion, 1)
 	r.policyV = workflow.GetVersion(ctx, policyChange, workflow.DefaultVersion, 1)
 	r.scheduleV = workflow.GetVersion(ctx, scheduleChange, workflow.DefaultVersion, 1)
+	r.writeFailedV = workflow.GetVersion(ctx, writeFailedChange, workflow.DefaultVersion, 1)
 	if err := r.plan(ctx, PriorityNormal, false); err != nil {
 		return err
 	}
@@ -522,19 +530,54 @@ func (r *repo) runOnce(ctx workflow.Context, prio Priority) (end bool, err error
 			if err := workflow.Sleep(ctx, max(a.retryAt.Sub(workflow.Now(ctx)), 0)); err != nil {
 				return false, err
 			}
+		case r.writeFailedV >= 1 && a.wroteThenFailed():
+			r.writeFailed(ctx, &a, queued, start)
+			return false, nil
 		default:
-			r.upsert(ctx, PhaseBackoff)
-			limit := r.cadence
-			if a.pending {
-				limit = pendingBackoff
-			}
-			if err := workflow.Sleep(ctx, backoff(backoffs, limit)); err != nil {
+			if err := r.backOff(ctx, &a, backoffs); err != nil {
 				return false, err
 			}
 			backoffs++
 		}
 		r.upsert(ctx, PhaseAcquiring)
 	}
+}
+
+// backOff sleeps before the nth retry of a run that failed without
+// changing anything: up to a cadence, or pendingBackoff for a pod that
+// never started.
+func (r *repo) backOff(ctx workflow.Context, a *attempt, n int) error {
+	r.upsert(ctx, PhaseBackoff)
+	limit := r.cadence
+	if a.pending {
+		limit = pendingBackoff
+	}
+	return workflow.Sleep(ctx, backoff(n, limit))
+}
+
+// writeFailed handles a run that changed a branch or a pull request and
+// then ended in an infrastructure error (IMPL-0011, issue #92). It is
+// not run again at once, as a run that did nothing is: each retry would
+// push again. It is recorded as Failed and the repository waits a whole
+// cadence, never the schedule cadence. From the second such run in a
+// row it is counted, for the alert.
+func (r *repo) writeFailed(ctx workflow.Context, a *attempt, queued, start time.Time) {
+	a.outcome, a.progress = OutcomeFailed, a.result.Progress
+	r.s.LastRun = &RunSummary{
+		Outcome: OutcomeFailed, RepositoryResult: a.result.RepositoryResult,
+		StartedAt: start, FinishedAt: workflow.Now(ctx), Progress: a.progress,
+	}
+	r.s.NextDue = start.Add(r.cadence)
+	r.s.ConsecutiveReruns = 0
+	r.s.WriteFailures++
+	workflow.GetLogger(ctx).Warn("repository_event",
+		"event", EventWriteFailed, "repo_id", r.s.RepoID, "slug", r.s.Slug, "profile", r.s.Profile,
+		"result", a.result.RepositoryResult, "reason", a.reason, "consecutive", r.s.WriteFailures)
+	if r.s.WriteFailures >= WriteFailedAlertAfter {
+		workflow.GetMetricsHandler(ctx).Counter(MetricReposWriteFailed).Inc(1)
+	}
+	r.recordRun(ctx, a, queued, start)
+	r.noteScheduled(ctx, r.s.NextDue, PriorityNormal, "")
 }
 
 // waitForSandbox handles a run that had no sandbox (IMPL-0006 task
@@ -624,9 +667,19 @@ type attempt struct {
 	// rateLimited is a rate-limited error; retryAt is its pause.
 	rateLimited bool
 	retryAt     time.Time
-	// needsSandbox is a NeedsSandbox error; reason is its message.
+	// needsSandbox is a NeedsSandbox error; reason is its message, as
+	// it is for an infrastructure error.
 	needsSandbox bool
 	reason       string
+	// infrastructure is an infrastructure error other than pending.
+	infrastructure bool
+}
+
+// wroteThenFailed reports an infrastructure error from a run that had
+// already changed a branch or a pull request: running it again would
+// change them again.
+func (a *attempt) wroteThenFailed() bool {
+	return a.infrastructure && a.result != nil && a.result.Progress.BranchesChanged+a.result.Progress.PRsChanged > 0
 }
 
 // attemptOf sorts RunRenovate's return (DESIGN-0001 § RepoWorkflow step
@@ -674,6 +727,7 @@ func attemptOf(err error, res *RunResult) attempt {
 		}
 		a.rateLimited, a.retryAt = true, rl.RetryAt
 	default:
+		a.infrastructure, a.reason = appErr.Type() == ErrTypeInfrastructure, appErr.Message()
 		var partial RunResult
 		if appErr.Details(&partial) == nil {
 			a.result = &partial
@@ -827,6 +881,7 @@ func (r *repo) decide(ctx workflow.Context, a *attempt, start time.Time) (rerun,
 	switch a.outcome {
 	case OutcomeSucceeded:
 		r.s.StallCount = 0
+		r.s.WriteFailures = 0
 		r.noteHeld(ctx, a, start)
 		cadence()
 	case OutcomeTimedOut:

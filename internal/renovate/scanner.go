@@ -132,6 +132,9 @@ type Result struct {
 	// did (DESIGN-0001 OQ5).
 	SecondaryLimit bool
 	RetryAfter     time.Duration
+	// HostError is the request of the run's last "Host error" line, nil
+	// when there was none: what an external-host-error result failed on.
+	HostError *HostError
 }
 
 // Scanner consumes a run's log lines. It is not safe for concurrent use;
@@ -144,6 +147,7 @@ type Scanner struct {
 	report     *report
 	secondary  bool
 	retryAfter time.Duration
+	hostError  *HostError
 	// events, in order of first sight, for rebuilding tuples.
 	branches []string
 	prs      map[string]int
@@ -169,6 +173,7 @@ type line struct {
 	Cloned          bool            `json:"cloned"`
 	RenovateVersion string          `json:"renovateVersion"`
 	Report          json.RawMessage `json:"report"`
+	Err             json.RawMessage `json:"err"`
 }
 
 // Feed scans one log line. Lines that are not JSON, or not about the
@@ -198,6 +203,10 @@ func (s *Scanner) Feed(text string) {
 		var r report
 		if err := json.Unmarshal(l.Report, &r); err == nil && r.Repositories != nil {
 			s.report = &r
+		}
+	case msgHostError:
+		if he := parseHostError(l.Err); he != nil {
+			s.hostError = he
 		}
 	default:
 		s.change(&l)
@@ -280,11 +289,14 @@ func (s *Scanner) pr(branch string, n int, result string) {
 func (s *Scanner) Result() *Result {
 	out := &Result{
 		RenovateVersion: s.version, Progress: s.progress, Finished: s.finished,
-		SecondaryLimit: s.secondary, RetryAfter: s.retryAfter,
+		SecondaryLimit: s.secondary, RetryAfter: s.retryAfter, HostError: s.hostError,
 	}
 	if rep := s.report.repository(s.slug); rep != nil {
 		out.Tuples, out.Managers, out.Problems = rep.tuples(), rep.managers(), rep.problemList()
 		out.Dependencies = rep.dependencies()
+		if out.HostError == nil {
+			out.HostError = rep.hostError()
+		}
 		return out
 	}
 	out.ReportMissing = true
