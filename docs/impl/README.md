@@ -44,5 +44,6 @@ docz create impl "Your Implementation Title"
 | IMPL-0008 | Store setup Job: database roles on external Postgres and Argo CD sync ordering | In Progress | 2026-12-03 | Donald Gifford | [0008-store-setup-job-database-roles-on-external-postgres-and-argo-cd.md](0008-store-setup-job-database-roles-on-external-postgres-and-argo-cd.md) |
 | IMPL-0009 | Tracing and Langfuse for the classifier | Draft | 2026-12-15 | Donald Gifford | [0009-tracing-and-langfuse-for-the-classifier.md](0009-tracing-and-langfuse-for-the-classifier.md) |
 | IMPL-0010 | Faster cadence while updates wait on a schedule | In Progress | 2026-12-30 | Donald Gifford | [0010-faster-cadence-while-updates-wait-on-a-schedule.md](0010-faster-cadence-while-updates-wait-on-a-schedule.md) |
+| IMPL-0011 | Stop retrying a run that already wrote | In Progress | 2026-12-30 | Donald Gifford | [0011-stop-retrying-a-run-that-already-wrote.md](0011-stop-retrying-a-run-that-already-wrote.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
