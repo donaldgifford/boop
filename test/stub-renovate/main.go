@@ -20,14 +20,18 @@ limitations under the License.
 // environment variables:
 //
 //	STUB_FIXTURE       embedded fixture name (live, dryrun, security, images,
-//	                   scheduled) or a file path; default live. security is the security e2e's run
+//	                   scheduled, hosterror) or a file path; default live. security is the security e2e's run
 //	                   (IMPL-0007 21.2): minimist 1.2.5 to 1.2.6 with a pull
 //	                   request, and a pending actions/checkout major. images
 //	                   is the image e2e's (IMPL-0007 14.12): a pending
 //	                   Dockerfile update of team/app from 1 to 2 on the
 //	                   registry STUB_REGISTRY names. scheduled is the
 //	                   schedule e2e's (IMPL-0010 5.1): three updates held
-//	                   by a schedule, cut from a real Renovate 44 run
+//	                   by a schedule, cut from a real Renovate 44 run.
+//	                   hosterror is the write-failed e2e's (IMPL-0011
+//	                   4.1): a branch updated, then the real Host error
+//	                   lines of a failed pull request update and an
+//	                   external-host-error result
 //	STUB_REGISTRY      replaces the images fixture's registry host,
 //	                   registry.stub.invalid
 //	STUB_DELAY         pause between lines, a Go duration; default 0

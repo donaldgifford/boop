@@ -119,7 +119,7 @@ func startWorker(
 		Renovate:       config.Renovate{Image: env.StubImage, ConfigPaths: platform.DefaultConfigPaths},
 		Runs:           config.Runs{Namespace: env.Namespace, PendingTimeout: time.Minute},
 		Profiles:       profiles(),
-		Order:          []string{"default", "hang", "no-report", "scheduled", "slow", "unschedulable"},
+		Order:          []string{"default", "hang", "host-error", "no-report", "scheduled", "slow", "unschedulable"},
 		DefaultProfile: profile,
 		UnknownProfile: profile,
 		Apps: []*config.App{{
@@ -313,6 +313,44 @@ func TestWorker_ScheduleCadence(t *testing.T) {
 		if rc["outcome"] != "Succeeded" {
 			t.Errorf("run_complete = %v, want Succeeded", rc)
 		}
+	}
+}
+
+// TestWorker_WriteFailed is issue #92 end to end (IMPL-0011 4.2): a run
+// that pushes a branch and then fails on a GitHub request is not run
+// again at once. One Job, the failing request in the run's reason, and
+// the next run a cadence away.
+func TestWorker_WriteFailed(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Minute)
+	defer cancel()
+	cadence := 30 * time.Minute
+	h := startWorker(t, "host-error", cadence, activities.RunTimings{Heartbeat: time.Second})
+
+	h.triggerDiscovery(ctx, t)
+	eventually(t, 2*time.Minute, "the first run_complete", func() bool { return len(h.log.lines("run_complete")) >= 1 })
+	var s workflows.RepoState
+	eventually(t, 30*time.Second, "the state after the run", func() bool {
+		var ok bool
+		s, ok = h.repoState(ctx, t, h.repoID)
+		return ok && s.LastRun != nil
+	})
+	if s.LastRun.Outcome != workflows.OutcomeFailed || s.LastRun.RepositoryResult != "external-host-error" || s.WriteFailures != 1 {
+		t.Errorf("last run %+v write failures %d, want Failed, external-host-error, 1", s.LastRun, s.WriteFailures)
+	}
+	if wait := time.Until(s.NextDue); wait < cadence-2*time.Minute || wait > cadence {
+		t.Errorf("next due in %v, want about a cadence (%v)", wait, cadence)
+	}
+	rc := h.log.lines("run_complete")[0]
+	wantErr := "external-host-error: PATCH api.github.com/repos/" + runSlug + "/pulls/7 (ECONNRESET)"
+	if got, _ := rc["error"].(string); rc["outcome"] != workflows.ErrTypeInfrastructure || !strings.Contains(got, wantErr) {
+		t.Errorf("run_complete outcome %v error %q, want infrastructure and %q", rc["outcome"], got, wantErr)
+	}
+	// The state above already says no retry is coming; a retry would
+	// have waited the 5 minute back-off, too long to sit out here.
+	time.Sleep(10 * time.Second)
+	if n := len(h.log.lines("run_complete")); n != 1 {
+		t.Errorf("run_complete lines = %d, want 1: the run is not retried", n)
 	}
 }
 
